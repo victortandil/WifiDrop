@@ -15,10 +15,29 @@ class ShareIntent {
       if (call.method == 'sharedLoading') state.setShareLoading(true);
       if (call.method == 'sharedReady') await _take(state);
       if (call.method == 'linkReady') await _takeLink(state);
+      if (call.method == 'quickReady') await _takeQuick(state);
       return null;
     });
     await _take(state);
     await _takeLink(state);
+    await _takeQuick(state);
+  }
+
+  /// Botón de ajustes rápidos / widget: dejar listo el portapapeles para enviar.
+  static Future<void> _takeQuick(AppState state) async {
+    try {
+      final q = await _ch.invokeMethod<String>('takeQuick');
+      if (q != 'clipboard') return;
+      // Android solo deja leer el portapapeles con la app ya visible: esperar un instante
+      for (var i = 0; i < 6; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+        if (text.isNotEmpty) {
+          state.setPendingShare(PendingShare([], text));
+          return;
+        }
+      }
+    } catch (_) {}
   }
 
   /// Función que conecta con un host (la asigna main.dart).

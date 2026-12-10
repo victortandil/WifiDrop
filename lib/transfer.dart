@@ -962,24 +962,36 @@ class TransferClient {
       final sid = '${(jsonDecode(body) as Map<String, dynamic>)['session']}';
       state.transferAccepted(t);
 
-      // 2) Enviar cada archivo en streaming; si se corta el WiFi, reintentar desde donde quedó
-      var sentBefore = 0;
-      for (var i = 0; i < files.length; i++) {
+      // 2) Enviar los archivos: hasta 3 a la vez (mucho más rápido con muchos archivos chicos).
+      //    Si se corta el WiFi, cada uno reintenta desde donde quedó.
+      final progress = List<int>.filled(files.length, 0);
+      void report() => state.updateTransfer(t, progress.fold(0, (a, b) => a + b));
+      final active = <HttpClientRequest>{};
+      t.onCancel = (notifyPeer) {
+        for (final r in active.toList()) {
+          r.abort(const _Cancelled());
+        }
+        if (notifyPeer) notifyCancel(p, tid);
+      };
+
+      Future<SendResult?> sendOne(int i) async {
         final f = files[i];
         var offset = 0;
         var attempts = 0;
         while (true) {
           if (t.cancelled) return SendResult.cancelled;
+          HttpClientRequest? up;
           try {
-            final up = await _open(p, 'POST', '/api/upload', {'session': sid, 'index': '$i', 'offset': '$offset'});
-            current = up;
+            up = await _open(p, 'POST', '/api/upload', {'session': sid, 'index': '$i', 'offset': '$offset'});
+            active.add(up);
             up.headers.contentType = ContentType.binary;
             up.contentLength = f.size - offset;
             var here = offset;
             // Vigilante: si en 15 s no avanza nada (WiFi caído), cortar para reintentar
             var last = DateTime.now();
+            final req = up;
             final watchdog = Timer.periodic(const Duration(seconds: 3), (_) {
-              if (DateTime.now().difference(last).inSeconds > 15) up.abort(const SocketException('sin progreso'));
+              if (DateTime.now().difference(last).inSeconds > 15) req.abort(const SocketException('sin progreso'));
             });
             HttpClientResponse r;
             String rb;
@@ -987,7 +999,8 @@ class TransferClient {
               await up.addStream(File(f.path).openRead(offset).map((chunk) {
                 here += chunk.length;
                 last = DateTime.now();
-                state.updateTransfer(t, sentBefore + here);
+                progress[i] = here;
+                report();
                 return chunk;
               }));
               last = DateTime.now();
@@ -995,8 +1008,13 @@ class TransferClient {
               rb = await utf8.decoder.bind(r).join();
             } finally {
               watchdog.cancel();
+              active.remove(up);
             }
-            if (r.statusCode == 200) break;
+            if (r.statusCode == 200) {
+              progress[i] = f.size;
+              report();
+              return null; // listo
+            }
             if (r.statusCode == 409) {
               offset = ((jsonDecode(rb) as Map)['have'] as num).toInt();
               continue;
@@ -1004,8 +1022,9 @@ class TransferClient {
             if (r.statusCode == 403) return t.cancelled ? SendResult.cancelled : SendResult.failed;
             throw HttpException('HTTP ${r.statusCode}');
           } catch (_) {
+            if (up != null) active.remove(up);
             if (t.cancelled) return SendResult.cancelled;
-            if (!p.has('resume') || ++attempts > 12) rethrow;
+            if (!p.has('resume') || ++attempts > 12) return SendResult.failed;
             state.setTransferWaiting(t, true, 'Reconectando… (intento $attempts de 12)');
             await Future<void>.delayed(Duration(seconds: min(2 * attempts, 10)));
             if (t.cancelled) return SendResult.cancelled;
@@ -1020,8 +1039,24 @@ class TransferClient {
             state.setTransferWaiting(t, false);
           }
         }
-        sentBefore += f.size;
       }
+
+      var next = 0;
+      SendResult? failure;
+      Future<void> worker() async {
+        while (failure == null && !t.cancelled) {
+          final i = next++;
+          if (i >= files.length) return;
+          final r = await sendOne(i);
+          if (r != null) failure ??= r;
+        }
+      }
+
+      // Versiones viejas (sin reanudar) reciben de a uno, como antes
+      final workers = p.has('resume') ? min(3, files.length) : 1;
+      await Future.wait(List.generate(workers, (_) => worker()));
+      if (t.cancelled) return SendResult.cancelled;
+      if (failure != null) return failure!;
       return SendResult.ok;
     } catch (_) {
       // Si el receptor canceló, su aviso puede llegar un instante después del corte

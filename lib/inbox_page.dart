@@ -374,80 +374,235 @@ class InboxPage extends StatelessWidget {
     );
   }
 
-  // ---------- Recibidos ----------
-  Widget _receivedList(BuildContext context) {
+  // ---------- Recibidos (galería con filtros y búsqueda) ----------
+  Widget _receivedList(BuildContext context) => _ReceivedView(page: this);
+
+  Widget _receivedTile(BuildContext context, InboxItem it) {
+    final meta = Row(children: [
+      Avatar(id: it.from.id, type: it.from.type, size: 20),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text('${it.from.name} · ${_time(it.at)}${it.isText ? '' : ' · ${fmtSize(it.size)}'}',
+            overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 13)),
+      ),
+    ]);
+    return Dismissible(
+      key: ObjectKey(it),
+      onDismissed: (_) => appState.removeInbox(it),
+      background: Container(
+        decoration: BoxDecoration(color: kDanger.withValues(alpha: .25), borderRadius: BorderRadius.circular(18)),
+        alignment: Alignment.center,
+        child: Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
+      ),
+      child: Material(
+        color: kCard.withValues(alpha: .72),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: kGlassBorder)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: it.isText ? null : () => _openItem(context, it),
+          onLongPress: it.isText ? null : () => _fileMenu(context, it),
+          onSecondaryTap: it.isText ? null : () => _fileMenu(context, it),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: [
+              _thumb(it),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  it.isText
+                      ? SelectableText(it.text!, maxLines: 8, style: const TextStyle(fontSize: 15))
+                      : Text(it.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  meta,
+                ]),
+              ),
+              const SizedBox(width: 8),
+              it.isText
+                  ? _CopyButton(text: it.text!, builder: _actionButton)
+                  : _actionButton(Icons.more_vert_rounded, () => _fileMenu(context, it)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Celda de la cuadrícula: miniatura grande y nombre.
+  Widget _gridTile(BuildContext context, InboxItem it) {
+    final isImg = !it.isText && !it.folder && _images.any((e) => it.name!.toLowerCase().endsWith(e));
+    Widget preview;
+    if (it.isText) {
+      preview = Padding(
+        padding: const EdgeInsets.all(8),
+        child: Text(it.text!, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+      );
+    } else if (isImg) {
+      preview = Image.file(File(it.path!), fit: BoxFit.cover, cacheWidth: 320,
+          errorBuilder: (_, __, ___) => const Center(child: GradientIcon(Icons.broken_image_rounded, size: 40)));
+    } else {
+      preview = Center(child: GradientIcon(it.folder ? Icons.folder_rounded : _fileIcon(it.name!), size: 46));
+    }
+    return GestureDetector(
+      onTap: it.isText ? null : () => _openItem(context, it),
+      onLongPress: it.isText ? null : () => _fileMenu(context, it),
+      onSecondaryTap: it.isText ? null : () => _fileMenu(context, it),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: kCard.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: kGlassBorder),
+        ),
+        child: Column(children: [
+          Expanded(child: SizedBox(width: double.infinity, child: preview)),
+          if (!it.isText)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+              child: Text(it.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Recibidos: filtros por tipo, búsqueda por nombre y vista lista / cuadrícula.
+class _ReceivedView extends StatefulWidget {
+  final InboxPage page;
+  const _ReceivedView({required this.page});
+  @override
+  State<_ReceivedView> createState() => _ReceivedViewState();
+}
+
+class _ReceivedViewState extends State<_ReceivedView> {
+  String _filter = 'todo';
+  String _query = '';
+  bool _grid = false;
+
+  static final _video = RegExp(r'\.(mp4|mov|mkv|avi|webm|3gp|m4v)$', caseSensitive: false);
+  static final _audio = RegExp(r'\.(mp3|wav|ogg|m4a|flac|aac|opus)$', caseSensitive: false);
+  static final _image = RegExp(r'\.(jpe?g|png|gif|webp|bmp|heic|heif)$', caseSensitive: false);
+
+  bool _matches(InboxItem it) {
+    final name = (it.isText ? it.text! : it.name!).toLowerCase();
+    if (_query.isNotEmpty && !name.contains(_query.toLowerCase()) && !it.from.name.toLowerCase().contains(_query.toLowerCase())) {
+      return false;
+    }
+    switch (_filter) {
+      case 'fotos':
+        return !it.isText && !it.folder && _image.hasMatch(name);
+      case 'videos':
+        return !it.isText && !it.folder && _video.hasMatch(name);
+      case 'audio':
+        return !it.isText && !it.folder && _audio.hasMatch(name);
+      case 'carpetas':
+        return it.folder;
+      case 'docs':
+        return !it.isText && !it.folder && !_image.hasMatch(name) && !_video.hasMatch(name) && !_audio.hasMatch(name);
+      default:
+        return true;
+    }
+  }
+
+  Widget _chip(String id, IconData icon, String label) {
+    final on = _filter == id;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        selected: on,
+        showCheckmark: false,
+        avatar: Icon(icon, size: 18, color: on ? kOnAccent : kMuted),
+        label: Text(label),
+        labelStyle: TextStyle(color: on ? kOnAccent : kText, fontWeight: FontWeight.w600),
+        selectedColor: kAccent,
+        backgroundColor: kCard.withValues(alpha: .72),
+        side: BorderSide(color: kGlassBorder),
+        onSelected: (_) => setState(() => _filter = id),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
     return ListenableBuilder(
-        listenable: appState,
-        builder: (context, _) {
-          final items = appState.inbox;
-          if (items.isEmpty) {
-            return Center(child: Icon(Icons.inbox_rounded, size: 100, color: kCard2));
-          }
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView.separated(
-                padding: const EdgeInsets.all(16),
-                itemCount: items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, i) {
-                  final it = items[i];
-                  final meta = Row(children: [
-                    Avatar(id: it.from.id, type: it.from.type, size: 20),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text('${it.from.name} · ${_time(it.at)}${it.isText ? '' : ' · ${fmtSize(it.size)}'}',
-                          overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 13)),
-                    ),
-                  ]);
-                  return Dismissible(
-                    key: ObjectKey(it),
-                    onDismissed: (_) => appState.removeInbox(it),
-                    background: Container(
-                      decoration: BoxDecoration(color: kDanger.withValues(alpha: .25), borderRadius: BorderRadius.circular(18)),
-                      alignment: Alignment.center,
-                      child: Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
-                    ),
-                    child: Material(
-                    color: kCard.withValues(alpha: .72),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: kGlassBorder)),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: it.isText ? null : () => _openItem(context, it),
-                      onLongPress: it.isText ? null : () => _fileMenu(context, it),
-                      onSecondaryTap: it.isText ? null : () => _fileMenu(context, it),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Row(children: [
-                          _thumb(it),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              it.isText
-                                  ? SelectableText(it.text!, maxLines: 8, style: const TextStyle(fontSize: 15))
-                                  : Text(it.name!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 4),
-                              meta,
-                            ]),
-                          ),
-                          const SizedBox(width: 8),
-                          it.isText
-                              ? _CopyButton(text: it.text!, builder: _actionButton)
-                              : _actionButton(Icons.more_vert_rounded, () => _fileMenu(context, it)),
-                        ]),
+      listenable: appState,
+      builder: (context, _) {
+        final all = appState.inbox;
+        final items = all.where(_matches).toList();
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _grid ? 1100 : 640),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: Row(children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v.trim()),
+                      decoration: InputDecoration(
+                        hintText: 'Buscar por nombre o dispositivo',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        filled: true,
+                        fillColor: kCard.withValues(alpha: .72),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                       ),
                     ),
-                    ),
-                  );
-                },
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: _grid ? 'Ver como lista' : 'Ver como galería',
+                    onPressed: () => setState(() => _grid = !_grid),
+                    icon: Icon(_grid ? Icons.view_list_rounded : Icons.grid_view_rounded),
+                  ),
+                ]),
               ),
-            ),
-          );
-        },
-      );
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    _chip('todo', Icons.all_inclusive_rounded, 'Todo'),
+                    _chip('fotos', Icons.image_rounded, 'Fotos'),
+                    _chip('videos', Icons.movie_rounded, 'Videos'),
+                    _chip('docs', Icons.description_rounded, 'Documentos'),
+                    _chip('audio', Icons.music_note_rounded, 'Audio'),
+                    _chip('carpetas', Icons.folder_rounded, 'Carpetas'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: items.isEmpty
+                    ? Center(child: Icon(all.isEmpty ? Icons.inbox_rounded : Icons.search_off_rounded, size: 90, color: kCard2))
+                    : _grid
+                        ? LayoutBuilder(builder: (context, c) {
+                            final cols = (c.maxWidth / 140).floor().clamp(3, 8);
+                            return GridView.builder(
+                              padding: const EdgeInsets.all(16),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                childAspectRatio: .85,
+                              ),
+                              itemCount: items.length,
+                              itemBuilder: (context, i) => page._gridTile(context, items[i]),
+                            );
+                          })
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            itemBuilder: (context, i) => page._receivedTile(context, items[i]),
+                          ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
   }
 }
 

@@ -79,6 +79,25 @@ provider = """        <provider
 """
 if "wifidrop.files" not in xml:
     service += provider
+quick = """        <service
+            android:name=".QuickTileService"
+            android:exported="true"
+            android:label="WiFiDrop"
+            android:icon="@drawable/ic_qs_wifidrop"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+        <receiver android:name=".WiFiDropWidget" android:exported="true" android:label="WiFiDrop">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wifidrop_widget_info"/>
+        </receiver>
+"""
+if "QuickTileService" not in xml:
+    service += quick
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
 

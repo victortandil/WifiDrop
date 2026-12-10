@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:padding="10dp" android:gravity="center"
+    android:background="@drawable/widget_bg">
+    <LinearLayout android:id="@+id/w_open" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/widget_btn" android:layout_marginEnd="8dp">
+        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_qs_wifidrop"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="WiFiDrop" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_clip" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/widget_btn">
+        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_widget_clip"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Portapapeles" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+    </LinearLayout>
+</LinearLayout>

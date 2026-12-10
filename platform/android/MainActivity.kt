@@ -44,6 +44,7 @@ class MainActivity : FlutterActivity() {
     override fun shouldDestroyEngineWithHost(): Boolean = false
     private var pending: Map<String, Any?>? = null
     private var pendingLink: String? = null
+    private var pendingQuick: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -185,6 +186,10 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "takeQuick" -> {
+                    result.success(pendingQuick)
+                    pendingQuick = null
+                }
                 "takeLink" -> {
                     result.success(pendingLink)
                     pendingLink = null
@@ -257,6 +262,13 @@ class MainActivity : FlutterActivity() {
     // ---------- Contenido compartido desde otras apps ----------
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Botón de ajustes rápidos o widget
+        intent.getStringExtra("wifidrop_quick")?.let {
+            pendingQuick = it
+            intent.removeExtra("wifidrop_quick")
+            channel?.invokeMethod("quickReady", null)
+            return
+        }
         // Enlace wifidrop://connect?host=…&port=… (desde la página web de otro dispositivo)
         val data = intent.data
         if (intent.action == Intent.ACTION_VIEW && data != null && data.scheme == "wifidrop") {
