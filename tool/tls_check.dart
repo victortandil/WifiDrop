@@ -8,6 +8,14 @@ import 'package:pointycastle/pointycastle.dart' show ECPrivateKey, ECPublicKey, 
 
 Future<bool> probar(String nombre, String cert, String key) async {
   print('==== $nombre ====');
+  print('PEM con \\r: ${cert.contains('\r')}');
+  try {
+    final viejo = cert.split('\n').where((l) => !l.startsWith('-----') && l.trim().isNotEmpty).join().trim();
+    base64Decode(viejo);
+    print('huella con el método viejo: OK');
+  } catch (e) {
+    print('huella con el método viejo: ERROR $e');
+  }
   print(cert.split('\n').first);
   print(key.split('\n').first);
   try {

@@ -99,6 +99,34 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "updateStatus" -> {
+                    // Progreso de transferencias en la notificación (la fija si el servicio está activo)
+                    val title = call.argument<String>("title") ?: "WiFiDrop"
+                    val text = call.argument<String>("text") ?: ""
+                    val progress = call.argument<Int>("progress") ?: 0
+                    val max = call.argument<Int>("max") ?: 0
+                    val active = call.argument<Boolean>("active") ?: false
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    try {
+                        if (WifiDropService.running) {
+                            nm.notify(
+                                WifiDropService.NOTIF_ID,
+                                WifiDropService.build(this, title, text, progress, max, true)
+                            )
+                        } else if (active) {
+                            nm.notify(43, WifiDropService.build(this, title, text, progress, max, false))
+                        } else {
+                            nm.cancel(43)
+                        }
+                    } catch (e: SecurityException) {
+                    }
+                    result.success(true)
+                }
+                "cancelNotification" -> {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.cancel(call.argument<Int>("id") ?: 0)
+                    result.success(true)
+                }
                 "requestMediaPermission" -> {
                     val perms = if (Build.VERSION.SDK_INT >= 33) {
                         arrayOf(
@@ -246,7 +274,7 @@ class MainActivity : FlutterActivity() {
             @Suppress("DEPRECATION")
             Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
         }
-        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+        builder.setSmallIcon(R.drawable.ic_qs_wifidrop)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

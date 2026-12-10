@@ -217,16 +217,21 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 8),
                   Row(children: [
                     if (Platform.isAndroid) ...[
-                      _squareButton(Icons.photo_camera_rounded, 'Cámara', () async {
-                        await Invite.requestMediaPermission();
-                        await appState.addShare('/storage/emulated/0/DCIM/Camera', name: 'Cámara');
-                      }),
+                      _squareButton(
+                          Icons.photo_camera_rounded,
+                          'Cámara',
+                          appState.isShared('/storage/emulated/0/DCIM/Camera')
+                              ? null // ya está compartida
+                              : () async {
+                                  await Invite.requestMediaPermission();
+                                  await appState.addShare('/storage/emulated/0/DCIM/Camera', name: 'Cámara');
+                                }),
                       const SizedBox(width: 10),
                     ],
                     _squareButton(Icons.create_new_folder_rounded, 'Agregar carpeta', () async {
                       await Invite.requestMediaPermission();
                       final dir = await FilePicker.getDirectoryPath();
-                      if (dir != null) await appState.addShare(dir);
+                      if (dir != null && !await appState.addShare(dir)) _toast('Esa carpeta ya está compartida', error: true);
                     }),
                   ]),
                   if (Platform.isAndroid)

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'main.dart';
+import 'notifier.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'voice.dart';
@@ -65,6 +66,7 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     appState.setOpenChat(id);
+    Notifier.clearMessages(id); // leído: se borra su notificación
     _ctrl.addListener(() {
       final has = _ctrl.text.trim().isNotEmpty;
       if (has != _hasText) setState(() => _hasText = has);

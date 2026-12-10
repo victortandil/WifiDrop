@@ -19,8 +19,52 @@ import android.os.IBinder
 class WifiDropService : Service() {
     companion object {
         const val ACTION_STOP = "com.victortandil.wifidrop.STOP"
-        private const val CHANNEL = "wifidrop_bg"
-        private const val NOTIF_ID = 42
+        const val CHANNEL = "wifidrop_bg"
+        const val NOTIF_ID = 42
+        @Volatile var running = false
+
+        /** Notificación fija de WiFiDrop; con progreso si [max] > 0 (o indeterminado si [progress] < 0). */
+        fun build(ctx: Context, title: String, text: String, progress: Int, max: Int, ongoing: Boolean): Notification {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "WiFiDrop activo y transferencias", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+            val piFlags = if (Build.VERSION.SDK_INT >= 23) {
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val open = PendingIntent.getActivity(
+                ctx, 0,
+                Intent(ctx, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                piFlags
+            )
+            val b = if (Build.VERSION.SDK_INT >= 26) {
+                Notification.Builder(ctx, CHANNEL)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx)
+            }
+            b.setSmallIcon(R.drawable.ic_qs_wifidrop)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setOngoing(ongoing)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setContentIntent(open)
+            if (max > 0 || progress < 0) b.setProgress(max.coerceAtLeast(0), progress.coerceAtLeast(0), progress < 0)
+            if (ongoing) {
+                val stop = PendingIntent.getService(
+                    ctx, 1, Intent(ctx, WifiDropService::class.java).setAction(ACTION_STOP), piFlags
+                )
+                @Suppress("DEPRECATION")
+                b.addAction(Notification.Action.Builder(0, "Detener", stop).build())
+            }
+            return b.build()
+        }
     }
 
     private var wifiLock: WifiManager.WifiLock? = null
@@ -29,48 +73,13 @@ class WifiDropService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            running = false
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Recepción en segundo plano", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
-        val piFlags = if (Build.VERSION.SDK_INT >= 23) {
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
-        val open = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            piFlags
-        )
-        val stop = PendingIntent.getService(
-            this, 1,
-            Intent(this, WifiDropService::class.java).setAction(ACTION_STOP),
-            piFlags
-        )
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        @Suppress("DEPRECATION")
-        val notification = builder
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("WiFiDrop está activo")
-            .setContentText("Listo para recibir archivos")
-            .setOngoing(true)
-            .setContentIntent(open)
-            .addAction(Notification.Action.Builder(0, "Detener", stop).build())
-            .build()
+        val notification = build(this, "WiFiDrop está activo", "Listo para recibir archivos", 0, 0, true)
 
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -86,11 +95,13 @@ class WifiDropService : Service() {
                 acquire()
             }
         }
+        running = true
         // Si el sistema mata el proceso, no reiniciar el servicio solo (no habría app detrás).
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         wifiLock?.release()
         wifiLock = null
         super.onDestroy()

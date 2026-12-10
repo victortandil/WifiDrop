@@ -32,6 +32,42 @@ class Notifier {
     } catch (_) {}
   }
 
+  /// Id fijo por dispositivo: los mensajes nuevos de uno se agrupan en una sola notificación.
+  static int _msgId(String peerId) => 1000 + (peerId.codeUnits.fold(7, (a, c) => (a * 31 + c) & 0x7fffffff) % 500);
+  static const _filesId = 3000;
+
+  /// "3 mensajes nuevos" de un dispositivo (se reemplaza en lugar de acumular avisos).
+  static Future<void> showMessages(String peerId, String name, int count, String last) =>
+      showWithId(_msgId(peerId), count > 1 ? '💬 $name · $count mensajes nuevos' : '💬 $name', last);
+
+  /// Archivos recibidos mientras la app estaba minimizada (una sola notificación que se actualiza).
+  static Future<void> showFiles(int count, String last) =>
+      showWithId(_filesId, count > 1 ? '✅ $count archivos recibidos' : '✅ Archivo recibido', last);
+
+  /// Al leer el chat de un dispositivo, borrar su notificación.
+  static Future<void> clearMessages(String peerId) => _cancel(_msgId(peerId));
+  static Future<void> clearFiles() => _cancel(_filesId);
+
+  static Future<void> _cancel(int id) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('cancelNotification', {'id': id});
+    } catch (_) {}
+  }
+
+  static Future<void> showWithId(int id, String title, String body) async {
+    if (inForeground) return;
+    try {
+      if (Platform.isAndroid) {
+        await _ch.invokeMethod('notify', {'id': id, 'title': title, 'body': body});
+      } else if (Platform.isWindows) {
+        final n = LocalNotification(title: title, body: body);
+        n.onClick = bringToFront;
+        await n.show();
+      }
+    } catch (_) {}
+  }
+
   static Future<void> show(String title, String body) async {
     if (inForeground) return;
     try {

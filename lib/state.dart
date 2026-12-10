@@ -479,11 +479,21 @@ class AppState extends ChangeNotifier {
   /// [{id, name, path}]
   List<Map<String, String>> shares = [];
 
-  Future<void> addShare(String path, {String? name}) async {
+  static String _normPath(String p) {
+    final t = p.trim().replaceAll(RegExp(r'[\\/]+$'), '').replaceAll('\\', '/');
+    return Platform.isWindows ? t.toLowerCase() : t;
+  }
+
+  bool isShared(String path) => shares.any((s) => _normPath(s['path'] ?? '') == _normPath(path));
+
+  /// Agrega una carpeta compartida. Devuelve false si ya estaba.
+  Future<bool> addShare(String path, {String? name}) async {
+    if (isShared(path)) return false;
     final n = name ?? path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last;
     shares = [...shares, {'id': _token().substring(0, 10), 'name': n, 'path': path}];
     await _prefs.setString('shares', jsonEncode(shares));
     notifyListeners();
+    return true;
   }
 
   Future<void> removeShare(String id) async {

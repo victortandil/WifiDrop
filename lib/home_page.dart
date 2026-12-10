@@ -102,7 +102,7 @@ class _HomePageState extends State<HomePage> {
   void _onText(Peer from) {
     HapticFeedback.mediumImpact();
     final last = appState.chatWith(from.id).isNotEmpty ? appState.chatWith(from.id).last.text : '';
-    Notifier.show('💬 ${from.name}', last);
+    Notifier.showMessages(from.id, from.name, appState.chatUnread[from.id] ?? 1, last);
     _toast(Icons.chat_bubble_rounded, '${from.name}: $last', onTap: () => _openChat(from.id));
   }
 
@@ -306,13 +306,14 @@ class _HomePageState extends State<HomePage> {
 
   void _onReceived(InboxItem it) {
     HapticFeedback.mediumImpact();
-    if (!it.isText) Notifier.show('✅ ${it.from.name}', '${it.name} · ${fmtSize(it.size)}');
+    if (!it.isText) Notifier.showFiles(appState.unread, '${it.from.name}: ${it.name} · ${fmtSize(it.size)}');
     _toast(it.isText ? Icons.chat_bubble_rounded : Icons.download_done_rounded,
         '${it.from.name}: ${it.isText ? it.text! : it.name!}', onTap: _openInbox);
   }
 
   void _openInbox() {
     appState.markRead();
+    Notifier.clearFiles();
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => InboxPage(onResend: _resend)));
   }
 

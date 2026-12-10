@@ -98,6 +98,7 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     Notifier.inForeground = state == AppLifecycleState.resumed;
+    if (Notifier.inForeground && appState.openChat != null) Notifier.clearMessages(appState.openChat!);
   }
 
   bool _isDark() {

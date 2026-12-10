@@ -50,12 +50,10 @@ class Security {
     return (cert, CryptoUtils.encodeEcPrivateKeyToPem(priv));
   }
 
+  /// Extrae el contenido binario de un PEM (tolera saltos de línea \n o \r\n).
   static Uint8List _pemToDer(String pem) {
-    final body = pem
-        .split('\n')
-        .where((l) => !l.startsWith('-----') && l.trim().isNotEmpty)
-        .join()
-        .trim();
+    final m = RegExp(r'-----BEGIN [^-]+-----([\s\S]*?)-----END [^-]+-----').firstMatch(pem);
+    final body = (m?.group(1) ?? pem).replaceAll(RegExp(r'[^A-Za-z0-9+/=]'), '');
     return base64Decode(body);
   }
 
