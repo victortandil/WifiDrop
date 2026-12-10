@@ -30,10 +30,14 @@ dependencies {
 GR
   fi
   python3 tool/patch_manifest.py android/app/src/main/AndroidManifest.xml
+  python3 tool/patch_signing.py android/app/build.gradle.kts
 fi
 
 if [ "$P" = "windows" ]; then
   # Título de la ventana
   sed -i 's/L"wifidrop"/L"WiFiDrop"/' windows/runner/main.cpp || true
 fi
+# Ícono propio de WiFiDrop
+flutter pub get
+dart run flutter_launcher_icons -f "tool/icons_$P.yaml"
 echo "prepare $P OK"

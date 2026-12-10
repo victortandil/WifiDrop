@@ -7,7 +7,7 @@ import 'android_bg.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '1.1.0';
+const appVersion = '1.2.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;

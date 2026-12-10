@@ -22,6 +22,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 WizardStyle=modern
 UninstallDisplayIcon={app}\wifidrop.exe
+SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayName=WiFiDrop
 CloseApplications=yes
 

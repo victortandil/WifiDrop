@@ -15,3 +15,5 @@ pubspec.lock
 /web/
 /test/
 node_modules/
+*.jks
+key.properties
