@@ -11,10 +11,27 @@ class AndroidBackground {
   static const _ch = MethodChannel('wifidrop/net');
   static bool _busy = false;
 
-  static Future<void> setEnabled(bool on) async {
+  static Future<void> setEnabled(bool on, {bool keepAwake = true}) async {
     if (!Platform.isAndroid) return;
     try {
-      await _ch.invokeMethod(on ? 'startBgService' : 'stopBgService');
+      await _ch.invokeMethod(on ? 'startBgService' : 'stopBgService', {'keepAwake': keepAwake});
+    } catch (_) {}
+  }
+
+  /// ¿Android le deja a WiFiDrop funcionar sin restricciones de batería?
+  static Future<bool> isIgnoringBattery() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _ch.invokeMethod<bool>('isIgnoringBattery') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> requestIgnoreBattery() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('requestIgnoreBattery');
     } catch (_) {}
   }
 

@@ -601,6 +601,8 @@ class AppState extends ChangeNotifier {
   bool autoAccept = false;
   String themeMode = 'dark'; // system | light | dark (oscuro por defecto)
   bool backgroundMode = true; // Android: seguir recibiendo con la app cerrada
+  bool keepAwake = true; // Android: mantener la CPU despierta con la pantalla apagada
+  bool askedBattery = false; // ya se pidió quitar las restricciones de batería
   bool compressMedia = false; // comprimir fotos/videos antes de enviar
   late String defaultSaveDir;
 
@@ -661,6 +663,8 @@ class AppState extends ChangeNotifier {
     autoAccept = _prefs.getBool('autoAccept') ?? false;
     themeMode = _prefs.getString('themeMode') ?? 'dark';
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
+    keepAwake = _prefs.getBool('keepAwake') ?? true;
+    askedBattery = _prefs.getBool('askedBattery') ?? false;
     manualHosts = _prefs.getStringList('manualHosts') ?? [];
     compressMedia = _prefs.getBool('compressMedia') ?? false;
     captureHotkey = _prefs.getBool('captureHotkey') ?? true;
@@ -705,6 +709,17 @@ class AppState extends ChangeNotifier {
     themeMode = m;
     await _prefs.setString('themeMode', m);
     notifyListeners();
+  }
+
+  Future<void> setKeepAwake(bool v) async {
+    keepAwake = v;
+    await _prefs.setBool('keepAwake', v);
+    notifyListeners();
+  }
+
+  Future<void> setAskedBattery() async {
+    askedBattery = true;
+    await _prefs.setBool('askedBattery', true);
   }
 
   Future<void> setBackgroundMode(bool v) async {

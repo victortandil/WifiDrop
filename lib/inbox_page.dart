@@ -38,11 +38,32 @@ class InboxPage extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context, String path) async {
-    final r = await OpenFilex.open(path);
-    if (r.type != ResultType.done && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.message)));
+    if (!await File(path).exists()) {
+      if (context.mounted) _toast(context, 'El archivo ya no está en este equipo', error: true);
+      return;
     }
+    // APK en Android: directo al instalador del sistema
+    if (Platform.isAndroid && path.toLowerCase().endsWith('.apk')) {
+      final r = await Invite.installApk(path);
+      if (!context.mounted) return;
+      if (r == 'permission') {
+        _toast(context, 'Activá "Permitir de esta fuente" para WiFiDrop y volvé a tocar el archivo');
+      } else if (r != 'ok') {
+        _toast(context, 'No se pudo abrir el instalador ($r)', error: true);
+      }
+      return;
+    }
+    final r = await OpenFilex.open(path);
+    if (!context.mounted || r.type == ResultType.done) return;
+    final msg = switch (r.type) {
+      ResultType.noAppToOpen => 'No hay ninguna app instalada para abrir este tipo de archivo',
+      ResultType.fileNotFound => 'El archivo ya no está en este equipo',
+      ResultType.permissionDenied => 'Sin permiso para abrir el archivo',
+      _ => 'No se pudo abrir el archivo (${r.message})',
+    };
+    _toast(context, msg, error: true);
   }
+
 
   void _showFolder(String path) {
     if (Platform.isWindows) Process.run('explorer', ['/select,', path]);

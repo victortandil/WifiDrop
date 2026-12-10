@@ -329,7 +329,45 @@ class _SettingsPageState extends State<SettingsPage> {
                       value: appState.backgroundMode,
                       onChanged: (v) async {
                         await appState.setBackgroundMode(v);
-                        await AndroidBackground.setEnabled(v);
+                        await AndroidBackground.setEnabled(v, keepAwake: appState.keepAwake);
+                      },
+                    ),
+                  if (Platform.isAndroid && appState.backgroundMode)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.screen_lock_portrait_rounded, size: 30),
+                      title: const Text('Seguir conectado con la pantalla apagada'),
+                      subtitle: Text('Usa algo más de batería', style: TextStyle(color: kMuted)),
+                      value: appState.keepAwake,
+                      onChanged: (v) async {
+                        await appState.setKeepAwake(v);
+                        await AndroidBackground.setEnabled(true, keepAwake: v);
+                      },
+                    ),
+                  if (Platform.isAndroid)
+                    FutureBuilder<bool>(
+                      future: AndroidBackground.isIgnoringBattery(),
+                      builder: (context, snap) {
+                        final ok = snap.data ?? true;
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(ok ? Icons.battery_charging_full_rounded : Icons.battery_alert_rounded,
+                              size: 30, color: ok ? kOk : const Color(0xFFF59E0B)),
+                          title: Text(ok ? 'Sin restricciones de batería' : 'Android limita a WiFiDrop con la pantalla apagada'),
+                          subtitle: ok
+                              ? null
+                              : Text('Permitilo para que no se desconecte', style: TextStyle(color: kMuted)),
+                          trailing: ok
+                              ? null
+                              : FilledButton(
+                                  onPressed: () async {
+                                    await AndroidBackground.requestIgnoreBattery();
+                                    await Future<void>.delayed(const Duration(seconds: 2));
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: const Text('Permitir'),
+                                ),
+                        );
                       },
                     ),
                 ]),

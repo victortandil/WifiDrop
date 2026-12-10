@@ -64,6 +64,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "startBgService" -> {
                     val i = Intent(this, WifiDropService::class.java)
+                        .putExtra("keepAwake", call.argument<Boolean>("keepAwake") ?: true)
                     try {
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
                         result.success(true)
@@ -152,6 +153,50 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     result.success(ok)
+                }
+                "installApk" -> {
+                    // Abrir el instalador de Android (pide "Instalar apps desconocidas" si hace falta)
+                    val path = call.argument<String>("path") ?: ""
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            startActivity(
+                                Intent(
+                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            result.success("permission")
+                        } else {
+                            val uri = FileProvider.getUriForFile(this, "$packageName.wifidrop.files", File(path))
+                            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                            result.success("ok")
+                        }
+                    } catch (e: Exception) {
+                        result.success("error: ${e.message}")
+                    }
+                }
+                "isIgnoringBattery" -> {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(packageName))
+                }
+                "requestIgnoreBattery" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 23) {
+                            @Suppress("BatteryLife")
+                            startActivity(
+                                Intent(
+                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
                 "cancelNotification" -> {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

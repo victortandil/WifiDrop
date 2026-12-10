@@ -51,7 +51,7 @@ class Discovery {
           manualConnect?.call(h);
         }
       }
-      state.prunePeers(const Duration(seconds: 11));
+      state.prunePeers(const Duration(seconds: 15));
     });
   }
 

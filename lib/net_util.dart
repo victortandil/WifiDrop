@@ -84,6 +84,16 @@ class Invite {
     }
   }
 
+  /// Android: abrir un APK con el instalador del sistema.
+  /// Devuelve 'ok', 'permission' (hay que permitir "Instalar apps desconocidas") o 'error: …'.
+  static Future<String> installApk(String path) async {
+    try {
+      return await _ch.invokeMethod<String>('installApk', {'path': path}) ?? 'error';
+    } catch (e) {
+      return 'error: $e';
+    }
+  }
+
   /// Abre una carpeta en el administrador de archivos (Explorador en Windows).
   static Future<bool> openFolder(String path) async {
     try {

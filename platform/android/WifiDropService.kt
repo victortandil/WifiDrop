@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 /**
  * Servicio en primer plano: mantiene vivo el proceso (y el motor de Flutter con el
@@ -68,6 +69,7 @@ class WifiDropService : Service() {
     }
 
     private var wifiLock: WifiManager.WifiLock? = null
+    private var cpuLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -95,6 +97,20 @@ class WifiDropService : Service() {
                 acquire()
             }
         }
+        // Con la pantalla apagada Android duerme la CPU: sin esto la app deja de anunciarse
+        // y de responder a los pocos segundos. Se puede desactivar (gasta algo más de batería).
+        val keepAwake = intent?.getBooleanExtra("keepAwake", true) ?: true
+        if (keepAwake) {
+            if (cpuLock == null) {
+                val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+                cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wifidrop:activo").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (cpuLock?.isHeld != true) cpuLock?.acquire()
+        } else {
+            cpuLock?.let { if (it.isHeld) it.release() }
+        }
         running = true
         // Si el sistema mata el proceso, no reiniciar el servicio solo (no habría app detrás).
         return START_NOT_STICKY
@@ -102,6 +118,8 @@ class WifiDropService : Service() {
 
     override fun onDestroy() {
         running = false
+        cpuLock?.let { if (it.isHeld) it.release() }
+        cpuLock = null
         wifiLock?.release()
         wifiLock = null
         super.onDestroy()

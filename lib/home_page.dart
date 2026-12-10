@@ -15,6 +15,7 @@ import 'thumbs.dart';
 import 'connect_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
+import 'android_bg.dart';
 import 'notifier.dart';
 import 'settings_page.dart';
 import 'state.dart';
@@ -61,6 +62,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.clipboardReceived.listen(_onClipboard));
     _subs.add(appState.captures.listen(_onCapture));
     _subs.add(appState.pairingRequests.listen(_showPairing));
+    if (Platform.isAndroid) WidgetsBinding.instance.addPostFrameCallback((_) => _askBattery());
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
     }
@@ -129,6 +131,34 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  /// Una sola vez: pedir que Android no restrinja a WiFiDrop con la pantalla apagada.
+  Future<void> _askBattery() async {
+    if (appState.askedBattery || !appState.backgroundMode) return;
+    if (await AndroidBackground.isIgnoringBattery()) return;
+    if (!mounted) return;
+    await appState.setAskedBattery();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.battery_charging_full_rounded, size: 44),
+        title: const Text('Que no se desconecte', textAlign: TextAlign.center),
+        content: Text(
+          'Con la pantalla apagada, Android limita a las apps para ahorrar batería y WiFiDrop deja de recibir. '
+          'En la ventana que sigue, tocá "Permitir".',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: kMuted),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ahora no')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continuar')),
+        ],
+      ),
+    );
+    if (ok == true) await AndroidBackground.requestIgnoreBattery();
   }
 
   // ---------- Emparejamiento ----------
