@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
@@ -8,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_page.dart';
 import 'compress.dart';
+import 'screenshot.dart';
 import 'thumbs.dart';
 import 'connect_page.dart';
 import 'inbox_page.dart';
@@ -56,6 +58,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.received.listen(_onReceived));
     _subs.add(appState.textReceived.listen(_onText));
     _subs.add(appState.clipboardReceived.listen(_onClipboard));
+    _subs.add(appState.captures.listen(_onCapture));
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
     }
@@ -124,6 +127,36 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  /// Captura hecha con el atajo: va al destino elegido, al único dispositivo conectado,
+  /// o queda lista para que elijas a quién (y se trae la ventana al frente).
+  Future<void> _onCapture(String path) async {
+    final file = await OutFile.fromPath(path);
+    final real = appState.peerList.where((p) => !p.web).toList();
+    String? target;
+    if (appState.captureTarget != null && appState.peers.containsKey(appState.captureTarget)) {
+      target = appState.captureTarget;
+    } else if (real.length == 1) {
+      target = real.first.id;
+    }
+    if (target != null) {
+      final name = appState.peers[target]!.name;
+      Notifier.show('📸 Captura', 'Enviando a $name');
+      await _sendFiles(target, [file]);
+    } else {
+      appState.setPendingShare(PendingShare([file], null));
+      Notifier.bringToFront();
+    }
+  }
+
+  Future<void> _captureAndSend(String targetId) async {
+    final path = await ScreenCapture.capture(hideWindow: true);
+    if (path == null) {
+      if (mounted) _toast(Icons.error_outline_rounded, 'No se pudo capturar la pantalla', error: true);
+      return;
+    }
+    await _sendFiles(targetId, [await OutFile.fromPath(path)]);
   }
 
   void _openChat(String id) {
@@ -373,6 +406,12 @@ class _HomePageState extends State<HomePage> {
         },
         versionNote: _versionNote(targetId),
         trustPeer: isAll || peer!.web ? null : peer,
+        onCapture: Platform.isWindows
+            ? () {
+                Navigator.pop(ctx);
+                _captureAndSend(targetId);
+              }
+            : null,
         onFolder: isDesktopPlatform
             ? () {
                 Navigator.pop(ctx);
@@ -787,12 +826,14 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onChat;
   final VoidCallback onClipboard;
   final VoidCallback? onFolder;
+  final VoidCallback? onCapture;
   final String? versionNote;
   final Peer? trustPeer;
 
   const _SendSheet({
     this.versionNote,
     this.trustPeer,
+    this.onCapture,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -834,7 +875,7 @@ class _SendSheet extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
           GridView.count(
-            crossAxisCount: onFolder == null ? 4 : 5,
+            crossAxisCount: 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 12,
@@ -850,6 +891,7 @@ class _SendSheet extends StatelessWidget {
                 child: BigAction(icon: Icons.forum_rounded, label: 'Chat', onTap: onChat),
               ),
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
+              if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
             ],
           ),
           if (versionNote != null) ...[

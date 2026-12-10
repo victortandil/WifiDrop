@@ -14,6 +14,7 @@ perms = [
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
     "android.permission.WAKE_LOCK",
+    "android.permission.RECORD_AUDIO",
 ]
 lines = "".join(
     f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in xml

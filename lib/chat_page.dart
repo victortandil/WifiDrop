@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'main.dart';
 import 'state.dart';
+import 'transfer.dart';
+import 'voice.dart';
 import 'widgets.dart';
 
 const _emojis = [
@@ -48,6 +53,12 @@ class _ChatPageState extends State<ChatPage> {
   bool _showEmoji = false;
   bool _hasText = false;
 
+  // Notas de voz
+  final VoiceRecorder _rec = VoiceRecorder();
+  bool _recording = false;
+  Timer? _recTick;
+  static const _maxRecordMs = 5 * 60 * 1000;
+
   String get id => widget.peerId;
 
   @override
@@ -66,6 +77,9 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     appState.openChat = null;
+    _recTick?.cancel();
+    if (_recording) _rec.cancel();
+    _rec.dispose();
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
@@ -75,6 +89,7 @@ class _ChatPageState extends State<ChatPage> {
       id == 'all' ? appState.peerList : [if (appState.peers[id] != null) appState.peers[id]!];
 
   Future<void> _deliver(ChatMessage m) async {
+    if (m.isVoice) return _deliverVoice(m);
     appState.setMsgStatus(m, MsgStatus.sending);
     final targets = _targets();
     if (targets.isEmpty) {
@@ -82,6 +97,66 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     final res = await Future.wait(targets.map((p) => client.sendText(p, m.text)));
+    appState.setMsgStatus(m, res.every((r) => r) ? MsgStatus.sent : MsgStatus.failed);
+  }
+
+  // ---------- Notas de voz ----------
+  Future<void> _startRecording() async {
+    final ok = await _rec.start(appState.voiceDir);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo usar el micrófono (revisá el permiso)')));
+      return;
+    }
+    setState(() => _recording = true);
+    _recTick = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted) return;
+      if (_rec.elapsedMs >= _maxRecordMs) {
+        _stopRecording(send: true);
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  Future<void> _stopRecording({required bool send}) async {
+    _recTick?.cancel();
+    if (!send) {
+      await _rec.cancel();
+      if (mounted) setState(() => _recording = false);
+      return;
+    }
+    final r = await _rec.stop();
+    if (mounted) setState(() => _recording = false);
+    if (r == null) return;
+    final (path, ms) = r;
+    if (ms < 700) {
+      File(path).delete().catchError((_) => File(path)); // demasiado corta: se descarta
+      return;
+    }
+    _deliverVoice(appState.addOutgoingVoice(id, path, ms));
+  }
+
+  Future<void> _deliverVoice(ChatMessage m) async {
+    appState.setMsgStatus(m, MsgStatus.sending);
+    final targets = _targets();
+    final f = File(m.audio!);
+    if (targets.isEmpty || !await f.exists()) {
+      appState.setMsgStatus(m, MsgStatus.failed);
+      return;
+    }
+    final ext = m.audio!.split('.').last;
+    final out = OutFile(m.audio!, 'Nota de voz.$ext', await f.length());
+    final res = await Future.wait(targets.map((p) async {
+      if (p.web) {
+        appState.offerWebFile(p, out.path, out.name, out.size);
+        return true;
+      }
+      // Versión vieja sin notas de voz: le llega como archivo común
+      final r = await client.sendFiles(p, [out], voiceMs: p.has('voice') ? m.ms : null);
+      return r == SendResult.ok;
+    }));
     appState.setMsgStatus(m, res.every((r) => r) ? MsgStatus.sent : MsgStatus.failed);
   }
 
@@ -119,16 +194,17 @@ class _ChatPageState extends State<ChatPage> {
       (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Row(children: [
-          Expanded(
-            child: BigAction(
-              icon: Icons.copy_rounded,
-              label: 'Copiar',
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: m.text));
-                Navigator.pop(ctx);
-              },
+          if (!m.isVoice)
+            Expanded(
+              child: BigAction(
+                icon: Icons.copy_rounded,
+                label: 'Copiar',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: m.text));
+                  Navigator.pop(ctx);
+                },
+              ),
             ),
-          ),
           if (m.mine && m.status == MsgStatus.failed) ...[
             const SizedBox(width: 14),
             Expanded(
@@ -183,8 +259,8 @@ class _ChatPageState extends State<ChatPage> {
 
   // ---------- UI ----------
   Widget _bubble(ChatMessage m) {
-    final big = _onlyEmoji(m.text);
-    final url = _urlRe.firstMatch(m.text)?.group(0);
+    final big = !m.isVoice && _onlyEmoji(m.text);
+    final url = m.isVoice ? null : _urlRe.firstMatch(m.text)?.group(0);
     final fg = m.mine ? const Color(0xFF0B1220) : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       Text(_hm(m.at), style: TextStyle(fontSize: 11, color: big ? kMuted : fg.withValues(alpha: .65))),
@@ -223,7 +299,9 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: Text(m.text, style: TextStyle(color: fg, fontSize: 16, height: 1.3)),
+            child: m.isVoice
+                ? VoiceBubbleContent(m: m, fg: fg)
+                : Text(m.text, style: TextStyle(color: fg, fontSize: 16, height: 1.3)),
           ),
           if (url != null)
             Padding(
@@ -320,6 +398,35 @@ class _ChatPageState extends State<ChatPage> {
               ),
       ),
     );
+    if (_recording) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+        child: Row(children: [
+          IconButton(
+            tooltip: 'Descartar',
+            onPressed: () => _stopRecording(send: false),
+            icon: Icon(Icons.delete_outline_rounded, color: kDanger, size: 30),
+          ),
+          Expanded(
+            child: Container(
+              height: 54,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(color: kCard.withValues(alpha: .9), borderRadius: BorderRadius.circular(27)),
+              child: Row(children: [
+                const RecordingDot(),
+                const SizedBox(width: 12),
+                Text(fmtMs(_rec.elapsedMs),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                const Spacer(),
+                Icon(Icons.mic_rounded, color: kMuted),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: () => _stopRecording(send: true)),
+        ]),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -330,7 +437,10 @@ class _ChatPageState extends State<ChatPage> {
               : field,
         ),
         const SizedBox(width: 8),
-        GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: _hasText ? _send : null),
+        // Sin texto: micrófono para grabar una nota de voz
+        _hasText
+            ? GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: _send)
+            : GradientButton(icon: Icons.mic_rounded, size: 54, iconSize: 28, onTap: _startRecording),
       ]),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'android_bg.dart';
 import 'main.dart';
+import 'screenshot.dart';
 import 'version.dart';
 import 'widgets.dart';
 
@@ -153,6 +154,46 @@ class _SettingsPageState extends State<SettingsPage> {
                     _squareButton(Icons.restart_alt_rounded, 'Predeterminada', isDefault ? null : appState.resetSaveDir),
                   ]),
                 ]),
+
+                // Captura rápida (solo Windows)
+                if (Platform.isWindows)
+                  _section(Icons.screenshot_monitor_rounded, 'Captura rápida', [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.keyboard_rounded, size: 30),
+                      title: Text('Atajo ${ScreenCapture.shortcutLabel}'),
+                      subtitle: Text('Captura la pantalla y la envía, aunque WiFiDrop esté minimizado',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.captureHotkey,
+                      onChanged: (v) async {
+                        await appState.setCaptureHotkey(v);
+                        await ScreenCapture.setHotkey(v, () async {
+                          final path = await ScreenCapture.capture();
+                          if (path != null) appState.emitCapture(path);
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      Icon(Icons.send_rounded, color: kMuted),
+                      const SizedBox(width: 12),
+                      const Text('Enviar a'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButton<String?>(
+                          isExpanded: true,
+                          value: appState.peers.containsKey(appState.captureTarget) ? appState.captureTarget : null,
+                          items: [
+                            const DropdownMenuItem<String?>(
+                                value: null, child: Text('Automático (el único conectado, si no pregunta)')),
+                            for (final p in appState.peerList.where((p) => !p.web))
+                              DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+                          ],
+                          onChanged: appState.setCaptureTarget,
+                        ),
+                      ),
+                    ]),
+                  ]),
 
                 // Dispositivos de confianza
                 _section(Icons.verified_user_rounded, 'Dispositivos de confianza', [

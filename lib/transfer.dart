@@ -122,6 +122,8 @@ class _Session {
   int received = 0;
   int done = 0;
   bool cancelled = false;
+  /// Si es una nota de voz: su duración (va al chat, no a la bandeja).
+  int? voiceMs;
   /// Carpeta raíz original → nombre final en disco (por si ya existía una igual).
   final Map<String, String> roots = {};
   /// Carpetas raíz recibidas en esta sesión (para una sola entrada en la bandeja).
@@ -273,11 +275,15 @@ class TransferServer {
         }).toList();
         if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
         final tid = '${body['tid'] ?? _randomId()}';
+        final voice = body['voice'];
+        final voiceMs = voice is Map ? (voice['ms'] as num?)?.toInt() : null;
+        final isVoice = voiceMs != null && files.length == 1 && files.first.size < 20 * 1024 * 1024;
         final r = IncomingRequest(from, files);
         _pending[tid] = r;
         bool ok;
         try {
-          ok = state.autoAccept ||
+          ok = isVoice || // las notas de voz van directo al chat
+              state.autoAccept ||
               state.isTrusted(from.id) ||
               await state.askIncoming(r).timeout(const Duration(seconds: 90), onTimeout: () {
                 r.decide(false);
@@ -295,7 +301,7 @@ class TransferServer {
             total: total,
             label: files.length == 1 ? files.first.name : '${files.length} archivos',
             files: files.length);
-        final session = _Session(from, files, t);
+        final session = _Session(from, files, t)..voiceMs = isVoice ? voiceMs : null;
         // Si ya existe una carpeta con el mismo nombre, usar "Nombre (1)", etc.
         for (final root in {for (final f in files) if (f.dirs.isNotEmpty) f.dirs.first}) {
           var name = root;
@@ -338,7 +344,7 @@ class TransferServer {
         }
         var file = s.out[idx];
         if (file == null) {
-          var dir = state.saveDir;
+          var dir = s.voiceMs != null ? state.voiceDir : state.saveDir;
           if (meta.dirs.isNotEmpty) {
             final parts = [s.roots[meta.dirs.first] ?? meta.dirs.first, ...meta.dirs.skip(1)];
             dir = Directory([state.saveDir.path, ...parts].join(Platform.pathSeparator));
@@ -377,7 +383,9 @@ class TransferServer {
         }
         s.finished.add(idx);
         final len = await file.length();
-        if (meta.dirs.isEmpty) {
+        if (s.voiceMs != null) {
+          state.receiveVoice(s.from, file.path, s.voiceMs!);
+        } else if (meta.dirs.isEmpty) {
           state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, len));
         } else {
           final root = s.roots[meta.dirs.first] ?? meta.dirs.first;
@@ -573,7 +581,7 @@ class TransferClient {
     }
   }
 
-  Future<SendResult> sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs}) async {
+  Future<SendResult> sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs, int? voiceMs}) async {
     if (p.web) {
       for (final f in files) {
         state.offerWebFile(p, f.path, f.name, f.size);
@@ -606,6 +614,7 @@ class TransferClient {
         'files': [
           for (final f in files) {'name': f.name, 'size': f.size, if (f.rel != null) 'path': f.rel},
         ],
+        if (voiceMs != null) 'voice': {'ms': voiceMs},
         if (thumbs != null && thumbs.isNotEmpty && p.has('preview'))
           'thumbs': {for (final e in thumbs.entries) '${e.key}': e.value},
       })));

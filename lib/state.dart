@@ -178,11 +178,26 @@ class ChatMessage {
   final bool mine;
   final DateTime at;
   MsgStatus status;
-  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent}) : at = at ?? DateTime.now();
+  /// Nota de voz: ruta del audio y duración en milisegundos.
+  final String? audio;
+  final int? ms;
+  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent, this.audio, this.ms})
+      : at = at ?? DateTime.now();
 
-  Map<String, dynamic> toJson() => {'t': text, 'm': mine, 'at': at.millisecondsSinceEpoch, 's': status.index};
+  bool get isVoice => audio != null;
+
+  Map<String, dynamic> toJson() => {
+        't': text,
+        'm': mine,
+        'at': at.millisecondsSinceEpoch,
+        's': status.index,
+        if (audio != null) 'a': audio,
+        if (ms != null) 'ms': ms,
+      };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         '${j['t']}',
+        audio: j['a'] as String?,
+        ms: (j['ms'] as num?)?.toInt(),
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
         // un mensaje que quedó "enviando" al cerrar la app, se marca como fallido
@@ -405,6 +420,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Captura rápida (Windows) ----------
+  bool captureHotkey = true;
+  String? captureTarget; // id del dispositivo al que van las capturas (null = automático)
+  final _captures = StreamController<String>.broadcast();
+  /// Capturas hechas con el atajo, para que la pantalla principal las envíe.
+  Stream<String> get captures => _captures.stream;
+  void emitCapture(String path) => _captures.add(path);
+
+  Future<void> setCaptureHotkey(bool v) async {
+    captureHotkey = v;
+    await _prefs.setBool('captureHotkey', v);
+    notifyListeners();
+  }
+
+  Future<void> setCaptureTarget(String? id) async {
+    captureTarget = id;
+    if (id == null) {
+      await _prefs.remove('captureTarget');
+    } else {
+      await _prefs.setString('captureTarget', id);
+    }
+    notifyListeners();
+  }
+
   // ---------- Dispositivos de confianza ----------
   /// id → nombre. Sus envíos se aceptan sin preguntar.
   Map<String, String> trusted = {};
@@ -550,11 +589,15 @@ class AppState extends ChangeNotifier {
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
     manualHosts = _prefs.getStringList('manualHosts') ?? [];
     compressMedia = _prefs.getBool('compressMedia') ?? false;
+    captureHotkey = _prefs.getBool('captureHotkey') ?? true;
+    captureTarget = _prefs.getString('captureTarget');
     try {
       final t = _prefs.getString('trusted');
       if (t != null) trusted = Map<String, String>.from(jsonDecode(t) as Map);
     } catch (_) {}
     await _loadHistory();
+    voiceDir = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}voz');
+    await voiceDir.create(recursive: true);
     await _loadChats();
     await _loadSent();
   }
@@ -668,6 +711,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Notas de voz ----------
+  late Directory voiceDir;
+
+  void receiveVoice(Peer from, String path, int ms) {
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    _remember(from.id);
+    _push(from.id, ChatMessage('🎤 Nota de voz', mine: false, audio: path, ms: ms));
+    if (openChat != from.id) {
+      chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;
+      _textIn.add(from);
+    }
+    _saveChats();
+    notifyListeners();
+  }
+
+  ChatMessage addOutgoingVoice(String id, String path, int ms) {
+    _remember(id);
+    final m = ChatMessage('🎤 Nota de voz', mine: true, status: MsgStatus.sending, audio: path, ms: ms);
+    _push(id, m);
+    _saveChats();
+    notifyListeners();
+    return m;
+  }
+
   ChatMessage addOutgoing(String id, String text) {
     _remember(id);
     final m = ChatMessage(text, mine: true, status: MsgStatus.sending);
@@ -685,6 +752,7 @@ class AppState extends ChangeNotifier {
 
   void deleteMessage(String id, ChatMessage m) {
     chats[id]?.remove(m);
+    if (m.audio != null) File(m.audio!).delete().catchError((_) => File(m.audio!));
     _saveChats();
     notifyListeners();
   }

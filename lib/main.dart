@@ -6,6 +6,7 @@ import 'android_bg.dart';
 import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
+import 'screenshot.dart';
 import 'share_intent.dart';
 import 'single_instance.dart';
 import 'state.dart';
@@ -48,6 +49,11 @@ Future<void> main(List<String> args) async {
   if (appState.backgroundMode) await AndroidBackground.setEnabled(true);
   appState.focusRequests.listen((_) => Notifier.bringToFront());
   if (Platform.isWindows && args.isNotEmpty) await appState.openPaths(args);
+  // Atajo global de captura de pantalla (Windows)
+  await ScreenCapture.setHotkey(appState.captureHotkey, () async {
+    final path = await ScreenCapture.capture();
+    if (path != null) appState.emitCapture(path);
+  });
   runApp(const WiFiDropApp());
   Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }
