@@ -7,18 +7,50 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'state.dart';
 
-/// Archivo a enviar.
+/// Archivo a enviar. [rel] es la ruta relativa cuando viene de una carpeta ("Fotos/2024/a.jpg").
 class OutFile {
   final String path;
   final String name;
   final int size;
-  OutFile(this.path, this.name, this.size);
+  final String? rel;
+  OutFile(this.path, this.name, this.size, {this.rel});
 
   static Future<OutFile> fromPath(String path, {String? name}) async {
     final f = File(path);
     final n = name ?? path.split(RegExp(r'[\\/]')).last;
     return OutFile(path, n, await f.length());
   }
+}
+
+/// Convierte rutas (archivos y/o carpetas) en la lista de archivos a enviar.
+/// Las carpetas se recorren completas y conservan su estructura.
+Future<List<OutFile>> expandPaths(List<String> paths) async {
+  final out = <OutFile>[];
+  final sep = RegExp(r'[\\/]');
+  for (final raw in paths) {
+    final path = raw.replaceAll(RegExp(r'[\\/]+$'), '');
+    try {
+      final type = await FileSystemEntity.type(path);
+      if (type == FileSystemEntityType.file) {
+        out.add(await OutFile.fromPath(path));
+      } else if (type == FileSystemEntityType.directory) {
+        final root = path.split(sep).last;
+        await for (final e in Directory(path).list(recursive: true, followLinks: false)) {
+          if (e is! File) continue;
+          final sub = e.path.substring(path.length).replaceAll(RegExp(r'^[\\/]+'), '').replaceAll('\\', '/');
+          out.add(OutFile(e.path, e.path.split(sep).last, await e.length(), rel: '$root/$sub'));
+        }
+      }
+    } catch (_) {}
+  }
+  return out;
+}
+
+/// Etiqueta corta para una lista de archivos (nombre, "N archivos" o "📁 Carpeta").
+String filesLabel(List<OutFile> files) {
+  final roots = {for (final f in files) if (f.rel != null) f.rel!.split('/').first};
+  if (roots.length == 1 && files.every((f) => f.rel != null)) return '📁 ${roots.first}';
+  return files.length == 1 ? files.first.name : '${files.length} archivos';
 }
 
 enum SendResult { ok, rejected, failed, cancelled }
@@ -88,6 +120,10 @@ class _Session {
   int received = 0;
   int done = 0;
   bool cancelled = false;
+  /// Carpeta raíz original → nombre final en disco (por si ya existía una igual).
+  final Map<String, String> roots = {};
+  /// Carpetas raíz recibidas en esta sesión (para una sola entrada en la bandeja).
+  final Map<String, int> rootSizes = {};
   _Session(this.from, this.files, this.transfer) : total = files.fold(0, (a, f) => a + f.size);
 }
 
@@ -186,9 +222,16 @@ class TransferServer {
       if (req.method == 'POST' && path == '/api/ask') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final from = _peerFrom(body['from'], req);
-        final files = (body['files'] as List)
-            .map((f) => IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt()))
-            .toList();
+        final files = (body['files'] as List).map((f) {
+          final rel = f['path'] as String?;
+          final dirs = rel == null
+              ? <String>[]
+              : (rel.split('/')..removeLast())
+                  .where((d) => d.isNotEmpty && d != '.' && d != '..')
+                  .map(_sanitize)
+                  .toList();
+          return IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt(), dirs: dirs);
+        }).toList();
         if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
         final tid = '${body['tid'] ?? _randomId()}';
         final r = IncomingRequest(from, files);
@@ -213,6 +256,16 @@ class TransferServer {
             label: files.length == 1 ? files.first.name : '${files.length} archivos',
             files: files.length);
         final session = _Session(from, files, t);
+        // Si ya existe una carpeta con el mismo nombre, usar "Nombre (1)", etc.
+        for (final root in {for (final f in files) if (f.dirs.isNotEmpty) f.dirs.first}) {
+          var name = root;
+          var i = 1;
+          while (await Directory('${state.saveDir.path}${Platform.pathSeparator}$name').exists()) {
+            name = '$root ($i)';
+            i++;
+          }
+          session.roots[root] = name;
+        }
         _sessions[sid] = session;
         t.onCancel = (notifyPeer) {
           session.cancelled = true;
@@ -228,7 +281,13 @@ class TransferServer {
         final s = _sessions[sid];
         if (s == null || idx < 0 || idx >= s.files.length) return await _json(req, 403, {'error': 'session'});
         final meta = s.files[idx];
-        final file = await _uniqueFile(state.saveDir, meta.name);
+        var dir = state.saveDir;
+        if (meta.dirs.isNotEmpty) {
+          final parts = [s.roots[meta.dirs.first] ?? meta.dirs.first, ...meta.dirs.skip(1)];
+          dir = Directory([state.saveDir.path, ...parts].join(Platform.pathSeparator));
+          await dir.create(recursive: true);
+        }
+        final file = await _uniqueFile(dir, meta.name);
         final sink = file.openWrite();
         var ok = false;
         try {
@@ -250,10 +309,21 @@ class TransferServer {
             state.endTransfer(s.transfer);
           }
         }
-        state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, await file.length()));
+        final len = await file.length();
+        if (meta.dirs.isEmpty) {
+          state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, len));
+        } else {
+          final root = s.roots[meta.dirs.first] ?? meta.dirs.first;
+          s.rootSizes[root] = (s.rootSizes[root] ?? 0) + len;
+        }
         if (++s.done >= s.files.length) {
           _sessions.remove(sid);
           state.endTransfer(s.transfer);
+          // Una sola entrada en la bandeja por cada carpeta recibida
+          for (final e in s.rootSizes.entries) {
+            final path = '${state.saveDir.path}${Platform.pathSeparator}${e.key}';
+            state.addInbox(InboxItem.file(s.from, path, e.key, e.value, folder: true));
+          }
         }
         return await _json(req, 200, {'ok': true});
       }
@@ -305,6 +375,16 @@ class TransferServer {
         if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
         state.receiveClipboard(_peerFrom(body['from'], req), text);
         return await _json(req, 200, {'ok': true});
+      }
+
+      // ----- Solo desde esta misma PC (otra instancia de WiFiDrop) -----
+      if (path.startsWith('/api/local/')) {
+        if (req.connectionInfo?.remoteAddress.isLoopback != true) return await _json(req, 403, {'error': 'local'});
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final paths = [for (final p in (body['paths'] as List? ?? const [])) '$p'];
+        await state.openPaths(paths);
+        if (paths.isEmpty) state.requestFocus();
+        return await _json(req, 200, {'app': 'wifidrop'});
       }
 
       if (req.method == 'POST' && path == '/api/cancel') {
@@ -409,7 +489,7 @@ class TransferClient {
         id: tid,
         sending: true,
         total: total,
-        label: files.length == 1 ? files.first.name : '${files.length} archivos',
+        label: filesLabel(files),
         files: files.length,
         waiting: true);
     HttpClientRequest? current;
@@ -426,7 +506,9 @@ class TransferClient {
       ask.add(utf8.encode(jsonEncode({
         'from': state.me.toJson(),
         'tid': tid,
-        'files': [for (final f in files) {'name': f.name, 'size': f.size}],
+        'files': [
+          for (final f in files) {'name': f.name, 'size': f.size, if (f.rel != null) 'path': f.rel},
+        ],
       })));
       final res = await ask.close();
       final body = await utf8.decoder.bind(res).join();

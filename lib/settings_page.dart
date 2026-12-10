@@ -7,7 +7,7 @@ import 'android_bg.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '0.9.0';
+const appVersion = '1.0.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
@@ -174,6 +174,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: Text('Sin preguntar ✓ / ✗', style: TextStyle(color: kMuted)),
                     value: appState.autoAccept,
                     onChanged: appState.setAutoAccept,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.compress_rounded, size: 30),
+                    title: const Text('Comprimir fotos y videos al enviar'),
+                    subtitle: Text(
+                        Platform.isAndroid
+                            ? 'Fotos hasta 2048 px · Videos a 720p'
+                            : 'Fotos hasta 2048 px (los videos se envían originales)',
+                        style: TextStyle(color: kMuted)),
+                    value: appState.compressMedia,
+                    onChanged: appState.setCompressMedia,
                   ),
                   if (Platform.isAndroid)
                     SwitchListTile(

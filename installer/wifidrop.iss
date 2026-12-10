@@ -37,6 +37,18 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignore
 [Icons]
 Name: "{autoprograms}\WiFiDrop"; Filename: "{app}\wifidrop.exe"
 Name: "{autodesktop}\WiFiDrop"; Filename: "{app}\wifidrop.exe"; Tasks: desktopicon
+; Menú "Enviar a" del Explorador (admite varios archivos a la vez)
+Name: "{usersendto}\WiFiDrop"; Filename: "{app}\wifidrop.exe"
+
+[Registry]
+; Clic derecho -> "Enviar con WiFiDrop" en archivos y carpetas
+; (en Windows 11 aparece dentro de "Mostrar más opciones")
+Root: HKA; Subkey: "Software\Classes\*\shell\WiFiDrop"; ValueType: string; ValueName: ""; ValueData: "Enviar con WiFiDrop"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\*\shell\WiFiDrop"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\wifidrop.exe"
+Root: HKA; Subkey: "Software\Classes\*\shell\WiFiDrop\command"; ValueType: string; ValueName: ""; ValueData: """{app}\wifidrop.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Directory\shell\WiFiDrop"; ValueType: string; ValueName: ""; ValueData: "Enviar con WiFiDrop"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Directory\shell\WiFiDrop"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\wifidrop.exe"
+Root: HKA; Subkey: "Software\Classes\Directory\shell\WiFiDrop\command"; ValueType: string; ValueName: ""; ValueData: """{app}\wifidrop.exe"" ""%1"""
 
 [Run]
 ; Permitir que otros dispositivos de la red lleguen a WiFiDrop (descubrimiento UDP + transferencias TCP).

@@ -7,6 +7,7 @@ import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
 import 'share_intent.dart';
+import 'single_instance.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'widgets.dart';
@@ -24,7 +25,9 @@ DeviceType detectType() {
   return shortest >= 600 ? DeviceType.tablet : DeviceType.phone;
 }
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  // Windows: si WiFiDrop ya está abierto, pasarle los archivos y salir.
+  if (await SingleInstance.handOff(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
   appState = AppState();
   await appState.init(detectType());
@@ -42,6 +45,8 @@ Future<void> main() async {
   await Notifier.init();
   AndroidBackground.watch(appState);
   if (appState.backgroundMode) await AndroidBackground.setEnabled(true);
+  appState.focusRequests.listen((_) => Notifier.bringToFront());
+  if (Platform.isWindows && args.isNotEmpty) await appState.openPaths(args);
   runApp(const WiFiDropApp());
 }
 

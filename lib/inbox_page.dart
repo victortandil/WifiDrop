@@ -42,10 +42,21 @@ class InboxPage extends StatelessWidget {
     if (Platform.isWindows) Process.run('explorer', ['/select,', path]);
   }
 
+  Future<void> _openItem(BuildContext context, InboxItem it) async {
+    if (!it.folder) return _open(context, it.path!);
+    if (Platform.isWindows) {
+      await Process.run('explorer', [it.path!]);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Guardada en ${it.path}')));
+    }
+  }
+
   Widget _thumb(InboxItem it) {
     Widget child;
     if (it.isText) {
       child = Icon(Icons.chat_bubble_rounded, color: kAccent, size: 30);
+    } else if (it.folder) {
+      child = const GradientIcon(Icons.folder_rounded, size: 32);
     } else if (_images.any((e) => it.name!.toLowerCase().endsWith(e))) {
       child = Image.file(File(it.path!), fit: BoxFit.cover, cacheWidth: 180,
           errorBuilder: (_, __, ___) => Icon(Icons.image_rounded, color: kAccent, size: 30));
@@ -111,7 +122,7 @@ class InboxPage extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: kGlassBorder)),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
-                      onTap: it.isText ? null : () => _open(context, it.path!),
+                      onTap: it.isText ? null : () => _openItem(context, it),
                       onLongPress: it.isText ? null : () => _showFolder(it.path!),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
@@ -133,7 +144,7 @@ class InboxPage extends StatelessWidget {
                           const SizedBox(width: 8),
                           it.isText
                               ? _CopyButton(text: it.text!, builder: _actionButton)
-                              : _actionButton(Icons.open_in_new_rounded, () => _open(context, it.path!)),
+                              : _actionButton(it.folder ? Icons.folder_open_rounded : Icons.open_in_new_rounded, () => _openItem(context, it)),
                         ]),
                       ),
                     ),

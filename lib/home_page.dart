@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'chat_page.dart';
+import 'compress.dart';
 import 'connect_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
@@ -141,6 +142,24 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _sendFiles(String targetId, List<OutFile> files) async {
     if (files.isEmpty) return;
+    if (appState.compressMedia && files.any(MediaCompressor.canCompress)) {
+      final t = appState.startTransfer(appState.me,
+          id: 'cmp-${DateTime.now().microsecondsSinceEpoch}',
+          sending: true,
+          total: 1,
+          label: 'Comprimiendo',
+          waiting: true);
+      try {
+        files = await MediaCompressor.compressAll(
+          files,
+          cancelled: () => t.cancelled,
+          onProgress: (d, n) => appState.setWaitingText(t, 'Comprimiendo ${d + 1 > n ? n : d + 1} de $n…'),
+        );
+      } finally {
+        appState.endTransfer(t);
+      }
+      if (t.cancelled) return;
+    }
     final targets = _targets(targetId);
     final results = await Future.wait(targets.map((p) => client.sendFiles(p, files)));
     if (!mounted) return;
@@ -178,6 +197,17 @@ class _HomePageState extends State<HomePage> {
     await _sendFiles(targetId, files);
   }
 
+  Future<void> _pickFolder(String targetId) async {
+    final dir = await FilePicker.getDirectoryPath();
+    if (dir == null) return;
+    final files = await expandPaths([dir]);
+    if (files.isEmpty) {
+      if (mounted) _toast(Icons.folder_off_rounded, 'La carpeta está vacía', error: true);
+      return;
+    }
+    await _sendFiles(targetId, files);
+  }
+
   void _openSheet(String targetId) {
     final isAll = targetId == 'all';
     final peer = appState.peers[targetId];
@@ -204,6 +234,12 @@ class _HomePageState extends State<HomePage> {
           Navigator.pop(ctx);
           _sendClipboard(targetId);
         },
+        onFolder: isDesktopPlatform
+            ? () {
+                Navigator.pop(ctx);
+                _pickFolder(targetId);
+              }
+            : null,
       ),
     );
   }
@@ -333,13 +369,8 @@ class _HomePageState extends State<HomePage> {
       onDragExited: (_) => setState(() => _dragOver = null),
       onDragDone: (d) async {
         setState(() => _dragOver = null);
-        final files = <OutFile>[];
-        for (final f in d.files) {
-          try {
-            if (await FileSystemEntity.isFile(f.path)) files.add(await OutFile.fromPath(f.path, name: f.name));
-          } catch (_) {}
-        }
-        await _sendFiles(id, files);
+        // Admite archivos y carpetas completas
+        await _sendFiles(id, await expandPaths([for (final f in d.files) f.path]));
       },
       child: tile,
     );
@@ -461,9 +492,11 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onMedia;
   final VoidCallback onChat;
   final VoidCallback onClipboard;
+  final VoidCallback? onFolder;
 
   const _SendSheet({
     required this.onClipboard,
+    this.onFolder,
     required this.name,
     required this.id,
     required this.type,
@@ -487,13 +520,14 @@ class _SendSheet extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
           GridView.count(
-            crossAxisCount: 4,
+            crossAxisCount: onFolder == null ? 4 : 5,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             children: [
               BigAction(icon: Icons.upload_file_rounded, label: 'Archivo', onTap: onFile),
+              if (onFolder != null) BigAction(icon: Icons.drive_folder_upload_rounded, label: 'Carpeta', onTap: onFolder!),
               BigAction(icon: Icons.photo_library_rounded, label: 'Foto/Video', onTap: onMedia),
               Badge(
                 isLabelVisible: unread > 0,
@@ -531,6 +565,8 @@ class _IncomingDialogState extends State<_IncomingDialog> {
   Widget build(BuildContext context) {
     final r = widget.request;
     final first = r.files.first;
+    final roots = {for (final f in r.files) if (f.dirs.isNotEmpty) f.dirs.first};
+    final isFolder = roots.length == 1 && r.files.every((f) => f.dirs.isNotEmpty);
     return Dialog(
       backgroundColor: kCard,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
@@ -547,13 +583,13 @@ class _IncomingDialogState extends State<_IncomingDialog> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: kCard2, borderRadius: BorderRadius.circular(16)),
               child: Row(children: [
-                Icon(Icons.insert_drive_file_rounded, color: kAccent, size: 36),
+                GradientIcon(isFolder ? Icons.folder_rounded : Icons.insert_drive_file_rounded, size: 36),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(r.files.length == 1 ? first.name : '${r.files.length} archivos',
+                    Text(isFolder ? roots.first : (r.files.length == 1 ? first.name : '${r.files.length} archivos'),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(fmtSize(r.totalSize), style: TextStyle(color: kMuted, fontSize: 13)),
+                    Text(isFolder ? '${r.files.length} archivos · ${fmtSize(r.totalSize)}' : fmtSize(r.totalSize), style: TextStyle(color: kMuted, fontSize: 13)),
                   ]),
                 ),
               ]),

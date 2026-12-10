@@ -75,8 +75,11 @@ class InboxItem {
       : path = null,
         name = null,
         size = 0,
+        folder = false,
         at = at ?? DateTime.now();
-  InboxItem.file(this.from, String this.path, String this.name, this.size, {DateTime? at})
+  final bool folder;
+
+  InboxItem.file(this.from, String this.path, String this.name, this.size, {DateTime? at, this.folder = false})
       : text = null,
         at = at ?? DateTime.now();
 
@@ -88,6 +91,7 @@ class InboxItem {
         'path': path,
         'name': name,
         'size': size,
+        'folder': folder,
         'at': at.millisecondsSinceEpoch,
       };
 
@@ -96,8 +100,9 @@ class InboxItem {
     final at = DateTime.fromMillisecondsSinceEpoch((m['at'] as num).toInt());
     if (m['text'] != null) return InboxItem.text(from, '${m['text']}', at: at);
     final path = m['path'] as String?;
-    if (path == null || !File(path).existsSync()) return null; // el archivo fue borrado
-    return InboxItem.file(from, path, '${m['name']}', (m['size'] as num).toInt(), at: at);
+    final folder = m['folder'] == true;
+    if (path == null || !(folder ? Directory(path).existsSync() : File(path).existsSync())) return null; // fue borrado
+    return InboxItem.file(from, path, '${m['name']}', (m['size'] as num).toInt(), at: at, folder: folder);
   }
 }
 
@@ -110,6 +115,7 @@ class Transfer {
   final String label;
   final int files;
   bool waiting; // esperando que el otro acepte
+  String waitingText = 'Esperando ✓';
   bool cancelled = false;
   /// Qué hacer al cancelar; notifyPeer = avisarle al otro dispositivo.
   void Function(bool notifyPeer)? onCancel;
@@ -201,7 +207,9 @@ class JsonStore {
 class IncomingFile {
   final String name;
   final int size;
-  IncomingFile(this.name, this.size);
+  /// Subcarpetas donde va el archivo (vacío = suelto).
+  final List<String> dirs;
+  IncomingFile(this.name, this.size, {this.dirs = const []});
 }
 
 /// Pedido de envío entrante que el usuario debe aceptar o rechazar.
@@ -326,6 +334,7 @@ class AppState extends ChangeNotifier {
   bool autoAccept = false;
   String themeMode = 'system'; // system | light | dark
   bool backgroundMode = true; // Android: seguir recibiendo con la app cerrada
+  bool compressMedia = false; // comprimir fotos/videos antes de enviar
   late String defaultSaveDir;
 
   /// Contenido compartido desde otra app (Android) esperando que elijas destino.
@@ -336,6 +345,26 @@ class AppState extends ChangeNotifier {
     shareLoading = v;
     notifyListeners();
   }
+
+  final _focus = StreamController<void>.broadcast();
+  /// Pide traer la ventana al frente (por ejemplo, al usar "Enviar con WiFiDrop").
+  Stream<void> get focusRequests => _focus.stream;
+  DateTime _lastOpen = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Archivos/carpetas abiertos desde Windows (clic derecho o "Enviar a").
+  /// Si llegan varios seguidos (selección múltiple), se juntan en un solo envío.
+  Future<void> openPaths(List<String> paths) async {
+    if (paths.isEmpty) return;
+    final files = await expandPaths(paths);
+    final now = DateTime.now();
+    final prev = pendingShare;
+    final merge = prev != null && !prev.isText && now.difference(_lastOpen).inSeconds < 3;
+    _lastOpen = now;
+    if (files.isNotEmpty) setPendingShare(PendingShare(merge ? [...prev!.files, ...files] : files, null));
+    _focus.add(null);
+  }
+
+  void requestFocus() => _focus.add(null);
 
   void setPendingShare(PendingShare? p) {
     pendingShare = p;
@@ -366,6 +395,7 @@ class AppState extends ChangeNotifier {
     themeMode = _prefs.getString('themeMode') ?? 'system';
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
     manualHosts = _prefs.getStringList('manualHosts') ?? [];
+    compressMedia = _prefs.getBool('compressMedia') ?? false;
     await _loadHistory();
     await _loadChats();
   }
@@ -395,6 +425,12 @@ class AppState extends ChangeNotifier {
   Future<void> setBackgroundMode(bool v) async {
     backgroundMode = v;
     await _prefs.setBool('backgroundMode', v);
+    notifyListeners();
+  }
+
+  Future<void> setCompressMedia(bool v) async {
+    compressMedia = v;
+    await _prefs.setBool('compressMedia', v);
     notifyListeners();
   }
 
@@ -603,6 +639,11 @@ class AppState extends ChangeNotifier {
     transfers.add(t);
     notifyListeners();
     return t;
+  }
+
+  void setWaitingText(Transfer t, String text) {
+    t.waitingText = text;
+    notifyListeners();
   }
 
   void transferAccepted(Transfer t) {

@@ -277,7 +277,7 @@ class TransferCard extends StatelessWidget {
     final pct = (t.fraction * 100).floor();
     final eta = t.eta;
     final details = t.waiting
-        ? 'Esperando ✓'
+        ? t.waitingText
         : [
             '$pct%',
             '${fmtSize(t.done)} / ${fmtSize(t.total)}',

@@ -16,6 +16,19 @@ if [ "$P" = "android" ]; then
   mkdir -p "$(dirname "$DEST")"
   cp platform/android/MainActivity.kt "$DEST"
   cp platform/android/WifiDropService.kt "$(dirname "$DEST")/WifiDropService.kt"
+  cp platform/android/VideoCompressor.kt "$(dirname "$DEST")/VideoCompressor.kt"
+  # Media3 Transformer (compresión de video por hardware)
+  GRADLE=android/app/build.gradle.kts
+  if ! grep -q "media3-transformer" "$GRADLE"; then
+    cat >> "$GRADLE" <<'GR'
+
+dependencies {
+    implementation("androidx.media3:media3-transformer:1.8.0")
+    implementation("androidx.media3:media3-effect:1.8.0")
+    implementation("androidx.media3:media3-common:1.8.0")
+}
+GR
+  fi
   python3 tool/patch_manifest.py android/app/src/main/AndroidManifest.xml
 fi
 

@@ -105,6 +105,19 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(true)
                 }
+                "compressVideo" -> {
+                    val input = call.argument<String>("input")
+                    val output = call.argument<String>("output")
+                    if (input == null || output == null) {
+                        result.success(null)
+                    } else {
+                        runOnUiThread {
+                            VideoCompressor.compress(applicationContext, input, output) { path ->
+                                runOnUiThread { result.success(path) }
+                            }
+                        }
+                    }
+                }
                 "takeLink" -> {
                     result.success(pendingLink)
                     pendingLink = null
