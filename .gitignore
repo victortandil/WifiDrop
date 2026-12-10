@@ -1,0 +1,17 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+*.iml
+.idea/
+# Carpetas de plataforma: se generan en la compilación (tool/prepare.sh)
+/android/
+/windows/
+/ios/
+/macos/
+/linux/
+/web/
+/test/
+node_modules/

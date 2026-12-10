@@ -1,0 +1,71 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: bash tool/prepare.sh android
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk WiFiDrop-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: WiFiDrop-android.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash tool/prepare.sh windows
+        shell: bash
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Empaquetar
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath WiFiDrop-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: WiFiDrop-windows.zip
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publicar versión "ultima"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete ultima --yes --cleanup-tag || true
+          gh release create ultima WiFiDrop-android.apk WiFiDrop-windows.zip \
+            --title "WiFiDrop (última compilación)" \
+            --notes "Compilado desde ${{ github.sha }}. Android: instalá el .apk. Windows: descomprimí el .zip y abrí wifidrop.exe." \
+            --target ${{ github.sha }} --prerelease

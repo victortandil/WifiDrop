@@ -1,0 +1,28 @@
+"""Agrega permisos y ajustes de red al AndroidManifest generado por flutter create."""
+import re
+import sys
+
+path = sys.argv[1]
+xml = open(path, encoding="utf-8").read()
+
+perms = [
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+]
+lines = "".join(
+    f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in xml
+)
+legacy = '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
+if "WRITE_EXTERNAL_STORAGE" not in xml:
+    lines += legacy
+xml = xml.replace("<application", lines + "    <application", 1)
+
+attrs = ' android:usesCleartextTraffic="true" android:requestLegacyExternalStorage="true"'
+if "usesCleartextTraffic" not in xml:
+    xml = re.sub(r"<application\b", "<application" + attrs, xml, count=1)
+xml = re.sub(r'android:label="[^"]*"', 'android:label="WiFiDrop"', xml, count=1)
+
+open(path, "w", encoding="utf-8").write(xml)
+print("manifest OK")

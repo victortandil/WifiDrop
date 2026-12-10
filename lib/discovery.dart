@@ -1,0 +1,104 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'state.dart';
+
+/// Descubrimiento de dispositivos en la red local mediante UDP
+/// (multicast + broadcast, para funcionar en la mayor cantidad de routers).
+class Discovery {
+  static const port = 53317;
+  static final group = InternetAddress('224.0.0.170');
+
+  final AppState state;
+  RawDatagramSocket? _sock;
+  Timer? _timer;
+  List<InternetAddress> _broadcasts = [InternetAddress('255.255.255.255')];
+  int _tick = 0;
+
+  Discovery(this.state);
+
+  Future<void> start() async {
+    if (Platform.isAndroid) {
+      // Android descarta paquetes multicast si no se toma este "lock".
+      try {
+        await const MethodChannel('wifidrop/net').invokeMethod('acquireMulticastLock');
+      } catch (_) {}
+    }
+    final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port, reuseAddress: true);
+    s.broadcastEnabled = true;
+    try {
+      s.joinMulticast(group);
+    } catch (_) {}
+    s.listen((ev) {
+      if (ev != RawSocketEvent.read) return;
+      final d = s.receive();
+      if (d != null) _handle(d);
+    });
+    _sock = s;
+    await _refreshBroadcasts();
+    announce(ask: true);
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (++_tick % 10 == 0) await _refreshBroadcasts();
+      announce();
+      state.prunePeers(const Duration(seconds: 11));
+    });
+  }
+
+  /// Direcciones de broadcast de cada red (asumiendo máscara /24, la más común en casas).
+  Future<void> _refreshBroadcasts() async {
+    final list = <InternetAddress>[InternetAddress('255.255.255.255')];
+    try {
+      for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+        for (final a in i.addresses) {
+          final parts = a.address.split('.');
+          if (parts.length == 4 && !a.isLoopback) {
+            list.add(InternetAddress('${parts[0]}.${parts[1]}.${parts[2]}.255'));
+          }
+        }
+      }
+    } catch (_) {}
+    _broadcasts = list;
+  }
+
+  void announce({bool ask = false, bool bye = false, InternetAddress? to}) {
+    final s = _sock;
+    if (s == null) return;
+    final msg = utf8.encode(jsonEncode({'app': 'wifidrop', 'v': 1, ...state.me.toJson(), 'ask': ask, 'bye': bye}));
+    void send(InternetAddress a) {
+      try {
+        s.send(msg, a, port);
+      } catch (_) {}
+    }
+
+    if (to != null) {
+      send(to);
+      return;
+    }
+    send(group);
+    for (final b in _broadcasts) {
+      send(b);
+    }
+  }
+
+  void _handle(Datagram d) {
+    try {
+      final m = jsonDecode(utf8.decode(d.data));
+      if (m is! Map<String, dynamic> || m['app'] != 'wifidrop' || m['id'] == state.me.id) return;
+      if (m['bye'] == true) {
+        state.removePeer('${m['id']}');
+        return;
+      }
+      final isNew = state.upsertPeer(Peer.fromJson(m, ip: d.address.address));
+      if (m['ask'] == true || isNew) announce(to: d.address);
+    } catch (_) {}
+  }
+
+  void stop() {
+    announce(bye: true);
+    _timer?.cancel();
+    _sock?.close();
+  }
+}
