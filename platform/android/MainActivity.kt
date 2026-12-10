@@ -122,6 +122,37 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "openFolder" -> {
+                    // Abrir la carpeta en el administrador de archivos (si el teléfono lo permite)
+                    val path = call.argument<String>("path") ?: ""
+                    val root = "/storage/emulated/0/"
+                    var ok = false
+                    if (path.startsWith(root)) {
+                        try {
+                            val docId = "primary:" + path.removePrefix(root)
+                            val uri = android.provider.DocumentsContract.buildDocumentUri(
+                                "com.android.externalstorage.documents", docId
+                            )
+                            val i = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(i)
+                            ok = true
+                        } catch (e: Exception) {
+                        }
+                    }
+                    if (!ok) {
+                        // Alternativa: la vista de Descargas del sistema
+                        try {
+                            startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            ok = true
+                        } catch (e: Exception) {
+                        }
+                    }
+                    result.success(ok)
+                }
                 "cancelNotification" -> {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.cancel(call.argument<Int>("id") ?: 0)

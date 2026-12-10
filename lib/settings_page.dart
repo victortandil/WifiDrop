@@ -148,10 +148,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 12),
                   Row(children: [
                     _squareButton(Icons.drive_folder_upload_rounded, 'Cambiar', _chooseFolder),
-                    if (Platform.isWindows) ...[
-                      const SizedBox(width: 10),
-                      _squareButton(Icons.folder_open_rounded, 'Abrir', () => Process.run('explorer', [appState.saveDir.path])),
-                    ],
+                    const SizedBox(width: 10),
+                    _squareButton(Icons.folder_open_rounded, 'Abrir', () async {
+                      if (!await Invite.openFolder(appState.saveDir.path)) {
+                        _toast('No se pudo abrir: buscala en tu administrador de archivos', error: true);
+                      }
+                    }),
                     const SizedBox(width: 10),
                     _squareButton(Icons.restart_alt_rounded, 'Predeterminada', isDefault ? null : appState.resetSaveDir),
                   ]),

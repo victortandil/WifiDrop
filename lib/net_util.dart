@@ -84,6 +84,18 @@ class Invite {
     }
   }
 
+  /// Abre una carpeta en el administrador de archivos (Explorador en Windows).
+  static Future<bool> openFolder(String path) async {
+    try {
+      if (Platform.isWindows) {
+        await Process.run('explorer', [path]);
+        return true;
+      }
+      if (Platform.isAndroid) return await _ch.invokeMethod<bool>('openFolder', {'path': path}) ?? false;
+    } catch (_) {}
+    return false;
+  }
+
   /// Android: pide permiso para leer fotos, videos y audios (para compartir carpetas).
   static Future<void> requestMediaPermission() async {
     if (!Platform.isAndroid) return;
