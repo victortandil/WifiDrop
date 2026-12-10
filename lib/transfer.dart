@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'net_util.dart';
+import 'security.dart';
 import 'state.dart';
 
 /// Archivo a enviar. [rel] es la ruta relativa cuando viene de una carpeta ("Fotos/2024/a.jpg").
@@ -55,7 +56,7 @@ String filesLabel(List<OutFile> files) {
   return files.length == 1 ? files.first.name : '${files.length} archivos';
 }
 
-enum SendResult { ok, rejected, failed, cancelled }
+enum SendResult { ok, rejected, failed, cancelled, needsPairing }
 
 String _randomId() {
   final r = Random.secure();
@@ -139,9 +140,20 @@ class _Session {
 }
 
 /// Servidor HTTP que recibe textos y archivos de otros dispositivos.
+class _PairState {
+  final String commit; // hash del número secreto del que inicia
+  final String fpI; // huella del certificado del que inicia
+  final String nR; // número aleatorio nuestro
+  _PairState(this.commit, this.fpI, this.nR);
+}
+
 class TransferServer {
   final AppState state;
   HttpServer? _server;
+  HttpServer? _tls;
+  bool tlsReady = false;
+  final Map<String, _PairState> _pairing = {};
+  final Map<String, IncomingPairing> _pairDialogs = {};
   final Map<String, _Session> _sessions = {};
   final Map<String, IncomingRequest> _pending = {}; // pedidos esperando ✓/✗, por tid
 
@@ -154,7 +166,15 @@ class TransferServer {
       _webPage = await rootBundle.loadString('assets/web/index.html');
     } catch (_) {}
     _server = await HttpServer.bind(InternetAddress.anyIPv4, AppState.httpPort, shared: true);
-    _server!.listen(_handle);
+    _server!.listen((r) => _handle(r));
+    // Servidor cifrado (TLS) para la comunicación entre apps
+    try {
+      _tls = await HttpServer.bindSecure(InternetAddress.anyIPv4, AppState.tlsPort, Security.serverContext(), shared: true);
+      _tls!.listen((r) => _handle(r, secure: true));
+      tlsReady = true;
+    } catch (_) {
+      tlsReady = false;
+    }
     Timer.periodic(const Duration(minutes: 1), (_) => _cleanStale());
   }
 
@@ -204,7 +224,17 @@ class TransferServer {
     }
   }
 
-  void stop() => _server?.close(force: true);
+  void stop() {
+    _server?.close(force: true);
+    _tls?.close(force: true);
+  }
+
+  /// Id del emisor si el pedido llegó cifrado y firmado por un dispositivo emparejado.
+  String? _verified(HttpRequest req, bool secure) => secure
+      ? Security.verifyAuth(req.headers.value('x-wd-auth'), state.pairedKey, req.method, req.uri.path)
+      : null;
+
+  static const _gated = {'/api/text', '/api/ask', '/api/clip', '/api/hello'};
 
   /// Borra los archivos incompletos de una sesión y la cierra.
   void _discard(String sid, _Session s) {
@@ -239,9 +269,60 @@ class TransferServer {
     await req.response.close();
   }
 
-  Future<void> _handle(HttpRequest req) async {
+  Future<void> _handle(HttpRequest req, {bool secure = false}) async {
     try {
       final path = req.uri.path;
+      final verifiedId = _verified(req, secure);
+      // Modo "solo emparejados": rechazar lo que no venga firmado por un emparejado
+      if (state.onlyPaired && verifiedId == null) {
+        if (_gated.contains(path) || path.startsWith('/web/')) return await _json(req, 403, {'error': 'pairing'});
+        if (req.method == 'GET' && (path == '/' || path == '/index.html')) {
+          req.response.headers.contentType = ContentType.html;
+          req.response.write('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+              '<body style="background:#0f172a;color:#f1f5f9;font-family:sans-serif;text-align:center;padding:40px">'
+              '<h2>🔒 WiFiDrop</h2><p>Este dispositivo solo acepta dispositivos emparejados.</p></body>');
+          return await req.response.close();
+        }
+      }
+
+      // ----- Emparejamiento (solo por el canal cifrado) -----
+      if (req.method == 'POST' && path.startsWith('/api/pair/')) {
+        if (!secure) return await _json(req, 403, {'error': 'tls'});
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (from.web) return await _json(req, 403, {'error': 'web'});
+        if (path == '/api/pair/commit') {
+          final nR = Security.randomHex(16);
+          _pairing[from.id] = _PairState('${body['commit']}', '${body['fp']}', nR);
+          return await _json(req, 200, {'n': nR});
+        }
+        if (path == '/api/pair/reveal') {
+          final ps = _pairing.remove(from.id);
+          final nI = '${body['n']}';
+          if (ps == null || Security.sha256Hex(nI) != ps.commit) return await _json(req, 403, {'error': 'commit'});
+          final code = Security.pairingCode(Security.fingerprint, ps.fpI, ps.nR, nI);
+          final ip = IncomingPairing(from, code);
+          _pairDialogs[from.id] = ip;
+          final ok = await state.askPairing(ip).timeout(const Duration(seconds: 90), onTimeout: () {
+            ip.decide(false);
+            return false;
+          });
+          _pairDialogs.remove(from.id);
+          if (ok) {
+            await state.setPaired(from.id, ps.fpI, Security.pairingKey(Security.fingerprint, ps.fpI, ps.nR, nI), from.name);
+          }
+          return await _json(req, 200, {'accepted': ok});
+        }
+        if (path == '/api/pair/abort') {
+          _pairing.remove(from.id);
+          _pairDialogs.remove(from.id)?.decide(false);
+          // Deshacer un emparejamiento ya guardado: solo si lo pide el propio dispositivo (firmado)
+          if (body['undo'] == true && verifiedId == from.id) await state.removeTrusted(from.id);
+          return await _json(req, 200, {'ok': true});
+        }
+        return await _json(req, 404, {'error': 'no encontrado'});
+      }
+
       if (req.method == 'POST' && path == '/api/text') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
@@ -284,7 +365,7 @@ class TransferServer {
         try {
           ok = isVoice || // las notas de voz van directo al chat
               state.autoAccept ||
-              state.isTrusted(from.id) ||
+              (verifiedId != null && verifiedId == from.id) || // emparejado y verificado
               await state.askIncoming(r).timeout(const Duration(seconds: 90), onTimeout: () {
                 r.decide(false);
                 return false;
@@ -502,14 +583,92 @@ class TransferServer {
 }
 
 /// Cliente que envía textos y archivos a otro dispositivo.
+/// Resultado de iniciar un emparejamiento.
+class PairStart {
+  final String code; // los 6 dígitos que deben coincidir en los dos equipos
+  final String fp; // huella del certificado del otro
+  final String key; // clave compartida
+  final Future<bool> remote; // true si el otro aceptó
+  PairStart(this.code, this.fp, this.key, this.remote);
+}
+
 class TransferClient {
   final AppState state;
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  late final HttpClient _https = HttpClient(context: SecurityContext(withTrustedRoots: false))
+    ..connectionTimeout = const Duration(seconds: 6)
+    ..badCertificateCallback = _checkCert;
+  final Map<String, String> _seenFp = {}; // "ip:puerto" → huella vista
 
   TransferClient(this.state);
 
-  Uri _uri(Peer p, String path, [Map<String, String>? q]) =>
-      Uri(scheme: 'http', host: p.ip, port: p.port == 0 ? AppState.httpPort : p.port, path: path, queryParameters: q);
+  /// Los certificados son propios (no de una autoridad): se acepta el de un dispositivo nuevo,
+  /// pero el de uno emparejado tiene que coincidir con la huella guardada.
+  bool _checkCert(X509Certificate cert, String host, int port) {
+    final fp = Security.fpOfDer(cert.der);
+    _seenFp['$host:$port'] = fp;
+    final peer = state.peers.values.where((p) => p.ip == host && p.tlsPort == port).firstOrNull;
+    final pinned = peer == null ? null : state.pairedFp(peer.id);
+    return pinned == null || pinned == fp;
+  }
+
+  Uri _uri(Peer p, String path, [Map<String, String>? q]) => p.secure
+      ? Uri(scheme: 'https', host: p.ip, port: p.tlsPort, path: path, queryParameters: q)
+      : Uri(scheme: 'http', host: p.ip, port: p.port == 0 ? AppState.httpPort : p.port, path: path, queryParameters: q);
+
+  /// Abre un pedido (cifrado si el otro lo admite) y lo firma si estamos emparejados.
+  Future<HttpClientRequest> _open(Peer p, String method, String path, [Map<String, String>? q, String? key]) async {
+    final req = await (p.secure ? _https : _http).openUrl(method, _uri(p, path, q));
+    final k = key ?? state.pairedKey(p.id);
+    if (p.secure && k.isNotEmpty) req.headers.set('x-wd-auth', Security.authHeader(state.me.id, k, method, path));
+    return req;
+  }
+
+  /// Empieza a emparejar con [p]. Devuelve el código para mostrar y la respuesta del otro.
+  Future<PairStart?> pairStart(Peer p) async {
+    if (!p.secure || !p.has('pair')) return null;
+    try {
+      final nI = Security.randomHex(16);
+      final req = await _open(p, 'POST', '/api/pair/commit', null, '');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(
+          {'from': state.me.toJson(), 'commit': Security.sha256Hex(nI), 'fp': Security.fingerprint})));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode != 200) return null;
+      final nR = '${(jsonDecode(body) as Map)['n']}';
+      final fpR = _seenFp['${p.ip}:${p.tlsPort}'];
+      if (fpR == null) return null;
+      Future<bool> reveal() async {
+        try {
+          final r2 = await _open(p, 'POST', '/api/pair/reveal', null, '');
+          r2.headers.contentType = ContentType.json;
+          r2.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'n': nI})));
+          final res2 = await r2.close().timeout(const Duration(seconds: 100));
+          final b2 = await utf8.decoder.bind(res2).join();
+          return res2.statusCode == 200 && (jsonDecode(b2) as Map)['accepted'] == true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      return PairStart(Security.pairingCode(fpR, Security.fingerprint, nR, nI),
+          fpR, Security.pairingKey(fpR, Security.fingerprint, nR, nI), reveal());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cancela un emparejamiento en curso (o lo deshace si [undoKey] no es null).
+  Future<void> pairAbort(Peer p, {String? undoKey}) async {
+    try {
+      final req = await _open(p, 'POST', '/api/pair/abort', null, undoKey ?? '');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'undo': undoKey != null})));
+      final res = await req.close().timeout(const Duration(seconds: 6));
+      await res.drain<void>();
+    } catch (_) {}
+  }
 
   Future<bool> sendText(Peer p, String text) async {
     if (p.web) {
@@ -517,7 +676,7 @@ class TransferClient {
       return true;
     }
     try {
-      final req = await _http.postUrl(_uri(p, '/api/text'));
+      final req = await _open(p, 'POST', '/api/text');
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text})));
       final res = await req.close();
@@ -537,7 +696,7 @@ class TransferClient {
     // Versión vieja sin portapapeles: llega como mensaje común (no se copia solo)
     if (!p.has('clip')) return sendText(p, '📋 $text');
     try {
-      final req = await _http.postUrl(_uri(p, '/api/clip'));
+      final req = await _open(p, 'POST', '/api/clip');
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text})));
       final res = await req.close();
@@ -559,14 +718,14 @@ class TransferClient {
       port: parts.length > 1 ? int.tryParse(parts[1]) ?? AppState.httpPort : AppState.httpPort,
     );
     try {
-      final req = await _http.postUrl(_uri(p, '/api/hello'));
+      final req = await _open(p, 'POST', '/api/hello');
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson()})));
       final res = await req.close().timeout(const Duration(seconds: 6));
       var body = await utf8.decoder.bind(res).join();
       if (res.statusCode == 404) {
         // Versión vieja sin /api/hello: al menos lo vemos nosotros (vía /api/ping)
-        final ping = await _http.getUrl(_uri(p, '/api/ping'));
+        final ping = await _open(p, 'GET', '/api/ping');
         final pr = await ping.close().timeout(const Duration(seconds: 6));
         body = await utf8.decoder.bind(pr).join();
         if (pr.statusCode != 200) return false;
@@ -604,7 +763,7 @@ class TransferClient {
     };
     try {
       // 1) Pedir permiso al receptor
-      final ask = await _http.postUrl(_uri(p, '/api/ask'));
+      final ask = await _open(p, 'POST', '/api/ask');
       current = ask;
       if (t.cancelled) throw const _Cancelled();
       ask.headers.contentType = ContentType.json;
@@ -620,7 +779,7 @@ class TransferClient {
       })));
       final res = await ask.close();
       final body = await utf8.decoder.bind(res).join();
-      if (res.statusCode == 403) return SendResult.rejected;
+      if (res.statusCode == 403) return body.contains('pairing') ? SendResult.needsPairing : SendResult.rejected;
       if (res.statusCode != 200) return SendResult.failed;
       final sid = '${(jsonDecode(body) as Map<String, dynamic>)['session']}';
       state.transferAccepted(t);
@@ -634,8 +793,7 @@ class TransferClient {
         while (true) {
           if (t.cancelled) return SendResult.cancelled;
           try {
-            final up = await _http.postUrl(
-                _uri(p, '/api/upload', {'session': sid, 'index': '$i', 'offset': '$offset'}));
+            final up = await _open(p, 'POST', '/api/upload', {'session': sid, 'index': '$i', 'offset': '$offset'});
             current = up;
             up.headers.contentType = ContentType.binary;
             up.contentLength = f.size - offset;
@@ -675,7 +833,7 @@ class TransferClient {
             if (t.cancelled) return SendResult.cancelled;
             // Preguntar cuánto llegó para seguir desde ahí
             try {
-              final g = await _http.getUrl(_uri(p, '/api/upload', {'session': sid, 'index': '$i'}));
+              final g = await _open(p, 'GET', '/api/upload', {'session': sid, 'index': '$i'});
               final gr = await g.close().timeout(const Duration(seconds: 6));
               final gb = await utf8.decoder.bind(gr).join();
               if (gr.statusCode == 200) offset = ((jsonDecode(gb) as Map)['have'] as num).toInt();

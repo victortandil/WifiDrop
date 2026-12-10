@@ -29,6 +29,9 @@ class Peer {
   String? version;
   /// Funciones que entiende.
   List<String> caps;
+  /// Puerto del servidor cifrado (0 = no tiene) y huella de su certificado.
+  int tlsPort;
+  String? fp;
 
   Peer({
     required this.id,
@@ -39,11 +42,21 @@ class Peer {
     this.web = false,
     this.version,
     this.caps = legacyCaps,
+    this.tlsPort = 0,
+    this.fp,
     DateTime? lastSeen,
   }) : lastSeen = lastSeen ?? DateTime.now();
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'type': type.name, 'port': port, 'ver': version, 'caps': caps};
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'type': type.name,
+        'port': port,
+        'ver': version,
+        'caps': caps,
+        if (tlsPort > 0) 'tls': tlsPort,
+        if (fp != null) 'fp': fp,
+      };
 
   factory Peer.fromJson(Map<String, dynamic> m, {String ip = ''}) => Peer(
         id: '${m['id']}',
@@ -53,7 +66,12 @@ class Peer {
         port: (m['port'] as num?)?.toInt() ?? 0,
         version: m['ver'] as String?,
         caps: m['caps'] is List ? [for (final c in m['caps'] as List) '$c'] : legacyCaps,
+        tlsPort: (m['tls'] as num?)?.toInt() ?? 0,
+        fp: m['fp'] as String?,
       );
+
+  /// Usa el canal cifrado si el otro lo tiene.
+  bool get secure => !web && tlsPort > 0 && caps.contains('tls');
 
   bool has(String cap) => web || caps.contains(cap);
 
@@ -254,6 +272,18 @@ class IncomingFile {
   IncomingFile(this.name, this.size, {this.dirs = const [], this.thumb});
 }
 
+/// Pedido de emparejamiento entrante: se muestra el código y el usuario confirma.
+class IncomingPairing {
+  final Peer from;
+  final String code;
+  final Completer<bool> _c = Completer<bool>();
+  IncomingPairing(this.from, this.code);
+  Future<bool> get decision => _c.future;
+  void decide(bool ok) {
+    if (!_c.isCompleted) _c.complete(ok);
+  }
+}
+
 /// Registro de un envío (historial de enviados).
 class SentItem {
   final String toId;
@@ -323,6 +353,7 @@ const _traits = ['Azul', 'Veloz', 'Dorado', 'Sabio', 'Feliz', 'Valiente', 'Tranq
 
 class AppState extends ChangeNotifier {
   static const httpPort = 53318;
+  static const tlsPort = 53320;
 
   late Peer me;
   late Directory saveDir;
@@ -444,27 +475,43 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------- Dispositivos de confianza ----------
-  /// id → nombre. Sus envíos se aceptan sin preguntar.
-  Map<String, String> trusted = {};
+  // ---------- Emparejamiento (dispositivos verificados) ----------
+  /// id → {fp, key, name}. fp: huella del certificado del otro; key: clave compartida.
+  Map<String, Map<String, String>> paired = {};
+  /// Si está activo, solo se recibe de dispositivos emparejados.
+  bool onlyPaired = false;
 
-  bool isTrusted(String id) => !id.startsWith('web-') && trusted.containsKey(id);
+  bool isTrusted(String id) => paired.containsKey(id);
+  String pairedKey(String id) => paired[id]?['key'] ?? '';
+  String? pairedFp(String id) => paired[id]?['fp'];
 
-  Future<void> setTrusted(Peer p, bool value) async {
-    if (p.web) return;
-    if (value) {
-      trusted = {...trusted, p.id: p.name};
-    } else {
-      trusted = {...trusted}..remove(p.id);
-    }
-    await _prefs.setString('trusted', jsonEncode(trusted));
+  /// El dispositivo emparejado anuncia otra huella (reinstaló la app o alguien se hace pasar).
+  bool identityChanged(Peer p) => paired.containsKey(p.id) && p.fp != null && p.fp != pairedFp(p.id);
+
+  Future<void> setPaired(String id, String fp, String key, String name) async {
+    paired = {...paired, id: {'fp': fp, 'key': key, 'name': name}};
+    await _prefs.setString('paired', jsonEncode(paired));
     notifyListeners();
   }
 
   Future<void> removeTrusted(String id) async {
-    trusted = {...trusted}..remove(id);
-    await _prefs.setString('trusted', jsonEncode(trusted));
+    paired = {...paired}..remove(id);
+    await _prefs.setString('paired', jsonEncode(paired));
     notifyListeners();
+  }
+
+  Future<void> setOnlyPaired(bool v) async {
+    onlyPaired = v;
+    await _prefs.setBool('onlyPaired', v);
+    notifyListeners();
+  }
+
+  final _pairIn = StreamController<IncomingPairing>.broadcast();
+  /// Pedidos de emparejamiento que llegan (hay que mostrar el código y confirmar).
+  Stream<IncomingPairing> get pairingRequests => _pairIn.stream;
+  Future<bool> askPairing(IncomingPairing p) {
+    _pairIn.add(p);
+    return p.decision;
   }
 
   // ---------- Historial de enviados ----------
@@ -591,9 +638,14 @@ class AppState extends ChangeNotifier {
     compressMedia = _prefs.getBool('compressMedia') ?? false;
     captureHotkey = _prefs.getBool('captureHotkey') ?? true;
     captureTarget = _prefs.getString('captureTarget');
+    onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     try {
-      final t = _prefs.getString('trusted');
-      if (t != null) trusted = Map<String, String>.from(jsonDecode(t) as Map);
+      final t = _prefs.getString('paired');
+      if (t != null) {
+        paired = {
+          for (final e in (jsonDecode(t) as Map).entries) '${e.key}': Map<String, String>.from(e.value as Map),
+        };
+      }
     } catch (_) {}
     await _loadHistory();
     voiceDir = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}voz');
@@ -834,7 +886,8 @@ class AppState extends ChangeNotifier {
         old.port != p.port ||
         old.web != p.web ||
         old.version != p.version ||
-        old.caps.length != p.caps.length;
+        old.caps.length != p.caps.length ||
+        old.fp != p.fp;
     old
       ..name = p.name
       ..ip = p.ip
@@ -843,6 +896,8 @@ class AppState extends ChangeNotifier {
       ..web = p.web
       ..version = p.version
       ..caps = p.caps
+      ..tlsPort = p.tlsPort
+      ..fp = p.fp
       ..lastSeen = DateTime.now();
     if (changed) notifyListeners();
     return false;

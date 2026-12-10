@@ -59,6 +59,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.textReceived.listen(_onText));
     _subs.add(appState.clipboardReceived.listen(_onClipboard));
     _subs.add(appState.captures.listen(_onCapture));
+    _subs.add(appState.pairingRequests.listen(_showPairing));
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
     }
@@ -127,6 +128,139 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  // ---------- Emparejamiento ----------
+  Widget _codeText(String code) => Text(
+        '${code.substring(0, 3)} ${code.substring(3)}',
+        style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: 4, fontFeatures: [FontFeature.tabularFigures()]),
+      );
+
+  Future<void> _pair(Peer p) async {
+    if (!p.secure) {
+      _toast(Icons.lock_open_rounded, '${p.name} no tiene cifrado (versión ${p.versionLabel}). Actualizalo.', error: true);
+      return;
+    }
+    final start = await client.pairStart(p);
+    if (!mounted) return;
+    if (start == null) {
+      _toast(Icons.error_outline_rounded, 'No se pudo iniciar el emparejamiento', error: true);
+      return;
+    }
+    var remoteDone = false;
+    var remoteOk = false;
+    start.remote.then((ok) {
+      remoteDone = true;
+      remoteOk = ok;
+    });
+    final mine = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.verified_user_rounded, size: 44),
+        title: Text('Emparejar con ${p.name}', textAlign: TextAlign.center),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          _codeText(start.code),
+          const SizedBox(height: 10),
+          Text('¿En ${p.name} aparece el mismo código? Confirmá en los dos dispositivos.',
+              textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+        ]),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          IconButton.filled(
+              iconSize: 32,
+              style: IconButton.styleFrom(backgroundColor: kDanger),
+              onPressed: () => Navigator.pop(ctx, false),
+              icon: const Icon(Icons.close_rounded)),
+          IconButton.filled(
+              iconSize: 32,
+              style: IconButton.styleFrom(backgroundColor: kOk),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.check_rounded)),
+        ],
+      ),
+    );
+    if (mine != true) {
+      await client.pairAbort(p);
+      if (mounted) _toast(Icons.cancel_rounded, 'Emparejamiento cancelado', error: true);
+      return;
+    }
+    if (!remoteDone) {
+      if (mounted) _toast(Icons.hourglass_top_rounded, 'Esperando que ${p.name} confirme…');
+      remoteOk = await start.remote;
+    }
+    if (remoteOk) {
+      await appState.setPaired(p.id, start.fp, start.key, p.name);
+      if (mounted) _toast(Icons.verified_user_rounded, 'Emparejado con ${p.name} 🔒');
+    } else {
+      if (mounted) _toast(Icons.cancel_rounded, '${p.name} no confirmó el emparejamiento', error: true);
+    }
+  }
+
+  Future<void> _unpair(Peer p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: Icon(Icons.link_off_rounded, size: 44, color: kDanger),
+        title: Text('¿Desemparejar ${p.name}?', textAlign: TextAlign.center),
+        content: Text('Sus envíos van a volver a pedir ✓/✗.', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          IconButton.filledTonal(iconSize: 30, onPressed: () => Navigator.pop(ctx, false), icon: const Icon(Icons.close_rounded)),
+          IconButton.filled(
+              iconSize: 30,
+              style: IconButton.styleFrom(backgroundColor: kDanger),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.check_rounded)),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final key = appState.pairedKey(p.id);
+    await appState.removeTrusted(p.id);
+    await client.pairAbort(p, undoKey: key); // que el otro también lo olvide
+  }
+
+  /// Otro dispositivo quiere emparejarse: mostrar el código y confirmar.
+  Future<void> _showPairing(IncomingPairing r) async {
+    HapticFeedback.heavyImpact();
+    Notifier.show('🔒 ${r.from.name}', 'Quiere emparejarse. Código: ${r.code}');
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        r.decision.then((_) {
+          if (ctx.mounted && Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+        });
+        return AlertDialog(
+          backgroundColor: kCard,
+          icon: Avatar(id: r.from.id, type: r.from.type, size: 64),
+          title: Text('${r.from.name} quiere emparejarse', textAlign: TextAlign.center),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            _codeText(r.code),
+            const SizedBox(height: 10),
+            Text('Confirmá solo si en ${r.from.name} aparece el mismo código.',
+                textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+          ]),
+          actionsAlignment: MainAxisAlignment.spaceEvenly,
+          actions: [
+            IconButton.filled(
+                iconSize: 32,
+                style: IconButton.styleFrom(backgroundColor: kDanger),
+                onPressed: () => Navigator.pop(ctx, false),
+                icon: const Icon(Icons.close_rounded)),
+            IconButton.filled(
+                iconSize: 32,
+                style: IconButton.styleFrom(backgroundColor: kOk),
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.check_rounded)),
+          ],
+        );
+      },
+    );
+    r.decide(ok ?? false);
   }
 
   /// Captura hecha con el atajo: va al destino elegido, al único dispositivo conectado,
@@ -224,12 +358,19 @@ class _HomePageState extends State<HomePage> {
     HapticFeedback.heavyImpact();
     Notifier.show('📥 ${r.from.name}',
         '${r.files.length == 1 ? r.files.first.name : '${r.files.length} archivos'} · ${fmtSize(r.totalSize)} — abrí WiFiDrop para aceptar');
-    final ok = await showDialog<bool>(
+    final ans = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => _IncomingDialog(request: r),
     );
-    r.decide(ok ?? false);
+    r.decide(ans == 'ok' || ans == 'pair');
+    if (ans == 'pair') {
+      final p = appState.peers[r.from.id];
+      if (p != null) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (mounted) await _pair(p);
+      }
+    }
   }
 
   // ---------- Envío ----------
@@ -292,10 +433,14 @@ class _HomePageState extends State<HomePage> {
     final ok = results.where((r) => r == SendResult.ok).length;
     final rejected = results.where((r) => r == SendResult.rejected).length;
     final cancelled = results.where((r) => r == SendResult.cancelled).length;
+    final needPair = results.where((r) => r == SendResult.needsPairing).length;
     if (cancelled > 0) _toast(Icons.cancel_rounded, 'Cancelado', error: true);
+    if (needPair > 0) {
+      _toast(Icons.lock_rounded, 'Solo recibe de dispositivos emparejados: tocá el escudo 🛡️ para emparejar', error: true);
+    }
     if (ok > 0) _toast(Icons.check_circle_rounded, '${files.length} ${files.length == 1 ? 'archivo enviado' : 'archivos enviados'}');
     if (rejected > 0) _toast(Icons.block_rounded, 'Rechazado', error: true);
-    if (ok + rejected + cancelled < results.length) _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+    if (ok + rejected + cancelled + needPair < results.length) _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
   }
 
   Future<void> _sendText(String targetId, String text) async {
@@ -405,7 +550,14 @@ class _HomePageState extends State<HomePage> {
           _sendClipboard(targetId);
         },
         versionNote: _versionNote(targetId),
-        trustPeer: isAll || peer!.web ? null : peer,
+        trustPeer: isAll || peer!.web || !peer!.has('pair') ? null : peer,
+        onPairTap: isAll || peer!.web
+            ? null
+            : () {
+                final pp = peer!;
+                Navigator.pop(ctx);
+                appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
+              },
         onCapture: Platform.isWindows
             ? () {
                 Navigator.pop(ctx);
@@ -548,6 +700,17 @@ class _HomePageState extends State<HomePage> {
   /// ⚠ si el otro tiene una versión vieja; ⬆ si la mía es la vieja.
   Widget? _versionBadge(String id) {
     final p = appState.peers[id];
+    if (p != null && appState.identityChanged(p)) {
+      return Tooltip(
+        message: 'Su identidad cambió (¿reinstaló la app?). Volvé a emparejar.',
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: kDanger, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+          child: const Icon(Icons.gpp_bad_rounded, color: Colors.white, size: 18),
+        ),
+      );
+    }
     if (p == null || p.web || p.versionDiff == 0) return null;
     final older = p.versionDiff < 0;
     return Tooltip(
@@ -829,10 +992,12 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onCapture;
   final String? versionNote;
   final Peer? trustPeer;
+  final VoidCallback? onPairTap;
 
   const _SendSheet({
     this.versionNote,
     this.trustPeer,
+    this.onPairTap,
     this.onCapture,
     required this.onClipboard,
     this.onFolder,
@@ -864,11 +1029,17 @@ class _SendSheet extends StatelessWidget {
                 listenable: appState,
                 builder: (context, _) {
                   final on = appState.isTrusted(trustPeer!.id);
+                  final changed = appState.identityChanged(trustPeer!);
                   return IconButton(
-                    tooltip: on ? 'De confianza: recibe sin preguntar' : 'Marcar como de confianza',
-                    onPressed: () => appState.setTrusted(trustPeer!, !on),
-                    icon: Icon(on ? Icons.verified_user_rounded : Icons.shield_outlined,
-                        color: on ? kOk : kMuted, size: 28),
+                    tooltip: changed
+                        ? 'Su identidad cambió: volvé a emparejar'
+                        : (on ? 'Emparejado y verificado' : 'Emparejar (código de 6 dígitos)'),
+                    onPressed: onPairTap,
+                    icon: Icon(
+                      changed ? Icons.gpp_bad_rounded : (on ? Icons.verified_user_rounded : Icons.shield_outlined),
+                      color: changed ? kDanger : (on ? kOk : kMuted),
+                      size: 28,
+                    ),
                   );
                 },
               ),
@@ -927,8 +1098,7 @@ class _IncomingDialogState extends State<_IncomingDialog> {
   bool _always = false;
 
   void _answer(bool ok) {
-    if (ok && _always) appState.setTrusted(widget.request.from, true);
-    Navigator.pop(context, ok);
+    Navigator.pop(context, ok ? (_always ? 'pair' : 'ok') : 'no');
   }
 
   @override
@@ -993,7 +1163,7 @@ class _IncomingDialogState extends State<_IncomingDialog> {
                 ),
               ]),
             ),
-            if (!r.from.web) ...[
+            if (!r.from.web && r.from.secure && !appState.isTrusted(r.from.id)) ...[
               const SizedBox(height: 6),
               CheckboxListTile(
                 value: _always,
@@ -1001,7 +1171,7 @@ class _IncomingDialogState extends State<_IncomingDialog> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Aceptar siempre de este dispositivo', style: TextStyle(fontSize: 14)),
+                title: const Text('Emparejar con este dispositivo (no volver a preguntar)', style: TextStyle(fontSize: 14)),
               ),
             ],
             const SizedBox(height: 14),

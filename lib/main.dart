@@ -7,6 +7,7 @@ import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
 import 'screenshot.dart';
+import 'security.dart';
 import 'share_intent.dart';
 import 'single_instance.dart';
 import 'state.dart';
@@ -36,8 +37,18 @@ Future<void> main(List<String> args) async {
   server = TransferServer(appState);
   client = TransferClient(appState);
   discovery = Discovery(appState)..manualConnect = client.connectHost;
+  // Identidad cifrada del dispositivo (se genera una sola vez)
+  var securityOk = false;
+  try {
+    await Security.init();
+    securityOk = true;
+  } catch (_) {}
   try {
     await server.start();
+    if (securityOk && server.tlsReady) {
+      appState.me.tlsPort = AppState.tlsPort;
+      appState.me.fp = Security.fingerprint;
+    }
     await discovery.start();
   } catch (e) {
     startupError = '$e';

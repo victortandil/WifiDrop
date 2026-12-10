@@ -195,26 +195,44 @@ class _SettingsPageState extends State<SettingsPage> {
                     ]),
                   ]),
 
-                // Dispositivos de confianza
-                _section(Icons.verified_user_rounded, 'Dispositivos de confianza', [
-                  Text('Sus archivos entran sin preguntar ✓/✗. Agregalos con el escudo 🛡️ del panel de envío '
-                      'o marcando "Aceptar siempre" al recibir.',
-                      style: TextStyle(color: kMuted, fontSize: 13)),
-                  if (appState.trusted.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text('Todavía no hay ninguno.', style: TextStyle(color: kMuted)),
+                // Seguridad: emparejados y modo estricto
+                _section(Icons.verified_user_rounded, 'Seguridad y emparejamiento', [
+                  Row(children: [
+                    Icon(Icons.lock_rounded, size: 18, color: kOk),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Lo que se manda entre apps WiFiDrop 1.8 o más nuevas va cifrado.',
+                          style: TextStyle(color: kMuted, fontSize: 13)),
                     ),
-                  for (final e in appState.trusted.entries)
+                  ]),
+                  const SizedBox(height: 6),
+                  Text('Emparejá tus equipos con el escudo 🛡️ del panel de envío: los dos muestran el mismo '
+                      'código de 6 dígitos. Los emparejados reciben sin preguntar ✓/✗.',
+                      style: TextStyle(color: kMuted, fontSize: 13)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.gpp_good_rounded, size: 30),
+                    title: const Text('Recibir solo de dispositivos emparejados'),
+                    subtitle: Text('Bloquea al resto y al modo navegador', style: TextStyle(color: kMuted)),
+                    value: appState.onlyPaired,
+                    onChanged: appState.setOnlyPaired,
+                  ),
+                  if (appState.paired.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Todavía no hay dispositivos emparejados.', style: TextStyle(color: kMuted)),
+                    ),
+                  for (final e in appState.paired.entries)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.verified_user_rounded, color: kOk),
-                      title: Text(appState.peers[e.key]?.name ?? e.value),
-                      subtitle: Text(appState.peers.containsKey(e.key) ? 'Conectado' : 'Desconectado',
+                      title: Text(appState.peers[e.key]?.name ?? e.value['name'] ?? 'Dispositivo'),
+                      subtitle: Text(
+                          '${appState.peers.containsKey(e.key) ? 'Conectado' : 'Desconectado'} · huella ${(e.value['fp'] ?? '').substring(0, 8)}…',
                           style: TextStyle(color: kMuted, fontSize: 12)),
                       trailing: IconButton(
-                        tooltip: 'Quitar',
-                        icon: Icon(Icons.remove_circle_outline_rounded, color: kDanger),
+                        tooltip: 'Desemparejar',
+                        icon: Icon(Icons.link_off_rounded, color: kDanger),
                         onPressed: () => appState.removeTrusted(e.key),
                       ),
                     ),
