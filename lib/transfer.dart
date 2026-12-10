@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'thumbs.dart';
+
 import 'net_util.dart';
 import 'security.dart';
 import 'state.dart';
@@ -236,6 +238,17 @@ class TransferServer {
 
   static const _gated = {'/api/text', '/api/ask', '/api/clip', '/api/hello'};
 
+  /// Ruta real dentro de una carpeta compartida, o null si intenta salir de ella.
+  String? _resolveShared(String? shareId, String rel) {
+    final sh = state.shares.where((x) => x['id'] == shareId).firstOrNull;
+    if (sh == null) return null;
+    final parts = rel.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).toList();
+    if (parts.any((x) => x == '..' || x == '.' || x.contains(':'))) return null;
+    final sep = Platform.pathSeparator;
+    final root = sh['path']!.replaceAll(RegExp(r'[\\/]+$'), '');
+    return parts.isEmpty ? root : '$root$sep${parts.join(sep)}';
+  }
+
   /// Borra los archivos incompletos de una sesión y la cierra.
   void _discard(String sid, _Session s) {
     _sessions.remove(sid);
@@ -283,6 +296,64 @@ class TransferServer {
               '<h2>🔒 WiFiDrop</h2><p>Este dispositivo solo acepta dispositivos emparejados.</p></body>');
           return await req.response.close();
         }
+      }
+
+      // ----- Explorar carpetas compartidas (solo emparejados, por canal cifrado) -----
+      if (req.method == 'GET' && const {'/api/shares', '/api/browse', '/api/fetch', '/api/thumb'}.contains(path)) {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (path == '/api/shares') {
+          return await _json(req, 200, {
+            'shares': [for (final sh in state.shares) {'id': sh['id'], 'name': sh['name']}],
+          });
+        }
+        final target = _resolveShared(req.uri.queryParameters['share'], req.uri.queryParameters['path'] ?? '');
+        if (target == null) return await _json(req, 404, {'error': 'ruta'});
+        if (path == '/api/browse') {
+          final dir = Directory(target);
+          if (!await dir.exists()) return await _json(req, 404, {'error': 'carpeta'});
+          final entries = <Map<String, dynamic>>[];
+          await for (final e in dir.list(followLinks: false)) {
+            final name = e.path.split(RegExp(r'[\\/]')).last;
+            if (name.startsWith('.')) continue;
+            try {
+              final st = await e.stat();
+              entries.add({
+                'name': name,
+                'dir': st.type == FileSystemEntityType.directory,
+                'size': st.size,
+                'mtime': st.modified.millisecondsSinceEpoch,
+              });
+            } catch (_) {}
+          }
+          entries.sort((a, b) {
+            if (a['dir'] != b['dir']) return a['dir'] == true ? -1 : 1;
+            return (b['mtime'] as int).compareTo(a['mtime'] as int); // lo más nuevo primero
+          });
+          return await _json(req, 200, {'entries': entries});
+        }
+        final file = File(target);
+        if (!await file.exists()) return await _json(req, 404, {'error': 'archivo'});
+        if (path == '/api/thumb') {
+          final t = await makeThumbs([await OutFile.fromPath(target)], max: 1, width: 240);
+          if (t.isEmpty) return await _json(req, 404, {'error': 'sin miniatura'});
+          final png = base64Decode(t.values.first);
+          req.response.headers
+            ..set('Content-Type', 'image/png')
+            ..set('Cache-Control', 'max-age=600');
+          req.response.add(png);
+          return await req.response.close();
+        }
+        // /api/fetch: descarga del archivo (admite seguir desde un punto con "Range")
+        final size = await file.length();
+        final range = RegExp(r'bytes=(\d+)-').firstMatch(req.headers.value('range') ?? '');
+        final start = range == null ? 0 : min(int.parse(range.group(1)!), size);
+        req.response.statusCode = start > 0 ? 206 : 200;
+        req.response.headers
+          ..set('Content-Type', 'application/octet-stream')
+          ..set('Content-Length', '${size - start}');
+        if (start > 0) req.response.headers.set('Content-Range', 'bytes $start-${size - 1}/$size');
+        await req.response.addStream(file.openRead(start));
+        return await req.response.close();
       }
 
       // ----- Emparejamiento (solo por el canal cifrado) -----
@@ -622,6 +693,113 @@ class TransferClient {
     final k = key ?? state.pairedKey(p.id);
     if (p.secure && k.isNotEmpty) req.headers.set('x-wd-auth', Security.authHeader(state.me.id, k, method, path));
     return req;
+  }
+
+  // ---------- Explorar carpetas del otro ----------
+  Future<Map<String, dynamic>?> _getJson(Peer p, String path, [Map<String, String>? q]) async {
+    try {
+      final req = await _open(p, 'GET', path, q);
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode != 200) return {'_error': res.statusCode, 'body': body};
+      return jsonDecode(body) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Carpetas que comparte [p]: lista de {id, name}, o null si no se pudo.
+  Future<List<Map<String, dynamic>>?> listShares(Peer p) async {
+    final j = await _getJson(p, '/api/shares');
+    if (j == null || j['_error'] != null) return null;
+    return [for (final x in j['shares'] as List) Map<String, dynamic>.from(x as Map)];
+  }
+
+  Future<List<Map<String, dynamic>>?> browse(Peer p, String share, String path) async {
+    final j = await _getJson(p, '/api/browse', {'share': share, 'path': path});
+    if (j == null || j['_error'] != null) return null;
+    return [for (final x in j['entries'] as List) Map<String, dynamic>.from(x as Map)];
+  }
+
+  final Map<String, Uint8List> _thumbCache = {};
+
+  Future<Uint8List?> remoteThumb(Peer p, String share, String path) async {
+    final k = '${p.id}|$share|$path';
+    if (_thumbCache.containsKey(k)) return _thumbCache[k];
+    try {
+      final req = await _open(p, 'GET', '/api/thumb', {'share': share, 'path': path});
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      final b = BytesBuilder(copy: false);
+      await for (final c in res) {
+        b.add(c);
+      }
+      final bytes = b.takeBytes();
+      if (_thumbCache.length > 300) _thumbCache.remove(_thumbCache.keys.first);
+      _thumbCache[k] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Descarga un archivo de una carpeta compartida a la carpeta de recepción.
+  Future<bool> fetchRemote(Peer p, String share, String path, String name, int size) async {
+    final t = state.startTransfer(p, id: 'get-${DateTime.now().microsecondsSinceEpoch}', sending: false, total: size, label: name);
+    HttpClientRequest? current;
+    var stop = false;
+    t.onCancel = (_) {
+      stop = true;
+      current?.abort(const _Cancelled());
+    };
+    final file = await _uniqueFile(state.saveDir, _sanitize(name));
+    var got = 0;
+    try {
+      var attempts = 0;
+      while (true) {
+        try {
+          final req = await _open(p, 'GET', '/api/fetch', {'share': share, 'path': path});
+          current = req;
+          if (got > 0) req.headers.set('range', 'bytes=$got-');
+          final res = await req.close();
+          if (res.statusCode != 200 && res.statusCode != 206) {
+            await res.drain<void>();
+            return false;
+          }
+          final sink = file.openWrite(mode: got > 0 && res.statusCode == 206 ? FileMode.append : FileMode.write);
+          if (res.statusCode == 200) got = 0;
+          try {
+            await for (final c in res.timeout(const Duration(seconds: 20))) {
+              if (stop) throw const _Cancelled();
+              sink.add(c);
+              got += c.length;
+              state.updateTransfer(t, got);
+            }
+          } finally {
+            await sink.close();
+          }
+          if (got >= size) break;
+          throw const SocketException('incompleto');
+        } catch (e) {
+          if (stop || e is _Cancelled || ++attempts > 8) rethrow;
+          state.setTransferWaiting(t, true, 'Reconectando… (intento $attempts de 8)');
+          await Future<void>.delayed(Duration(seconds: min(2 * attempts, 8)));
+          state.setTransferWaiting(t, false);
+        }
+      }
+      state.addInbox(InboxItem.file(p, file.path, file.path.split(RegExp(r'[\\/]')).last, got));
+      return true;
+    } catch (_) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      return false;
+    } finally {
+      state.endTransfer(t);
+    }
   }
 
   /// Empieza a emparejar con [p]. Devuelve el código para mostrar y la respuesta del otro.

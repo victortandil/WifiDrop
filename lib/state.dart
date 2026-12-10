@@ -475,6 +475,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Carpetas compartidas (las pueden explorar los emparejados) ----------
+  /// [{id, name, path}]
+  List<Map<String, String>> shares = [];
+
+  Future<void> addShare(String path, {String? name}) async {
+    final n = name ?? path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last;
+    shares = [...shares, {'id': _token().substring(0, 10), 'name': n, 'path': path}];
+    await _prefs.setString('shares', jsonEncode(shares));
+    notifyListeners();
+  }
+
+  Future<void> removeShare(String id) async {
+    shares = shares.where((s) => s['id'] != id).toList();
+    await _prefs.setString('shares', jsonEncode(shares));
+    notifyListeners();
+  }
+
   // ---------- Emparejamiento (dispositivos verificados) ----------
   /// id → {fp, key, name}. fp: huella del certificado del otro; key: clave compartida.
   Map<String, Map<String, String>> paired = {};
@@ -639,6 +656,10 @@ class AppState extends ChangeNotifier {
     captureHotkey = _prefs.getBool('captureHotkey') ?? true;
     captureTarget = _prefs.getString('captureTarget');
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
+    try {
+      final sh = _prefs.getString('shares');
+      if (sh != null) shares = [for (final m in jsonDecode(sh) as List) Map<String, String>.from(m as Map)];
+    } catch (_) {}
     try {
       final t = _prefs.getString('paired');
       if (t != null) {

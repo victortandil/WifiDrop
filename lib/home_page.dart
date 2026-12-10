@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'browser_page.dart';
 import 'chat_page.dart';
 import 'compress.dart';
 import 'screenshot.dart';
@@ -550,14 +551,20 @@ class _HomePageState extends State<HomePage> {
           _sendClipboard(targetId);
         },
         versionNote: _versionNote(targetId),
-        trustPeer: isAll || peer!.web || !peer!.has('pair') ? null : peer,
+        trustPeer: isAll || peer!.web || !peer.has('pair') ? null : peer,
         onPairTap: isAll || peer!.web
             ? null
             : () {
-                final pp = peer!;
+                final pp = peer;
                 Navigator.pop(ctx);
                 appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
               },
+        onBrowse: !isAll && peer!.has('browse') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => RemoteBrowserPage(peer: peer)));
+              }
+            : null,
         onCapture: Platform.isWindows
             ? () {
                 Navigator.pop(ctx);
@@ -990,6 +997,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onClipboard;
   final VoidCallback? onFolder;
   final VoidCallback? onCapture;
+  final VoidCallback? onBrowse;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -999,6 +1007,7 @@ class _SendSheet extends StatelessWidget {
     this.trustPeer,
     this.onPairTap,
     this.onCapture,
+    this.onBrowse,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1046,7 +1055,9 @@ class _SendSheet extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
           GridView.count(
-            crossAxisCount: 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1),
+            crossAxisCount: 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1) + (onBrowse == null ? 0 : 1) > 6
+                ? 4
+                : 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1) + (onBrowse == null ? 0 : 1),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 12,
@@ -1063,6 +1074,7 @@ class _SendSheet extends StatelessWidget {
               ),
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
+              if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
             ],
           ),
           if (versionNote != null) ...[

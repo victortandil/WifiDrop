@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'android_bg.dart';
 import 'main.dart';
+import 'net_util.dart';
+import 'security.dart';
 import 'screenshot.dart';
 import 'version.dart';
 import 'widgets.dart';
@@ -195,6 +197,46 @@ class _SettingsPageState extends State<SettingsPage> {
                     ]),
                   ]),
 
+                // Carpetas compartidas (las pueden explorar los emparejados)
+                _section(Icons.folder_shared_rounded, 'Carpetas compartidas', [
+                  Text('Tus dispositivos emparejados pueden ver estas carpetas y bajar lo que quieran (botón Explorar).',
+                      style: TextStyle(color: kMuted, fontSize: 13)),
+                  for (final sh in appState.shares)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const GradientIcon(Icons.folder_rounded, size: 28),
+                      title: Text(sh['name'] ?? ''),
+                      subtitle: Text(sh['path'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: kMuted, fontSize: 12)),
+                      trailing: IconButton(
+                        tooltip: 'Dejar de compartir',
+                        icon: Icon(Icons.remove_circle_outline_rounded, color: kDanger),
+                        onPressed: () => appState.removeShare(sh['id']!),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    if (Platform.isAndroid) ...[
+                      _squareButton(Icons.photo_camera_rounded, 'Cámara', () async {
+                        await Invite.requestMediaPermission();
+                        await appState.addShare('/storage/emulated/0/DCIM/Camera', name: 'Cámara');
+                      }),
+                      const SizedBox(width: 10),
+                    ],
+                    _squareButton(Icons.create_new_folder_rounded, 'Agregar carpeta', () async {
+                      await Invite.requestMediaPermission();
+                      final dir = await FilePicker.getDirectoryPath();
+                      if (dir != null) await appState.addShare(dir);
+                    }),
+                  ]),
+                  if (Platform.isAndroid)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text('En Android solo se ven fotos, videos y audios de otras carpetas (regla del sistema).',
+                          style: TextStyle(color: kMuted, fontSize: 12)),
+                    ),
+                ]),
+
                 // Seguridad: emparejados y modo estricto
                 _section(Icons.verified_user_rounded, 'Seguridad y emparejamiento', [
                   Row(children: [
@@ -288,6 +330,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 // Información
                 _section(Icons.info_outline_rounded, 'Información', [
                   _info(Icons.tag_rounded, 'Versión $appVersion'),
+                  _info(appState.me.tlsPort > 0 ? Icons.lock_rounded : Icons.lock_open_rounded,
+                      appState.me.tlsPort > 0
+                          ? 'Cifrado activo · huella ${Security.fingerprint.substring(0, 8)}…'
+                          : 'Cifrado no disponible en este equipo'),
                   for (final ip in _ips) _info(Icons.lan_rounded, ip),
                   _info(Icons.devices_rounded, '${appState.peers.length} dispositivos conectados'),
                   for (final p in appState.peerList.where((p) => !p.web))

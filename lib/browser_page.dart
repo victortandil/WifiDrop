@@ -1,0 +1,290 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import 'main.dart';
+import 'state.dart';
+import 'widgets.dart';
+
+final _imgExt = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif)$', caseSensitive: false);
+
+IconData _iconFor(String name, bool dir) {
+  if (dir) return Icons.folder_rounded;
+  final n = name.toLowerCase();
+  if (_imgExt.hasMatch(n)) return Icons.image_rounded;
+  if (RegExp(r'\.(mp4|mov|mkv|avi|webm|3gp)$').hasMatch(n)) return Icons.movie_rounded;
+  if (RegExp(r'\.(mp3|wav|ogg|m4a|flac|aac|opus)$').hasMatch(n)) return Icons.music_note_rounded;
+  if (n.endsWith('.pdf')) return Icons.picture_as_pdf_rounded;
+  if (RegExp(r'\.(zip|rar|7z)$').hasMatch(n)) return Icons.folder_zip_rounded;
+  return Icons.insert_drive_file_rounded;
+}
+
+/// Explora las carpetas que comparte un dispositivo emparejado y descarga lo que elijas.
+class RemoteBrowserPage extends StatefulWidget {
+  final Peer peer;
+  const RemoteBrowserPage({super.key, required this.peer});
+  @override
+  State<RemoteBrowserPage> createState() => _RemoteBrowserPageState();
+}
+
+class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
+  List<Map<String, dynamic>>? _shares;
+  String? _share;
+  String _shareName = '';
+  final List<String> _path = [];
+  List<Map<String, dynamic>>? _entries;
+  bool _loading = true;
+  String? _error;
+  final Set<String> _selected = {};
+
+  Peer get peer => widget.peer;
+  String get _rel => _path.join('/');
+
+  @override
+  void initState() {
+    super.initState();
+    _loadShares();
+  }
+
+  Future<void> _loadShares() async {
+    setState(() => _loading = true);
+    final s = await client.listShares(peer);
+    if (!mounted) return;
+    setState(() {
+      _shares = s;
+      _loading = false;
+      _error = s == null ? 'No se pudo conectar. ¿Siguen emparejados?' : null;
+    });
+    if (s != null && s.length == 1) _openShare(s.first);
+  }
+
+  Future<void> _openShare(Map<String, dynamic> sh) async {
+    _share = '${sh['id']}';
+    _shareName = '${sh['name']}';
+    _path.clear();
+    await _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _selected.clear();
+    });
+    final e = await client.browse(peer, _share!, _rel);
+    if (!mounted) return;
+    setState(() {
+      _entries = e;
+      _loading = false;
+      _error = e == null ? 'No se pudo abrir la carpeta' : null;
+    });
+  }
+
+  void _enter(String name) {
+    _path.add(name);
+    _load();
+  }
+
+  bool _back() {
+    if (_share == null) return true;
+    if (_path.isNotEmpty) {
+      _path.removeLast();
+      _load();
+      return false;
+    }
+    if ((_shares?.length ?? 0) > 1) {
+      setState(() {
+        _share = null;
+        _entries = null;
+      });
+      return false;
+    }
+    return true;
+  }
+
+  String _join(String name) => _rel.isEmpty ? name : '$_rel/$name';
+
+  Future<void> _download(List<Map<String, dynamic>> items) async {
+    final files = items.where((e) => e['dir'] != true).toList();
+    if (files.isEmpty) return;
+    setState(() => _selected.clear());
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('Descargando ${files.length} ${files.length == 1 ? 'archivo' : 'archivos'}…', style: TextStyle(color: kText)),
+    ));
+    var ok = 0;
+    for (final f in files) {
+      if (await client.fetchRemote(peer, _share!, _join('${f['name']}'), '${f['name']}', (f['size'] as num).toInt())) ok++;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text(ok == files.length ? '✓ Descargado en la bandeja' : 'Se descargaron $ok de ${files.length}',
+          style: TextStyle(color: kText)),
+    ));
+  }
+
+  Widget _tile(Map<String, dynamic> e) {
+    final name = '${e['name']}';
+    final dir = e['dir'] == true;
+    final sel = _selected.contains(name);
+    Widget preview;
+    if (!dir && _imgExt.hasMatch(name)) {
+      preview = FutureBuilder<Uint8List?>(
+        future: client.remoteThumb(peer, _share!, _join(name)),
+        builder: (_, snap) => snap.data != null
+            ? Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true)
+            : Center(child: GradientIcon(_iconFor(name, dir), size: 40)),
+      );
+    } else {
+      preview = Center(child: GradientIcon(_iconFor(name, dir), size: 44));
+    }
+    return GestureDetector(
+      onTap: () {
+        if (_selected.isNotEmpty && !dir) {
+          setState(() => sel ? _selected.remove(name) : _selected.add(name));
+        } else if (dir) {
+          _enter(name);
+        } else {
+          _download([e]);
+        }
+      },
+      onLongPress: dir ? null : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
+      onSecondaryTap: dir ? null : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
+      child: Container(
+        decoration: BoxDecoration(
+          color: kCard.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: sel ? kAccent : kGlassBorder, width: sel ? 3 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            preview,
+            if (sel)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Container(
+                  decoration: const BoxDecoration(gradient: kGradient, shape: BoxShape.circle),
+                  padding: const EdgeInsets.all(3),
+                  child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
+                ),
+              ),
+          ])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _share == null ? peer.name : [_shareName, ..._path].join(' › ');
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_back()) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Row(children: [
+            const GradientIcon(Icons.travel_explore_rounded, size: 26),
+            const SizedBox(width: 10),
+            Expanded(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16))),
+          ]),
+          actions: [
+            if (_share != null) IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+          ],
+        ),
+        bottomNavigationBar: _selected.isEmpty
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Glass(
+                    radius: BorderRadius.circular(20),
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                    child: Row(children: [
+                      IconButton(onPressed: () => setState(_selected.clear), icon: const Icon(Icons.close_rounded)),
+                      Expanded(child: Text('${_selected.length} elegidos', style: const TextStyle(fontWeight: FontWeight.w700))),
+                      GradientButton(
+                        icon: Icons.download_rounded,
+                        size: 50,
+                        onTap: () => _download(_entries!.where((e) => _selected.contains('${e['name']}')).toList()),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? Center(child: Text(_error!, style: TextStyle(color: kMuted)))
+                : _share == null
+                    ? _sharesView()
+                    : _entriesView(),
+      ),
+    );
+  }
+
+  Widget _sharesView() {
+    final shares = _shares ?? [];
+    if (shares.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(30),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.folder_off_rounded, size: 80, color: kCard2),
+            const SizedBox(height: 12),
+            Text('${peer.name} no comparte carpetas.\nEn ese equipo: Configuración → Carpetas compartidas.',
+                textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+          ]),
+        ),
+      );
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      for (final sh in shares)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: kCard.withValues(alpha: .72),
+            borderRadius: BorderRadius.circular(18),
+            child: ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              leading: const GradientIcon(Icons.folder_shared_rounded, size: 34),
+              title: Text('${sh['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _openShare(sh),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _entriesView() {
+    final entries = _entries ?? [];
+    if (entries.isEmpty) {
+      return Center(child: Icon(Icons.folder_open_rounded, size: 80, color: kCard2));
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final cols = (c.maxWidth / 130).floor().clamp(3, 10);
+      return GridView.builder(
+        padding: const EdgeInsets.all(12),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: .82,
+        ),
+        itemCount: entries.length,
+        itemBuilder: (_, i) => _tile(entries[i]),
+      );
+    });
+  }
+}

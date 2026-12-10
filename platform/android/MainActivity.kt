@@ -98,6 +98,20 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "requestMediaPermission" -> {
+                    val perms = if (Build.VERSION.SDK_INT >= 33) {
+                        arrayOf(
+                            "android.permission.READ_MEDIA_IMAGES",
+                            "android.permission.READ_MEDIA_VIDEO",
+                            "android.permission.READ_MEDIA_AUDIO"
+                        )
+                    } else {
+                        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    }
+                    val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                    if (missing.isNotEmpty() && Build.VERSION.SDK_INT >= 23) requestPermissions(missing.toTypedArray(), 8)
+                    result.success(true)
+                }
                 "notify" -> {
                     showNotification(
                         call.argument<Int>("id") ?: 1,

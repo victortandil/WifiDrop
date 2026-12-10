@@ -84,6 +84,14 @@ class Invite {
     }
   }
 
+  /// Android: pide permiso para leer fotos, videos y audios (para compartir carpetas).
+  static Future<void> requestMediaPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('requestMediaPermission');
+    } catch (_) {}
+  }
+
   /// Android: ruta del instalador de esta app (para servirlo a navegadores de la red).
   static Future<String?> apkPath() async {
     if (!Platform.isAndroid) return null;
