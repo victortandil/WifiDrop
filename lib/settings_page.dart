@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '0.4.0';
+const appVersion = '0.5.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;

@@ -401,6 +401,8 @@ class _ChatPageState extends State<ChatPage> {
                       },
                     ),
             ),
+            for (final t in appState.transfers.where((t) => id == 'all' || t.peer.id == id))
+              Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 4), child: TransferCard(t: t)),
             if (!online)
               Container(
                 width: double.infinity,

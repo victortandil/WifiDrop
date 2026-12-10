@@ -388,6 +388,17 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
               ),
+              if (appState.transfers.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .4, maxWidth: 640),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    itemCount: appState.transfers.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) => TransferCard(t: appState.transfers[i]),
+                  ),
+                ),
             ]);
           },
         ),

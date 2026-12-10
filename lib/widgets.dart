@@ -168,3 +168,91 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
     );
   }
 }
+
+String fmtEta(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+}
+
+/// Barra gruesa y colorida de progreso.
+class FatBar extends StatelessWidget {
+  final double? value; // null = indeterminada (esperando)
+  final double height;
+  const FatBar({super.key, required this.value, this.height = 16});
+
+  static const gradient = LinearGradient(colors: [Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFF472B6), Color(0xFFFBBF24)]);
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(height / 2);
+    if (value == null) {
+      return ClipRRect(
+        borderRadius: r,
+        child: LinearProgressIndicator(minHeight: height, color: const Color(0xFF818CF8), backgroundColor: Colors.white12),
+      );
+    }
+    return Container(
+      height: height,
+      decoration: BoxDecoration(color: Colors.white12, borderRadius: r),
+      alignment: Alignment.centerLeft,
+      child: AnimatedFractionallySizedBox(
+        duration: const Duration(milliseconds: 250),
+        widthFactor: value!.clamp(0.0, 1.0),
+        heightFactor: 1,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: gradient,
+            borderRadius: r,
+            boxShadow: [BoxShadow(color: const Color(0xFF818CF8).withValues(alpha: .45), blurRadius: 10)],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta de una transferencia: quién, qué, barra, %, velocidad y tiempo restante.
+class TransferCard extends StatelessWidget {
+  final Transfer t;
+  const TransferCard({super.key, required this.t});
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (t.fraction * 100).floor();
+    final eta = t.eta;
+    final details = t.waiting
+        ? 'Esperando ✓'
+        : [
+            '$pct%',
+            '${fmtSize(t.done)} / ${fmtSize(t.total)}',
+            if (t.speed > 0) '${fmtSize(t.speed.round())}/s',
+          ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Avatar(id: t.peer.id, type: t.peer.type, size: 34),
+          const SizedBox(width: 8),
+          Icon(t.sending ? Icons.north_east_rounded : Icons.south_west_rounded,
+              color: t.sending ? kAccent : kOk, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('${t.peer.name} · ${t.label}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+          if (eta != null && !t.waiting) ...[
+            const Icon(Icons.timer_outlined, size: 18, color: kMuted),
+            const SizedBox(width: 4),
+            Text(fmtEta(eta), style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+          ],
+        ]),
+        const SizedBox(height: 10),
+        FatBar(value: t.waiting ? null : t.fraction),
+        const SizedBox(height: 6),
+        Text(details, style: const TextStyle(color: kMuted, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+      ]),
+    );
+  }
+}

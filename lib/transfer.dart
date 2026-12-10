@@ -55,9 +55,10 @@ class _Session {
   final Peer from;
   final List<IncomingFile> files;
   final int total;
+  final Transfer transfer;
   int received = 0;
   int done = 0;
-  _Session(this.from, this.files) : total = files.fold(0, (a, f) => a + f.size);
+  _Session(this.from, this.files, this.transfer) : total = files.fold(0, (a, f) => a + f.size);
 }
 
 /// Servidor HTTP que recibe textos y archivos de otros dispositivos.
@@ -117,7 +118,13 @@ class TransferServer {
         });
         if (!ok) return await _json(req, 403, {'accepted': false});
         final sid = List.generate(16, (_) => _rnd.nextInt(16).toRadixString(16)).join();
-        _sessions[sid] = _Session(from, files);
+        final total = files.fold<int>(0, (a, f) => a + f.size);
+        final t = state.startTransfer(from,
+            sending: false,
+            total: total,
+            label: files.length == 1 ? files.first.name : '${files.length} archivos',
+            files: files.length);
+        _sessions[sid] = _Session(from, files, t);
         return await _json(req, 200, {'accepted': true, 'session': sid});
       }
 
@@ -134,21 +141,24 @@ class TransferServer {
           await for (final chunk in req) {
             sink.add(chunk);
             s.received += chunk.length;
-            if (s.total > 0) state.setProgress(s.from.id, s.received / s.total);
+            state.updateTransfer(s.transfer, s.received);
           }
           ok = true;
         } finally {
           await sink.close();
           if (!ok) {
+            // El envío se cortó: borrar el archivo a medias y cerrar la transferencia
             try {
               await file.delete();
             } catch (_) {}
+            _sessions.remove(sid);
+            state.endTransfer(s.transfer);
           }
         }
         state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, await file.length()));
         if (++s.done >= s.files.length) {
           _sessions.remove(sid);
-          state.setProgress(s.from.id, null);
+          state.endTransfer(s.transfer);
         }
         return await _json(req, 200, {'ok': true});
       }
@@ -187,6 +197,7 @@ class TransferClient {
   }
 
   Future<SendResult> sendFiles(Peer p, List<OutFile> files) async {
+    Transfer? t;
     try {
       // 1) Pedir permiso al receptor
       final ask = await _http.postUrl(_uri(p, '/api/ask'));
@@ -195,15 +206,21 @@ class TransferClient {
         'from': state.me.toJson(),
         'files': [for (final f in files) {'name': f.name, 'size': f.size}],
       })));
-      state.setProgress(p.id, 0);
+      final total = files.fold<int>(0, (a, f) => a + f.size);
+      t = state.startTransfer(p,
+          sending: true,
+          total: total,
+          label: files.length == 1 ? files.first.name : '${files.length} archivos',
+          files: files.length,
+          waiting: true);
       final res = await ask.close();
       final body = await utf8.decoder.bind(res).join();
       if (res.statusCode == 403) return SendResult.rejected;
       if (res.statusCode != 200) return SendResult.failed;
       final sid = '${(jsonDecode(body) as Map<String, dynamic>)['session']}';
+      state.transferAccepted(t);
 
       // 2) Enviar cada archivo en streaming
-      final total = files.fold<int>(0, (a, f) => a + f.size);
       var sent = 0;
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
@@ -212,7 +229,7 @@ class TransferClient {
         up.contentLength = f.size;
         await up.addStream(File(f.path).openRead().map((chunk) {
           sent += chunk.length;
-          if (total > 0) state.setProgress(p.id, sent / total);
+          state.updateTransfer(t!, sent);
           return chunk;
         }));
         final r = await up.close();
@@ -223,7 +240,7 @@ class TransferClient {
     } catch (_) {
       return SendResult.failed;
     } finally {
-      state.setProgress(p.id, null);
+      if (t != null) state.endTransfer(t);
     }
   }
 }

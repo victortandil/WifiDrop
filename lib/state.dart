@@ -80,6 +80,41 @@ class InboxItem {
   }
 }
 
+/// Transferencia en curso (envío o recepción), con velocidad y tiempo estimado.
+class Transfer {
+  final Peer peer;
+  final bool sending;
+  final int total;
+  final String label;
+  final int files;
+  bool waiting; // esperando que el otro acepte
+  int done = 0;
+  double speed = 0; // bytes por segundo (suavizado)
+  int _lastBytes = 0;
+  DateTime _lastT = DateTime.now();
+
+  Transfer(this.peer, {required this.sending, required this.total, required this.label, this.files = 1, this.waiting = false});
+
+  double get fraction => total <= 0 ? 0 : (done / total).clamp(0.0, 1.0);
+
+  Duration? get eta {
+    if (speed <= 0 || done >= total) return null;
+    return Duration(seconds: ((total - done) / speed).ceil());
+  }
+
+  void _update(int bytes) {
+    done = bytes;
+    final now = DateTime.now();
+    final dt = now.difference(_lastT).inMilliseconds;
+    if (dt >= 400) {
+      final inst = (done - _lastBytes) * 1000 / dt;
+      speed = speed == 0 ? inst : speed * 0.7 + inst * 0.3;
+      _lastBytes = done;
+      _lastT = now;
+    }
+  }
+}
+
 enum MsgStatus { sending, sent, failed }
 
 class ChatMessage {
@@ -172,7 +207,10 @@ class AppState extends ChangeNotifier {
   final List<InboxItem> inbox = [];
 
   /// Progreso (0..1) por id de dispositivo, para envíos y recepciones en curso.
-  final Map<String, double> progress = {};
+  final List<Transfer> transfers = [];
+
+  /// Progreso (0..1) por dispositivo, para el anillo de su círculo.
+  Map<String, double> get progress => {for (final t in transfers) t.peer.id: t.waiting ? 0 : t.fraction};
   int unread = 0;
 
   final _incoming = StreamController<IncomingRequest>.broadcast();
@@ -443,20 +481,35 @@ class AppState extends ChangeNotifier {
     if (peers.length != before) notifyListeners();
   }
 
-  // ---------- Progreso ----------
+  // ---------- Transferencias ----------
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
-  void setProgress(String peerId, double? value) {
-    if (value == null) {
-      progress.remove(peerId);
-      notifyListeners();
-      return;
-    }
-    progress[peerId] = value;
+
+  Transfer startTransfer(Peer p,
+      {required bool sending, required int total, required String label, int files = 1, bool waiting = false}) {
+    final t = Transfer(p, sending: sending, total: total, label: label, files: files, waiting: waiting);
+    transfers.add(t);
+    notifyListeners();
+    return t;
+  }
+
+  void transferAccepted(Transfer t) {
+    t.waiting = false;
+    t._lastT = DateTime.now();
+    notifyListeners();
+  }
+
+  void updateTransfer(Transfer t, int bytes) {
+    t._update(bytes);
     final now = DateTime.now();
-    if (now.difference(_lastNotify).inMilliseconds > 80 || value >= 1) {
+    if (now.difference(_lastNotify).inMilliseconds > 100 || bytes >= t.total) {
       _lastNotify = now;
       notifyListeners();
     }
+  }
+
+  void endTransfer(Transfer t) {
+    transfers.remove(t);
+    notifyListeners();
   }
 
   // ---------- Recepción ----------
