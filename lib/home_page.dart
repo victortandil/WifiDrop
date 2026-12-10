@@ -28,6 +28,25 @@ class _HomePageState extends State<HomePage> {
   final List<StreamSubscription> _subs = [];
   String? _dragOver;
 
+  /// Dispositivos elegidos para enviarles a todos juntos ('sel').
+  final Set<String> _selected = {};
+  bool _selectMode = false;
+  bool get _selecting => _selectMode || _selected.isNotEmpty;
+
+  void _toggleSelect(String id) {
+    if (id == 'all') return;
+    setState(() {
+      _selectMode = true;
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+    HapticFeedback.selectionClick();
+  }
+
+  void _clearSelection() => setState(() {
+        _selected.clear();
+        _selectMode = false;
+      });
+
   @override
   void initState() {
     super.initState();
@@ -138,7 +157,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------- Envío ----------
-  List<Peer> _targets(String id) => id == 'all' ? appState.peerList : [if (appState.peers[id] != null) appState.peers[id]!];
+  List<Peer> _targets(String id) {
+    if (id == 'all') return appState.peerList;
+    if (id == 'sel') return [for (final s in _selected) if (appState.peers[s] != null) appState.peers[s]!];
+    return [if (appState.peers[id] != null) appState.peers[id]!];
+  }
 
   Future<void> _sendFiles(String targetId, List<OutFile> files) async {
     if (files.isEmpty) return;
@@ -174,6 +197,21 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _sendText(String targetId, String text) async {
     if (text.trim().isEmpty) return;
+    if (targetId == 'sel') {
+      // A varios elegidos: el mensaje queda en el chat de cada uno
+      final targets = _targets('sel');
+      final results = await Future.wait(targets.map((p) async {
+        final m = appState.addOutgoing(p.id, text.trim());
+        final ok = await client.sendText(p, text.trim());
+        appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
+        return ok;
+      }));
+      if (!mounted) return;
+      results.isNotEmpty && results.every((r) => r)
+          ? _toast(Icons.check_circle_rounded, 'Mensaje enviado a ${results.length}')
+          : _toast(Icons.error_outline_rounded, 'No se pudo enviar a todos', error: true);
+      return;
+    }
     final m = appState.addOutgoing(targetId, text.trim());
     final results = await Future.wait(_targets(targetId).map((p) => client.sendText(p, text.trim())));
     final ok = results.isNotEmpty && results.every((r) => r);
@@ -208,14 +246,43 @@ class _HomePageState extends State<HomePage> {
     await _sendFiles(targetId, files);
   }
 
+  Future<void> _quickText(String targetId) async {
+    final ctrl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.chat_bubble_rounded, size: 40),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 6,
+          style: const TextStyle(fontSize: 16),
+          decoration: InputDecoration(
+            hintText: 'Mensaje para ${_targets(targetId).length} dispositivos',
+            filled: true,
+            fillColor: kBg.withValues(alpha: .6),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [GradientButton(icon: Icons.send_rounded, onTap: () => Navigator.pop(ctx, ctrl.text))],
+      ),
+    );
+    if (text != null && text.trim().isNotEmpty) await _sendText(targetId, text);
+  }
+
   void _openSheet(String targetId) {
-    final isAll = targetId == 'all';
+    final isSel = targetId == 'sel';
+    final isAll = targetId == 'all' || isSel;
     final peer = appState.peers[targetId];
     if (!isAll && peer == null) return;
+    if (isSel && _targets('sel').isEmpty) return;
     showGlassSheet(
       context,
       (ctx) => _SendSheet(
-        name: isAll ? 'Todos' : peer!.name,
+        name: isSel ? '${_targets('sel').length} dispositivos' : (isAll ? 'Todos' : peer!.name),
         id: targetId,
         type: isAll ? null : peer!.type,
         onFile: () {
@@ -228,7 +295,7 @@ class _HomePageState extends State<HomePage> {
         },
         onChat: () {
           Navigator.pop(ctx);
-          _openChat(targetId);
+          isSel ? _quickText(targetId) : _openChat(targetId);
         },
         onClipboard: () {
           Navigator.pop(ctx);
@@ -283,6 +350,41 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// Barra de selección múltiple: cantidad, elegir todos, cancelar y enviar.
+  Widget _selectionBar() {
+    final n = _targets('sel').length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Glass(
+        radius: BorderRadius.circular(20),
+        border: kAccent,
+        borderWidth: 2,
+        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+        child: Row(children: [
+          IconButton(onPressed: _clearSelection, icon: const Icon(Icons.close_rounded, size: 28)),
+          const GradientIcon(Icons.checklist_rounded, size: 26),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(n == 0 ? 'Tocá los dispositivos' : '$n ${n == 1 ? 'elegido' : 'elegidos'}',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          ),
+          IconButton(
+            tooltip: 'Elegir todos',
+            onPressed: () => setState(() => _selected.addAll(appState.peers.keys)),
+            icon: const Icon(Icons.select_all_rounded, size: 28),
+          ),
+          const SizedBox(width: 4),
+          GradientButton(
+            icon: Icons.send_rounded,
+            size: 50,
+            iconSize: 24,
+            onTap: n == 0 ? null : () => appState.pendingShare != null ? _sendPending('sel') : _openSheet('sel'),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _shareBanner() {
     final share = appState.pendingShare;
     final loading = appState.shareLoading && share == null;
@@ -333,8 +435,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _peerTile(String id, String name, DeviceType? type) {
+    final selected = _selected.contains(id);
     final tile = GestureDetector(
-      onTap: () => appState.pendingShare != null ? _sendPending(id) : _openSheet(id),
+      onTap: () {
+        if (_selecting && id != 'all') return _toggleSelect(id);
+        appState.pendingShare != null ? _sendPending(id) : _openSheet(id);
+      },
+      onLongPress: id == 'all' ? null : () => _toggleSelect(id),
+      onSecondaryTap: id == 'all' ? null : () => _toggleSelect(id),
       child: SizedBox(
         width: 124,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -346,7 +454,28 @@ class _HomePageState extends State<HomePage> {
                 label: Text('${appState.chatUnread[id] ?? 0}', style: const TextStyle(fontSize: 13)),
                 largeSize: 24,
                 offset: const Offset(-8, 6),
-                child: Avatar(id: id, type: type, progress: appState.progress[id], highlight: _dragOver == id),
+                child: Stack(clipBehavior: Clip.none, children: [
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 150),
+                    opacity: _selecting && !selected && id != 'all' ? .45 : 1,
+                    child: Avatar(id: id, type: type, progress: appState.progress[id], highlight: _dragOver == id || selected),
+                  ),
+                  if (selected)
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          gradient: kGradient,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(Icons.check_rounded, color: Colors.white, size: 20),
+                      ),
+                    ),
+                ]),
               ),
             ),
           ),
@@ -370,7 +499,8 @@ class _HomePageState extends State<HomePage> {
       onDragDone: (d) async {
         setState(() => _dragOver = null);
         // Admite archivos y carpetas completas
-        await _sendFiles(id, await expandPaths([for (final f in d.files) f.path]));
+        final files = await expandPaths([for (final f in d.files) f.path]);
+        await _sendFiles(_selected.contains(id) ? 'sel' : id, files);
       },
       child: tile,
     );
@@ -385,6 +515,7 @@ class _HomePageState extends State<HomePage> {
           listenable: appState,
           builder: (context, _) {
             final peers = appState.peerList;
+            _selected.removeWhere((id) => !appState.peers.containsKey(id));
             return Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -425,6 +556,7 @@ class _HomePageState extends State<HomePage> {
                 ]),
               ),
               if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
+              if (_selecting) _selectionBar(),
               Expanded(
                 child: peers.isEmpty
                     ? Center(
@@ -458,8 +590,31 @@ class _HomePageState extends State<HomePage> {
                             spacing: 24,
                             runSpacing: 28,
                             children: [
-                              if (peers.length > 1) _peerTile('all', 'Todos', null),
+                              if (peers.length > 1 && !_selecting) _peerTile('all', 'Todos', null),
                               for (final p in peers) _peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type),
+                              if (peers.length > 1 && !_selecting)
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Center(
+                                    child: Glass(
+                                      radius: BorderRadius.circular(999),
+                                      child: Material(
+                                        type: MaterialType.transparency,
+                                        child: InkWell(
+                                          onTap: () => setState(() => _selectMode = true),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                              const GradientIcon(Icons.checklist_rounded, size: 22),
+                                              const SizedBox(width: 8),
+                                              Text('Elegir varios', style: TextStyle(color: kText, fontWeight: FontWeight.w600)),
+                                            ]),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
