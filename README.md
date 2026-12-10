@@ -7,7 +7,7 @@ Compartí archivos (de cualquier tamaño) y textos entre celulares y computadora
 En la sección **Releases** → "WiFiDrop (última compilación)":
 
 - **Android:** `WiFiDrop-android.apk`. Al instalarlo, Android pide permitir "instalar apps de origen desconocido".
-- **Windows:** `WiFiDrop-windows.zip`. Descomprimí y abrí `wifidrop.exe`. La primera vez, permití el acceso en el aviso del Firewall (redes privadas).
+- **Windows:** `WiFiDrop-instalador.exe` (recomendado: crea accesos directos y configura el Firewall). También está `WiFiDrop-windows.zip`, versión portable sin instalar.
 
 ## Uso
 

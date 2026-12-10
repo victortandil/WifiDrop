@@ -11,15 +11,36 @@ import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
+/** Locks de red/CPU a nivel de proceso: sobreviven a que se cierre la pantalla. */
+object NetLocks {
+    var multicast: WifiManager.MulticastLock? = null
+    var wake: PowerManager.WakeLock? = null
+}
+
 class MainActivity : FlutterActivity() {
-    private var lock: WifiManager.MulticastLock? = null
     private var channel: MethodChannel? = null
+
+    // El motor de Flutter (con el servidor de recepción) se guarda en caché y no se
+    // destruye al cerrar la pantalla; el servicio en primer plano mantiene vivo el proceso.
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        cache.get("main")?.let { return it }
+        val engine = FlutterEngine(context.applicationContext)
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        cache.put("main", engine)
+        return engine
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
     private var pending: Map<String, Any?>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -29,12 +50,41 @@ class MainActivity : FlutterActivity() {
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "acquireMulticastLock" -> {
-                    if (lock == null) {
+                    if (NetLocks.multicast == null) {
                         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                        lock = wm.createMulticastLock("wifidrop").apply {
+                        NetLocks.multicast = wm.createMulticastLock("wifidrop").apply {
                             setReferenceCounted(false)
                             acquire()
                         }
+                    }
+                    result.success(true)
+                }
+                "startBgService" -> {
+                    val i = Intent(this, WifiDropService::class.java)
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "stopBgService" -> {
+                    stopService(Intent(this, WifiDropService::class.java))
+                    result.success(true)
+                }
+                "setBusy" -> {
+                    // Mantener la CPU despierta solo mientras hay transferencias (pantalla apagada)
+                    val busy = call.arguments as? Boolean ?: false
+                    if (busy) {
+                        if (NetLocks.wake == null) {
+                            val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+                            NetLocks.wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wifidrop:transfer").apply {
+                                setReferenceCounted(false)
+                            }
+                        }
+                        NetLocks.wake?.acquire(2 * 60 * 60 * 1000L)
+                    } else {
+                        NetLocks.wake?.let { if (it.isHeld) it.release() }
                     }
                     result.success(true)
                 }
@@ -71,10 +121,6 @@ class MainActivity : FlutterActivity() {
         handleIntent(intent)
     }
 
-    override fun onDestroy() {
-        lock?.release()
-        super.onDestroy()
-    }
 
     // ---------- Notificaciones ----------
     private fun showNotification(id: Int, title: String, body: String) {

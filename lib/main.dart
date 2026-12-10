@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'android_bg.dart';
 import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
@@ -38,6 +39,8 @@ Future<void> main() async {
   }
   await ShareIntent.init(appState);
   await Notifier.init();
+  AndroidBackground.watch(appState);
+  if (appState.backgroundMode) await AndroidBackground.setEnabled(true);
   runApp(const WiFiDropApp());
 }
 

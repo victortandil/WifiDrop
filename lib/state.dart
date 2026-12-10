@@ -240,6 +240,7 @@ class AppState extends ChangeNotifier {
   // ---------- Ajustes ----------
   bool autoAccept = false;
   String themeMode = 'system'; // system | light | dark
+  bool backgroundMode = true; // Android: seguir recibiendo con la app cerrada
   late String defaultSaveDir;
 
   /// Contenido compartido desde otra app (Android) esperando que elijas destino.
@@ -278,6 +279,7 @@ class AppState extends ChangeNotifier {
     if (custom != null && await _writable(custom)) saveDir = Directory(custom);
     autoAccept = _prefs.getBool('autoAccept') ?? false;
     themeMode = _prefs.getString('themeMode') ?? 'system';
+    backgroundMode = _prefs.getBool('backgroundMode') ?? true;
     await _loadHistory();
     await _loadChats();
   }
@@ -301,6 +303,12 @@ class AppState extends ChangeNotifier {
   Future<void> setThemeMode(String m) async {
     themeMode = m;
     await _prefs.setString('themeMode', m);
+    notifyListeners();
+  }
+
+  Future<void> setBackgroundMode(bool v) async {
+    backgroundMode = v;
+    await _prefs.setBool('backgroundMode', v);
     notifyListeners();
   }
 

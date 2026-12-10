@@ -3,10 +3,11 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'android_bg.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '0.6.0';
+const appVersion = '0.7.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
@@ -169,6 +170,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: appState.autoAccept,
                     onChanged: appState.setAutoAccept,
                   ),
+                  if (Platform.isAndroid)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.nightlight_round, size: 30),
+                      title: const Text('Recibir en segundo plano'),
+                      subtitle: Text('Sigue recibiendo con la app cerrada (aviso fijo)', style: TextStyle(color: kMuted)),
+                      value: appState.backgroundMode,
+                      onChanged: (v) async {
+                        await appState.setBackgroundMode(v);
+                        await AndroidBackground.setEnabled(v);
+                      },
+                    ),
                 ]),
 
                 // Información

@@ -11,6 +11,9 @@ perms = [
     "android.permission.ACCESS_WIFI_STATE",
     "android.permission.CHANGE_WIFI_MULTICAST_STATE",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+    "android.permission.WAKE_LOCK",
 ]
 lines = "".join(
     f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in xml
@@ -46,6 +49,15 @@ share = """
             </intent-filter>"""
 if "android.intent.action.SEND" not in xml:
     xml = xml.replace("</intent-filter>", "</intent-filter>" + share, 1)
+
+# Servicio en primer plano para recibir en segundo plano
+service = """        <service
+            android:name=".WifiDropService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
+"""
+if "WifiDropService" not in xml:
+    xml = xml.replace("</application>", service + "    </application>", 1)
 
 open(path, "w", encoding="utf-8").write(xml)
 print("manifest OK")

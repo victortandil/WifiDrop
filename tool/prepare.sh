@@ -15,6 +15,7 @@ if [ "$P" = "android" ]; then
   [ -n "$MA" ] && rm -f "$MA"
   mkdir -p "$(dirname "$DEST")"
   cp platform/android/MainActivity.kt "$DEST"
+  cp platform/android/WifiDropService.kt "$(dirname "$DEST")/WifiDropService.kt"
   python3 tool/patch_manifest.py android/app/src/main/AndroidManifest.xml
 fi
 

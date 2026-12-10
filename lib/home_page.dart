@@ -529,7 +529,7 @@ class _IncomingDialogState extends State<_IncomingDialog> {
         height: 84,
         child: IconButton.filled(
           onPressed: onTap,
-          style: IconButton.styleFrom(backgroundColor: color, foregroundColor: const Color(0xFF0F172A)),
+          style: IconButton.styleFrom(backgroundColor: color, foregroundColor: const Color(0xFF0F172A), fixedSize: const Size(84, 84)),
           icon: Icon(icon, size: 44),
         ),
       );

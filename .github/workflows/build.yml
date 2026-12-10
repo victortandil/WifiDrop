@@ -52,10 +52,22 @@ jobs:
       - name: Empaquetar
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath WiFiDrop-windows.zip
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Crear instalador
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          & $iscc "/DMyAppVersion=$v" installer\wifidrop.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist\WiFiDrop-instalador.exe WiFiDrop-instalador.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: WiFiDrop-windows.zip
+          path: |
+            WiFiDrop-windows.zip
+            WiFiDrop-instalador.exe
 
   release:
     needs: [android, windows]
@@ -70,7 +82,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete ultima --yes --cleanup-tag || true
-          gh release create ultima WiFiDrop-android.apk WiFiDrop-windows.zip \
+          gh release create ultima WiFiDrop-android.apk WiFiDrop-instalador.exe WiFiDrop-windows.zip \
             --title "WiFiDrop (última compilación)" \
-            --notes "Compilado desde ${{ github.sha }}. Android: instalá el .apk. Windows: descomprimí el .zip y abrí wifidrop.exe." \
+            --notes "Compilado desde ${{ github.sha }}. Android: instalá el .apk. Windows: ejecutá WiFiDrop-instalador.exe (o usá el .zip portable)." \
             --target ${{ github.sha }} --prerelease
