@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'notifier.dart';
 import 'state.dart';
 
 /// Recepción en segundo plano en Android (servicio en primer plano + wake lock durante transferencias).
@@ -57,7 +58,7 @@ class AndroidBackground {
             'max': 0,
             'active': false,
           }).catchError((_) => null);
-        } else {
+        } else if (Notifier.taskbarReady) {
           windowManager.setProgressBar(-1).catchError((_) {});
         }
         return;
@@ -69,7 +70,7 @@ class AndroidBackground {
       final waiting = active.every((t) => t.waiting);
       final pct = total > 0 ? (done * 100 ~/ total).clamp(0, 100) : 0;
       if (Platform.isWindows) {
-        windowManager.setProgressBar(waiting ? 0.01 : pct / 100).catchError((_) {});
+        if (Notifier.taskbarReady) windowManager.setProgressBar(waiting ? 0.01 : pct / 100).catchError((_) {});
         return;
       }
       final sending = active.where((t) => t.sending).length;

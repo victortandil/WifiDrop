@@ -9,6 +9,9 @@ import 'package:window_manager/window_manager.dart';
 class Notifier {
   static const _ch = MethodChannel('wifidrop/net');
   static bool inForeground = true;
+  /// Windows: la barra de tareas está lista para mostrar progreso.
+  /// (window_manager 0.5 solo la crea en waitUntilReadyToShow; usarla antes cierra la app)
+  static bool taskbarReady = false;
   static int _id = 1;
 
   static Future<void> init() async {
@@ -17,6 +20,12 @@ class Notifier {
         await _ch.invokeMethod('requestNotifPermission');
       } else if (Platform.isWindows) {
         await windowManager.ensureInitialized();
+        try {
+          await windowManager.waitUntilReadyToShow();
+          taskbarReady = true;
+        } catch (_) {
+          taskbarReady = false;
+        }
         await localNotifier.setup(appName: 'WiFiDrop', shortcutPolicy: ShortcutPolicy.requireCreate);
       }
     } catch (_) {}
