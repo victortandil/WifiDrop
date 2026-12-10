@@ -7,6 +7,7 @@ import 'state.dart';
 /// Windows: una sola instancia de WiFiDrop.
 /// Si ya hay una abierta, le pasa los archivos (clic derecho / "Enviar a") y esta se cierra.
 class SingleInstance {
+  // ignore: unused_field
   static ServerSocket? _lock; // se mantiene abierto mientras viva la instancia principal
   static const _lockPort = 53319;
 

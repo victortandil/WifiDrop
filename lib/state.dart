@@ -360,7 +360,7 @@ class AppState extends ChangeNotifier {
     final prev = pendingShare;
     final merge = prev != null && !prev.isText && now.difference(_lastOpen).inSeconds < 3;
     _lastOpen = now;
-    if (files.isNotEmpty) setPendingShare(PendingShare(merge ? [...prev!.files, ...files] : files, null));
+    if (files.isNotEmpty) setPendingShare(PendingShare(merge ? [...prev.files, ...files] : files, null));
     _focus.add(null);
   }
 
