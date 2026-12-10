@@ -724,9 +724,17 @@ class TransferClient {
 
   final Map<String, Uint8List> _thumbCache = {};
 
-  Future<Uint8List?> remoteThumb(Peer p, String share, String path) async {
+  final Map<String, Future<Uint8List?>> _thumbInflight = {};
+
+  bool hasThumb(Peer p, String share, String path) => _thumbCache.containsKey('${p.id}|$share|$path');
+
+  Future<Uint8List?> remoteThumb(Peer p, String share, String path) {
     final k = '${p.id}|$share|$path';
-    if (_thumbCache.containsKey(k)) return _thumbCache[k];
+    if (_thumbCache.containsKey(k)) return Future.value(_thumbCache[k]);
+    return _thumbInflight[k] ??= _loadThumb(p, share, path, k).whenComplete(() => _thumbInflight.remove(k));
+  }
+
+  Future<Uint8List?> _loadThumb(Peer p, String share, String path, String k) async {
     try {
       final req = await _open(p, 'GET', '/api/thumb', {'share': share, 'path': path});
       final res = await req.close().timeout(const Duration(seconds: 15));
@@ -747,6 +755,44 @@ class TransferClient {
     }
   }
 
+  /// Baja un archivo remoto a [file] (reanuda si se corta). [onBytes] recibe cuánto llegó.
+  Future<int> _fetchTo(Peer p, String share, String path, File file, int size, Transfer t,
+      void Function(int got) onBytes, bool Function() stopped, void Function(HttpClientRequest r) setCurrent) async {
+    var got = 0;
+    var attempts = 0;
+    while (true) {
+      try {
+        final req = await _open(p, 'GET', '/api/fetch', {'share': share, 'path': path});
+        setCurrent(req);
+        if (got > 0) req.headers.set('range', 'bytes=$got-');
+        final res = await req.close();
+        if (res.statusCode != 200 && res.statusCode != 206) {
+          await res.drain<void>();
+          throw HttpException('HTTP ${res.statusCode}');
+        }
+        final sink = file.openWrite(mode: got > 0 && res.statusCode == 206 ? FileMode.append : FileMode.write);
+        if (res.statusCode == 200) got = 0;
+        try {
+          await for (final c in res.timeout(const Duration(seconds: 20))) {
+            if (stopped()) throw const _Cancelled();
+            sink.add(c);
+            got += c.length;
+            onBytes(got);
+          }
+        } finally {
+          await sink.close();
+        }
+        if (got >= size) return got;
+        throw const SocketException('incompleto');
+      } catch (e) {
+        if (stopped() || e is _Cancelled || ++attempts > 8) rethrow;
+        state.setTransferWaiting(t, true, 'Reconectando… (intento $attempts de 8)');
+        await Future<void>.delayed(Duration(seconds: min(2 * attempts, 8)));
+        state.setTransferWaiting(t, false);
+      }
+    }
+  }
+
   /// Descarga un archivo de una carpeta compartida a la carpeta de recepción.
   Future<bool> fetchRemote(Peer p, String share, String path, String name, int size) async {
     final t = state.startTransfer(p, id: 'get-${DateTime.now().microsecondsSinceEpoch}', sending: false, total: size, label: name);
@@ -757,40 +803,9 @@ class TransferClient {
       current?.abort(const _Cancelled());
     };
     final file = await _uniqueFile(state.saveDir, _sanitize(name));
-    var got = 0;
     try {
-      var attempts = 0;
-      while (true) {
-        try {
-          final req = await _open(p, 'GET', '/api/fetch', {'share': share, 'path': path});
-          current = req;
-          if (got > 0) req.headers.set('range', 'bytes=$got-');
-          final res = await req.close();
-          if (res.statusCode != 200 && res.statusCode != 206) {
-            await res.drain<void>();
-            return false;
-          }
-          final sink = file.openWrite(mode: got > 0 && res.statusCode == 206 ? FileMode.append : FileMode.write);
-          if (res.statusCode == 200) got = 0;
-          try {
-            await for (final c in res.timeout(const Duration(seconds: 20))) {
-              if (stop) throw const _Cancelled();
-              sink.add(c);
-              got += c.length;
-              state.updateTransfer(t, got);
-            }
-          } finally {
-            await sink.close();
-          }
-          if (got >= size) break;
-          throw const SocketException('incompleto');
-        } catch (e) {
-          if (stop || e is _Cancelled || ++attempts > 8) rethrow;
-          state.setTransferWaiting(t, true, 'Reconectando… (intento $attempts de 8)');
-          await Future<void>.delayed(Duration(seconds: min(2 * attempts, 8)));
-          state.setTransferWaiting(t, false);
-        }
-      }
+      final got = await _fetchTo(p, share, path, file, size, t, (g) => state.updateTransfer(t, g), () => stop,
+          (r) => current = r);
       state.addInbox(InboxItem.file(p, file.path, file.path.split(RegExp(r'[\\/]')).last, got));
       return true;
     } catch (_) {
@@ -800,6 +815,86 @@ class TransferClient {
       return false;
     } finally {
       state.endTransfer(t);
+    }
+  }
+
+  /// Lista recursiva de una carpeta remota: (ruta relativa a [folder], tamaño).
+  Future<List<(String, int)>?> listRemoteTree(Peer p, String share, String folder,
+      {void Function(int found)? onFound}) async {
+    final out = <(String, int)>[];
+    Future<bool> walk(String rel) async {
+      final entries = await browse(p, share, rel.isEmpty ? folder : '$folder/$rel');
+      if (entries == null) return false;
+      for (final e in entries) {
+        final name = '${e['name']}';
+        final sub = rel.isEmpty ? name : '$rel/$name';
+        if (e['dir'] == true) {
+          if (!await walk(sub)) return false;
+        } else {
+          out.add((sub, (e['size'] as num).toInt()));
+          onFound?.call(out.length);
+        }
+      }
+      return true;
+    }
+
+    return await walk('') ? out : null;
+  }
+
+  /// Descarga una carpeta remota completa (con subcarpetas) en una sola transferencia.
+  Future<bool> fetchRemoteFolder(Peer p, String share, String folder, String name) async {
+    final t = state.startTransfer(p,
+        id: 'getdir-${DateTime.now().microsecondsSinceEpoch}', sending: false, total: 1, label: '📁 $name', waiting: true);
+    state.setWaitingText(t, 'Buscando archivos…');
+    HttpClientRequest? current;
+    var stop = false;
+    t.onCancel = (_) {
+      stop = true;
+      current?.abort(const _Cancelled());
+    };
+    final sep = Platform.pathSeparator;
+    Directory? root;
+    try {
+      final tree = await listRemoteTree(p, share, folder,
+          onFound: (n) => state.setWaitingText(t, 'Buscando archivos… $n'));
+      if (tree == null || stop) return false;
+      final total = tree.fold<int>(0, (a, e) => a + e.$2);
+      // carpeta destino sin pisar una existente
+      var dirName = _sanitize(name);
+      var i = 1;
+      while (await Directory('${state.saveDir.path}$sep$dirName').exists()) {
+        dirName = '${_sanitize(name)} (${i++})';
+      }
+      root = Directory('${state.saveDir.path}$sep$dirName');
+      await root.create(recursive: true);
+      final real = Transfer(t.id, p, sending: false, total: total, label: '📁 $name · ${tree.length} archivos');
+      // reemplazar la tarjeta de "buscando" por la de progreso real
+      state.endTransfer(t);
+      state.transfers.add(real);
+      real.onCancel = t.onCancel;
+      var before = 0;
+      for (final (rel, size) in tree) {
+        if (stop || real.cancelled) return false;
+        final parts = rel.split('/').map(_sanitize).toList();
+        final out = File([root.path, ...parts].join(sep));
+        await out.parent.create(recursive: true);
+        await _fetchTo(p, share, '$folder/$rel', out, size, real, (g) => state.updateTransfer(real, before + g),
+            () => stop || real.cancelled, (r) => current = r);
+        before += size;
+      }
+      state.endTransfer(real);
+      state.addInbox(InboxItem.file(p, root.path, dirName, total, folder: true));
+      return true;
+    } catch (_) {
+      // quedó a medias: se borra lo descargado de esta carpeta
+      try {
+        await root?.delete(recursive: true);
+      } catch (_) {}
+      return false;
+    } finally {
+      state.endTransfer(t);
+      state.transfers.removeWhere((x) => x.id == t.id);
+      state.setTransferWaiting(t, false); // fuerza a refrescar la pantalla
     }
   }
 

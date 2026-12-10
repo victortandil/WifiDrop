@@ -36,6 +36,10 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
   bool _loading = true;
   String? _error;
   final Set<String> _selected = {};
+  // Progreso de carga de las miniaturas de la carpeta abierta
+  int _thumbsTotal = 0;
+  int _thumbsDone = 0;
+  int _loadToken = 0;
 
   Peer get peer => widget.peer;
   String get _rel => _path.join('/');
@@ -77,6 +81,79 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
       _loading = false;
       _error = e == null ? 'No se pudo abrir la carpeta' : null;
     });
+    if (e != null) _preloadThumbs(e);
+  }
+
+  /// Carga las miniaturas de a 4 y va mostrando el avance en la barra.
+  Future<void> _preloadThumbs(List<Map<String, dynamic>> entries) async {
+    final token = ++_loadToken;
+    final share = _share!;
+    final names = [
+      for (final e in entries)
+        if (e['dir'] != true && _imgExt.hasMatch('${e['name']}')) '${e['name']}'
+    ];
+    setState(() {
+      _thumbsTotal = names.length;
+      _thumbsDone = names.where((n) => client.hasThumb(peer, share, _join(n))).length;
+    });
+    var next = 0;
+    Future<void> worker() async {
+      while (next < names.length && token == _loadToken && mounted) {
+        final n = names[next++];
+        if (client.hasThumb(peer, share, _join(n))) continue;
+        await client.remoteThumb(peer, share, _join(n));
+        if (mounted && token == _loadToken) setState(() => _thumbsDone++);
+      }
+    }
+
+    await Future.wait(List.generate(4, (_) => worker()));
+  }
+
+  /// Mantener apretada una carpeta: abrirla o descargarla completa.
+  void _folderMenu(String name) {
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            const GradientIcon(Icons.folder_rounded, size: 28),
+            const SizedBox(width: 10),
+            Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: BigAction(icon: Icons.folder_open_rounded, label: 'Abrir', onTap: () {
+                Navigator.pop(ctx);
+                _enter(name);
+              }),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: BigAction(icon: Icons.download_for_offline_rounded, label: 'Descargar todo', onTap: () {
+                Navigator.pop(ctx);
+                _downloadFolder(name);
+              }),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _downloadFolder(String name) async {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('Descargando la carpeta "$name"…', style: TextStyle(color: kText)),
+    ));
+    final ok = await client.fetchRemoteFolder(peer, _share!, _join(name), name);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text(ok ? '✓ Carpeta "$name" descargada en la bandeja' : 'No se pudo descargar la carpeta "$name"',
+          style: TextStyle(color: kText)),
+    ));
   }
 
   void _enter(String name) {
@@ -148,8 +225,8 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
           _download([e]);
         }
       },
-      onLongPress: dir ? null : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
-      onSecondaryTap: dir ? null : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
+      onLongPress: dir ? () => _folderMenu(name) : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
+      onSecondaryTap: dir ? () => _folderMenu(name) : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
       child: Container(
         decoration: BoxDecoration(
           color: kCard.withValues(alpha: .72),
@@ -222,13 +299,51 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
                   ),
                 ),
               ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-                ? Center(child: Text(_error!, style: TextStyle(color: kMuted)))
-                : _share == null
-                    ? _sharesView()
-                    : _entriesView(),
+        body: Column(children: [
+          // Barra de carga: abriendo la carpeta, y después el avance de las miniaturas
+          if (_loading)
+            const Padding(padding: EdgeInsets.fromLTRB(12, 6, 12, 6), child: FatBar(value: null, height: 8))
+          else if (_share != null && _thumbsTotal > 0 && _thumbsDone < _thumbsTotal)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: Row(children: [
+                Expanded(child: FatBar(value: _thumbsDone / _thumbsTotal, height: 8)),
+                const SizedBox(width: 10),
+                Text('$_thumbsDone/$_thumbsTotal', style: TextStyle(color: kMuted, fontSize: 12)),
+              ]),
+            ),
+          Expanded(
+            child: _loading
+                ? Center(child: Text('Abriendo…', style: TextStyle(color: kMuted)))
+                : _error != null
+                    ? Center(child: Text(_error!, style: TextStyle(color: kMuted)))
+                    : _share == null
+                        ? _sharesView()
+                        : _entriesView(),
+          ),
+          // Descargas en curso desde este dispositivo
+          ListenableBuilder(
+            listenable: appState,
+            builder: (context, _) {
+              final mine = appState.transfers.where((t) => t.peer.id == peer.id && !t.sending).toList();
+              if (mine.isEmpty) return const SizedBox();
+              return ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .35),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  children: [
+                    for (final t in mine)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TransferCard(t: t, onCancel: () => appState.cancelTransfer(t)),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ]),
       ),
     );
   }

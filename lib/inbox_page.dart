@@ -161,11 +161,17 @@ class InboxPage extends StatelessWidget {
                         : [await OutFile.fromPath(it.path!, name: it.name)];
                     if (files.isNotEmpty) await onResend!(files);
                   }),
-                if (Platform.isWindows)
-                  BigAction(icon: Icons.folder_open_rounded, label: 'Mostrar', onTap: () {
-                    Navigator.pop(ctx);
-                    _showFolder(it.path!);
-                  }),
+                BigAction(icon: Icons.folder_open_rounded, label: 'Ubicación', onTap: () async {
+                  Navigator.pop(ctx);
+                  if (Platform.isWindows) {
+                    _showFolder(it.path!); // abre el Explorador con el archivo seleccionado
+                  } else {
+                    final dir = it.folder ? it.path! : File(it.path!).parent.path;
+                    if (!await Invite.openFolder(dir) && context.mounted) {
+                      _toast(context, 'No se pudo abrir la ubicación: $dir', error: true);
+                    }
+                  }
+                }),
               ],
               BigAction(icon: Icons.delete_outline_rounded, label: exists ? 'Eliminar' : 'Quitar', color: kDanger, onTap: () {
                 Navigator.pop(ctx);
