@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -125,7 +126,14 @@ class _Session {
   final Map<String, String> roots = {};
   /// Carpetas raíz recibidas en esta sesión (para una sola entrada en la bandeja).
   final Map<String, int> rootSizes = {};
+  /// Por archivo: destino en disco y bytes ya recibidos (para reanudar si se corta).
+  final Map<int, File> out = {};
+  final Map<int, int> have = {};
+  final Set<int> finished = {};
+  DateTime lastActivity = DateTime.now();
   _Session(this.from, this.files, this.transfer) : total = files.fold(0, (a, f) => a + f.size);
+
+  int get receivedTotal => have.values.fold(0, (a, b) => a + b);
 }
 
 /// Servidor HTTP que recibe textos y archivos de otros dispositivos.
@@ -145,6 +153,7 @@ class TransferServer {
     } catch (_) {}
     _server = await HttpServer.bind(InternetAddress.anyIPv4, AppState.httpPort, shared: true);
     _server!.listen(_handle);
+    Timer.periodic(const Duration(minutes: 1), (_) => _cleanStale());
   }
 
   static String _mime(String name) {
@@ -195,6 +204,25 @@ class TransferServer {
 
   void stop() => _server?.close(force: true);
 
+  /// Borra los archivos incompletos de una sesión y la cierra.
+  void _discard(String sid, _Session s) {
+    _sessions.remove(sid);
+    for (final e in s.out.entries) {
+      if (!s.finished.contains(e.key)) {
+        e.value.delete().catchError((_) => e.value);
+      }
+    }
+    state.endTransfer(s.transfer);
+  }
+
+  /// Sesiones sin actividad por 5 minutos: el emisor no volvió, se descartan.
+  void _cleanStale() {
+    final limit = DateTime.now().subtract(const Duration(minutes: 5));
+    for (final e in _sessions.entries.toList()) {
+      if (e.value.lastActivity.isBefore(limit)) _discard(e.key, e.value);
+    }
+  }
+
   Peer _peerFrom(Object? m, HttpRequest req) {
     final ip = req.connectionInfo?.remoteAddress.address ?? '';
     final p = Peer.fromJson(m is Map<String, dynamic> ? m : <String, dynamic>{'id': ip}, ip: ip);
@@ -223,15 +251,25 @@ class TransferServer {
       if (req.method == 'POST' && path == '/api/ask') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final from = _peerFrom(body['from'], req);
+        final thumbs = body['thumbs'] is Map ? body['thumbs'] as Map : const {};
+        var index = -1;
         final files = (body['files'] as List).map((f) {
+          index++;
           final rel = f['path'] as String?;
+          Uint8List? thumb;
+          final t64 = thumbs['$index'];
+          if (t64 is String && t64.length < 400000) {
+            try {
+              thumb = base64Decode(t64);
+            } catch (_) {}
+          }
           final dirs = rel == null
               ? <String>[]
               : (rel.split('/')..removeLast())
                   .where((d) => d.isNotEmpty && d != '.' && d != '..')
                   .map(_sanitize)
                   .toList();
-          return IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt(), dirs: dirs);
+          return IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt(), dirs: dirs, thumb: thumb);
         }).toList();
         if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
         final tid = '${body['tid'] ?? _randomId()}';
@@ -240,6 +278,7 @@ class TransferServer {
         bool ok;
         try {
           ok = state.autoAccept ||
+              state.isTrusted(from.id) ||
               await state.askIncoming(r).timeout(const Duration(seconds: 90), onTimeout: () {
                 r.decide(false);
                 return false;
@@ -270,46 +309,73 @@ class TransferServer {
         _sessions[sid] = session;
         t.onCancel = (notifyPeer) {
           session.cancelled = true;
-          _sessions.remove(sid);
+          _discard(sid, session);
           if (notifyPeer) notifyCancel(from, tid);
         };
         return await _json(req, 200, {'accepted': true, 'session': sid});
       }
 
-      if (req.method == 'POST' && path == '/api/upload') {
-        final sid = req.uri.queryParameters['session'] ?? '';
-        final idx = int.tryParse(req.uri.queryParameters['index'] ?? '') ?? -1;
+      if (path == '/api/upload') {
+        final q = req.uri.queryParameters;
+        final sid = q['session'] ?? '';
+        final idx = int.tryParse(q['index'] ?? '') ?? -1;
         final s = _sessions[sid];
         if (s == null || idx < 0 || idx >= s.files.length) return await _json(req, 403, {'error': 'session'});
-        final meta = s.files[idx];
-        var dir = state.saveDir;
-        if (meta.dirs.isNotEmpty) {
-          final parts = [s.roots[meta.dirs.first] ?? meta.dirs.first, ...meta.dirs.skip(1)];
-          dir = Directory([state.saveDir.path, ...parts].join(Platform.pathSeparator));
-          await dir.create(recursive: true);
+        s.lastActivity = DateTime.now();
+        // Consulta: cuántos bytes de este archivo ya llegaron (para reanudar)
+        if (req.method == 'GET') return await _json(req, 200, {'have': s.have[idx] ?? 0});
+        if (req.method != 'POST') return await _json(req, 405, {'error': 'método'});
+        if (s.finished.contains(idx)) {
+          await req.drain<void>();
+          return await _json(req, 200, {'ok': true});
         }
-        final file = await _uniqueFile(dir, meta.name);
-        final sink = file.openWrite();
-        var ok = false;
+        final meta = s.files[idx];
+        final offset = int.tryParse(q['offset'] ?? '0') ?? 0;
+        final have = s.have[idx] ?? 0;
+        if (offset != have) {
+          await req.drain<void>();
+          return await _json(req, 409, {'have': have});
+        }
+        var file = s.out[idx];
+        if (file == null) {
+          var dir = state.saveDir;
+          if (meta.dirs.isNotEmpty) {
+            final parts = [s.roots[meta.dirs.first] ?? meta.dirs.first, ...meta.dirs.skip(1)];
+            dir = Directory([state.saveDir.path, ...parts].join(Platform.pathSeparator));
+            await dir.create(recursive: true);
+          }
+          file = await _uniqueFile(dir, meta.name);
+          s.out[idx] = file;
+        }
+        if (s.transfer.waiting) state.setTransferWaiting(s.transfer, false);
+        final sink = file.openWrite(mode: offset == 0 ? FileMode.write : FileMode.append);
+        var complete = false;
         try {
-          await for (final chunk in req) {
+          // Si no llega nada en 30 s, el emisor se desconectó
+          await for (final chunk in req.timeout(const Duration(seconds: 30))) {
             if (s.cancelled) throw const _Cancelled();
             sink.add(chunk);
-            s.received += chunk.length;
-            state.updateTransfer(s.transfer, s.received);
+            s.have[idx] = (s.have[idx] ?? 0) + chunk.length;
+            s.lastActivity = DateTime.now();
+            state.updateTransfer(s.transfer, s.receivedTotal);
           }
-          ok = true;
+          complete = (s.have[idx] ?? 0) >= meta.size;
+        } catch (_) {
+          complete = false;
         } finally {
           await sink.close();
-          if (!ok) {
-            // El envío se cortó: borrar el archivo a medias y cerrar la transferencia
-            try {
-              await file.delete();
-            } catch (_) {}
-            _sessions.remove(sid);
-            state.endTransfer(s.transfer);
-          }
         }
+        if (!complete) {
+          if (s.cancelled || s.from.web || !s.from.caps.contains('resume')) {
+            // Sin posibilidad de reanudar: borrar lo incompleto y cerrar
+            _discard(sid, s);
+          } else {
+            // Se cortó: guardar lo recibido y esperar a que el emisor reintente
+            state.setTransferWaiting(s.transfer, true, 'Reconectando…');
+          }
+          return await _json(req, 500, {'error': 'incompleto', 'have': s.have[idx] ?? 0});
+        }
+        s.finished.add(idx);
         final len = await file.length();
         if (meta.dirs.isEmpty) {
           state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, len));
@@ -507,7 +573,7 @@ class TransferClient {
     }
   }
 
-  Future<SendResult> sendFiles(Peer p, List<OutFile> files) async {
+  Future<SendResult> sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs}) async {
     if (p.web) {
       for (final f in files) {
         state.offerWebFile(p, f.path, f.name, f.size);
@@ -540,6 +606,8 @@ class TransferClient {
         'files': [
           for (final f in files) {'name': f.name, 'size': f.size, if (f.rel != null) 'path': f.rel},
         ],
+        if (thumbs != null && thumbs.isNotEmpty && p.has('preview'))
+          'thumbs': {for (final e in thumbs.entries) '${e.key}': e.value},
       })));
       final res = await ask.close();
       final body = await utf8.decoder.bind(res).join();
@@ -548,23 +616,66 @@ class TransferClient {
       final sid = '${(jsonDecode(body) as Map<String, dynamic>)['session']}';
       state.transferAccepted(t);
 
-      // 2) Enviar cada archivo en streaming
-      var sent = 0;
+      // 2) Enviar cada archivo en streaming; si se corta el WiFi, reintentar desde donde quedó
+      var sentBefore = 0;
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
-        if (t.cancelled) return SendResult.cancelled;
-        final up = await _http.postUrl(_uri(p, '/api/upload', {'session': sid, 'index': '$i'}));
-        current = up;
-        up.headers.contentType = ContentType.binary;
-        up.contentLength = f.size;
-        await up.addStream(File(f.path).openRead().map((chunk) {
-          sent += chunk.length;
-          state.updateTransfer(t, sent);
-          return chunk;
-        }));
-        final r = await up.close();
-        await r.drain<void>();
-        if (r.statusCode != 200) return t.cancelled ? SendResult.cancelled : SendResult.failed;
+        var offset = 0;
+        var attempts = 0;
+        while (true) {
+          if (t.cancelled) return SendResult.cancelled;
+          try {
+            final up = await _http.postUrl(
+                _uri(p, '/api/upload', {'session': sid, 'index': '$i', 'offset': '$offset'}));
+            current = up;
+            up.headers.contentType = ContentType.binary;
+            up.contentLength = f.size - offset;
+            var here = offset;
+            // Vigilante: si en 15 s no avanza nada (WiFi caído), cortar para reintentar
+            var last = DateTime.now();
+            final watchdog = Timer.periodic(const Duration(seconds: 3), (_) {
+              if (DateTime.now().difference(last).inSeconds > 15) up.abort(const SocketException('sin progreso'));
+            });
+            HttpClientResponse r;
+            String rb;
+            try {
+              await up.addStream(File(f.path).openRead(offset).map((chunk) {
+                here += chunk.length;
+                last = DateTime.now();
+                state.updateTransfer(t, sentBefore + here);
+                return chunk;
+              }));
+              last = DateTime.now();
+              r = await up.close();
+              rb = await utf8.decoder.bind(r).join();
+            } finally {
+              watchdog.cancel();
+            }
+            if (r.statusCode == 200) break;
+            if (r.statusCode == 409) {
+              offset = ((jsonDecode(rb) as Map)['have'] as num).toInt();
+              continue;
+            }
+            if (r.statusCode == 403) return t.cancelled ? SendResult.cancelled : SendResult.failed;
+            throw HttpException('HTTP ${r.statusCode}');
+          } catch (_) {
+            if (t.cancelled) return SendResult.cancelled;
+            if (!p.has('resume') || ++attempts > 12) rethrow;
+            state.setTransferWaiting(t, true, 'Reconectando… (intento $attempts de 12)');
+            await Future<void>.delayed(Duration(seconds: min(2 * attempts, 10)));
+            if (t.cancelled) return SendResult.cancelled;
+            // Preguntar cuánto llegó para seguir desde ahí
+            try {
+              final g = await _http.getUrl(_uri(p, '/api/upload', {'session': sid, 'index': '$i'}));
+              final gr = await g.close().timeout(const Duration(seconds: 6));
+              final gb = await utf8.decoder.bind(gr).join();
+              if (gr.statusCode == 200) offset = ((jsonDecode(gb) as Map)['have'] as num).toInt();
+              if (gr.statusCode == 403) return SendResult.failed; // el receptor descartó la sesión
+            } catch (_) {}
+            state.setTransferWaiting(t, false);
+          }
+        }
+        sentBefore += f.size;
       }
       return SendResult.ok;
     } catch (_) {

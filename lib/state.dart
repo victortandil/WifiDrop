@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -233,7 +234,57 @@ class IncomingFile {
   final int size;
   /// Subcarpetas donde va el archivo (vacío = suelto).
   final List<String> dirs;
-  IncomingFile(this.name, this.size, {this.dirs = const []});
+  /// Miniatura (PNG) para la vista previa, si el emisor la mandó.
+  final Uint8List? thumb;
+  IncomingFile(this.name, this.size, {this.dirs = const [], this.thumb});
+}
+
+/// Registro de un envío (historial de enviados).
+class SentItem {
+  final String toId;
+  final String toName;
+  final DeviceType toType;
+  final String label;
+  final int size;
+  final List<Map<String, String?>> files; // path, name, rel (originales, para reenviar)
+  final String result; // ok | rejected | failed | cancelled
+  final DateTime at;
+
+  SentItem({
+    required this.toId,
+    required this.toName,
+    required this.toType,
+    required this.label,
+    required this.size,
+    required this.files,
+    required this.result,
+    DateTime? at,
+  }) : at = at ?? DateTime.now();
+
+  Map<String, dynamic> toJson() => {
+        'toId': toId,
+        'toName': toName,
+        'toType': toType.name,
+        'label': label,
+        'size': size,
+        'files': files,
+        'result': result,
+        'at': at.millisecondsSinceEpoch,
+      };
+
+  factory SentItem.fromJson(Map<String, dynamic> j) => SentItem(
+        toId: '${j['toId']}',
+        toName: '${j['toName']}',
+        toType: parseType(j['toType']),
+        label: '${j['label']}',
+        size: (j['size'] as num).toInt(),
+        files: [
+          for (final f in j['files'] as List)
+            {for (final e in (f as Map).entries) '${e.key}': e.value as String?}
+        ],
+        result: '${j['result']}',
+        at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
+      );
 }
 
 /// Pedido de envío entrante que el usuario debe aceptar o rechazar.
@@ -354,6 +405,75 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Dispositivos de confianza ----------
+  /// id → nombre. Sus envíos se aceptan sin preguntar.
+  Map<String, String> trusted = {};
+
+  bool isTrusted(String id) => !id.startsWith('web-') && trusted.containsKey(id);
+
+  Future<void> setTrusted(Peer p, bool value) async {
+    if (p.web) return;
+    if (value) {
+      trusted = {...trusted, p.id: p.name};
+    } else {
+      trusted = {...trusted}..remove(p.id);
+    }
+    await _prefs.setString('trusted', jsonEncode(trusted));
+    notifyListeners();
+  }
+
+  Future<void> removeTrusted(String id) async {
+    trusted = {...trusted}..remove(id);
+    await _prefs.setString('trusted', jsonEncode(trusted));
+    notifyListeners();
+  }
+
+  // ---------- Historial de enviados ----------
+  final List<SentItem> sent = [];
+  final _sentStore = JsonStore('enviados.json');
+
+  void logSent(Peer to, List<OutFile> files, String result) {
+    sent.insert(
+      0,
+      SentItem(
+        toId: to.id,
+        toName: to.name,
+        toType: to.type,
+        label: filesLabel(files),
+        size: files.fold(0, (a, f) => a + f.size),
+        files: [for (final f in files) {'path': f.path, 'name': f.name, 'rel': f.rel}],
+        result: result,
+      ),
+    );
+    if (sent.length > 300) sent.removeRange(300, sent.length);
+    _saveSent();
+    notifyListeners();
+  }
+
+  void removeSent(SentItem it) {
+    sent.remove(it);
+    _saveSent();
+    notifyListeners();
+  }
+
+  void clearSent() {
+    sent.clear();
+    _saveSent();
+    notifyListeners();
+  }
+
+  void _saveSent() => _sentStore.save(() => [for (final s in sent) s.toJson()]);
+
+  Future<void> _loadSent() async {
+    final data = await _sentStore.load();
+    if (data is! List) return;
+    for (final j in data) {
+      try {
+        sent.add(SentItem.fromJson(Map<String, dynamic>.from(j as Map)));
+      } catch (_) {}
+    }
+  }
+
   // ---------- Actualizaciones ----------
   String? latestVersion; // última versión publicada en GitHub (si es más nueva)
   String? latestUrl;
@@ -430,8 +550,13 @@ class AppState extends ChangeNotifier {
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
     manualHosts = _prefs.getStringList('manualHosts') ?? [];
     compressMedia = _prefs.getBool('compressMedia') ?? false;
+    try {
+      final t = _prefs.getString('trusted');
+      if (t != null) trusted = Map<String, String>.from(jsonDecode(t) as Map);
+    } catch (_) {}
     await _loadHistory();
     await _loadChats();
+    await _loadSent();
   }
 
   // ---------- Ajustes ----------
@@ -680,6 +805,13 @@ class AppState extends ChangeNotifier {
     transfers.add(t);
     notifyListeners();
     return t;
+  }
+
+  /// Pone una transferencia en espera (por ejemplo "Reconectando…") o la reactiva.
+  void setTransferWaiting(Transfer t, bool waiting, [String? text]) {
+    t.waiting = waiting;
+    if (text != null) t.waitingText = text;
+    notifyListeners();
   }
 
   void setWaitingText(Transfer t, String text) {

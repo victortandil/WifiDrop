@@ -154,6 +154,31 @@ class _SettingsPageState extends State<SettingsPage> {
                   ]),
                 ]),
 
+                // Dispositivos de confianza
+                _section(Icons.verified_user_rounded, 'Dispositivos de confianza', [
+                  Text('Sus archivos entran sin preguntar ✓/✗. Agregalos con el escudo 🛡️ del panel de envío '
+                      'o marcando "Aceptar siempre" al recibir.',
+                      style: TextStyle(color: kMuted, fontSize: 13)),
+                  if (appState.trusted.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text('Todavía no hay ninguno.', style: TextStyle(color: kMuted)),
+                    ),
+                  for (final e in appState.trusted.entries)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.verified_user_rounded, color: kOk),
+                      title: Text(appState.peers[e.key]?.name ?? e.value),
+                      subtitle: Text(appState.peers.containsKey(e.key) ? 'Conectado' : 'Desconectado',
+                          style: TextStyle(color: kMuted, fontSize: 12)),
+                      trailing: IconButton(
+                        tooltip: 'Quitar',
+                        icon: Icon(Icons.remove_circle_outline_rounded, color: kDanger),
+                        onPressed: () => appState.removeTrusted(e.key),
+                      ),
+                    ),
+                ]),
+
                 // Apariencia
                 _section(Icons.palette_rounded, 'Apariencia', [
                   Row(children: [

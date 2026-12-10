@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_page.dart';
 import 'compress.dart';
+import 'thumbs.dart';
 import 'connect_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
@@ -144,8 +145,46 @@ class _HomePageState extends State<HomePage> {
 
   void _openInbox() {
     appState.markRead();
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InboxPage()));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => InboxPage(onResend: _resend)));
   }
+
+  /// Reenviar archivos del historial: elegir a quién.
+  Future<void> _resend(List<OutFile> files) async {
+    final peers = appState.peerList;
+    if (peers.isEmpty) {
+      _toast(Icons.wifi_off_rounded, 'No hay dispositivos conectados', error: true);
+      return;
+    }
+    final id = await showGlassSheet<String>(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const GradientIcon(Icons.forward_rounded, size: 34),
+          const SizedBox(height: 14),
+          Wrap(spacing: 18, runSpacing: 18, alignment: WrapAlignment.center, children: [
+            if (peers.length > 1)
+              _pickTile(ctx, 'all', 'Todos', null),
+            for (final p in peers) _pickTile(ctx, p.id, p.name, p.type),
+          ]),
+        ]),
+      ),
+    );
+    if (id != null) await _sendFiles(id, files);
+  }
+
+  Widget _pickTile(BuildContext ctx, String id, String name, DeviceType? type) => GestureDetector(
+        onTap: () => Navigator.pop(ctx, id),
+        child: SizedBox(
+          width: 90,
+          child: Column(children: [
+            Avatar(id: id, type: type, size: 64),
+            const SizedBox(height: 6),
+            Text(name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
 
   // ---------- Recepción: aceptar o rechazar ----------
   Future<void> _showIncoming(IncomingRequest r) async {
@@ -187,6 +226,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _sendFiles(String targetId, List<OutFile> files) async {
     if (files.isEmpty) return;
+    final originals = files; // para el historial y reenviar (sin comprimir)
     if (appState.compressMedia && files.any(MediaCompressor.canCompress)) {
       final t = appState.startTransfer(appState.me,
           id: 'cmp-${DateTime.now().microsecondsSinceEpoch}',
@@ -208,7 +248,13 @@ class _HomePageState extends State<HomePage> {
     final targets = _usable(_targets(targetId));
     if (targets.isEmpty) return;
     if (files.any((f) => f.rel != null)) _warnMissing(targets, 'folders', 'la carpeta llegará sin subcarpetas.');
-    final results = await Future.wait(targets.map((p) => client.sendFiles(p, files)));
+    // Miniaturas para la vista previa del receptor (solo si alguno la entiende)
+    Map<int, String>? thumbs;
+    if (targets.any((p) => !p.web && p.has('preview')) && wantsThumbs(files)) thumbs = await makeThumbs(files);
+    final results = await Future.wait(targets.map((p) => client.sendFiles(p, files, thumbs: thumbs)));
+    for (var i = 0; i < targets.length; i++) {
+      appState.logSent(targets[i], originals, results[i].name);
+    }
     if (!mounted) return;
     final ok = results.where((r) => r == SendResult.ok).length;
     final rejected = results.where((r) => r == SendResult.rejected).length;
@@ -326,6 +372,7 @@ class _HomePageState extends State<HomePage> {
           _sendClipboard(targetId);
         },
         versionNote: _versionNote(targetId),
+        trustPeer: isAll || peer!.web ? null : peer,
         onFolder: isDesktopPlatform
             ? () {
                 Navigator.pop(ctx);
@@ -571,7 +618,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(name,
+          Text('${appState.isTrusted(id) ? '🛡️ ' : ''}$name',
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -741,9 +788,11 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onClipboard;
   final VoidCallback? onFolder;
   final String? versionNote;
+  final Peer? trustPeer;
 
   const _SendSheet({
     this.versionNote,
+    this.trustPeer,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -765,7 +814,23 @@ class _SendSheet extends StatelessWidget {
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Avatar(id: id, type: type, size: 38),
             const SizedBox(width: 10),
-            Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            Flexible(
+              child: Text(name,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            ),
+            if (trustPeer != null)
+              ListenableBuilder(
+                listenable: appState,
+                builder: (context, _) {
+                  final on = appState.isTrusted(trustPeer!.id);
+                  return IconButton(
+                    tooltip: on ? 'De confianza: recibe sin preguntar' : 'Marcar como de confianza',
+                    onPressed: () => appState.setTrusted(trustPeer!, !on),
+                    icon: Icon(on ? Icons.verified_user_rounded : Icons.shield_outlined,
+                        color: on ? kOk : kMuted, size: 28),
+                  );
+                },
+              ),
           ]),
           const SizedBox(height: 18),
           GridView.count(
@@ -817,6 +882,13 @@ class _IncomingDialog extends StatefulWidget {
 }
 
 class _IncomingDialogState extends State<_IncomingDialog> {
+  bool _always = false;
+
+  void _answer(bool ok) {
+    if (ok && _always) appState.setTrusted(widget.request.from, true);
+    Navigator.pop(context, ok);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -839,11 +911,31 @@ class _IncomingDialogState extends State<_IncomingDialog> {
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Avatar(id: r.from.id, type: r.from.type, size: 80),
             const SizedBox(height: 10),
             Text(r.from.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
             const SizedBox(height: 16),
+            if (r.files.any((f) => f.thumb != null)) ...[
+              SizedBox(
+                height: 84,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  shrinkWrap: true,
+                  children: [
+                    for (final f in r.files.where((f) => f.thumb != null))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.memory(f.thumb!, width: 84, height: 84, fit: BoxFit.cover, gaplessPlayback: true),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: kCard2, borderRadius: BorderRadius.circular(16)),
@@ -859,12 +951,23 @@ class _IncomingDialogState extends State<_IncomingDialog> {
                 ),
               ]),
             ),
-            const SizedBox(height: 22),
+            if (!r.from.web) ...[
+              const SizedBox(height: 6),
+              CheckboxListTile(
+                value: _always,
+                onChanged: (v) => setState(() => _always = v ?? false),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Aceptar siempre de este dispositivo', style: TextStyle(fontSize: 14)),
+              ),
+            ],
+            const SizedBox(height: 14),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _round(Icons.close_rounded, kDanger, () => Navigator.pop(context, false)),
-              _round(Icons.check_rounded, kOk, () => Navigator.pop(context, true)),
+              _round(Icons.close_rounded, kDanger, () => _answer(false)),
+              _round(Icons.check_rounded, kOk, () => _answer(true)),
             ]),
-          ]),
+          ])),
         ),
       ),
     );

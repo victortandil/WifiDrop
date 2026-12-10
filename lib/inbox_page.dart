@@ -6,10 +6,13 @@ import 'package:open_filex/open_filex.dart';
 
 import 'main.dart';
 import 'state.dart';
+import 'transfer.dart';
 import 'widgets.dart';
 
 class InboxPage extends StatelessWidget {
-  const InboxPage({super.key});
+  /// Reenviar archivos del historial (elige destino la pantalla principal).
+  final Future<void> Function(List<OutFile> files)? onResend;
+  const InboxPage({super.key, this.onResend});
 
   static const _images = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic'];
 
@@ -74,18 +77,140 @@ class InboxPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const GradientIcon(Icons.inbox_rounded, size: 30),
-        centerTitle: true,
-        actions: [
-          IconButton(onPressed: appState.clearInbox, icon: const Icon(Icons.delete_outline_rounded), iconSize: 28),
-          const SizedBox(width: 8),
-        ],
+    return DefaultTabController(
+      length: 2,
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            title: const GradientIcon(Icons.swap_vert_rounded, size: 30),
+            centerTitle: true,
+            actions: [
+              IconButton(
+                tooltip: 'Vaciar esta lista',
+                onPressed: () =>
+                    DefaultTabController.of(context).index == 0 ? appState.clearInbox() : appState.clearSent(),
+                icon: const Icon(Icons.delete_outline_rounded),
+                iconSize: 28,
+              ),
+              const SizedBox(width: 8),
+            ],
+            bottom: TabBar(
+              indicatorColor: kAccent,
+              labelColor: kText,
+              unselectedLabelColor: kMuted,
+              tabs: const [
+                Tab(icon: Icon(Icons.move_to_inbox_rounded), text: 'Recibidos'),
+                Tab(icon: Icon(Icons.outbox_rounded), text: 'Enviados'),
+              ],
+            ),
+          ),
+          body: TabBarView(children: [_receivedList(context), _sentList(context)]),
+        ),
       ),
-      body: ListenableBuilder(
+    );
+  }
+
+  // ---------- Enviados ----------
+  Widget _sentList(BuildContext context) => ListenableBuilder(
+        listenable: appState,
+        builder: (context, _) {
+          final items = appState.sent;
+          if (items.isEmpty) return Center(child: Icon(Icons.outbox_rounded, size: 100, color: kCard2));
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, i) => _sentTile(context, items[i]),
+              ),
+            ),
+          );
+        },
+      );
+
+  Widget _sentTile(BuildContext context, SentItem it) {
+    final (IconData icon, Color color) = switch (it.result) {
+      'ok' => (Icons.check_circle_rounded, kOk),
+      'rejected' => (Icons.block_rounded, kDanger),
+      'cancelled' => (Icons.cancel_rounded, kMuted),
+      _ => (Icons.error_rounded, kDanger),
+    };
+    final first = it.files.isNotEmpty ? it.files.first : const <String, String?>{};
+    final isFolder = it.label.startsWith('📁');
+    final isImage = it.files.length == 1 && _images.any((e) => '${first['name']}'.toLowerCase().endsWith(e));
+    final exists = it.files.isNotEmpty && it.files.every((f) => f['path'] != null && File(f['path']!).existsSync());
+    Widget thumb;
+    if (isImage && exists) {
+      thumb = Image.file(File(first['path']!), fit: BoxFit.cover, cacheWidth: 180,
+          errorBuilder: (_, __, ___) => const GradientIcon(Icons.image_rounded, size: 30));
+    } else {
+      thumb = GradientIcon(isFolder ? Icons.folder_rounded : (it.files.length > 1 ? Icons.file_copy_rounded : _fileIcon('${first['name']}')),
+          size: 30);
+    }
+    return Dismissible(
+      key: ObjectKey(it),
+      onDismissed: (_) => appState.removeSent(it),
+      background: Container(
+        decoration: BoxDecoration(color: kDanger.withValues(alpha: .25), borderRadius: BorderRadius.circular(18)),
+        alignment: Alignment.center,
+        child: Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: kCard.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: kGlassBorder),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Container(width: 60, height: 60, color: kBg, child: Center(child: thumb)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(it.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Row(children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 4),
+                Icon(Icons.arrow_forward_rounded, size: 14, color: kMuted),
+                const SizedBox(width: 4),
+                Avatar(id: it.toId, type: it.toType, size: 20),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('${it.toName} · ${_time(it.at)} · ${fmtSize(it.size)}',
+                      overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 13)),
+                ),
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          if (onResend != null)
+            exists
+                ? _actionButton(Icons.forward_rounded, () {
+                    onResend!([
+                      for (final f in it.files)
+                        OutFile(f['path']!, f['name'] ?? 'archivo', File(f['path']!).lengthSync(), rel: f['rel']),
+                    ]);
+                  })
+                : Tooltip(
+                    message: 'Los archivos ya no están en este equipo',
+                    child: Icon(Icons.link_off_rounded, color: kMuted, size: 26),
+                  ),
+        ]),
+      ),
+    );
+  }
+
+  // ---------- Recibidos ----------
+  Widget _receivedList(BuildContext context) {
+    return ListenableBuilder(
         listenable: appState,
         builder: (context, _) {
           final items = appState.inbox;
@@ -155,8 +280,7 @@ class InboxPage extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
+      );
   }
 }
 
