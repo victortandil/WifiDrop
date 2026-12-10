@@ -24,6 +24,11 @@ jobs:
           channel: stable
           cache: true
       - run: flutter --version
+      - name: Verificar versión (pubspec = lib/version.dart)
+        run: |
+          P=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
+          D=$(grep -E "^const appVersion" lib/version.dart | sed -E "s/.*'([0-9.]+)'.*/\1/")
+          echo "pubspec=$P dart=$D"; [ "$P" = "$D" ]
       - run: bash tool/prepare.sh android
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
@@ -87,6 +92,7 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -95,8 +101,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          VER=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
           gh release delete ultima --yes --cleanup-tag || true
           gh release create ultima WiFiDrop-android.apk WiFiDrop-android-32bits.apk WiFiDrop-instalador.exe WiFiDrop-windows.zip \
-            --title "WiFiDrop (última compilación)" \
+            --title "WiFiDrop $VER (última compilación)" \
             --notes "Compilado desde ${{ github.sha }}. Android: instalá WiFiDrop-android.apk (la versión 32bits es solo para celulares muy viejos). Windows: ejecutá WiFiDrop-instalador.exe (o usá el .zip portable)." \
             --target ${{ github.sha }} --prerelease

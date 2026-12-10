@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'android_bg.dart';
 import 'main.dart';
+import 'version.dart';
 import 'widgets.dart';
 
-const appVersion = '1.2.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
@@ -206,6 +206,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   _info(Icons.tag_rounded, 'Versión $appVersion'),
                   for (final ip in _ips) _info(Icons.lan_rounded, ip),
                   _info(Icons.devices_rounded, '${appState.peers.length} dispositivos conectados'),
+                  for (final p in appState.peerList.where((p) => !p.web))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 30, top: 2, bottom: 2),
+                      child: Row(children: [
+                        Icon(
+                          p.versionDiff == 0
+                              ? Icons.check_circle_rounded
+                              : (p.versionDiff < 0 ? Icons.warning_rounded : Icons.arrow_circle_up_rounded),
+                          size: 18,
+                          color: p.versionDiff == 0 ? kOk : (p.versionDiff < 0 ? const Color(0xFFF59E0B) : kAccent),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('${p.name} · ${p.versionLabel}', style: TextStyle(color: kMuted))),
+                      ]),
+                    ),
+                  if (appState.latestVersion != null)
+                    _info(Icons.system_update_rounded, 'Disponible: ${appState.latestVersion}'),
                 ]),
               ]),
             ),

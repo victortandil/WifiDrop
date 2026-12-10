@@ -4,6 +4,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_page.dart';
 import 'compress.dart';
@@ -14,6 +15,7 @@ import 'notifier.dart';
 import 'settings_page.dart';
 import 'state.dart';
 import 'transfer.dart';
+import 'version.dart';
 import 'widgets.dart';
 
 
@@ -113,7 +115,10 @@ class _HomePageState extends State<HomePage> {
       _toast(Icons.content_paste_off_rounded, 'El portapapeles está vacío', error: true);
       return;
     }
-    final results = await Future.wait(_targets(targetId).map((p) => client.sendClipboard(p, text)));
+    final targets = _usable(_targets(targetId));
+    if (targets.isEmpty) return;
+    _warnMissing(targets, 'clip', 'le llega como mensaje y no se copia solo.');
+    final results = await Future.wait(targets.map((p) => client.sendClipboard(p, text)));
     if (!mounted) return;
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
@@ -156,6 +161,24 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------- Envío ----------
+  /// Quita los dispositivos incompatibles y avisa. Devuelve los que sí pueden recibir.
+  List<Peer> _usable(List<Peer> targets) {
+    final bad = targets.where((p) => p.incompatible).toList();
+    if (bad.isNotEmpty) {
+      _toast(Icons.block_rounded, '${bad.map((p) => p.name).join(', ')}: versión ${bad.first.versionLabel} incompatible. Actualizá WiFiDrop.',
+          error: true);
+    }
+    return targets.where((p) => !p.incompatible).toList();
+  }
+
+  /// Avisa si algún destino no tiene una función (se usa la alternativa compatible).
+  void _warnMissing(List<Peer> targets, String cap, String fallback) {
+    final old = targets.where((p) => !p.has(cap)).toList();
+    if (old.isEmpty) return;
+    _toast(Icons.update_rounded,
+        '${old.map((p) => p.name).join(', ')} tiene una versión vieja (${old.first.versionLabel}): $fallback', error: true);
+  }
+
   List<Peer> _targets(String id) {
     if (id == 'all') return appState.peerList;
     if (id == 'sel') return [for (final s in _selected) if (appState.peers[s] != null) appState.peers[s]!];
@@ -182,7 +205,9 @@ class _HomePageState extends State<HomePage> {
       }
       if (t.cancelled) return;
     }
-    final targets = _targets(targetId);
+    final targets = _usable(_targets(targetId));
+    if (targets.isEmpty) return;
+    if (files.any((f) => f.rel != null)) _warnMissing(targets, 'folders', 'la carpeta llegará sin subcarpetas.');
     final results = await Future.wait(targets.map((p) => client.sendFiles(p, files)));
     if (!mounted) return;
     final ok = results.where((r) => r == SendResult.ok).length;
@@ -300,6 +325,7 @@ class _HomePageState extends State<HomePage> {
           Navigator.pop(ctx);
           _sendClipboard(targetId);
         },
+        versionNote: _versionNote(targetId),
         onFolder: isDesktopPlatform
             ? () {
                 Navigator.pop(ctx);
@@ -433,6 +459,71 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// ⚠ si el otro tiene una versión vieja; ⬆ si la mía es la vieja.
+  Widget? _versionBadge(String id) {
+    final p = appState.peers[id];
+    if (p == null || p.web || p.versionDiff == 0) return null;
+    final older = p.versionDiff < 0;
+    return Tooltip(
+      message: older ? 'Tiene una versión vieja (${p.versionLabel})' : 'Tiene una versión más nueva (${p.version})',
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: older ? const Color(0xFFF59E0B) : kAccent,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+        child: Icon(older ? Icons.priority_high_rounded : Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+      ),
+    );
+  }
+
+  /// Explicación de diferencias de versión para el panel de envío.
+  String? _versionNote(String targetId) {
+    final targets = _targets(targetId).where((p) => !p.web).toList();
+    if (targetId == 'all' || targetId == 'sel') {
+      final diff = targets.where((p) => p.versionDiff != 0).toList();
+      if (diff.isEmpty) return null;
+      return '${diff.map((p) => '${p.name} (${p.versionLabel})').join(', ')} tienen otra versión. Vos: $appVersion.';
+    }
+    if (targets.isEmpty) return null;
+    final p = targets.first;
+    if (p.incompatible) return 'Tiene WiFiDrop ${p.versionLabel}, incompatible con la tuya ($appVersion). Hay que actualizarlo.';
+    if (p.versionDiff < 0) {
+      final missing = p.missingCaps.map((c) => capNames[c] ?? c).join(', ');
+      return 'Tiene WiFiDrop ${p.versionLabel} (vos $appVersion)'
+          '${missing.isEmpty ? '' : '. No tiene: $missing'}. Conviene actualizarlo.';
+    }
+    if (p.versionDiff > 0) return 'Tiene una versión más nueva (${p.version}). Actualizá tu WiFiDrop para usar todo.';
+    return null;
+  }
+
+  Widget _updateBanner() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Glass(
+          radius: BorderRadius.circular(18),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => launchUrl(Uri.parse(appState.latestUrl!), mode: LaunchMode.externalApplication),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: Row(children: [
+                  const GradientIcon(Icons.system_update_rounded, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Nueva versión ${appState.latestVersion} disponible',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  Icon(Icons.download_rounded, color: kMuted),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _peerTile(String id, String name, DeviceType? type) {
     final selected = _selected.contains(id);
     final tile = GestureDetector(
@@ -459,6 +550,7 @@ class _HomePageState extends State<HomePage> {
                     opacity: _selecting && !selected && id != 'all' ? .45 : 1,
                     child: Avatar(id: id, type: type, progress: appState.progress[id], highlight: _dragOver == id || selected),
                   ),
+                  if (_versionBadge(id) != null) Positioned(left: -2, top: -2, child: _versionBadge(id)!),
                   if (selected)
                     Positioned(
                       right: -2,
@@ -556,6 +648,7 @@ class _HomePageState extends State<HomePage> {
               ),
               if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
               if (_selecting) _selectionBar(),
+              if (appState.latestVersion != null) _updateBanner(),
               Expanded(
                 child: peers.isEmpty
                     ? Center(
@@ -647,8 +740,10 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onChat;
   final VoidCallback onClipboard;
   final VoidCallback? onFolder;
+  final String? versionNote;
 
   const _SendSheet({
+    this.versionNote,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -692,6 +787,22 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
             ],
           ),
+          if (versionNote != null) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: .5)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.update_rounded, color: Color(0xFFF59E0B), size: 26),
+                const SizedBox(width: 10),
+                Expanded(child: Text(versionNote!, style: const TextStyle(fontSize: 13))),
+              ]),
+            ),
+          ],
         ]),
       ),
     );

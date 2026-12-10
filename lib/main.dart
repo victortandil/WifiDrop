@@ -10,6 +10,7 @@ import 'share_intent.dart';
 import 'single_instance.dart';
 import 'state.dart';
 import 'transfer.dart';
+import 'update_check.dart';
 import 'widgets.dart';
 
 late final AppState appState;
@@ -48,6 +49,7 @@ Future<void> main(List<String> args) async {
   appState.focusRequests.listen((_) => Notifier.bringToFront());
   if (Platform.isWindows && args.isNotEmpty) await appState.openPaths(args);
   runApp(const WiFiDropApp());
+  Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }
 
 class WiFiDropApp extends StatefulWidget {

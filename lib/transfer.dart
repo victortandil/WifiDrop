@@ -439,6 +439,8 @@ class TransferClient {
       state.offerWebText(p, text);
       return true;
     }
+    // Versión vieja sin portapapeles: llega como mensaje común (no se copia solo)
+    if (!p.has('clip')) return sendText(p, '📋 $text');
     try {
       final req = await _http.postUrl(_uri(p, '/api/clip'));
       req.headers.contentType = ContentType.json;
@@ -466,8 +468,16 @@ class TransferClient {
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson()})));
       final res = await req.close().timeout(const Duration(seconds: 6));
-      final body = await utf8.decoder.bind(res).join();
-      if (res.statusCode != 200) return false;
+      var body = await utf8.decoder.bind(res).join();
+      if (res.statusCode == 404) {
+        // Versión vieja sin /api/hello: al menos lo vemos nosotros (vía /api/ping)
+        final ping = await _http.getUrl(_uri(p, '/api/ping'));
+        final pr = await ping.close().timeout(const Duration(seconds: 6));
+        body = await utf8.decoder.bind(pr).join();
+        if (pr.statusCode != 200) return false;
+      } else if (res.statusCode != 200) {
+        return false;
+      }
       final info = jsonDecode(body) as Map<String, dynamic>;
       state.upsertPeer(Peer.fromJson(info, ip: p.ip)..port = p.port);
       return true;

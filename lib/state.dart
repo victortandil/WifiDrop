@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'transfer.dart';
+import 'version.dart';
 
 enum DeviceType { phone, tablet, desktop }
 
@@ -23,6 +24,10 @@ class Peer {
   DateTime lastSeen;
   /// true = es un navegador (sin la app): recibe lo que le mandamos como descarga.
   bool web;
+  /// Versión de WiFiDrop del dispositivo (null = anterior a 1.3, no la anunciaba).
+  String? version;
+  /// Funciones que entiende.
+  List<String> caps;
 
   Peer({
     required this.id,
@@ -31,10 +36,13 @@ class Peer {
     this.ip = '',
     this.port = 0,
     this.web = false,
+    this.version,
+    this.caps = legacyCaps,
     DateTime? lastSeen,
   }) : lastSeen = lastSeen ?? DateTime.now();
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'type': type.name, 'port': port};
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'type': type.name, 'port': port, 'ver': version, 'caps': caps};
 
   factory Peer.fromJson(Map<String, dynamic> m, {String ip = ''}) => Peer(
         id: '${m['id']}',
@@ -42,7 +50,23 @@ class Peer {
         type: parseType(m['type']),
         ip: ip,
         port: (m['port'] as num?)?.toInt() ?? 0,
+        version: m['ver'] as String?,
+        caps: m['caps'] is List ? [for (final c in m['caps'] as List) '$c'] : legacyCaps,
       );
+
+  bool has(String cap) => web || caps.contains(cap);
+
+  /// Texto de versión para mostrar.
+  String get versionLabel => version ?? 'anterior a 1.3';
+
+  /// < 0: el otro tiene una versión más vieja que la mía; > 0: más nueva; 0: igual.
+  int get versionDiff => web ? 0 : compareVersions(version ?? '0.0.0', appVersion);
+
+  /// Por debajo de la versión mínima: no se puede intercambiar.
+  bool get incompatible => !web && version != null && compareVersions(version!, minCompatibleVersion) < 0;
+
+  /// Funciones mías que el otro no tiene.
+  List<String> get missingCaps => web ? const [] : [for (final c in appCaps) if (!caps.contains(c)) c];
 }
 
 /// Algo ofrecido a un navegador para que lo descargue (archivo) o lo vea (texto).
@@ -330,6 +354,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Actualizaciones ----------
+  String? latestVersion; // última versión publicada en GitHub (si es más nueva)
+  String? latestUrl;
+
+  void setLatest(String version, String url) {
+    latestVersion = version;
+    latestUrl = url;
+    notifyListeners();
+  }
+
   // ---------- Ajustes ----------
   bool autoAccept = false;
   String themeMode = 'system'; // system | light | dark
@@ -385,7 +419,7 @@ class AppState extends ChangeNotifier {
       name = '${_animals[rnd.nextInt(_animals.length)]} ${_traits[rnd.nextInt(_traits.length)]}';
       await _prefs.setString('name', name);
     }
-    me = Peer(id: id, name: name, type: type, port: httpPort);
+    me = Peer(id: id, name: name, type: type, port: httpPort, version: appVersion, caps: appCaps);
     final def = await _resolveSaveDir();
     defaultSaveDir = def.path;
     saveDir = def;
@@ -601,14 +635,21 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-    final changed =
-        old.name != p.name || old.ip != p.ip || old.type != p.type || old.port != p.port || old.web != p.web;
+    final changed = old.name != p.name ||
+        old.ip != p.ip ||
+        old.type != p.type ||
+        old.port != p.port ||
+        old.web != p.web ||
+        old.version != p.version ||
+        old.caps.length != p.caps.length;
     old
       ..name = p.name
       ..ip = p.ip
       ..type = p.type
       ..port = p.port
       ..web = p.web
+      ..version = p.version
+      ..caps = p.caps
       ..lastSeen = DateTime.now();
     if (changed) notifyListeners();
     return false;
