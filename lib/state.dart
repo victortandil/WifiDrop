@@ -366,7 +366,7 @@ class AppState extends ChangeNotifier {
 
   // ---------- Ajustes ----------
   bool autoAccept = false;
-  String themeMode = 'system'; // system | light | dark
+  String themeMode = 'dark'; // system | light | dark (oscuro por defecto)
   bool backgroundMode = true; // Android: seguir recibiendo con la app cerrada
   bool compressMedia = false; // comprimir fotos/videos antes de enviar
   late String defaultSaveDir;
@@ -426,7 +426,7 @@ class AppState extends ChangeNotifier {
     final custom = _prefs.getString('saveDir');
     if (custom != null && await _writable(custom)) saveDir = Directory(custom);
     autoAccept = _prefs.getBool('autoAccept') ?? false;
-    themeMode = _prefs.getString('themeMode') ?? 'system';
+    themeMode = _prefs.getString('themeMode') ?? 'dark';
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
     manualHosts = _prefs.getStringList('manualHosts') ?? [];
     compressMedia = _prefs.getBool('compressMedia') ?? false;
