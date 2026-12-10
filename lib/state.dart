@@ -21,6 +21,8 @@ class Peer {
   String ip;
   int port;
   DateTime lastSeen;
+  /// true = es un navegador (sin la app): recibe lo que le mandamos como descarga.
+  bool web;
 
   Peer({
     required this.id,
@@ -28,6 +30,7 @@ class Peer {
     required this.type,
     this.ip = '',
     this.port = 0,
+    this.web = false,
     DateTime? lastSeen,
   }) : lastSeen = lastSeen ?? DateTime.now();
 
@@ -40,6 +43,24 @@ class Peer {
         ip: ip,
         port: (m['port'] as num?)?.toInt() ?? 0,
       );
+}
+
+/// Algo ofrecido a un navegador para que lo descargue (archivo) o lo vea (texto).
+class WebOffer {
+  final String token;
+  final String? path;
+  final String? name;
+  final int size;
+  final String? text;
+  final DateTime at = DateTime.now();
+  WebOffer.file(this.token, String this.path, String this.name, this.size) : text = null;
+  WebOffer.text(this.token, String this.text)
+      : path = null,
+        name = null,
+        size = 0;
+
+  Map<String, dynamic> toJson() =>
+      {'token': token, 'name': name, 'size': size, 'text': text, 'at': at.millisecondsSinceEpoch};
 }
 
 class InboxItem {
@@ -237,6 +258,70 @@ class AppState extends ChangeNotifier {
   /// Se emite el remitente cada vez que llega un mensaje y su chat no está abierto.
   Stream<Peer> get textReceived => _textIn.stream;
 
+  // ---------- Navegadores (modo web) ----------
+  final Map<String, List<WebOffer>> webOutbox = {};
+  final Map<String, WebOffer> webTokens = {};
+
+  String _token() {
+    final r = Random.secure();
+    return List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
+
+  void offerWebFile(Peer p, String path, String name, int size) {
+    final o = WebOffer.file(_token(), path, name, size);
+    webOutbox.putIfAbsent(p.id, () => []).add(o);
+    webTokens[o.token] = o;
+  }
+
+  void offerWebText(Peer p, String text) {
+    final o = WebOffer.text(_token(), text);
+    webOutbox.putIfAbsent(p.id, () => []).add(o);
+    webTokens[o.token] = o;
+  }
+
+  /// Ofertas vigentes para un navegador (las de más de 1 hora se descartan).
+  List<WebOffer> offersFor(String id) {
+    final list = webOutbox[id];
+    if (list == null) return const [];
+    final limit = DateTime.now().subtract(const Duration(hours: 1));
+    list.removeWhere((o) {
+      final old = o.at.isBefore(limit);
+      if (old) webTokens.remove(o.token);
+      return old;
+    });
+    return list;
+  }
+
+  // ---------- Conexión manual por IP ----------
+  List<String> manualHosts = [];
+
+  Future<void> addManualHost(String host) async {
+    if (manualHosts.contains(host)) return;
+    manualHosts = [...manualHosts, host];
+    await _prefs.setStringList('manualHosts', manualHosts);
+    notifyListeners();
+  }
+
+  Future<void> removeManualHost(String host) async {
+    manualHosts = manualHosts.where((h) => h != host).toList();
+    await _prefs.setStringList('manualHosts', manualHosts);
+    notifyListeners();
+  }
+
+  // ---------- Portapapeles ----------
+  final _clipIn = StreamController<(Peer, String)>.broadcast();
+  /// Se emite cuando otro dispositivo nos manda su portapapeles.
+  Stream<(Peer, String)> get clipboardReceived => _clipIn.stream;
+
+  void receiveClipboard(Peer from, String text) {
+    _remember(from.id);
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    _push(from.id, ChatMessage('📋 $text', mine: false));
+    _saveChats();
+    _clipIn.add((from, text));
+    notifyListeners();
+  }
+
   // ---------- Ajustes ----------
   bool autoAccept = false;
   String themeMode = 'system'; // system | light | dark
@@ -280,6 +365,7 @@ class AppState extends ChangeNotifier {
     autoAccept = _prefs.getBool('autoAccept') ?? false;
     themeMode = _prefs.getString('themeMode') ?? 'system';
     backgroundMode = _prefs.getBool('backgroundMode') ?? true;
+    manualHosts = _prefs.getStringList('manualHosts') ?? [];
     await _loadHistory();
     await _loadChats();
   }
@@ -479,12 +565,14 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-    final changed = old.name != p.name || old.ip != p.ip || old.type != p.type || old.port != p.port;
+    final changed =
+        old.name != p.name || old.ip != p.ip || old.type != p.type || old.port != p.port || old.web != p.web;
     old
       ..name = p.name
       ..ip = p.ip
       ..type = p.type
       ..port = p.port
+      ..web = p.web
       ..lastSeen = DateTime.now();
     if (changed) notifyListeners();
     return false;

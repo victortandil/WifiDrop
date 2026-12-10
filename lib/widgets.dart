@@ -172,9 +172,9 @@ class BigAction extends StatelessWidget {
           child: AspectRatio(
             aspectRatio: 1,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              color == null ? GradientIcon(icon, size: 48) : Icon(icon, size: 48, color: color),
-              const SizedBox(height: 6),
-              Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
+              color == null ? GradientIcon(icon, size: 40) : Icon(icon, size: 40, color: color),
+              const SizedBox(height: 4),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 12)),
             ]),
           ),
         ),

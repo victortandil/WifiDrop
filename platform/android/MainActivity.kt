@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
     private var pending: Map<String, Any?>? = null
+    private var pendingLink: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -104,6 +105,10 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(true)
                 }
+                "takeLink" -> {
+                    result.success(pendingLink)
+                    pendingLink = null
+                }
                 "takeShared" -> {
                     result.success(pending)
                     pending = null
@@ -161,6 +166,14 @@ class MainActivity : FlutterActivity() {
     // ---------- Contenido compartido desde otras apps ----------
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Enlace wifidrop://connect?host=…&port=… (desde la página web de otro dispositivo)
+        val data = intent.data
+        if (intent.action == Intent.ACTION_VIEW && data != null && data.scheme == "wifidrop") {
+            pendingLink = data.toString()
+            intent.data = null
+            channel?.invokeMethod("linkReady", null)
+            return
+        }
         val action = intent.action
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
         intent.action = null // evitar reprocesarlo (por ejemplo, al rotar la pantalla)

@@ -30,13 +30,14 @@ Future<void> main() async {
   await appState.init(detectType());
   server = TransferServer(appState);
   client = TransferClient(appState);
-  discovery = Discovery(appState);
+  discovery = Discovery(appState)..manualConnect = client.connectHost;
   try {
     await server.start();
     await discovery.start();
   } catch (e) {
     startupError = '$e';
   }
+  ShareIntent.connect = client.connectHost;
   await ShareIntent.init(appState);
   await Notifier.init();
   AndroidBackground.watch(appState);

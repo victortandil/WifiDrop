@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'chat_page.dart';
+import 'connect_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
 import 'notifier.dart';
@@ -32,6 +33,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.incoming.listen(_showIncoming));
     _subs.add(appState.received.listen(_onReceived));
     _subs.add(appState.textReceived.listen(_onText));
+    _subs.add(appState.clipboardReceived.listen(_onClipboard));
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
     }
@@ -75,6 +77,28 @@ class _HomePageState extends State<HomePage> {
     final last = appState.chatWith(from.id).isNotEmpty ? appState.chatWith(from.id).last.text : '';
     Notifier.show('💬 ${from.name}', last);
     _toast(Icons.chat_bubble_rounded, '${from.name}: $last', onTap: () => _openChat(from.id));
+  }
+
+  Future<void> _onClipboard((Peer, String) e) async {
+    final (from, text) = e;
+    await Clipboard.setData(ClipboardData(text: text));
+    HapticFeedback.mediumImpact();
+    Notifier.show('📋 ${from.name}', 'Portapapeles recibido: listo para pegar');
+    _toast(Icons.content_paste_rounded, '📋 ${from.name}: listo para pegar', onTap: () => _openChat(from.id));
+  }
+
+  Future<void> _sendClipboard(String targetId) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      _toast(Icons.content_paste_off_rounded, 'El portapapeles está vacío', error: true);
+      return;
+    }
+    final results = await Future.wait(_targets(targetId).map((p) => client.sendClipboard(p, text)));
+    if (!mounted) return;
+    results.isNotEmpty && results.every((r) => r)
+        ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
+        : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
   }
 
   void _openChat(String id) {
@@ -175,6 +199,10 @@ class _HomePageState extends State<HomePage> {
         onChat: () {
           Navigator.pop(ctx);
           _openChat(targetId);
+        },
+        onClipboard: () {
+          Navigator.pop(ctx);
+          _sendClipboard(targetId);
         },
       ),
     );
@@ -348,6 +376,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const Spacer(),
+                  GlassIconButton(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 28),
+                  ),
+                  const SizedBox(width: 10),
                   GlassIconButton(onTap: _openSettings, icon: const Icon(Icons.settings_rounded, size: 28)),
                   const SizedBox(width: 10),
                   GlassIconButton(
@@ -363,7 +396,29 @@ class _HomePageState extends State<HomePage> {
               if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
               Expanded(
                 child: peers.isEmpty
-                    ? const Center(child: Pulse())
+                    ? Center(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Pulse(),
+                          const SizedBox(height: 36),
+                          Glass(
+                            radius: BorderRadius.circular(18),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(
+                                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    const GradientIcon(Icons.qr_code_2_rounded, size: 26),
+                                    const SizedBox(width: 10),
+                                    Text('Conectar por QR o IP', style: TextStyle(color: kText, fontWeight: FontWeight.w600)),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ]),
+                      )
                     : Center(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(16),
@@ -373,7 +428,7 @@ class _HomePageState extends State<HomePage> {
                             runSpacing: 28,
                             children: [
                               if (peers.length > 1) _peerTile('all', 'Todos', null),
-                              for (final p in peers) _peerTile(p.id, p.name, p.type),
+                              for (final p in peers) _peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type),
                             ],
                           ),
                         ),
@@ -405,8 +460,10 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback onFile;
   final VoidCallback onMedia;
   final VoidCallback onChat;
+  final VoidCallback onClipboard;
 
   const _SendSheet({
+    required this.onClipboard,
     required this.name,
     required this.id,
     required this.type,
@@ -429,20 +486,24 @@ class _SendSheet extends StatelessWidget {
             Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
           ]),
           const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: BigAction(icon: Icons.upload_file_rounded, label: 'Archivo', onTap: onFile)),
-            const SizedBox(width: 14),
-            Expanded(child: BigAction(icon: Icons.photo_library_rounded, label: 'Foto/Video', onTap: onMedia)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Badge(
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            children: [
+              BigAction(icon: Icons.upload_file_rounded, label: 'Archivo', onTap: onFile),
+              BigAction(icon: Icons.photo_library_rounded, label: 'Foto/Video', onTap: onMedia),
+              Badge(
                 isLabelVisible: unread > 0,
                 label: Text('$unread'),
                 offset: const Offset(-6, 6),
                 child: BigAction(icon: Icons.forum_rounded, label: 'Chat', onTap: onChat),
               ),
-            ),
-          ]),
+              BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
+            ],
+          ),
         ]),
       ),
     );

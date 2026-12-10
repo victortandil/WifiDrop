@@ -18,6 +18,9 @@ class Discovery {
   List<InternetAddress> _broadcasts = [InternetAddress('255.255.255.255')];
   int _tick = 0;
 
+  /// Se usa para refrescar las conexiones agregadas a mano por IP.
+  Future<bool> Function(String host)? manualConnect;
+
   Discovery(this.state);
 
   Future<void> start() async {
@@ -43,6 +46,11 @@ class Discovery {
     _timer = Timer.periodic(const Duration(seconds: 3), (_) async {
       if (++_tick % 10 == 0) await _refreshBroadcasts();
       announce();
+      if (_tick % 2 == 0) {
+        for (final h in state.manualHosts) {
+          manualConnect?.call(h);
+        }
+      }
       state.prunePeers(const Duration(seconds: 11));
     });
   }

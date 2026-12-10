@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'state.dart';
 
 /// Archivo a enviar.
@@ -98,9 +100,60 @@ class TransferServer {
 
   TransferServer(this.state);
 
+  String _webPage = '<h1>WiFiDrop</h1>';
+
   Future<void> start() async {
+    try {
+      _webPage = await rootBundle.loadString('assets/web/index.html');
+    } catch (_) {}
     _server = await HttpServer.bind(InternetAddress.anyIPv4, AppState.httpPort, shared: true);
     _server!.listen(_handle);
+  }
+
+  static String _mime(String name) {
+    final n = name.toLowerCase();
+    const m = {
+      '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
+      '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.pdf': 'application/pdf',
+      '.txt': 'text/plain; charset=utf-8',
+    };
+    for (final e in m.entries) {
+      if (n.endsWith(e.key)) return e.value;
+    }
+    return 'application/octet-stream';
+  }
+
+  /// Entrega un archivo ofrecido a un navegador, con progreso visible en la app.
+  Future<void> _serveWebFile(HttpRequest req, WebOffer o) async {
+    final file = File(o.path!);
+    if (!await file.exists()) return _json(req, 404, {'error': 'El archivo ya no existe'});
+    final inline = req.uri.queryParameters['inline'] == '1';
+    final size = await file.length();
+    req.response.headers
+      ..set('Content-Type', _mime(o.name!))
+      ..set('Content-Length', '$size')
+      ..set('Content-Disposition', "${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${Uri.encodeComponent(o.name!)}");
+    if (inline) {
+      await req.response.addStream(file.openRead());
+      return req.response.close();
+    }
+    final ip = req.connectionInfo?.remoteAddress.address ?? '';
+    final peer = state.peers.values.where((p) => p.web && p.ip == ip).firstOrNull ??
+        Peer(id: 'web-$ip', name: 'Navegador', type: DeviceType.phone, ip: ip, web: true);
+    final t = state.startTransfer(peer, id: o.token, sending: true, total: size, label: o.name!);
+    var stop = false;
+    t.onCancel = (_) => stop = true;
+    var sent = 0;
+    try {
+      await req.response.addStream(file.openRead().takeWhile((_) => !stop).map((c) {
+        sent += c.length;
+        state.updateTransfer(t, sent);
+        return c;
+      }));
+      await req.response.close();
+    } finally {
+      state.endTransfer(t);
+    }
   }
 
   void stop() => _server?.close(force: true);
@@ -205,6 +258,55 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      // ----- Página para navegadores (dispositivos sin la app) -----
+      if (req.method == 'GET' && (path == '/' || path == '/index.html')) {
+        req.response.headers.contentType = ContentType.html;
+        req.response.write(_webPage);
+        return await req.response.close();
+      }
+
+      if (req.method == 'GET' && path == '/web/poll') {
+        final q = req.uri.queryParameters;
+        final vid = (q['id'] ?? '').replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+        if (vid.isEmpty) return await _json(req, 400, {'error': 'id'});
+        final ip = req.connectionInfo?.remoteAddress.address ?? '';
+        final peer = Peer(
+          id: 'web-$vid',
+          name: (q['name'] ?? 'Navegador').substring(0, min(40, (q['name'] ?? 'Navegador').length)),
+          type: parseType(q['type']),
+          ip: ip,
+          web: true,
+        );
+        state.upsertPeer(peer);
+        return await _json(req, 200, {
+          'me': state.me.toJson(),
+          'offers': [for (final o in state.offersFor(peer.id)) o.toJson()],
+        });
+      }
+
+      final fm = RegExp(r'^/web/file/([a-f0-9]{24})$').firstMatch(path);
+      if (req.method == 'GET' && fm != null) {
+        final o = state.webTokens[fm.group(1)];
+        if (o == null || o.path == null) return await _json(req, 404, {'error': 'Expiró'});
+        return await _serveWebFile(req, o);
+      }
+
+      // ----- Conexión manual y portapapeles -----
+      if (req.method == 'POST' && path == '/api/hello') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final ip = req.connectionInfo?.remoteAddress.address ?? '';
+        state.upsertPeer(Peer.fromJson(Map<String, dynamic>.from(body['from'] as Map), ip: ip));
+        return await _json(req, 200, state.me.toJson());
+      }
+
+      if (req.method == 'POST' && path == '/api/clip') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final text = '${body['text'] ?? ''}';
+        if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
+        state.receiveClipboard(_peerFrom(body['from'], req), text);
+        return await _json(req, 200, {'ok': true});
+      }
+
       if (req.method == 'POST' && path == '/api/cancel') {
         final tid = req.uri.queryParameters['tid'] ?? '';
         _pending.remove(tid)?.decide(false);
@@ -235,6 +337,10 @@ class TransferClient {
       Uri(scheme: 'http', host: p.ip, port: p.port == 0 ? AppState.httpPort : p.port, path: path, queryParameters: q);
 
   Future<bool> sendText(Peer p, String text) async {
+    if (p.web) {
+      state.offerWebText(p, text);
+      return true;
+    }
     try {
       final req = await _http.postUrl(_uri(p, '/api/text'));
       req.headers.contentType = ContentType.json;
@@ -247,7 +353,56 @@ class TransferClient {
     }
   }
 
+  /// Manda el texto del portapapeles para que el otro lo tenga listo para pegar.
+  Future<bool> sendClipboard(Peer p, String text) async {
+    if (p.web) {
+      state.offerWebText(p, text);
+      return true;
+    }
+    try {
+      final req = await _http.postUrl(_uri(p, '/api/clip'));
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text})));
+      final res = await req.close();
+      await res.drain<void>();
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Conecta con un dispositivo por su IP (para redes donde no se descubren solos).
+  Future<bool> connectHost(String host) async {
+    final parts = host.split(':');
+    final p = Peer(
+      id: 'tmp',
+      name: host,
+      type: DeviceType.desktop,
+      ip: parts[0],
+      port: parts.length > 1 ? int.tryParse(parts[1]) ?? AppState.httpPort : AppState.httpPort,
+    );
+    try {
+      final req = await _http.postUrl(_uri(p, '/api/hello'));
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson()})));
+      final res = await req.close().timeout(const Duration(seconds: 6));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode != 200) return false;
+      final info = jsonDecode(body) as Map<String, dynamic>;
+      state.upsertPeer(Peer.fromJson(info, ip: p.ip)..port = p.port);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<SendResult> sendFiles(Peer p, List<OutFile> files) async {
+    if (p.web) {
+      for (final f in files) {
+        state.offerWebFile(p, f.path, f.name, f.size);
+      }
+      return SendResult.ok;
+    }
     final tid = _randomId();
     final total = files.fold<int>(0, (a, f) => a + f.size);
     final t = state.startTransfer(p,
