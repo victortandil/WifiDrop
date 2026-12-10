@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'state.dart';
+
+final bool isDesktopPlatform = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
 const kAccent = Color(0xFF38BDF8);
 const kCard = Color(0xFF1E293B);

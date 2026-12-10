@@ -6,13 +6,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
+import 'settings_page.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'widgets.dart';
 
-final bool isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -29,6 +30,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _subs.add(appState.incoming.listen(_showIncoming));
     _subs.add(appState.received.listen(_onReceived));
+    _subs.add(appState.textReceived.listen(_onText));
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
     }
@@ -65,6 +67,22 @@ class _HomePageState extends State<HomePage> {
         ]),
       ),
     ));
+  }
+
+  void _onText(Peer from) {
+    HapticFeedback.mediumImpact();
+    final last = appState.chatWith(from.id).isNotEmpty ? appState.chatWith(from.id).last.text : '';
+    _toast(Icons.chat_bubble_rounded, '${from.name}: $last', onTap: () => _openChat(from.id));
+  }
+
+  void _openChat(String id) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ChatPage(peerId: id, onAttach: (pid) => _pick(pid, FileType.any)),
+    ));
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsPage(onRename: _rename)));
   }
 
   void _onReceived(InboxItem it) {
@@ -106,10 +124,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _sendText(String targetId, String text) async {
     if (text.trim().isEmpty) return;
-    final results = await Future.wait(_targets(targetId).map((p) => client.sendText(p, text)));
+    final m = appState.addOutgoing(targetId, text.trim());
+    final results = await Future.wait(_targets(targetId).map((p) => client.sendText(p, text.trim())));
+    final ok = results.isNotEmpty && results.every((r) => r);
+    appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
     if (!mounted) return;
-    results.every((r) => r)
-        ? _toast(Icons.check_circle_rounded, 'Mensaje enviado')
+    ok
+        ? _toast(Icons.check_circle_rounded, 'Mensaje enviado', onTap: () => _openChat(targetId))
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
   }
 
@@ -147,9 +168,9 @@ class _HomePageState extends State<HomePage> {
           Navigator.pop(ctx);
           _pick(targetId, FileType.media);
         },
-        onText: (t) {
+        onChat: () {
           Navigator.pop(ctx);
-          _sendText(targetId, t);
+          _openChat(targetId);
         },
       ),
     );
@@ -252,7 +273,13 @@ class _HomePageState extends State<HomePage> {
           SizedBox(
             height: 112,
             child: Center(
-              child: Avatar(id: id, type: type, progress: appState.progress[id], highlight: _dragOver == id),
+              child: Badge(
+                isLabelVisible: (appState.chatUnread[id] ?? 0) > 0,
+                label: Text('${appState.chatUnread[id] ?? 0}', style: const TextStyle(fontSize: 13)),
+                largeSize: 24,
+                offset: const Offset(-8, 6),
+                child: Avatar(id: id, type: type, progress: appState.progress[id], highlight: _dragOver == id),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -264,7 +291,7 @@ class _HomePageState extends State<HomePage> {
         ]),
       ),
     );
-    if (!isDesktop) return tile;
+    if (!isDesktopPlatform) return tile;
     return DropTarget(
       onDragEntered: (_) => setState(() => _dragOver = id),
       onDragExited: (_) => setState(() => _dragOver = null),
@@ -315,6 +342,19 @@ class _HomePageState extends State<HomePage> {
                     width: 56,
                     height: 56,
                     child: IconButton.filledTonal(
+                      onPressed: _openSettings,
+                      style: IconButton.styleFrom(
+                        backgroundColor: kCard,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      icon: const Icon(Icons.settings_rounded, size: 28),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: IconButton.filledTonal(
                       onPressed: _openInbox,
                       style: IconButton.styleFrom(
                         backgroundColor: kCard,
@@ -356,13 +396,13 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class _SendSheet extends StatefulWidget {
+class _SendSheet extends StatelessWidget {
   final String name;
   final String id;
   final DeviceType? type;
   final VoidCallback onFile;
   final VoidCallback onMedia;
-  final ValueChanged<String> onText;
+  final VoidCallback onChat;
 
   const _SendSheet({
     required this.name,
@@ -370,77 +410,37 @@ class _SendSheet extends StatefulWidget {
     required this.type,
     required this.onFile,
     required this.onMedia,
-    required this.onText,
+    required this.onChat,
   });
 
   @override
-  State<_SendSheet> createState() => _SendSheetState();
-}
-
-class _SendSheetState extends State<_SendSheet> {
-  bool _writing = false;
-  final _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final unread = appState.chatUnread[id] ?? 0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 24 + MediaQuery.of(context).viewInsets.bottom),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Avatar(id: widget.id, type: widget.type, size: 38),
+            Avatar(id: id, type: type, size: 38),
             const SizedBox(width: 10),
-            Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
           ]),
           const SizedBox(height: 18),
           Row(children: [
-            Expanded(child: BigAction(icon: Icons.upload_file_rounded, label: 'Archivo', onTap: widget.onFile)),
+            Expanded(child: BigAction(icon: Icons.upload_file_rounded, label: 'Archivo', onTap: onFile)),
             const SizedBox(width: 14),
-            Expanded(child: BigAction(icon: Icons.photo_library_rounded, label: 'Foto/Video', onTap: widget.onMedia)),
+            Expanded(child: BigAction(icon: Icons.photo_library_rounded, label: 'Foto/Video', onTap: onMedia)),
             const SizedBox(width: 14),
-            Expanded(child: BigAction(icon: Icons.chat_bubble_rounded, label: 'Texto', onTap: () => setState(() => _writing = true))),
+            Expanded(
+              child: Badge(
+                isLabelVisible: unread > 0,
+                label: Text('$unread'),
+                offset: const Offset(-6, 6),
+                child: BigAction(icon: Icons.forum_rounded, label: 'Chat', onTap: onChat),
+              ),
+            ),
           ]),
-          if (_writing) ...[
-            const SizedBox(height: 16),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: TextField(
-                  controller: _ctrl,
-                  autofocus: true,
-                  minLines: 2,
-                  maxLines: 6,
-                  style: const TextStyle(fontSize: 16),
-                  decoration: InputDecoration(
-                    hintText: 'Escribí o pegá algo…',
-                    filled: true,
-                    fillColor: const Color(0xFF0F172A),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: IconButton.filled(
-                  onPressed: () => widget.onText(_ctrl.text),
-                  style: IconButton.styleFrom(
-                    backgroundColor: kAccent,
-                    foregroundColor: const Color(0xFF082F49),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  icon: const Icon(Icons.send_rounded, size: 30),
-                ),
-              ),
-            ]),
-          ],
         ]),
       ),
     );

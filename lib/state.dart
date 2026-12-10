@@ -80,6 +80,64 @@ class InboxItem {
   }
 }
 
+enum MsgStatus { sending, sent, failed }
+
+class ChatMessage {
+  final String text;
+  final bool mine;
+  final DateTime at;
+  MsgStatus status;
+  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent}) : at = at ?? DateTime.now();
+
+  Map<String, dynamic> toJson() => {'t': text, 'm': mine, 'at': at.millisecondsSinceEpoch, 's': status.index};
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+        '${j['t']}',
+        mine: j['m'] == true,
+        at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
+        // un mensaje que quedó "enviando" al cerrar la app, se marca como fallido
+        status: MsgStatus.values[((j['s'] as num?)?.toInt() ?? 1)] == MsgStatus.sending
+            ? MsgStatus.failed
+            : MsgStatus.values[((j['s'] as num?)?.toInt() ?? 1)],
+      );
+}
+
+/// Guarda un JSON en disco sin bloquear la interfaz, agrupando cambios seguidos.
+class JsonStore {
+  final String fileName;
+  File? _file;
+  Future<void>? _saving;
+  bool _dirty = false;
+  JsonStore(this.fileName);
+
+  Future<Object?> load() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      _file = File('${dir.path}${Platform.pathSeparator}$fileName');
+      if (!await _file!.exists()) return null;
+      return jsonDecode(await _file!.readAsString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void save(Object? Function() data) {
+    _dirty = true;
+    _saving ??= Future(() async {
+      while (_dirty) {
+        _dirty = false;
+        final f = _file;
+        if (f == null) break;
+        try {
+          final tmp = File('${f.path}.tmp');
+          await tmp.writeAsString(jsonEncode(data()), flush: true);
+          await tmp.rename(f.path);
+        } catch (_) {}
+      }
+      _saving = null;
+    });
+  }
+}
+
 class IncomingFile {
   final String name;
   final int size;
@@ -125,6 +183,22 @@ class AppState extends ChangeNotifier {
   late SharedPreferences _prefs;
   File? _historyFile;
 
+  // ---------- Chat ----------
+  /// Conversaciones por id de dispositivo ('all' = mensajes enviados a todos).
+  final Map<String, List<ChatMessage>> chats = {};
+  final Map<String, int> chatUnread = {};
+  /// Nombre/tipo conocidos de cada conversación (para mostrarla aunque el otro esté desconectado).
+  final Map<String, Map<String, dynamic>> chatPeers = {};
+  String? openChat; // conversación visible en pantalla
+  final _chatStore = JsonStore('chats.json');
+  final _textIn = StreamController<Peer>.broadcast();
+  /// Se emite el remitente cada vez que llega un mensaje y su chat no está abierto.
+  Stream<Peer> get textReceived => _textIn.stream;
+
+  // ---------- Ajustes ----------
+  bool autoAccept = false;
+  late String defaultSaveDir;
+
   /// Contenido compartido desde otra app (Android) esperando que elijas destino.
   PendingShare? pendingShare;
   bool shareLoading = false;
@@ -154,8 +228,139 @@ class AppState extends ChangeNotifier {
       await _prefs.setString('name', name);
     }
     me = Peer(id: id, name: name, type: type, port: httpPort);
-    saveDir = await _resolveSaveDir();
+    final def = await _resolveSaveDir();
+    defaultSaveDir = def.path;
+    saveDir = def;
+    final custom = _prefs.getString('saveDir');
+    if (custom != null && await _writable(custom)) saveDir = Directory(custom);
+    autoAccept = _prefs.getBool('autoAccept') ?? false;
     await _loadHistory();
+    await _loadChats();
+  }
+
+  // ---------- Ajustes ----------
+  /// Cambia la carpeta de recepción. Devuelve false si no se puede escribir ahí.
+  Future<bool> setSaveDir(String path) async {
+    if (!await _writable(path)) return false;
+    saveDir = Directory(path);
+    await _prefs.setString('saveDir', path);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> resetSaveDir() async {
+    saveDir = Directory(defaultSaveDir);
+    await _prefs.remove('saveDir');
+    notifyListeners();
+  }
+
+  Future<void> setAutoAccept(bool v) async {
+    autoAccept = v;
+    await _prefs.setBool('autoAccept', v);
+    notifyListeners();
+  }
+
+  static Future<bool> _writable(String path) async {
+    try {
+      final d = Directory(path);
+      await d.create(recursive: true);
+      final t = File('${d.path}${Platform.pathSeparator}wifidrop_test.tmp');
+      await t.writeAsString('ok');
+      await t.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------- Chat ----------
+  static const _maxPerChat = 500;
+
+  Future<void> _loadChats() async {
+    final data = await _chatStore.load();
+    if (data is! Map) return;
+    try {
+      final peersMeta = data['peers'];
+      if (peersMeta is Map) {
+        peersMeta.forEach((k, v) => chatPeers['$k'] = Map<String, dynamic>.from(v as Map));
+      }
+      final c = data['chats'];
+      if (c is Map) {
+        c.forEach((k, v) {
+          chats['$k'] = [for (final m in v as List) ChatMessage.fromJson(Map<String, dynamic>.from(m as Map))];
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _saveChats() => _chatStore.save(() => {
+        'peers': chatPeers,
+        'chats': chats.map((k, v) => MapEntry(k, v.map((m) => m.toJson()).toList())),
+      });
+
+  List<ChatMessage> chatWith(String id) => chats[id] ?? const [];
+
+  String chatName(String id) =>
+      id == 'all' ? 'Todos' : (peers[id]?.name ?? '${chatPeers[id]?['name'] ?? 'Dispositivo'}');
+
+  DeviceType? chatType(String id) =>
+      id == 'all' ? null : (peers[id]?.type ?? parseType(chatPeers[id]?['type']));
+
+  void _remember(String id) {
+    final p = peers[id];
+    if (p != null) chatPeers[id] = {'name': p.name, 'type': p.type.name};
+  }
+
+  void _push(String id, ChatMessage m) {
+    final list = chats.putIfAbsent(id, () => []);
+    list.add(m);
+    if (list.length > _maxPerChat) list.removeRange(0, list.length - _maxPerChat);
+  }
+
+  void receiveText(Peer from, String text) {
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    _remember(from.id);
+    _push(from.id, ChatMessage(text, mine: false));
+    if (openChat != from.id) {
+      chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;
+      _textIn.add(from);
+    }
+    _saveChats();
+    notifyListeners();
+  }
+
+  ChatMessage addOutgoing(String id, String text) {
+    _remember(id);
+    final m = ChatMessage(text, mine: true, status: MsgStatus.sending);
+    _push(id, m);
+    _saveChats();
+    notifyListeners();
+    return m;
+  }
+
+  void setMsgStatus(ChatMessage m, MsgStatus s) {
+    m.status = s;
+    _saveChats();
+    notifyListeners();
+  }
+
+  void deleteMessage(String id, ChatMessage m) {
+    chats[id]?.remove(m);
+    _saveChats();
+    notifyListeners();
+  }
+
+  void clearChat(String id) {
+    chats.remove(id);
+    chatUnread.remove(id);
+    _saveChats();
+    notifyListeners();
+  }
+
+  void setOpenChat(String? id) {
+    openChat = id;
+    if (id != null) chatUnread.remove(id);
+    notifyListeners();
   }
 
   // ---------- Historial persistente ----------

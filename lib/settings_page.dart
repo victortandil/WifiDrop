@@ -1,0 +1,185 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import 'main.dart';
+import 'widgets.dart';
+
+const appVersion = '0.4.0';
+
+class SettingsPage extends StatefulWidget {
+  final Future<void> Function() onRename;
+  const SettingsPage({super.key, required this.onRename});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  List<String> _ips = [];
+
+  @override
+  void initState() {
+    super.initState();
+    NetworkInterface.list(type: InternetAddressType.IPv4).then((list) {
+      if (!mounted) return;
+      setState(() => _ips = [for (final i in list) for (final a in i.addresses) if (!a.isLoopback) a.address]);
+    }).catchError((_) {});
+  }
+
+  void _toast(String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: kCard2,
+      content: Row(children: [
+        Icon(error ? Icons.error_outline_rounded : Icons.check_circle_rounded, color: error ? kDanger : kOk),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: const TextStyle(color: Colors.white))),
+      ]),
+    ));
+  }
+
+  Future<void> _chooseFolder() async {
+    final path = await FilePicker.getDirectoryPath();
+    if (path == null || !mounted) return;
+    final ok = await appState.setSaveDir(path);
+    if (!mounted) return;
+    if (ok) {
+      _toast('Carpeta guardada');
+    } else {
+      _toast(
+        Platform.isAndroid
+            ? 'Android no permite guardar ahí. Elegí una carpeta dentro de Descargas o Documentos.'
+            : 'No se puede escribir en esa carpeta.',
+        error: true,
+      );
+    }
+  }
+
+  Widget _section(IconData icon, String title, List<Widget> children) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(22)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, color: kAccent, size: 26),
+            const SizedBox(width: 10),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          ]),
+          const SizedBox(height: 12),
+          ...children,
+        ]),
+      );
+
+  Widget _squareButton(IconData icon, String label, VoidCallback? onTap, {Color color = kAccent}) => Expanded(
+        child: Material(
+          color: kCard2,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(children: [
+                Icon(icon, size: 34, color: onTap == null ? kMuted : color),
+                const SizedBox(height: 4),
+                Text(label, style: const TextStyle(color: kMuted, fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Icon(Icons.settings_rounded, color: kAccent, size: 30),
+        centerTitle: true,
+      ),
+      body: ListenableBuilder(
+        listenable: appState,
+        builder: (context, _) {
+          final isDefault = appState.saveDir.path == appState.defaultSaveDir;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: ListView(padding: const EdgeInsets.all(16), children: [
+                // Este dispositivo
+                Material(
+                  color: kCard,
+                  borderRadius: BorderRadius.circular(22),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: widget.onRename,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(children: [
+                        Avatar(id: appState.me.id, type: appState.me.type, size: 64),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Text(appState.me.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                        ),
+                        const Icon(Icons.edit_rounded, color: kMuted),
+                      ]),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Carpeta de recepción
+                _section(Icons.folder_rounded, 'Archivos recibidos', [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(14)),
+                    child: SelectableText(appState.saveDir.path, style: const TextStyle(fontSize: 14)),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    _squareButton(Icons.drive_folder_upload_rounded, 'Cambiar', _chooseFolder),
+                    if (Platform.isWindows) ...[
+                      const SizedBox(width: 10),
+                      _squareButton(Icons.folder_open_rounded, 'Abrir', () => Process.run('explorer', [appState.saveDir.path])),
+                    ],
+                    const SizedBox(width: 10),
+                    _squareButton(Icons.restart_alt_rounded, 'Predeterminada', isDefault ? null : appState.resetSaveDir),
+                  ]),
+                ]),
+
+                // Recepción
+                _section(Icons.download_rounded, 'Recepción', [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.verified_rounded, size: 30),
+                    title: const Text('Aceptar archivos automáticamente'),
+                    subtitle: const Text('Sin preguntar ✓ / ✗', style: TextStyle(color: kMuted)),
+                    value: appState.autoAccept,
+                    onChanged: appState.setAutoAccept,
+                  ),
+                ]),
+
+                // Información
+                _section(Icons.info_outline_rounded, 'Información', [
+                  _info(Icons.tag_rounded, 'Versión $appVersion'),
+                  for (final ip in _ips) _info(Icons.lan_rounded, ip),
+                  _info(Icons.devices_rounded, '${appState.peers.length} dispositivos conectados'),
+                ]),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _info(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Icon(icon, size: 20, color: kMuted),
+          const SizedBox(width: 10),
+          Text(text, style: const TextStyle(color: kMuted)),
+        ]),
+      );
+}

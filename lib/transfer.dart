@@ -97,7 +97,7 @@ class TransferServer {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
         if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
-        state.addInbox(InboxItem.text(_peerFrom(body['from'], req), text));
+        state.receiveText(_peerFrom(body['from'], req), text);
         return await _json(req, 200, {'ok': true});
       }
 
@@ -109,7 +109,7 @@ class TransferServer {
             .toList();
         if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
         final r = IncomingRequest(from, files);
-        final ok = await state
+        final ok = state.autoAccept || await state
             .askIncoming(r)
             .timeout(const Duration(seconds: 90), onTimeout: () {
           r.decide(false);

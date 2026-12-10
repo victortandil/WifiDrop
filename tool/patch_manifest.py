@@ -17,6 +17,13 @@ lines = "".join(
 legacy = '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
 if "WRITE_EXTERNAL_STORAGE" not in xml:
     lines += legacy
+queries = """    <queries>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
+    </queries>
+"""
+if "<queries>" not in xml:
+    lines += queries
 xml = xml.replace("<application", lines + "    <application", 1)
 
 attrs = ' android:usesCleartextTraffic="true" android:requestLegacyExternalStorage="true"'
