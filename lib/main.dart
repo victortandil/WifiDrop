@@ -42,7 +42,9 @@ Future<void> main(List<String> args) async {
   try {
     await Security.init();
     securityOk = true;
-  } catch (_) {}
+  } catch (e) {
+    Security.lastError = 'identidad: $e';
+  }
   try {
     await server.start();
     if (securityOk && server.tlsReady) {

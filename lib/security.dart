@@ -20,6 +20,8 @@ class Security {
   static late String certPem;
   static late String keyPem;
   static late String fingerprint;
+  /// Si el cifrado no pudo activarse, el motivo (se muestra en Configuración).
+  static String? lastError;
 
   static Future<void> init() async {
     final dir = await getApplicationSupportDirectory();

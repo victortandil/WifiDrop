@@ -174,8 +174,9 @@ class TransferServer {
       _tls = await HttpServer.bindSecure(InternetAddress.anyIPv4, AppState.tlsPort, Security.serverContext(), shared: true);
       _tls!.listen((r) => _handle(r, secure: true));
       tlsReady = true;
-    } catch (_) {
+    } catch (e) {
       tlsReady = false;
+      Security.lastError ??= 'servidor cifrado: $e';
     }
     Timer.periodic(const Duration(minutes: 1), (_) => _cleanStale());
   }

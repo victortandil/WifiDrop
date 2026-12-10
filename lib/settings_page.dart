@@ -333,7 +333,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _info(appState.me.tlsPort > 0 ? Icons.lock_rounded : Icons.lock_open_rounded,
                       appState.me.tlsPort > 0
                           ? 'Cifrado activo · huella ${Security.fingerprint.substring(0, 8)}…'
-                          : 'Cifrado no disponible en este equipo'),
+                          : 'Cifrado no disponible: ${Security.lastError ?? 'motivo desconocido'}'),
                   for (final ip in _ips) _info(Icons.lan_rounded, ip),
                   _info(Icons.devices_rounded, '${appState.peers.length} dispositivos conectados'),
                   for (final p in appState.peerList.where((p) => !p.web))

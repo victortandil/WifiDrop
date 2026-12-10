@@ -1,6 +1,7 @@
 // Diagnóstico: genera la identidad como la app y prueba un servidor TLS + cliente.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:basic_utils/basic_utils.dart';
 import 'package:pointycastle/pointycastle.dart' show ECPrivateKey, ECPublicKey, RSAPrivateKey, RSAPublicKey;
@@ -38,7 +39,23 @@ Future<bool> probar(String nombre, String cert, String key) async {
   }
 }
 
+(String, String) generarEc() {
+  final pair = CryptoUtils.generateEcKeyPair();
+  final priv = pair.privateKey as ECPrivateKey;
+  final pub = pair.publicKey as ECPublicKey;
+  final csr = X509Utils.generateEccCsrPem({'CN': 'WiFiDrop'}, priv, pub);
+  final cert = X509Utils.generateSelfSignedCertificate(priv, csr, 3650 * 3);
+  return (cert, CryptoUtils.encodeEcPrivateKeyToPem(priv));
+}
+
 Future<void> main() async {
+  // 0) Igual que la app: generar en otro hilo (Isolate.run)
+  try {
+    final (cert, key) = await Isolate.run(generarEc);
+    await probar('EC en Isolate', cert, key);
+  } catch (e, st) {
+    print('RESULTADO EC en Isolate: ERROR $e\n$st');
+  }
   // 1) EC (como la app hoy)
   try {
     final pair = CryptoUtils.generateEcKeyPair();
