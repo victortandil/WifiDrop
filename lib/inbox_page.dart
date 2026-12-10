@@ -23,6 +23,14 @@ class InboxPage extends StatelessWidget {
     return Icons.insert_drive_file_rounded;
   }
 
+  String _time(DateTime t) {
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final hm = '${two(t.hour)}:${two(t.minute)}';
+    if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
+    return '${two(t.day)}/${two(t.month)} $hm';
+  }
+
   Future<void> _open(BuildContext context, String path) async {
     final r = await OpenFilex.open(path);
     if (r.type != ResultType.done && context.mounted) {
@@ -96,11 +104,19 @@ class InboxPage extends StatelessWidget {
                     Avatar(id: it.from.id, type: it.from.type, size: 20),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text('${it.from.name}${it.isText ? '' : ' · ${fmtSize(it.size)}'}',
+                      child: Text('${it.from.name} · ${_time(it.at)}${it.isText ? '' : ' · ${fmtSize(it.size)}'}',
                           overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 13)),
                     ),
                   ]);
-                  return Material(
+                  return Dismissible(
+                    key: ObjectKey(it),
+                    onDismissed: (_) => appState.removeInbox(it),
+                    background: Container(
+                      decoration: BoxDecoration(color: kDanger.withValues(alpha: .25), borderRadius: BorderRadius.circular(18)),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
+                    ),
+                    child: Material(
                     color: kCard2,
                     borderRadius: BorderRadius.circular(18),
                     child: InkWell(
@@ -130,6 +146,7 @@ class InboxPage extends StatelessWidget {
                               : _actionButton(Icons.open_in_new_rounded, () => _open(context, it.path!)),
                         ]),
                       ),
+                    ),
                     ),
                   );
                 },

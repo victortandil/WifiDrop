@@ -21,6 +21,16 @@ class OutFile {
 
 enum SendResult { ok, rejected, failed }
 
+/// Archivos o texto recibidos desde el menú "Compartir" de otra app.
+class PendingShare {
+  final List<OutFile> files;
+  final String? text;
+  PendingShare(this.files, this.text);
+
+  bool get isText => files.isEmpty;
+  int get totalSize => files.fold(0, (a, f) => a + f.size);
+}
+
 String _sanitize(String name) {
   var n = name.split(RegExp(r'[\\/]')).last.replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_').trim();
   if (n.isEmpty || n == '.' || n == '..') n = 'archivo';

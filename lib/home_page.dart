@@ -183,9 +183,69 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------- UI ----------
+  Future<void> _sendPending(String id) async {
+    final share = appState.pendingShare;
+    if (share == null) return;
+    appState.setPendingShare(null);
+    if (share.isText) {
+      await _sendText(id, share.text!);
+    } else {
+      await _sendFiles(id, share.files);
+    }
+  }
+
+  Widget _shareBanner() {
+    final share = appState.pendingShare;
+    final loading = appState.shareLoading && share == null;
+    String title;
+    IconData icon;
+    if (loading) {
+      title = '…';
+      icon = Icons.hourglass_top_rounded;
+    } else if (share!.isText) {
+      title = share.text!;
+      icon = Icons.chat_bubble_rounded;
+    } else {
+      title = share.files.length == 1 ? share.files.first.name : '${share.files.length} archivos';
+      icon = Icons.insert_drive_file_rounded;
+    }
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kAccent, width: 2),
+      ),
+      child: Row(children: [
+        loading
+            ? const SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 3))
+            : Icon(icon, color: kAccent, size: 32),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Row(children: [
+              const Icon(Icons.touch_app_rounded, size: 16, color: kMuted),
+              const SizedBox(width: 4),
+              Text(
+                share != null && !share.isText ? '${fmtSize(share.totalSize)} · Tocá un dispositivo' : 'Tocá un dispositivo',
+                style: const TextStyle(color: kMuted, fontSize: 13),
+              ),
+            ]),
+          ]),
+        ),
+        IconButton(
+          onPressed: () => appState.setPendingShare(null),
+          icon: const Icon(Icons.close_rounded, size: 28),
+        ),
+      ]),
+    );
+  }
+
   Widget _peerTile(String id, String name, DeviceType? type) {
     final tile = GestureDetector(
-      onTap: () => _openSheet(id),
+      onTap: () => appState.pendingShare != null ? _sendPending(id) : _openSheet(id),
       child: SizedBox(
         width: 124,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -269,6 +329,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ]),
               ),
+              if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
               Expanded(
                 child: peers.isEmpty
                     ? const Center(child: Pulse())

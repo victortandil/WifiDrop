@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'transfer.dart';
 
 enum DeviceType { phone, tablet, desktop }
 
@@ -45,15 +48,36 @@ class InboxItem {
   final String? path;
   final String? name;
   final int size;
-  final DateTime at = DateTime.now();
+  final DateTime at;
 
-  InboxItem.text(this.from, String this.text)
+  InboxItem.text(this.from, String this.text, {DateTime? at})
       : path = null,
         name = null,
-        size = 0;
-  InboxItem.file(this.from, String this.path, String this.name, this.size) : text = null;
+        size = 0,
+        at = at ?? DateTime.now();
+  InboxItem.file(this.from, String this.path, String this.name, this.size, {DateTime? at})
+      : text = null,
+        at = at ?? DateTime.now();
 
   bool get isText => text != null;
+
+  Map<String, dynamic> toJson() => {
+        'from': {'id': from.id, 'name': from.name, 'type': from.type.name},
+        'text': text,
+        'path': path,
+        'name': name,
+        'size': size,
+        'at': at.millisecondsSinceEpoch,
+      };
+
+  static InboxItem? fromJson(Map<String, dynamic> m) {
+    final from = Peer.fromJson(Map<String, dynamic>.from(m['from'] as Map));
+    final at = DateTime.fromMillisecondsSinceEpoch((m['at'] as num).toInt());
+    if (m['text'] != null) return InboxItem.text(from, '${m['text']}', at: at);
+    final path = m['path'] as String?;
+    if (path == null || !File(path).existsSync()) return null; // el archivo fue borrado
+    return InboxItem.file(from, path, '${m['name']}', (m['size'] as num).toInt(), at: at);
+  }
 }
 
 class IncomingFile {
@@ -99,6 +123,22 @@ class AppState extends ChangeNotifier {
   Stream<InboxItem> get received => _received.stream;
 
   late SharedPreferences _prefs;
+  File? _historyFile;
+
+  /// Contenido compartido desde otra app (Android) esperando que elijas destino.
+  PendingShare? pendingShare;
+  bool shareLoading = false;
+
+  void setShareLoading(bool v) {
+    shareLoading = v;
+    notifyListeners();
+  }
+
+  void setPendingShare(PendingShare? p) {
+    pendingShare = p;
+    shareLoading = false;
+    notifyListeners();
+  }
 
   Future<void> init(DeviceType type) async {
     _prefs = await SharedPreferences.getInstance();
@@ -115,6 +155,45 @@ class AppState extends ChangeNotifier {
     }
     me = Peer(id: id, name: name, type: type, port: httpPort);
     saveDir = await _resolveSaveDir();
+    await _loadHistory();
+  }
+
+  // ---------- Historial persistente ----------
+  static const _maxHistory = 300;
+
+  Future<void> _loadHistory() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      _historyFile = File('${dir.path}${Platform.pathSeparator}historial.json');
+      if (!await _historyFile!.exists()) return;
+      final list = jsonDecode(await _historyFile!.readAsString()) as List;
+      for (final m in list) {
+        try {
+          final it = InboxItem.fromJson(Map<String, dynamic>.from(m as Map));
+          if (it != null) inbox.add(it);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  Future<void>? _saving;
+  bool _dirty = false;
+
+  /// Guarda el historial sin bloquear la interfaz (agrupa varios cambios seguidos).
+  void _saveHistory() {
+    _dirty = true;
+    _saving ??= Future(() async {
+      while (_dirty) {
+        _dirty = false;
+        try {
+          final data = jsonEncode(inbox.take(_maxHistory).map((e) => e.toJson()).toList());
+          final tmp = File('${_historyFile!.path}.tmp');
+          await tmp.writeAsString(data, flush: true);
+          await tmp.rename(_historyFile!.path);
+        } catch (_) {}
+      }
+      _saving = null;
+    });
   }
 
   Future<void> rename(String name) async {
@@ -183,8 +262,16 @@ class AppState extends ChangeNotifier {
 
   void addInbox(InboxItem item) {
     inbox.insert(0, item);
+    if (inbox.length > _maxHistory) inbox.removeRange(_maxHistory, inbox.length);
     unread++;
     _received.add(item);
+    _saveHistory();
+    notifyListeners();
+  }
+
+  void removeInbox(InboxItem item) {
+    inbox.remove(item);
+    _saveHistory();
     notifyListeners();
   }
 
@@ -195,6 +282,7 @@ class AppState extends ChangeNotifier {
 
   void clearInbox() {
     inbox.clear();
+    _saveHistory();
     notifyListeners();
   }
 

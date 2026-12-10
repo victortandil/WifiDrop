@@ -24,5 +24,20 @@ if "usesCleartextTraffic" not in xml:
     xml = re.sub(r"<application\b", "<application" + attrs, xml, count=1)
 xml = re.sub(r'android:label="[^"]*"', 'android:label="WiFiDrop"', xml, count=1)
 
+# Aparecer en el menú "Compartir" de Android (uno o varios archivos, o texto)
+share = """
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>"""
+if "android.intent.action.SEND" not in xml:
+    xml = xml.replace("</intent-filter>", "</intent-filter>" + share, 1)
+
 open(path, "w", encoding="utf-8").write(xml)
 print("manifest OK")

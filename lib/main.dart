@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'discovery.dart';
 import 'home_page.dart';
+import 'share_intent.dart';
 import 'state.dart';
 import 'transfer.dart';
 
@@ -33,6 +34,7 @@ Future<void> main() async {
   } catch (e) {
     startupError = '$e';
   }
+  await ShareIntent.init(appState);
   runApp(const WiFiDropApp());
 }
 
