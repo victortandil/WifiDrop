@@ -86,9 +86,9 @@ class TransferServer {
       if (req.method == 'POST' && path == '/api/text') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
-        if (text.isEmpty) return _json(req, 400, {'error': 'text'});
+        if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
         state.addInbox(InboxItem.text(_peerFrom(body['from'], req), text));
-        return _json(req, 200, {'ok': true});
+        return await _json(req, 200, {'ok': true});
       }
 
       if (req.method == 'POST' && path == '/api/ask') {
@@ -97,7 +97,7 @@ class TransferServer {
         final files = (body['files'] as List)
             .map((f) => IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt()))
             .toList();
-        if (files.isEmpty) return _json(req, 400, {'error': 'files'});
+        if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
         final r = IncomingRequest(from, files);
         final ok = await state
             .askIncoming(r)
@@ -105,17 +105,17 @@ class TransferServer {
           r.decide(false);
           return false;
         });
-        if (!ok) return _json(req, 403, {'accepted': false});
+        if (!ok) return await _json(req, 403, {'accepted': false});
         final sid = List.generate(16, (_) => _rnd.nextInt(16).toRadixString(16)).join();
         _sessions[sid] = _Session(from, files);
-        return _json(req, 200, {'accepted': true, 'session': sid});
+        return await _json(req, 200, {'accepted': true, 'session': sid});
       }
 
       if (req.method == 'POST' && path == '/api/upload') {
         final sid = req.uri.queryParameters['session'] ?? '';
         final idx = int.tryParse(req.uri.queryParameters['index'] ?? '') ?? -1;
         final s = _sessions[sid];
-        if (s == null || idx < 0 || idx >= s.files.length) return _json(req, 403, {'error': 'session'});
+        if (s == null || idx < 0 || idx >= s.files.length) return await _json(req, 403, {'error': 'session'});
         final meta = s.files[idx];
         final file = await _uniqueFile(state.saveDir, meta.name);
         final sink = file.openWrite();
@@ -140,11 +140,11 @@ class TransferServer {
           _sessions.remove(sid);
           state.setProgress(s.from.id, null);
         }
-        return _json(req, 200, {'ok': true});
+        return await _json(req, 200, {'ok': true});
       }
 
-      if (path == '/api/ping') return _json(req, 200, state.me.toJson());
-      return _json(req, 404, {'error': 'no encontrado'});
+      if (path == '/api/ping') return await _json(req, 200, state.me.toJson());
+      return await _json(req, 404, {'error': 'no encontrado'});
     } catch (e) {
       try {
         await _json(req, 500, {'error': '$e'});

@@ -114,11 +114,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pick(String targetId, FileType type) async {
-    final res = await FilePicker.platform.pickFiles(allowMultiple: true, type: type);
-    if (res == null) return;
+    final picked = await FilePicker.pickFiles(type: type);
     final files = <OutFile>[];
-    for (final f in res.files) {
-      if (f.path != null) files.add(OutFile(f.path!, f.name, f.size));
+    for (final f in picked) {
+      final path = f.path;
+      if (path == null) continue;
+      try {
+        files.add(await OutFile.fromPath(path, name: f.name));
+      } catch (_) {}
     }
     await _sendFiles(targetId, files);
   }
