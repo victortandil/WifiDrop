@@ -17,6 +17,8 @@ if [ "$P" = "android" ]; then
   cp platform/android/MainActivity.kt "$DEST"
   cp platform/android/WifiDropService.kt "$(dirname "$DEST")/WifiDropService.kt"
   cp platform/android/VideoCompressor.kt "$(dirname "$DEST")/VideoCompressor.kt"
+  mkdir -p android/app/src/main/res/xml
+  cp platform/android/wifidrop_paths.xml android/app/src/main/res/xml/wifidrop_paths.xml
   # Media3 Transformer (compresión de video por hardware)
   GRADLE=android/app/build.gradle.kts
   if ! grep -q "media3-transformer" "$GRADLE"; then
@@ -26,6 +28,7 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.8.0")
     implementation("androidx.media3:media3-effect:1.8.0")
     implementation("androidx.media3:media3-common:1.8.0")
+    implementation("androidx.core:core-ktx:1.13.1")
 }
 GR
   fi

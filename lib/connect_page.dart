@@ -5,32 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'main.dart';
+import 'net_util.dart';
+import 'network_page.dart';
 import 'state.dart';
 import 'widgets.dart';
-
-/// IP local más probable de la red WiFi (prioriza 192.168.x, luego 10.x y 172.16-31.x).
-Future<String?> bestLocalIp() async {
-  try {
-    final all = <String>[];
-    for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
-      for (final a in i.addresses) {
-        if (!a.isLoopback) all.add(a.address);
-      }
-    }
-    int score(String ip) {
-      if (ip.startsWith('192.168.')) return 0;
-      if (ip.startsWith('10.')) return 1;
-      final p = ip.split('.');
-      if (p[0] == '172' && (int.tryParse(p[1]) ?? 0) >= 16 && (int.tryParse(p[1]) ?? 0) <= 31) return 2;
-      return 3;
-    }
-
-    all.sort((a, b) => score(a).compareTo(score(b)));
-    return all.firstOrNull;
-  } catch (_) {
-    return null;
-  }
-}
 
 class ConnectPage extends StatefulWidget {
   const ConnectPage({super.key});
@@ -85,6 +63,37 @@ class _ConnectPageState extends State<ConnectPage> {
       _toast('No se encontró WiFiDrop en $host', error: true);
     }
   }
+
+  Future<void> _invite() async {
+    final r = await Invite.shareMessage();
+    if (!mounted) return;
+    if (r == 'copied') _toast('Invitación copiada: pegala en WhatsApp, mail o donde quieras');
+    if (r == 'error') _toast('No se pudo compartir', error: true);
+  }
+
+  Future<void> _sendApp() async {
+    final ok = await Invite.shareApk();
+    if (!ok && mounted) _toast('No se pudo preparar el instalador', error: true);
+  }
+
+  Widget _inviteButton(IconData icon, String label, VoidCallback onTap) => Expanded(
+        child: Material(
+          color: kCard2.withValues(alpha: .7),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(children: [
+                GradientIcon(icon, size: 34),
+                const SizedBox(height: 4),
+                Text(label, textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Widget _card(IconData icon, String title, List<Widget> children) => Container(
         margin: const EdgeInsets.only(bottom: 14),
@@ -159,6 +168,36 @@ class _ConnectPageState extends State<ConnectPage> {
                     ),
                   ]),
                 ],
+              ]),
+              _card(Icons.person_add_alt_1_rounded, 'Invitar a otros a usar WiFiDrop', [
+                Row(children: [
+                  _inviteButton(Icons.share_rounded, 'Compartir\nenlace', _invite),
+                  if (Platform.isAndroid) ...[
+                    const SizedBox(width: 10),
+                    _inviteButton(Icons.install_mobile_rounded, 'Enviar la app\n(sin internet)', _sendApp),
+                  ],
+                  const SizedBox(width: 10),
+                  _inviteButton(Icons.wifi_find_rounded, 'Ver la\nred', () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NetworkPage()));
+                  }),
+                ]),
+                const SizedBox(height: 16),
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                    child: QrImageView(data: releaseUrl, size: 120, backgroundColor: Colors.white),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('QR de descarga', style: TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text('Quien lo escanee baja WiFiDrop para Android o Windows (necesita internet).',
+                          style: TextStyle(color: kMuted, fontSize: 13)),
+                    ]),
+                  ),
+                ]),
               ]),
               _card(Icons.lan_rounded, 'Conectar por IP', [
                 Text('Si los dispositivos no se encuentran solos, escribí la IP que muestra el otro en esta misma pantalla.',

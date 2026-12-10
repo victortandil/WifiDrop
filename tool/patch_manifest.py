@@ -62,6 +62,18 @@ service = """        <service
             android:exported="false"
             android:foregroundServiceType="connectedDevice"/>
 """
+provider = """        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.wifidrop.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/wifidrop_paths"/>
+        </provider>
+"""
+if "wifidrop.files" not in xml:
+    service += provider
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
 

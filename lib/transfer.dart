@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'net_util.dart';
 import 'state.dart';
 
 /// Archivo a enviar. [rel] es la ruta relativa cuando viene de una carpeta ("Fotos/2024/a.jpg").
@@ -350,8 +351,28 @@ class TransferServer {
         state.upsertPeer(peer);
         return await _json(req, 200, {
           'me': state.me.toJson(),
+          'apk': Platform.isAndroid, // este equipo puede entregar el instalador de Android
+          'download': releaseUrl,
           'offers': [for (final o in state.offersFor(peer.id)) o.toJson()],
         });
+      }
+
+      // Instalador de WiFiDrop servido por este mismo equipo (Android, sin internet)
+      if (req.method == 'GET' && path == '/download/app') {
+        final apk = await Invite.apkPath();
+        if (apk == null) {
+          req.response
+            ..statusCode = 302
+            ..headers.set('Location', releaseUrl);
+          return await req.response.close();
+        }
+        final f = File(apk);
+        req.response.headers
+          ..set('Content-Type', 'application/vnd.android.package-archive')
+          ..set('Content-Length', '${await f.length()}')
+          ..set('Content-Disposition', 'attachment; filename="WiFiDrop.apk"');
+        await req.response.addStream(f.openRead());
+        return await req.response.close();
       }
 
       final fm = RegExp(r'^/web/file/([a-f0-9]{24})$').firstMatch(path);

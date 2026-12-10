@@ -95,7 +95,8 @@
     <div class="meta" id="xMeta"></div>
   </div>
 
-  <a class="glass applink" id="appLink">📲 ¿Tenés WiFiDrop instalado? Conectar con la app</a>
+  <a class="glass applink" id="appLink">🔗 ¿Ya tenés WiFiDrop? Conectar con la app</a>
+  <a class="glass applink" id="installLink">📲 Instalar WiFiDrop</a>
 
   <h3><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Recibido</h3>
   <div class="items" id="items"></div>
@@ -145,6 +146,10 @@ async function poll(){
     const j = await r.json();
     $('#peerName').textContent = j.me.name; $('#peerIcon').innerHTML = ICON[j.me.type] || ICON.desktop;
     if (!online) { online = true; $('#dot').classList.add('on'); }
+    // Ofrecer instalar la app: en Android, desde este mismo equipo si puede (sin internet)
+    const inst = $('#installLink');
+    if (/Android/i.test(ua)) { inst.href = j.apk ? '/download/app' : j.download; inst.textContent = j.apk ? '📲 Instalar WiFiDrop (directo, sin internet)' : '📲 Descargar WiFiDrop'; inst.style.display='block'; }
+    else if (/Windows/i.test(ua)) { inst.href = j.download; inst.textContent = '💻 Descargar WiFiDrop para Windows'; inst.target='_blank'; inst.style.display='block'; }
     for (const o of j.offers) if (!seen.has(o.token)) { seen.add(o.token); addItem(o); }
   } catch { online = false; $('#dot').classList.remove('on'); }
   setTimeout(poll, 2000);

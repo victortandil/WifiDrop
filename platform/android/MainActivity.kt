@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -118,6 +119,40 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "shareText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(send, "Invitar a WiFiDrop"))
+                    result.success(true)
+                }
+                "apkPath" -> {
+                    Thread {
+                        val path = try { copyOwnApk().absolutePath } catch (e: Exception) { null }
+                        runOnUiThread { result.success(path) }
+                    }.start()
+                }
+                "shareApk" -> {
+                    Thread {
+                        val file = try { copyOwnApk() } catch (e: Exception) { null }
+                        runOnUiThread {
+                            if (file == null) {
+                                result.success(false)
+                            } else {
+                                val uri = FileProvider.getUriForFile(this, "$packageName.wifidrop.files", file)
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/vnd.android.package-archive"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(send, "Enviar WiFiDrop"))
+                                result.success(true)
+                            }
+                        }
+                    }.start()
+                }
                 "takeLink" -> {
                     result.success(pendingLink)
                     pendingLink = null
@@ -139,6 +174,17 @@ class MainActivity : FlutterActivity() {
         handleIntent(intent)
     }
 
+
+    /** Copia el instalador de esta misma app a la caché (para compartirlo o servirlo por la red). */
+    private fun copyOwnApk(): File {
+        val src = File(applicationInfo.sourceDir)
+        val dir = File(cacheDir, "apk").apply { mkdirs() }
+        val out = File(dir, "WiFiDrop.apk")
+        if (!out.exists() || out.length() != src.length() || out.lastModified() < src.lastModified()) {
+            src.inputStream().use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } }
+        }
+        return out
+    }
 
     // ---------- Notificaciones ----------
     private fun showNotification(id: Int, title: String, body: String) {
