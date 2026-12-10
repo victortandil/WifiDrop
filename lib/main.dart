@@ -112,13 +112,16 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
           theme: ThemeData(
             useMaterial3: true,
             brightness: brightness,
-            scaffoldBackgroundColor: pal.bg,
+            scaffoldBackgroundColor: Colors.transparent,
+            appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent),
+            snackBarTheme: SnackBarThemeData(backgroundColor: pal.card),
             colorScheme: ColorScheme.fromSeed(
               seedColor: pal.accent,
               brightness: brightness,
               surface: pal.card,
             ),
           ),
+          builder: (context, child) => AppBackground(child: child ?? const SizedBox()),
           home: const HomePage(),
         );
       },

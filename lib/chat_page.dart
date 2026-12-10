@@ -114,11 +114,9 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _messageMenu(ChatMessage m) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: kCard,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => Padding(
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Row(children: [
           Expanded(
@@ -166,7 +164,7 @@ class _ChatPageState extends State<ChatPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kCard,
-        icon: const Icon(Icons.delete_sweep_rounded, size: 44, color: kDanger),
+        icon: Icon(Icons.delete_sweep_rounded, size: 44, color: kDanger),
         title: const Text('¿Borrar la conversación?', textAlign: TextAlign.center),
         actionsAlignment: MainAxisAlignment.spaceEvenly,
         actions: [
@@ -187,7 +185,7 @@ class _ChatPageState extends State<ChatPage> {
   Widget _bubble(ChatMessage m) {
     final big = _onlyEmoji(m.text);
     final url = _urlRe.firstMatch(m.text)?.group(0);
-    final fg = m.mine ? kOnAccent : kText;
+    final fg = m.mine ? const Color(0xFF0B1220) : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       Text(_hm(m.at), style: TextStyle(fontSize: 11, color: big ? kMuted : fg.withValues(alpha: .65))),
       if (m.mine) ...[
@@ -195,7 +193,7 @@ class _ChatPageState extends State<ChatPage> {
         switch (m.status) {
           MsgStatus.sending => Icon(Icons.schedule_rounded, size: 14, color: big ? kMuted : fg.withValues(alpha: .65)),
           MsgStatus.sent => Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8)),
-          MsgStatus.failed => const Icon(Icons.error_rounded, size: 15, color: kDanger),
+          MsgStatus.failed => Icon(Icons.error_rounded, size: 15, color: kDanger),
         },
       ],
     ]);
@@ -211,7 +209,10 @@ class _ChatPageState extends State<ChatPage> {
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .78 > 520 ? 520 : MediaQuery.of(context).size.width * .78),
         padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
         decoration: BoxDecoration(
-          color: m.mine ? kAccent : kCard2,
+          gradient: m.mine ? const LinearGradient(colors: [Color(0xFF38BDF8), Color(0xFF818CF8)]) : null,
+          color: m.mine ? null : kCard.withValues(alpha: .88),
+          border: m.mine ? null : Border.all(color: kGlassBorder),
+          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(18),
             topRight: const Radius.circular(18),
@@ -270,7 +271,7 @@ class _ChatPageState extends State<ChatPage> {
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: kCard.withValues(alpha: .75), borderRadius: BorderRadius.circular(12)),
             child: Text(_dayLabel(t), style: TextStyle(color: kMuted, fontSize: 12)),
           ),
         ),
@@ -278,7 +279,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _emojiPanel() => Container(
         height: 230,
-        color: kCard,
+        color: kCard.withValues(alpha: .92),
         child: GridView.count(
           crossAxisCount: isDesktopPlatform ? 12 : 8,
           padding: const EdgeInsets.all(8),
@@ -304,7 +305,7 @@ class _ChatPageState extends State<ChatPage> {
       decoration: InputDecoration(
         hintText: 'Mensaje',
         filled: true,
-        fillColor: kCard2,
+        fillColor: kCard.withValues(alpha: .9),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
         prefixIcon: IconButton(
@@ -329,19 +330,7 @@ class _ChatPageState extends State<ChatPage> {
               : field,
         ),
         const SizedBox(width: 8),
-        SizedBox(
-          width: 54,
-          height: 54,
-          child: IconButton.filled(
-            onPressed: _hasText ? _send : null,
-            style: IconButton.styleFrom(
-              backgroundColor: kAccent,
-              foregroundColor: kOnAccent,
-              disabledBackgroundColor: kCard2,
-            ),
-            icon: const Icon(Icons.send_rounded, size: 26),
-          ),
-        ),
+        GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: _hasText ? _send : null),
       ]),
     );
   }
@@ -354,8 +343,9 @@ class _ChatPageState extends State<ChatPage> {
         final online = id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id);
         final msgs = appState.chatWith(id);
         return Scaffold(
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            backgroundColor: kCard,
+            backgroundColor: kCard.withValues(alpha: .7),
             titleSpacing: 0,
             title: Row(children: [
               Stack(children: [

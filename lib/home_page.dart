@@ -158,12 +158,9 @@ class _HomePageState extends State<HomePage> {
     final isAll = targetId == 'all';
     final peer = appState.peers[targetId];
     if (!isAll && peer == null) return;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: kCard,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => _SendSheet(
+    showGlassSheet(
+      context,
+      (ctx) => _SendSheet(
         name: isAll ? 'Todos' : peer!.name,
         id: targetId,
         type: isAll ? null : peer!.type,
@@ -237,14 +234,13 @@ class _HomePageState extends State<HomePage> {
       title = share.files.length == 1 ? share.files.first.name : '${share.files.length} archivos';
       icon = Icons.insert_drive_file_rounded;
     }
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Glass(
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-      decoration: BoxDecoration(
-        color: kCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent, width: 2),
-      ),
+      radius: BorderRadius.circular(20),
+      border: kAccent,
+      borderWidth: 2,
       child: Row(children: [
         loading
             ? const SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 3))
@@ -268,6 +264,7 @@ class _HomePageState extends State<HomePage> {
           icon: const Icon(Icons.close_rounded, size: 28),
         ),
       ]),
+    ),
     );
   }
 
@@ -294,7 +291,11 @@ class _HomePageState extends State<HomePage> {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                shadows: isDarkPalette ? const [Shadow(color: Color(0xAA000000), blurRadius: 8)] : null,
+              )),
         ]),
       ),
     );
@@ -319,6 +320,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: ListenableBuilder(
           listenable: appState,
@@ -328,50 +330,32 @@ class _HomePageState extends State<HomePage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(children: [
-                  Material(
-                    color: kCard,
-                    borderRadius: BorderRadius.circular(999),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: _rename,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Avatar(id: appState.me.id, type: appState.me.type, size: 38),
-                          const SizedBox(width: 10),
-                          Text(appState.me.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                        ]),
+                  Glass(
+                    radius: BorderRadius.circular(999),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: _rename,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Avatar(id: appState.me.id, type: appState.me.type, size: 38),
+                            const SizedBox(width: 10),
+                            Text(appState.me.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                          ]),
+                        ),
                       ),
                     ),
                   ),
                   const Spacer(),
-                  SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: IconButton.filledTonal(
-                      onPressed: _openSettings,
-                      style: IconButton.styleFrom(
-                        backgroundColor: kCard,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      icon: const Icon(Icons.settings_rounded, size: 28),
-                    ),
-                  ),
+                  GlassIconButton(onTap: _openSettings, icon: const Icon(Icons.settings_rounded, size: 28)),
                   const SizedBox(width: 10),
-                  SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: IconButton.filledTonal(
-                      onPressed: _openInbox,
-                      style: IconButton.styleFrom(
-                        backgroundColor: kCard,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      icon: Badge(
-                        isLabelVisible: appState.unread > 0,
-                        label: Text('${appState.unread}'),
-                        child: const Icon(Icons.inbox_rounded, size: 30),
-                      ),
+                  GlassIconButton(
+                    onTap: _openInbox,
+                    icon: Badge(
+                      isLabelVisible: appState.unread > 0,
+                      label: Text('${appState.unread}'),
+                      child: const Icon(Icons.inbox_rounded, size: 30),
                     ),
                   ),
                 ]),

@@ -7,7 +7,7 @@ import 'android_bg.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '0.7.0';
+const appVersion = '0.8.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
@@ -60,10 +60,14 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _section(IconData icon, String title, List<Widget> children) => Container(
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(22)),
+        decoration: BoxDecoration(
+          color: kCard.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: kGlassBorder),
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(icon, color: kAccent, size: 26),
+            GradientIcon(icon, size: 26),
             const SizedBox(width: 10),
             Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           ]),
@@ -74,7 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _squareButton(IconData icon, String label, VoidCallback? onTap, {Color? color}) => Expanded(
         child: Material(
-          color: kCard2,
+          color: kCard2.withValues(alpha: .7),
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
@@ -94,9 +98,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: Icon(Icons.settings_rounded, color: kAccent, size: 30),
+        title: const GradientIcon(Icons.settings_rounded, size: 30),
         centerTitle: true,
       ),
       body: ListenableBuilder(
@@ -109,8 +114,8 @@ class _SettingsPageState extends State<SettingsPage> {
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 // Este dispositivo
                 Material(
-                  color: kCard,
-                  borderRadius: BorderRadius.circular(22),
+                  color: kCard.withValues(alpha: .72),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kGlassBorder)),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(22),
                     onTap: widget.onRename,
@@ -202,7 +207,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final selected = appState.themeMode == mode;
     return Expanded(
       child: Material(
-        color: selected ? kAccent : kCard2,
+        color: selected ? kAccent : kCard2.withValues(alpha: .7),
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),

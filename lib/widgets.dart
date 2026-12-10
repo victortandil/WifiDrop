@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -52,8 +53,8 @@ Color get kText => pal.text;
 Color get kAccent => pal.accent;
 Color get kOnAccent => pal.onAccent;
 Color get kTrack => pal.track;
-const kOk = Color(0xFF4ADE80);
-const kDanger = Color(0xFFF87171);
+Color get kOk => isDarkPalette ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
+Color get kDanger => isDarkPalette ? const Color(0xFFF87171) : const Color(0xFFDC2626);
 
 const _colors = [
   Color(0xFF0EA5E9), Color(0xFF8B5CF6), Color(0xFFF97316), Color(0xFF10B981), Color(0xFFEF4444),
@@ -106,8 +107,12 @@ class Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: isAll ? null : colorFor(id),
         gradient: isAll ? const LinearGradient(colors: [Color(0xFF6366F1), Color(0xFFEC4899)]) : null,
-        border: highlight ? Border.all(color: kAccent, width: 4) : null,
-        boxShadow: highlight ? [BoxShadow(color: kAccent.withValues(alpha: .5), blurRadius: 24)] : null,
+        border: highlight
+            ? Border.all(color: kAccent, width: 4)
+            : Border.all(color: Colors.white.withValues(alpha: size >= 60 ? .35 : .25), width: size >= 60 ? 3 : 1.5),
+        boxShadow: highlight
+            ? [BoxShadow(color: kAccent.withValues(alpha: .5), blurRadius: 24)]
+            : (size >= 60 ? [BoxShadow(color: (isAll ? const Color(0xFF818CF8) : colorFor(id)).withValues(alpha: .45), blurRadius: 22, offset: const Offset(0, 6))] : null),
       ),
       child: Icon(isAll ? Icons.groups_rounded : iconFor(type!), color: Colors.white, size: size * .48),
     );
@@ -153,19 +158,25 @@ class BigAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: kCard2,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
+    return Container(
+      decoration: BoxDecoration(
+        color: kCard2.withValues(alpha: .55),
         borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 48, color: color ?? kAccent),
-            const SizedBox(height: 6),
-            Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
-          ]),
+        border: Border.all(color: kGlassBorder),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              color == null ? GradientIcon(icon, size: 48) : Icon(icon, size: 48, color: color),
+              const SizedBox(height: 6),
+              Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
+            ]),
+          ),
         ),
       ),
     );
@@ -197,7 +208,8 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
         height: 120,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: kCard,
+          color: kGlassFill,
+          border: Border.all(color: kGlassBorder),
           boxShadow: [
             BoxShadow(
               color: kAccent.withValues(alpha: .45 * (1 - _c.value)),
@@ -205,7 +217,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
             ),
           ],
         ),
-        child: Icon(Icons.wifi_rounded, size: 58, color: kAccent),
+        child: const GradientIcon(Icons.wifi_rounded, size: 58),
       ),
     );
   }
@@ -271,9 +283,9 @@ class TransferCard extends StatelessWidget {
             '${fmtSize(t.done)} / ${fmtSize(t.total)}',
             if (t.speed > 0) '${fmtSize(t.speed.round())}/s',
           ].join(' · ');
-    return Container(
+    return Glass(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(20)),
+      radius: BorderRadius.circular(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Avatar(id: t.peer.id, type: t.peer.type, size: 34),
@@ -312,3 +324,157 @@ class TransferCard extends StatelessWidget {
     );
   }
 }
+
+// ====================== Estilo "vidrio" ======================
+
+const kGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)],
+);
+
+bool get isDarkPalette => identical(pal, Palette.dark);
+Color get kGlassBorder => isDarkPalette ? const Color(0x24FFFFFF) : const Color(0x14000000);
+Color get kGlassFill => kCard.withValues(alpha: isDarkPalette ? .55 : .62);
+
+/// Fondo de la app: imagen desenfocada (celular o PC) con un velo según el tema.
+class AppBackground extends StatelessWidget {
+  final Widget child;
+  const AppBackground({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final asset = size.width > size.height ? 'assets/bg_desktop.jpg' : 'assets/bg_phone.jpg';
+    return Stack(fit: StackFit.expand, children: [
+      ColoredBox(color: kBg),
+      Image.asset(asset, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+      ColoredBox(color: isDarkPalette ? const Color(0x22000000) : const Color(0xC8F1F5F9)),
+      child,
+    ]);
+  }
+}
+
+/// Panel translúcido con desenfoque del fondo.
+class Glass extends StatelessWidget {
+  final Widget child;
+  final BorderRadius radius;
+  final EdgeInsetsGeometry? padding;
+  final bool blur;
+  final Color? border;
+  final double borderWidth;
+
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = const BorderRadius.all(Radius.circular(22)),
+    this.padding,
+    this.blur = true,
+    this.border,
+    this.borderWidth = 1,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final box = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: border ?? kGlassBorder, width: borderWidth),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [kGlassFill, kCard.withValues(alpha: isDarkPalette ? .35 : .5)],
+        ),
+      ),
+      child: child,
+    );
+    return ClipRRect(
+      borderRadius: radius,
+      child: blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: box) : box,
+    );
+  }
+}
+
+/// Ícono pintado con el degradado de la marca.
+class GradientIcon extends StatelessWidget {
+  final IconData icon;
+  final double size;
+  const GradientIcon(this.icon, {super.key, this.size = 28});
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => kGradient.createShader(r),
+        child: Icon(icon, size: size, color: Colors.white),
+      );
+}
+
+/// Botón redondo (o redondeado) con fondo degradado.
+class GradientButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+  final double size;
+  final double iconSize;
+  final BorderRadius? radius;
+  const GradientButton({super.key, required this.icon, this.onTap, this.size = 56, this.iconSize = 28, this.radius});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = radius ?? BorderRadius.circular(size / 2);
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled ? 1 : .45,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: kGradient,
+          borderRadius: r,
+          boxShadow: enabled ? [BoxShadow(color: const Color(0xFF818CF8).withValues(alpha: .45), blurRadius: 16, offset: const Offset(0, 4))] : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: r,
+            onTap: onTap,
+            child: Icon(icon, size: iconSize, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botón cuadrado de vidrio con ícono (barra superior).
+class GlassIconButton extends StatelessWidget {
+  final Widget icon;
+  final VoidCallback onTap;
+  final double size;
+  const GlassIconButton({super.key, required this.icon, required this.onTap, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: Glass(
+          radius: BorderRadius.circular(18),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(onTap: onTap, child: Center(child: icon)),
+          ),
+        ),
+      );
+}
+
+/// Abre una hoja inferior con estilo vidrio.
+Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (ctx) => Glass(
+        radius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: SafeArea(top: false, child: builder(ctx)),
+      ),
+    );

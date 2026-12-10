@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:local_notifier/local_notifier.dart';
+import 'package:window_manager/window_manager.dart';
 
 /// Notificaciones del sistema cuando la app no está en primer plano.
 /// Android: notificaciones nativas (MainActivity.kt). Windows: local_notifier.
@@ -15,8 +16,19 @@ class Notifier {
       if (Platform.isAndroid) {
         await _ch.invokeMethod('requestNotifPermission');
       } else if (Platform.isWindows) {
+        await windowManager.ensureInitialized();
         await localNotifier.setup(appName: 'WiFiDrop', shortcutPolicy: ShortcutPolicy.requireCreate);
       }
+    } catch (_) {}
+  }
+
+  /// Trae la ventana de WiFiDrop al frente (Windows).
+  static Future<void> bringToFront() async {
+    if (!Platform.isWindows) return;
+    try {
+      if (await windowManager.isMinimized()) await windowManager.restore();
+      await windowManager.show();
+      await windowManager.focus();
     } catch (_) {}
   }
 
@@ -26,7 +38,9 @@ class Notifier {
       if (Platform.isAndroid) {
         await _ch.invokeMethod('notify', {'id': _id++, 'title': title, 'body': body});
       } else if (Platform.isWindows) {
-        await LocalNotification(title: title, body: body).show();
+        final n = LocalNotification(title: title, body: body);
+        n.onClick = bringToFront;
+        await n.show();
       }
     } catch (_) {}
   }

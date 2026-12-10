@@ -58,26 +58,16 @@ class InboxPage extends StatelessWidget {
     );
   }
 
-  Widget _actionButton(IconData icon, VoidCallback onTap) => SizedBox(
-        width: 56,
-        height: 56,
-        child: IconButton.filled(
-          onPressed: onTap,
-          style: IconButton.styleFrom(
-            backgroundColor: kAccent,
-            foregroundColor: kOnAccent,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-          icon: Icon(icon, size: 28),
-        ),
-      );
+  Widget _actionButton(IconData icon, VoidCallback onTap) =>
+      GradientButton(icon: icon, onTap: onTap, size: 56, radius: BorderRadius.circular(18));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: Icon(Icons.inbox_rounded, color: kAccent, size: 30),
+        title: const GradientIcon(Icons.inbox_rounded, size: 30),
         centerTitle: true,
         actions: [
           IconButton(onPressed: appState.clearInbox, icon: const Icon(Icons.delete_outline_rounded), iconSize: 28),
@@ -114,11 +104,11 @@ class InboxPage extends StatelessWidget {
                     background: Container(
                       decoration: BoxDecoration(color: kDanger.withValues(alpha: .25), borderRadius: BorderRadius.circular(18)),
                       alignment: Alignment.center,
-                      child: const Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
+                      child: Icon(Icons.delete_outline_rounded, color: kDanger, size: 32),
                     ),
                     child: Material(
-                    color: kCard2,
-                    borderRadius: BorderRadius.circular(18),
+                    color: kCard.withValues(alpha: .72),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: kGlassBorder)),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
                       onTap: it.isText ? null : () => _open(context, it.path!),
