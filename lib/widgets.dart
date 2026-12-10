@@ -6,10 +6,52 @@ import 'state.dart';
 
 final bool isDesktopPlatform = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-const kAccent = Color(0xFF38BDF8);
-const kCard = Color(0xFF1E293B);
-const kCard2 = Color(0xFF273449);
-const kMuted = Color(0xFF94A3B8);
+/// Paleta de colores: cambia según el tema (claro u oscuro).
+class Palette {
+  final Color bg, card, card2, muted, text, accent, onAccent, track;
+  const Palette({
+    required this.bg,
+    required this.card,
+    required this.card2,
+    required this.muted,
+    required this.text,
+    required this.accent,
+    required this.onAccent,
+    required this.track,
+  });
+
+  static const dark = Palette(
+    bg: Color(0xFF0F172A),
+    card: Color(0xFF1E293B),
+    card2: Color(0xFF273449),
+    muted: Color(0xFF94A3B8),
+    text: Color(0xFFF1F5F9),
+    accent: Color(0xFF38BDF8),
+    onAccent: Color(0xFF082F49),
+    track: Color(0x1FFFFFFF),
+  );
+
+  static const light = Palette(
+    bg: Color(0xFFF1F5F9),
+    card: Color(0xFFFFFFFF),
+    card2: Color(0xFFE2E8F0),
+    muted: Color(0xFF64748B),
+    text: Color(0xFF0F172A),
+    accent: Color(0xFF0284C7),
+    onAccent: Color(0xFFFFFFFF),
+    track: Color(0x1F000000),
+  );
+}
+
+Palette pal = Palette.dark;
+Color get kBg => pal.bg;
+Color get kCard => pal.card;
+Color get kCard2 => pal.card2;
+Color get kMuted => pal.muted;
+Color get kText => pal.text;
+Color get kAccent => pal.accent;
+Color get kOnAccent => pal.onAccent;
+Color get kTrack => pal.track;
 const kOk = Color(0xFF4ADE80);
 const kDanger = Color(0xFFF87171);
 
@@ -82,7 +124,7 @@ class Avatar extends StatelessWidget {
             value: progress! <= 0 ? null : progress,
             strokeWidth: 5,
             color: kOk,
-            backgroundColor: Colors.white12,
+            backgroundColor: kTrack,
             strokeCap: StrokeCap.round,
           ),
         ),
@@ -106,8 +148,8 @@ class BigAction extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color color;
-  const BigAction({super.key, required this.icon, required this.label, required this.onTap, this.color = kAccent});
+  final Color? color;
+  BigAction({super.key, required this.icon, required this.label, required this.onTap, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -120,9 +162,9 @@ class BigAction extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 1,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 48, color: color),
+            Icon(icon, size: 48, color: color ?? kAccent),
             const SizedBox(height: 6),
-            Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+            Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
           ]),
         ),
       ),
@@ -163,7 +205,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
             ),
           ],
         ),
-        child: const Icon(Icons.wifi_rounded, size: 58, color: kAccent),
+        child: Icon(Icons.wifi_rounded, size: 58, color: kAccent),
       ),
     );
   }
@@ -189,12 +231,12 @@ class FatBar extends StatelessWidget {
     if (value == null) {
       return ClipRRect(
         borderRadius: r,
-        child: LinearProgressIndicator(minHeight: height, color: const Color(0xFF818CF8), backgroundColor: Colors.white12),
+        child: LinearProgressIndicator(minHeight: height, color: const Color(0xFF818CF8), backgroundColor: kTrack),
       );
     }
     return Container(
       height: height,
-      decoration: BoxDecoration(color: Colors.white12, borderRadius: r),
+      decoration: BoxDecoration(color: kTrack, borderRadius: r),
       alignment: Alignment.centerLeft,
       child: AnimatedFractionallySizedBox(
         duration: const Duration(milliseconds: 250),
@@ -215,7 +257,8 @@ class FatBar extends StatelessWidget {
 /// Tarjeta de una transferencia: quién, qué, barra, %, velocidad y tiempo restante.
 class TransferCard extends StatelessWidget {
   final Transfer t;
-  const TransferCard({super.key, required this.t});
+  final VoidCallback? onCancel;
+  const TransferCard({super.key, required this.t, this.onCancel});
 
   @override
   Widget build(BuildContext context) {
@@ -243,15 +286,28 @@ class TransferCard extends StatelessWidget {
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
           if (eta != null && !t.waiting) ...[
-            const Icon(Icons.timer_outlined, size: 18, color: kMuted),
+            Icon(Icons.timer_outlined, size: 18, color: kMuted),
             const SizedBox(width: 4),
             Text(fmtEta(eta), style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+          ],
+          if (onCancel != null) ...[
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: IconButton.filledTonal(
+                padding: EdgeInsets.zero,
+                onPressed: onCancel,
+                style: IconButton.styleFrom(backgroundColor: kDanger.withValues(alpha: .18), foregroundColor: kDanger),
+                icon: const Icon(Icons.close_rounded, size: 24),
+              ),
+            ),
           ],
         ]),
         const SizedBox(height: 10),
         FatBar(value: t.waiting ? null : t.fraction),
         const SizedBox(height: 6),
-        Text(details, style: const TextStyle(color: kMuted, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+        Text(details, style: TextStyle(color: kMuted, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
       ]),
     );
   }

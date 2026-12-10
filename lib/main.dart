@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'discovery.dart';
 import 'home_page.dart';
+import 'notifier.dart';
 import 'share_intent.dart';
 import 'state.dart';
 import 'transfer.dart';
+import 'widgets.dart';
 
 late final AppState appState;
 late final Discovery discovery;
@@ -35,29 +37,88 @@ Future<void> main() async {
     startupError = '$e';
   }
   await ShareIntent.init(appState);
+  await Notifier.init();
   runApp(const WiFiDropApp());
 }
 
-class WiFiDropApp extends StatelessWidget {
+class WiFiDropApp extends StatefulWidget {
   const WiFiDropApp({super.key});
+  @override
+  State<WiFiDropApp> createState() => _WiFiDropAppState();
+}
+
+class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
+  bool? _lastDark;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    Notifier.inForeground = state == AppLifecycleState.resumed;
+  }
+
+  bool _isDark() {
+    switch (appState.themeMode) {
+      case 'light':
+        return false;
+      case 'dark':
+        return true;
+      default:
+        return WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    }
+  }
+
+  /// Fuerza a reconstruir toda la interfaz (los colores se leen de la paleta global).
+  void _rebuildAll() {
+    void visit(Element el) {
+      el.markNeedsBuild();
+      el.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+  }
 
   @override
   Widget build(BuildContext context) {
-    const bg = Color(0xFF0F172A);
-    return MaterialApp(
-      title: 'WiFiDrop',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF38BDF8),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF1E293B),
-        ),
-      ),
-      home: const HomePage(),
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final dark = _isDark();
+        pal = dark ? Palette.dark : Palette.light;
+        if (_lastDark != null && _lastDark != dark) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
+        }
+        _lastDark = dark;
+        final brightness = dark ? Brightness.dark : Brightness.light;
+        return MaterialApp(
+          title: 'WiFiDrop',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: brightness,
+            scaffoldBackgroundColor: pal.bg,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: pal.accent,
+              brightness: brightness,
+              surface: pal.card,
+            ),
+          ),
+          home: const HomePage(),
+        );
+      },
     );
   }
 }

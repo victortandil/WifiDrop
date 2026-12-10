@@ -82,18 +82,22 @@ class InboxItem {
 
 /// Transferencia en curso (envío o recepción), con velocidad y tiempo estimado.
 class Transfer {
+  final String id; // compartido por emisor y receptor, para poder cancelar de ambos lados
   final Peer peer;
   final bool sending;
   final int total;
   final String label;
   final int files;
   bool waiting; // esperando que el otro acepte
+  bool cancelled = false;
+  /// Qué hacer al cancelar; notifyPeer = avisarle al otro dispositivo.
+  void Function(bool notifyPeer)? onCancel;
   int done = 0;
   double speed = 0; // bytes por segundo (suavizado)
   int _lastBytes = 0;
   DateTime _lastT = DateTime.now();
 
-  Transfer(this.peer, {required this.sending, required this.total, required this.label, this.files = 1, this.waiting = false});
+  Transfer(this.id, this.peer, {required this.sending, required this.total, required this.label, this.files = 1, this.waiting = false});
 
   double get fraction => total <= 0 ? 0 : (done / total).clamp(0.0, 1.0);
 
@@ -235,6 +239,7 @@ class AppState extends ChangeNotifier {
 
   // ---------- Ajustes ----------
   bool autoAccept = false;
+  String themeMode = 'system'; // system | light | dark
   late String defaultSaveDir;
 
   /// Contenido compartido desde otra app (Android) esperando que elijas destino.
@@ -272,6 +277,7 @@ class AppState extends ChangeNotifier {
     final custom = _prefs.getString('saveDir');
     if (custom != null && await _writable(custom)) saveDir = Directory(custom);
     autoAccept = _prefs.getBool('autoAccept') ?? false;
+    themeMode = _prefs.getString('themeMode') ?? 'system';
     await _loadHistory();
     await _loadChats();
   }
@@ -289,6 +295,12 @@ class AppState extends ChangeNotifier {
   Future<void> resetSaveDir() async {
     saveDir = Directory(defaultSaveDir);
     await _prefs.remove('saveDir');
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(String m) async {
+    themeMode = m;
+    await _prefs.setString('themeMode', m);
     notifyListeners();
   }
 
@@ -485,8 +497,13 @@ class AppState extends ChangeNotifier {
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
   Transfer startTransfer(Peer p,
-      {required bool sending, required int total, required String label, int files = 1, bool waiting = false}) {
-    final t = Transfer(p, sending: sending, total: total, label: label, files: files, waiting: waiting);
+      {required String id,
+      required bool sending,
+      required int total,
+      required String label,
+      int files = 1,
+      bool waiting = false}) {
+    final t = Transfer(id, p, sending: sending, total: total, label: label, files: files, waiting: waiting);
     transfers.add(t);
     notifyListeners();
     return t;
@@ -505,6 +522,15 @@ class AppState extends ChangeNotifier {
       _lastNotify = now;
       notifyListeners();
     }
+  }
+
+  void cancelTransfer(Transfer t, {bool notifyPeer = true}) {
+    if (t.cancelled) return;
+    t.cancelled = true;
+    try {
+      t.onCancel?.call(notifyPeer);
+    } catch (_) {}
+    endTransfer(t);
   }
 
   void endTransfer(Transfer t) {

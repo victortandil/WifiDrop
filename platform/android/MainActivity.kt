@@ -1,6 +1,12 @@
 package com.victortandil.wifidrop
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -32,6 +38,22 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "requestNotifPermission" -> {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+                    }
+                    result.success(true)
+                }
+                "notify" -> {
+                    showNotification(
+                        call.argument<Int>("id") ?: 1,
+                        call.argument<String>("title") ?: "WiFiDrop",
+                        call.argument<String>("body") ?: ""
+                    )
+                    result.success(true)
+                }
                 "takeShared" -> {
                     result.success(pending)
                     pending = null
@@ -52,6 +74,42 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         lock?.release()
         super.onDestroy()
+    }
+
+    // ---------- Notificaciones ----------
+    private fun showNotification(id: Int, title: String, body: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel("wifidrop", "Recepción", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val piFlags = if (Build.VERSION.SDK_INT >= 23) {
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getActivity(this, 0, open, piFlags)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, "wifidrop")
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
+        }
+        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+        try {
+            nm.notify(id, builder.build())
+        } catch (e: SecurityException) {
+            // permiso de notificaciones denegado
+        }
     }
 
     // ---------- Contenido compartido desde otras apps ----------

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'chat_page.dart';
 import 'inbox_page.dart';
 import 'main.dart';
+import 'notifier.dart';
 import 'settings_page.dart';
 import 'state.dart';
 import 'transfer.dart';
@@ -63,7 +64,7 @@ class _HomePageState extends State<HomePage> {
         child: Row(children: [
           Icon(icon, color: error ? kDanger : kOk),
           const SizedBox(width: 12),
-          Expanded(child: Text(text, style: const TextStyle(color: Colors.white), maxLines: 2, overflow: TextOverflow.ellipsis)),
+          Expanded(child: Text(text, style: TextStyle(color: kText), maxLines: 2, overflow: TextOverflow.ellipsis)),
         ]),
       ),
     ));
@@ -72,6 +73,7 @@ class _HomePageState extends State<HomePage> {
   void _onText(Peer from) {
     HapticFeedback.mediumImpact();
     final last = appState.chatWith(from.id).isNotEmpty ? appState.chatWith(from.id).last.text : '';
+    Notifier.show('💬 ${from.name}', last);
     _toast(Icons.chat_bubble_rounded, '${from.name}: $last', onTap: () => _openChat(from.id));
   }
 
@@ -87,6 +89,7 @@ class _HomePageState extends State<HomePage> {
 
   void _onReceived(InboxItem it) {
     HapticFeedback.mediumImpact();
+    if (!it.isText) Notifier.show('✅ ${it.from.name}', '${it.name} · ${fmtSize(it.size)}');
     _toast(it.isText ? Icons.chat_bubble_rounded : Icons.download_done_rounded,
         '${it.from.name}: ${it.isText ? it.text! : it.name!}', onTap: _openInbox);
   }
@@ -99,6 +102,8 @@ class _HomePageState extends State<HomePage> {
   // ---------- Recepción: aceptar o rechazar ----------
   Future<void> _showIncoming(IncomingRequest r) async {
     HapticFeedback.heavyImpact();
+    Notifier.show('📥 ${r.from.name}',
+        '${r.files.length == 1 ? r.files.first.name : '${r.files.length} archivos'} · ${fmtSize(r.totalSize)} — abrí WiFiDrop para aceptar');
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -117,9 +122,11 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     final ok = results.where((r) => r == SendResult.ok).length;
     final rejected = results.where((r) => r == SendResult.rejected).length;
+    final cancelled = results.where((r) => r == SendResult.cancelled).length;
+    if (cancelled > 0) _toast(Icons.cancel_rounded, 'Cancelado', error: true);
     if (ok > 0) _toast(Icons.check_circle_rounded, '${files.length} ${files.length == 1 ? 'archivo enviado' : 'archivos enviados'}');
     if (rejected > 0) _toast(Icons.block_rounded, 'Rechazado', error: true);
-    if (ok + rejected < results.length) _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+    if (ok + rejected + cancelled < results.length) _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
   }
 
   Future<void> _sendText(String targetId, String text) async {
@@ -247,11 +254,11 @@ class _HomePageState extends State<HomePage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             Row(children: [
-              const Icon(Icons.touch_app_rounded, size: 16, color: kMuted),
+              Icon(Icons.touch_app_rounded, size: 16, color: kMuted),
               const SizedBox(width: 4),
               Text(
                 share != null && !share.isText ? '${fmtSize(share.totalSize)} · Tocá un dispositivo' : 'Tocá un dispositivo',
-                style: const TextStyle(color: kMuted, fontSize: 13),
+                style: TextStyle(color: kMuted, fontSize: 13),
               ),
             ]),
           ]),
@@ -396,7 +403,7 @@ class _HomePageState extends State<HomePage> {
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                     itemCount: appState.transfers.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) => TransferCard(t: appState.transfers[i]),
+                    itemBuilder: (_, i) => TransferCard(t: appState.transfers[i], onCancel: () => appState.cancelTransfer(appState.transfers[i])),
                   ),
                 ),
             ]);
@@ -495,13 +502,13 @@ class _IncomingDialogState extends State<_IncomingDialog> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: kCard2, borderRadius: BorderRadius.circular(16)),
               child: Row(children: [
-                const Icon(Icons.insert_drive_file_rounded, color: kAccent, size: 36),
+                Icon(Icons.insert_drive_file_rounded, color: kAccent, size: 36),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(r.files.length == 1 ? first.name : '${r.files.length} archivos',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(fmtSize(r.totalSize), style: const TextStyle(color: kMuted, fontSize: 13)),
+                    Text(fmtSize(r.totalSize), style: TextStyle(color: kMuted, fontSize: 13)),
                   ]),
                 ),
               ]),

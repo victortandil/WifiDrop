@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 import 'widgets.dart';
 
-const appVersion = '0.5.0';
+const appVersion = '0.6.0';
 
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
@@ -34,7 +34,7 @@ class _SettingsPageState extends State<SettingsPage> {
       content: Row(children: [
         Icon(error ? Icons.error_outline_rounded : Icons.check_circle_rounded, color: error ? kDanger : kOk),
         const SizedBox(width: 12),
-        Expanded(child: Text(text, style: const TextStyle(color: Colors.white))),
+        Expanded(child: Text(text, style: TextStyle(color: kText))),
       ]),
     ));
   }
@@ -71,7 +71,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
       );
 
-  Widget _squareButton(IconData icon, String label, VoidCallback? onTap, {Color color = kAccent}) => Expanded(
+  Widget _squareButton(IconData icon, String label, VoidCallback? onTap, {Color? color}) => Expanded(
         child: Material(
           color: kCard2,
           borderRadius: BorderRadius.circular(18),
@@ -81,9 +81,9 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Column(children: [
-                Icon(icon, size: 34, color: onTap == null ? kMuted : color),
+                Icon(icon, size: 34, color: onTap == null ? kMuted : (color ?? kAccent)),
                 const SizedBox(height: 4),
-                Text(label, style: const TextStyle(color: kMuted, fontSize: 12)),
+                Text(label, style: TextStyle(color: kMuted, fontSize: 12)),
               ]),
             ),
           ),
@@ -95,7 +95,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: const Icon(Icons.settings_rounded, color: kAccent, size: 30),
+        title: Icon(Icons.settings_rounded, color: kAccent, size: 30),
         centerTitle: true,
       ),
       body: ListenableBuilder(
@@ -121,7 +121,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Expanded(
                           child: Text(appState.me.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                         ),
-                        const Icon(Icons.edit_rounded, color: kMuted),
+                        Icon(Icons.edit_rounded, color: kMuted),
                       ]),
                     ),
                   ),
@@ -133,7 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(14)),
+                    decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(14)),
                     child: SelectableText(appState.saveDir.path, style: const TextStyle(fontSize: 14)),
                   ),
                   const SizedBox(height: 12),
@@ -148,13 +148,24 @@ class _SettingsPageState extends State<SettingsPage> {
                   ]),
                 ]),
 
+                // Apariencia
+                _section(Icons.palette_rounded, 'Apariencia', [
+                  Row(children: [
+                    _themeOption(Icons.brightness_auto_rounded, 'Automático', 'system'),
+                    const SizedBox(width: 10),
+                    _themeOption(Icons.light_mode_rounded, 'Claro', 'light'),
+                    const SizedBox(width: 10),
+                    _themeOption(Icons.dark_mode_rounded, 'Oscuro', 'dark'),
+                  ]),
+                ]),
+
                 // Recepción
                 _section(Icons.download_rounded, 'Recepción', [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.verified_rounded, size: 30),
                     title: const Text('Aceptar archivos automáticamente'),
-                    subtitle: const Text('Sin preguntar ✓ / ✗', style: TextStyle(color: kMuted)),
+                    subtitle: Text('Sin preguntar ✓ / ✗', style: TextStyle(color: kMuted)),
                     value: appState.autoAccept,
                     onChanged: appState.setAutoAccept,
                   ),
@@ -174,12 +185,34 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _themeOption(IconData icon, String label, String mode) {
+    final selected = appState.themeMode == mode;
+    return Expanded(
+      child: Material(
+        color: selected ? kAccent : kCard2,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => appState.setThemeMode(mode),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(children: [
+              Icon(icon, size: 34, color: selected ? kOnAccent : kAccent),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(color: selected ? kOnAccent : kMuted, fontSize: 12)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _info(IconData icon, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
           Icon(icon, size: 20, color: kMuted),
           const SizedBox(width: 10),
-          Text(text, style: const TextStyle(color: kMuted)),
+          Text(text, style: TextStyle(color: kMuted)),
         ]),
       );
 }

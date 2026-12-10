@@ -19,7 +19,34 @@ class OutFile {
   }
 }
 
-enum SendResult { ok, rejected, failed }
+enum SendResult { ok, rejected, failed, cancelled }
+
+String _randomId() {
+  final r = Random.secure();
+  return List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
+}
+
+/// Avisa al otro dispositivo que se canceló la transferencia [tid].
+Future<void> notifyCancel(Peer p, String tid) async {
+  final http = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+  try {
+    final req = await http.postUrl(Uri(
+        scheme: 'http',
+        host: p.ip,
+        port: p.port == 0 ? AppState.httpPort : p.port,
+        path: '/api/cancel',
+        queryParameters: {'tid': tid}));
+    final res = await req.close();
+    await res.drain<void>();
+  } catch (_) {
+  } finally {
+    http.close(force: true);
+  }
+}
+
+class _Cancelled implements Exception {
+  const _Cancelled();
+}
 
 /// Archivos o texto recibidos desde el menú "Compartir" de otra app.
 class PendingShare {
@@ -58,6 +85,7 @@ class _Session {
   final Transfer transfer;
   int received = 0;
   int done = 0;
+  bool cancelled = false;
   _Session(this.from, this.files, this.transfer) : total = files.fold(0, (a, f) => a + f.size);
 }
 
@@ -66,7 +94,7 @@ class TransferServer {
   final AppState state;
   HttpServer? _server;
   final Map<String, _Session> _sessions = {};
-  final _rnd = Random.secure();
+  final Map<String, IncomingRequest> _pending = {}; // pedidos esperando ✓/✗, por tid
 
   TransferServer(this.state);
 
@@ -109,22 +137,35 @@ class TransferServer {
             .map((f) => IncomingFile(_sanitize('${f['name']}'), (f['size'] as num).toInt()))
             .toList();
         if (files.isEmpty) return await _json(req, 400, {'error': 'files'});
+        final tid = '${body['tid'] ?? _randomId()}';
         final r = IncomingRequest(from, files);
-        final ok = state.autoAccept || await state
-            .askIncoming(r)
-            .timeout(const Duration(seconds: 90), onTimeout: () {
-          r.decide(false);
-          return false;
-        });
+        _pending[tid] = r;
+        bool ok;
+        try {
+          ok = state.autoAccept ||
+              await state.askIncoming(r).timeout(const Duration(seconds: 90), onTimeout: () {
+                r.decide(false);
+                return false;
+              });
+        } finally {
+          _pending.remove(tid);
+        }
         if (!ok) return await _json(req, 403, {'accepted': false});
-        final sid = List.generate(16, (_) => _rnd.nextInt(16).toRadixString(16)).join();
+        final sid = _randomId();
         final total = files.fold<int>(0, (a, f) => a + f.size);
         final t = state.startTransfer(from,
+            id: tid,
             sending: false,
             total: total,
             label: files.length == 1 ? files.first.name : '${files.length} archivos',
             files: files.length);
-        _sessions[sid] = _Session(from, files, t);
+        final session = _Session(from, files, t);
+        _sessions[sid] = session;
+        t.onCancel = (notifyPeer) {
+          session.cancelled = true;
+          _sessions.remove(sid);
+          if (notifyPeer) notifyCancel(from, tid);
+        };
         return await _json(req, 200, {'accepted': true, 'session': sid});
       }
 
@@ -139,6 +180,7 @@ class TransferServer {
         var ok = false;
         try {
           await for (final chunk in req) {
+            if (s.cancelled) throw const _Cancelled();
             sink.add(chunk);
             s.received += chunk.length;
             state.updateTransfer(s.transfer, s.received);
@@ -159,6 +201,15 @@ class TransferServer {
         if (++s.done >= s.files.length) {
           _sessions.remove(sid);
           state.endTransfer(s.transfer);
+        }
+        return await _json(req, 200, {'ok': true});
+      }
+
+      if (req.method == 'POST' && path == '/api/cancel') {
+        final tid = req.uri.queryParameters['tid'] ?? '';
+        _pending.remove(tid)?.decide(false);
+        for (final t in state.transfers.where((t) => t.id == tid).toList()) {
+          state.cancelTransfer(t, notifyPeer: false);
         }
         return await _json(req, 200, {'ok': true});
       }
@@ -197,22 +248,31 @@ class TransferClient {
   }
 
   Future<SendResult> sendFiles(Peer p, List<OutFile> files) async {
-    Transfer? t;
+    final tid = _randomId();
+    final total = files.fold<int>(0, (a, f) => a + f.size);
+    final t = state.startTransfer(p,
+        id: tid,
+        sending: true,
+        total: total,
+        label: files.length == 1 ? files.first.name : '${files.length} archivos',
+        files: files.length,
+        waiting: true);
+    HttpClientRequest? current;
+    t.onCancel = (notifyPeer) {
+      current?.abort(const _Cancelled());
+      if (notifyPeer) notifyCancel(p, tid);
+    };
     try {
       // 1) Pedir permiso al receptor
       final ask = await _http.postUrl(_uri(p, '/api/ask'));
+      current = ask;
+      if (t.cancelled) throw const _Cancelled();
       ask.headers.contentType = ContentType.json;
       ask.add(utf8.encode(jsonEncode({
         'from': state.me.toJson(),
+        'tid': tid,
         'files': [for (final f in files) {'name': f.name, 'size': f.size}],
       })));
-      final total = files.fold<int>(0, (a, f) => a + f.size);
-      t = state.startTransfer(p,
-          sending: true,
-          total: total,
-          label: files.length == 1 ? files.first.name : '${files.length} archivos',
-          files: files.length,
-          waiting: true);
       final res = await ask.close();
       final body = await utf8.decoder.bind(res).join();
       if (res.statusCode == 403) return SendResult.rejected;
@@ -224,23 +284,27 @@ class TransferClient {
       var sent = 0;
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
+        if (t.cancelled) return SendResult.cancelled;
         final up = await _http.postUrl(_uri(p, '/api/upload', {'session': sid, 'index': '$i'}));
+        current = up;
         up.headers.contentType = ContentType.binary;
         up.contentLength = f.size;
         await up.addStream(File(f.path).openRead().map((chunk) {
           sent += chunk.length;
-          state.updateTransfer(t!, sent);
+          state.updateTransfer(t, sent);
           return chunk;
         }));
         final r = await up.close();
         await r.drain<void>();
-        if (r.statusCode != 200) return SendResult.failed;
+        if (r.statusCode != 200) return t.cancelled ? SendResult.cancelled : SendResult.failed;
       }
       return SendResult.ok;
     } catch (_) {
-      return SendResult.failed;
+      // Si el receptor canceló, su aviso puede llegar un instante después del corte
+      if (!t.cancelled) await Future<void>.delayed(const Duration(milliseconds: 400));
+      return t.cancelled ? SendResult.cancelled : SendResult.failed;
     } finally {
-      if (t != null) state.endTransfer(t);
+      state.endTransfer(t);
     }
   }
 }

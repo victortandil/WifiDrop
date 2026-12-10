@@ -187,7 +187,7 @@ class _ChatPageState extends State<ChatPage> {
   Widget _bubble(ChatMessage m) {
     final big = _onlyEmoji(m.text);
     final url = _urlRe.firstMatch(m.text)?.group(0);
-    final fg = m.mine ? const Color(0xFF082F49) : Colors.white;
+    final fg = m.mine ? kOnAccent : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       Text(_hm(m.at), style: TextStyle(fontSize: 11, color: big ? kMuted : fg.withValues(alpha: .65))),
       if (m.mine) ...[
@@ -271,7 +271,7 @@ class _ChatPageState extends State<ChatPage> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(12)),
-            child: Text(_dayLabel(t), style: const TextStyle(color: kMuted, fontSize: 12)),
+            child: Text(_dayLabel(t), style: TextStyle(color: kMuted, fontSize: 12)),
           ),
         ),
       );
@@ -336,7 +336,7 @@ class _ChatPageState extends State<ChatPage> {
             onPressed: _hasText ? _send : null,
             style: IconButton.styleFrom(
               backgroundColor: kAccent,
-              foregroundColor: const Color(0xFF082F49),
+              foregroundColor: kOnAccent,
               disabledBackgroundColor: kCard2,
             ),
             icon: const Icon(Icons.send_rounded, size: 26),
@@ -388,7 +388,7 @@ class _ChatPageState extends State<ChatPage> {
           body: Column(children: [
             Expanded(
               child: msgs.isEmpty
-                  ? const Center(child: Icon(Icons.forum_rounded, size: 96, color: kCard2))
+                  ? Center(child: Icon(Icons.forum_rounded, size: 96, color: kCard2))
                   : ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -402,13 +402,13 @@ class _ChatPageState extends State<ChatPage> {
                     ),
             ),
             for (final t in appState.transfers.where((t) => id == 'all' || t.peer.id == id))
-              Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 4), child: TransferCard(t: t)),
+              Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 4), child: TransferCard(t: t, onCancel: () => appState.cancelTransfer(t))),
             if (!online)
               Container(
                 width: double.infinity,
                 color: kCard,
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: const Icon(Icons.wifi_off_rounded, color: kMuted, size: 20),
+                child: Icon(Icons.wifi_off_rounded, color: kMuted, size: 20),
               ),
             SafeArea(top: false, child: _inputBar()),
             if (_showEmoji) _emojiPanel(),

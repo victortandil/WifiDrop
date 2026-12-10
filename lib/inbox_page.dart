@@ -45,16 +45,16 @@ class InboxPage extends StatelessWidget {
   Widget _thumb(InboxItem it) {
     Widget child;
     if (it.isText) {
-      child = const Icon(Icons.chat_bubble_rounded, color: kAccent, size: 30);
+      child = Icon(Icons.chat_bubble_rounded, color: kAccent, size: 30);
     } else if (_images.any((e) => it.name!.toLowerCase().endsWith(e))) {
       child = Image.file(File(it.path!), fit: BoxFit.cover, cacheWidth: 180,
-          errorBuilder: (_, __, ___) => const Icon(Icons.image_rounded, color: kAccent, size: 30));
+          errorBuilder: (_, __, ___) => Icon(Icons.image_rounded, color: kAccent, size: 30));
     } else {
       child = Icon(_fileIcon(it.name!), color: kAccent, size: 30);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Container(width: 60, height: 60, color: const Color(0xFF0F172A), child: Center(child: child)),
+      child: Container(width: 60, height: 60, color: kBg, child: Center(child: child)),
     );
   }
 
@@ -65,7 +65,7 @@ class InboxPage extends StatelessWidget {
           onPressed: onTap,
           style: IconButton.styleFrom(
             backgroundColor: kAccent,
-            foregroundColor: const Color(0xFF082F49),
+            foregroundColor: kOnAccent,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
           icon: Icon(icon, size: 28),
@@ -77,7 +77,7 @@ class InboxPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: const Icon(Icons.inbox_rounded, color: kAccent, size: 30),
+        title: Icon(Icons.inbox_rounded, color: kAccent, size: 30),
         centerTitle: true,
         actions: [
           IconButton(onPressed: appState.clearInbox, icon: const Icon(Icons.delete_outline_rounded), iconSize: 28),
@@ -89,7 +89,7 @@ class InboxPage extends StatelessWidget {
         builder: (context, _) {
           final items = appState.inbox;
           if (items.isEmpty) {
-            return const Center(child: Icon(Icons.inbox_rounded, size: 100, color: kCard2));
+            return Center(child: Icon(Icons.inbox_rounded, size: 100, color: kCard2));
           }
           return Center(
             child: ConstrainedBox(
@@ -105,7 +105,7 @@ class InboxPage extends StatelessWidget {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text('${it.from.name} · ${_time(it.at)}${it.isText ? '' : ' · ${fmtSize(it.size)}'}',
-                          overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 13)),
+                          overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 13)),
                     ),
                   ]);
                   return Dismissible(
