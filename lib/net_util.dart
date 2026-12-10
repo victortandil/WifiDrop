@@ -74,6 +74,16 @@ class Invite {
     }
   }
 
+  /// Android: compartir un archivo con otras apps (WhatsApp, mail, Drive…).
+  static Future<bool> shareFile(String path) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('shareFile', {'path': path}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Android: ruta del instalador de esta app (para servirlo a navegadores de la red).
   static Future<String?> apkPath() async {
     if (!Platform.isAndroid) return null;

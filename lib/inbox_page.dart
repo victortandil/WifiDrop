@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 
+import 'package:file_picker/file_picker.dart';
+
 import 'main.dart';
+import 'net_util.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'widgets.dart';
@@ -70,6 +73,169 @@ class InboxPage extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(width: 60, height: 60, color: kBg, child: Center(child: child)),
     );
+  }
+
+  void _toast(BuildContext context, String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Row(children: [
+        Icon(error ? Icons.error_outline_rounded : Icons.check_circle_rounded, color: error ? kDanger : kOk),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: TextStyle(color: kText))),
+      ]),
+    ));
+  }
+
+  /// Menú de un archivo recibido: abrir, guardar en, compartir, reenviar, mostrar y eliminar.
+  void _fileMenu(BuildContext context, InboxItem it) {
+    final exists = it.folder ? Directory(it.path!).existsSync() : File(it.path!).existsSync();
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            GradientIcon(it.folder ? Icons.folder_rounded : _fileIcon(it.name!), size: 28),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(it.name!,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
+            Text(fmtSize(it.size), style: TextStyle(color: kMuted, fontSize: 13)),
+          ]),
+          const SizedBox(height: 16),
+          if (!exists)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text('El archivo ya no está en este equipo.', style: TextStyle(color: kDanger)),
+            ),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            children: [
+              if (exists) ...[
+                BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir', onTap: () {
+                  Navigator.pop(ctx);
+                  _openItem(context, it);
+                }),
+                BigAction(icon: Icons.save_alt_rounded, label: 'Guardar en…', onTap: () {
+                  Navigator.pop(ctx);
+                  _saveAs(context, it);
+                }),
+                if (Platform.isAndroid && !it.folder)
+                  BigAction(icon: Icons.share_rounded, label: 'Compartir', onTap: () async {
+                    Navigator.pop(ctx);
+                    if (!await Invite.shareFile(it.path!) && context.mounted) {
+                      _toast(context, 'No se pudo compartir', error: true);
+                    }
+                  }),
+                if (onResend != null)
+                  BigAction(icon: Icons.forward_rounded, label: 'Reenviar', onTap: () async {
+                    Navigator.pop(ctx);
+                    final files = it.folder
+                        ? await expandPaths([it.path!])
+                        : [await OutFile.fromPath(it.path!, name: it.name)];
+                    if (files.isNotEmpty) await onResend!(files);
+                  }),
+                if (Platform.isWindows)
+                  BigAction(icon: Icons.folder_open_rounded, label: 'Mostrar', onTap: () {
+                    Navigator.pop(ctx);
+                    _showFolder(it.path!);
+                  }),
+              ],
+              BigAction(icon: Icons.delete_outline_rounded, label: exists ? 'Eliminar' : 'Quitar', color: kDanger, onTap: () {
+                Navigator.pop(ctx);
+                exists ? _confirmDelete(context, it) : appState.removeInbox(it);
+              }),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// Copia el archivo (o la carpeta) a otra ubicación que elija el usuario.
+  Future<void> _saveAs(BuildContext context, InboxItem it) async {
+    final dir = await FilePicker.getDirectoryPath();
+    if (dir == null) return;
+    final sep = Platform.pathSeparator;
+    try {
+      if (it.folder) {
+        final src = Directory(it.path!);
+        var dest = Directory('$dir$sep${it.name}');
+        var i = 1;
+        while (await dest.exists()) {
+          dest = Directory('$dir$sep${it.name} (${i++})');
+        }
+        await for (final e in src.list(recursive: true, followLinks: false)) {
+          if (e is! File) continue;
+          final rel = e.path.substring(src.path.length + 1);
+          final out = File('${dest.path}$sep$rel');
+          await out.parent.create(recursive: true);
+          await e.copy(out.path);
+        }
+      } else {
+        final name = it.name!;
+        final dot = name.lastIndexOf('.');
+        final base = dot > 0 ? name.substring(0, dot) : name;
+        final ext = dot > 0 ? name.substring(dot) : '';
+        var out = File('$dir$sep$name');
+        var i = 1;
+        while (await out.exists()) {
+          out = File('$dir$sep$base (${i++})$ext');
+        }
+        await File(it.path!).copy(out.path);
+      }
+      if (context.mounted) _toast(context, 'Guardado en $dir');
+    } catch (_) {
+      if (context.mounted) {
+        _toast(
+          context,
+          Platform.isAndroid
+              ? 'Android no permite guardar ahí. Elegí una carpeta dentro de Descargas o Documentos.'
+              : 'No se pudo guardar en esa carpeta.',
+          error: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, InboxItem it) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: Icon(Icons.delete_forever_rounded, size: 44, color: kDanger),
+        title: Text(it.folder ? '¿Eliminar la carpeta y todo su contenido?' : '¿Eliminar el archivo?',
+            textAlign: TextAlign.center),
+        content: Text(it.name!, textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          IconButton.filledTonal(iconSize: 30, onPressed: () => Navigator.pop(ctx, false), icon: const Icon(Icons.close_rounded)),
+          IconButton.filled(
+            iconSize: 30,
+            style: IconButton.styleFrom(backgroundColor: kDanger),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check_rounded),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      if (it.folder) {
+        await Directory(it.path!).delete(recursive: true);
+      } else {
+        await File(it.path!).delete();
+      }
+      appState.removeInbox(it);
+      if (context.mounted) _toast(context, 'Eliminado');
+    } catch (_) {
+      if (context.mounted) _toast(context, 'No se pudo eliminar', error: true);
+    }
   }
 
   Widget _actionButton(IconData icon, VoidCallback onTap) =>
@@ -248,7 +414,8 @@ class InboxPage extends StatelessWidget {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
                       onTap: it.isText ? null : () => _openItem(context, it),
-                      onLongPress: it.isText ? null : () => _showFolder(it.path!),
+                      onLongPress: it.isText ? null : () => _fileMenu(context, it),
+                      onSecondaryTap: it.isText ? null : () => _fileMenu(context, it),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
                         child: Row(children: [
@@ -269,7 +436,7 @@ class InboxPage extends StatelessWidget {
                           const SizedBox(width: 8),
                           it.isText
                               ? _CopyButton(text: it.text!, builder: _actionButton)
-                              : _actionButton(it.folder ? Icons.folder_open_rounded : Icons.open_in_new_rounded, () => _openItem(context, it)),
+                              : _actionButton(Icons.more_vert_rounded, () => _fileMenu(context, it)),
                         ]),
                       ),
                     ),

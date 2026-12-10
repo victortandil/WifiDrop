@@ -128,6 +128,24 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent.createChooser(send, "Invitar a WiFiDrop"))
                     result.success(true)
                 }
+                "shareFile" -> {
+                    val path = call.argument<String>("path")
+                    try {
+                        val file = File(path!!)
+                        val uri = FileProvider.getUriForFile(this, "$packageName.wifidrop.files", file)
+                        val ext = file.extension.lowercase()
+                        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, "Compartir"))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "apkPath" -> {
                     Thread {
                         val path = try { copyOwnApk().absolutePath } catch (e: Exception) { null }
