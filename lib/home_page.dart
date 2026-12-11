@@ -18,6 +18,7 @@ import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
 import 'device_status.dart';
+import 'cleaner_page.dart';
 import 'gallery_page.dart';
 import 'groups.dart';
 import 'mirror.dart';
@@ -25,6 +26,7 @@ import 'slideshow.dart';
 import 'pending.dart';
 import 'schedule.dart';
 import 'tools_page.dart';
+import 'update_check.dart';
 import 'print_flow.dart';
 import 'walkie_page.dart';
 import 'phone_link.dart';
@@ -790,6 +792,16 @@ class _HomePageState extends State<HomePage> {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => GalleryPage(peer: peer)));
               }
             : null,
+        onClean: !isAll &&
+                !peer!.web &&
+                peer.has('clean') &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => CleanerPage(remote: peer)));
+              }
+            : null,
         onMirror: !isAll &&
                 Platform.isAndroid &&
                 peer!.has('mirror') &&
@@ -1028,15 +1040,24 @@ class _HomePageState extends State<HomePage> {
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
-              onTap: () => launchUrl(Uri.parse(appState.latestUrl!), mode: LaunchMode.externalApplication),
+              onTap: _update,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                 child: Row(children: [
                   const GradientIcon(Icons.system_update_rounded, size: 28),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('Nueva versión ${appState.latestVersion} disponible',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    child: ValueListenableBuilder<double?>(
+                      valueListenable: UpdateCheck.progress,
+                      builder: (_, v, __) => v == null
+                          ? Text('Nueva versión ${appState.latestVersion} · tocá para actualizar',
+                              style: const TextStyle(fontWeight: FontWeight.w600))
+                          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('Descargando ${appState.latestVersion}… ${(v * 100).round()} %'),
+                              const SizedBox(height: 6),
+                              FatBar(value: v, height: 6),
+                            ]),
+                    ),
                   ),
                   Icon(Icons.download_rounded, color: kMuted),
                 ]),
@@ -1045,6 +1066,32 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       );
+
+  Future<void> _update() async {
+    if (!UpdateCheck.canInstall) {
+      launchUrl(Uri.parse(appState.latestUrl!), mode: LaunchMode.externalApplication);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.system_update_rounded, size: 52),
+        title: Text('Actualizar a ${appState.latestVersion}'),
+        content: Text(Platform.isWindows
+            ? 'Se descarga e instala sola. WiFiDrop se cierra un momento y vuelve a abrirse '
+                '(Windows puede pedir permiso de administrador).'
+            : 'Se descarga y se abre el instalador de Android: tocá "Actualizar".'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ahora no')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Actualizar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await UpdateCheck.install();
+    if (err != null) _toast(Icons.error_outline_rounded, err, error: true);
+  }
 
   // ---------- Tamaños de la barra superior (más chicos en pantallas angostas) ----------
   double get _w => MediaQuery.of(context).size.width;
@@ -1684,6 +1731,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onGallery;
   final VoidCallback? onShow;
   final VoidCallback? onMirror;
+  final VoidCallback? onClean;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1703,6 +1751,7 @@ class _SendSheet extends StatelessWidget {
     this.onGallery,
     this.onShow,
     this.onMirror,
+    this.onClean,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1763,7 +1812,8 @@ class _SendSheet extends StatelessWidget {
                   (onOpenOnPc == null ? 0 : 1) +
                   (onGallery == null ? 0 : 1) +
                   (onShow == null ? 0 : 1) +
-                  (onMirror == null ? 0 : 1);
+                  (onMirror == null ? 0 : 1) +
+                  (onClean == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1784,6 +1834,7 @@ class _SendSheet extends StatelessWidget {
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
               if (onGallery != null) BigAction(icon: Icons.calendar_month_rounded, label: 'Galería', onTap: onGallery!),
+              if (onClean != null) BigAction(icon: Icons.cleaning_services_rounded, label: 'Limpiar', onTap: onClean!),
               if (onMirror != null) BigAction(icon: Icons.cast_rounded, label: 'Mi pantalla', onTap: onMirror!),
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),

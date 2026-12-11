@@ -2,19 +2,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
+import 'clean_scan.dart';
 import 'cleaner.dart';
 import 'main.dart';
-import 'pending.dart';
-import 'schedule.dart';
-import 'server_thumbs.dart';
+import 'state.dart';
 import 'sys_open.dart';
 import 'widgets.dart';
 
 /// Limpieza: libera espacio de forma segura y explica qué sirve (y qué no) para la velocidad.
 class CleanerPage extends StatefulWidget {
-  const CleanerPage({super.key});
+  /// Si se indica, se limpia ESE equipo (emparejado) en lugar de este.
+  final Peer? remote;
+  const CleanerPage({super.key, this.remote});
   @override
   State<CleanerPage> createState() => _CleanerPageState();
 }
@@ -29,7 +29,10 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
   List<String> _startup = [];
   Map<String, dynamic> _android = {};
   List<Map>? _apps; // caché de cada app (Android)
-  late Cleaner _cleaner;
+  Cleaner _cleaner = Cleaner();
+  String? _token; // búsqueda hecha en el otro equipo
+  int _remoteStartup = 0;
+  Peer? get _remote => widget.remote;
 
   @override
   void initState() {
@@ -50,62 +53,42 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
     if (s == AppLifecycleState.resumed && Platform.isAndroid && !_cleaning) _scan();
   }
 
-  /// Archivos que esperan envíos pendientes o programados: no se tocan.
-  Set<String> _keep() => {
-        for (final it in [...Pending.items, ...Scheduled.items])
-          for (final f in (it['files'] as List? ?? const [])) '${(f as Map)['path']}',
-      };
-
   Future<void> _scan() async {
     setState(() {
       _cats = null;
-      _status = 'Buscando…';
+      _status = _remote == null ? 'Buscando…' : 'Buscando en ${_remote!.name}… (puede tardar un minuto)';
     });
-    _cleaner = Cleaner(keep: _keep());
-    final cats = <CleanCategory>[];
-
-    // Caché propia de WiFiDrop (miniaturas, páginas para imprimir, copias de archivos elegidos)
-    setState(() => _status = 'Caché de WiFiDrop…');
-    final own = CleanCategory('own', 'Caché de WiFiDrop',
-        'Miniaturas, páginas preparadas para imprimir y copias temporales de archivos elegidos para mandar.');
-    try {
-      await _cleaner.scanDir(own, (await getTemporaryDirectory()).path, olderThan: const Duration(hours: 1));
-    } catch (_) {}
-    if (serverThumbDir != null) await _cleaner.scanDir(own, serverThumbDir!);
-    cats.add(own);
-    final part = CleanCategory('partial', 'Archivos a medio recibir',
-        'Transferencias que se cortaron hace más de un día y ya no se van a retomar.');
-    await _cleaner.scanDir(part, appState.saveDir.path,
-        olderThan: const Duration(days: 1), where: (p) => p.endsWith('.wifidrop-tmp'));
-    cats.add(part);
-
-    if (Platform.isWindows) {
-      cats.addAll(await _cleaner.scanWindows(status: (s) {
-        if (mounted) setState(() => _status = s);
-      }));
-      _disk = await Cleaner.windowsDisk();
-      _startup = await Cleaner.windowsStartup();
-    }
-    if (Platform.isAndroid) {
-      try {
-        _android = Map<String, dynamic>.from(await _ch.invokeMethod<Map>('cleanerStatus') ?? {});
-      } catch (_) {}
-      try {
-        final st = await _ch.invokeMethod<Map>('deviceStatus');
-        if (st != null) _disk = ((st['free'] as num).toInt(), (st['total'] as num).toInt());
-      } catch (_) {}
-      if (_android['allFiles'] == true) {
-        cats.addAll(await _cleaner.scanAndroidStorage('${_android['root']}', status: (s) {
-          if (mounted) setState(() => _status = s);
-        }));
+    if (_remote != null) {
+      final j = await client.remoteCleanScan(_remote!);
+      if (!mounted) return;
+      if (j == null || j['_error'] != null) {
+        setState(() => _status = '${j?['_error'] ?? 'No respondió'}');
+        return;
       }
-      if (_android['usage'] == true) {
-        try {
-          _apps = await _ch.invokeMethod<List>('appCaches').then((l) => l?.cast<Map>());
-        } catch (_) {}
+      _token = '${j['token']}';
+      final d = j['disk'] as List?;
+      _disk = d == null ? null : ((d[0] as num).toInt(), (d[1] as num).toInt());
+      _remoteStartup = (j['startup'] as num?)?.toInt() ?? 0;
+      final cats = [for (final c in j['cats'] as List) categoryFromJson(c as Map)];
+      for (final c in cats) {
+        if (c.review) c.selected = false; // a distancia solo lo seguro
       }
+      setState(() => _cats = cats);
+      return;
     }
-    if (mounted) setState(() => _cats = cats);
+    final scan = await scanThisDevice(status: (s) {
+      if (mounted) setState(() => _status = s);
+    });
+    _cleaner = scan.cleaner;
+    _disk = scan.disk;
+    _startup = scan.startup;
+    _android = scan.android;
+    if (Platform.isAndroid && _android['usage'] == true) {
+      try {
+        _apps = await _ch.invokeMethod<List>('appCaches').then((l) => l?.cast<Map>());
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _cats = scan.cats);
   }
 
   int get _selectedSize => (_cats ?? []).where((c) => c.selected).fold(0, (a, c) => a + c.size);
@@ -132,9 +115,27 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
       _cleaning = true;
       _progress = 0;
     });
-    final r = await _cleaner.clean(cats, onProgress: (v) {
-      if (mounted) setState(() => _progress = v);
-    });
+    final r = CleanResult();
+    if (_remote != null) {
+      final j = await client.remoteCleanRun(_remote!, _token ?? '', [for (final c in cats) if (c.selected) c.id]);
+      if (!mounted) return;
+      if (j['_error'] != null) {
+        setState(() => _cleaning = false);
+        _msg('${j['_error']}');
+        return;
+      }
+      r.freed = (j['freed'] as num).toInt();
+      r.deleted = (j['deleted'] as num).toInt();
+      r.busy = (j['busy'] as num).toInt();
+    } else {
+      final res = await _cleaner.clean(cats, onProgress: (v) {
+        if (mounted) setState(() => _progress = v);
+      });
+      r
+        ..freed = res.freed
+        ..deleted = res.deleted
+        ..busy = res.busy;
+    }
     if (!mounted) return;
     setState(() => _cleaning = false);
     await showDialog<void>(
@@ -160,8 +161,8 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final cats = _cats;
     return Scaffold(
-      appBar: AppBar(title: const Text('Limpieza'), actions: [
-        IconButton(tooltip: 'Buscar de nuevo', onPressed: _cleaning || cats == null ? null : _scan, icon: const Icon(Icons.refresh_rounded)),
+      appBar: AppBar(title: Text(_remote == null ? 'Limpieza' : 'Limpiar ${_remote!.name}'), actions: [
+        IconButton(tooltip: 'Buscar de nuevo', onPressed: _cleaning ? null : _scan, icon: const Icon(Icons.refresh_rounded)),
       ]),
       body: cats == null
           ? Center(
@@ -170,14 +171,17 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
                 const SizedBox(height: 16),
                 const SizedBox(width: 200, child: FatBar(value: null, height: 8)),
                 const SizedBox(height: 12),
-                Text(_status, style: TextStyle(color: kMuted)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(_status, textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+                ),
               ]),
             )
           : Column(children: [
               Expanded(
                 child: ListView(padding: const EdgeInsets.all(14), children: [
                   if (_disk != null) _diskCard(),
-                  if (Platform.isAndroid && _android['allFiles'] != true)
+                  if (_remote == null && Platform.isAndroid && _android['allFiles'] != true)
                     _permissionCard(
                       Icons.folder_open_rounded,
                       'Buscar en todo el almacenamiento',
@@ -187,9 +191,15 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
                       () => _ch.invokeMethod('requestAllFiles'),
                     ),
                   for (final c in cats) _catCard(c),
-                  if (Platform.isAndroid) _appsCard(),
-                  if (Platform.isWindows) _startupCard(),
-                  _speedTips(),
+                  if (_remote == null && Platform.isAndroid) _appsCard(),
+                  if (_remote == null && Platform.isWindows) _startupCard(),
+                  if (_remote != null && _remoteStartup > 0)
+                    _box(ListTile(
+                      leading: const GradientIcon(Icons.rocket_launch_rounded, size: 28),
+                      title: Text('$_remoteStartup programas arrancan con Windows en ${_remote!.name}'),
+                      subtitle: Text('Para elegir cuáles, abrí Limpieza en esa PC.', style: TextStyle(color: kMuted)),
+                    )),
+                  if (_remote == null) _speedTips(),
                 ]),
               ),
               SafeArea(
@@ -197,7 +207,7 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: _cleaning
-                      ? FatBar(value: _progress, height: 14)
+                      ? FatBar(value: _remote == null ? _progress : null, height: 14)
                       : SizedBox(
                           width: double.infinity,
                           height: 58,
@@ -274,7 +284,7 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
         tilePadding: const EdgeInsets.fromLTRB(4, 4, 14, 4),
         leading: Checkbox(
           value: c.selected && !empty,
-          onChanged: empty ? null : (v) => setState(() => c.selected = v ?? false),
+          onChanged: empty || (_remote != null && c.review) ? null : (v) => setState(() => c.selected = v ?? false),
         ),
         title: Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(
@@ -287,6 +297,11 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(c.description, style: TextStyle(color: kMuted)),
+          if (_remote != null && c.review) ...[
+            const SizedBox(height: 6),
+            Text('Para borrar estos hay que revisarlos en ese equipo (a distancia solo se limpia lo seguro).',
+                style: TextStyle(color: kMuted, fontStyle: FontStyle.italic)),
+          ],
           if (c.note != null) ...[
             const SizedBox(height: 6),
             Text('⚠️ ${c.note}', style: const TextStyle(color: Color(0xFFF59E0B))),

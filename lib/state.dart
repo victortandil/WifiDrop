@@ -523,6 +523,13 @@ class AppState extends ChangeNotifier {
   Map<String, String> seenNotifApps = {}; // paquete → nombre (para elegir cuáles silenciar)
 
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
+  bool allowRemoteClean = true; // permitir que un emparejado limpie temporales de este equipo
+
+  Future<void> setAllowRemoteClean(bool v) async {
+    allowRemoteClean = v;
+    await _prefs.setBool('allowRemoteClean', v);
+    notifyListeners();
+  }
 
   // Ajustes del touchpad (celular)
   double remoteSpeed = 1.8;
@@ -768,6 +775,7 @@ class AppState extends ChangeNotifier {
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
+    allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
     remoteSpeed = _prefs.getDouble('remoteSpeed') ?? 1.8;
     remoteScroll = _prefs.getDouble('remoteScroll') ?? 1.0;
     remoteInvert = _prefs.getBool('remoteInvert') ?? false;

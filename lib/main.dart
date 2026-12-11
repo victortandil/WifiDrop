@@ -108,7 +108,7 @@ Future<void> main(List<String> args) async {
   await Groups.load();
   await Scheduled.init();
   appState.refresh();
-  Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
+  UpdateCheck.start(appState);
 }
 
 class WiFiDropApp extends StatefulWidget {

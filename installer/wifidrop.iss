@@ -57,6 +57,8 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\WiFiDrop\command"; ValueTyp
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WiFiDrop"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WiFiDrop"" dir=in action=allow program=""{app}\wifidrop.exe"" enable=yes profile=any"; Flags: runhidden waituntilterminated
 Filename: "{app}\wifidrop.exe"; Description: "{cm:LaunchProgram,WiFiDrop}"; Flags: nowait postinstall skipifsilent
+; Actualización automática (instalación silenciosa desde la app): volver a abrir WiFiDrop al terminar
+Filename: "{app}\wifidrop.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WiFiDrop"""; Flags: runhidden; RunOnceId: "BorrarReglaFirewall"

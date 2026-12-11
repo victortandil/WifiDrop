@@ -15,7 +15,9 @@ import 'net_util.dart';
 import 'device_status.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
+import 'clean_scan.dart';
 import 'stats.dart';
+import 'widgets.dart' show fmtSize;
 import 'win_input.dart';
 import 'win_print.dart';
 import 'pcm_out.dart';
@@ -163,6 +165,9 @@ class _PairState {
 }
 
 class TransferServer {
+  /// Búsquedas de limpieza pedidas por otros equipos: token → (resultado, cuándo).
+  final Map<String, (LocalScan, DateTime)> _cleanScans = {};
+
   final AppState state;
   HttpServer? _server;
   HttpServer? _tls;
@@ -450,6 +455,31 @@ class TransferServer {
       }
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
+      // ----- Limpieza de este equipo pedida por otro emparejado -----
+      if (path == '/api/clean/scan' || path == '/api/clean/run') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!state.allowRemoteClean) return await _json(req, 403, {'error': 'Este equipo no permite limpieza a distancia (Ajustes)'});
+        _cleanScans.removeWhere((_, v) => DateTime.now().difference(v.$2).inMinutes > 15);
+        if (path == '/api/clean/scan') {
+          final scan = await scanThisDevice();
+          final token = _randomId();
+          _cleanScans[token] = (scan, DateTime.now());
+          return await _json(req, 200, scanToJson(scan, token));
+        }
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final entry = _cleanScans.remove('${body['token']}');
+        if (entry == null) return await _json(req, 410, {'error': 'La búsqueda venció: buscá de nuevo'});
+        final ids = {for (final x in (body['ids'] as List? ?? const [])) '$x'};
+        // a distancia solo lo seguro: nunca lo que hay que revisar (instaladores, archivos grandes)
+        for (final c in entry.$1.cats) {
+          c.selected = ids.contains(c.id) && !c.review;
+        }
+        final r = await entry.$1.cleaner.clean(entry.$1.cats);
+        final who = state.peers[verifiedId]?.name ?? 'Otro equipo';
+        Notifier.showAlways('🧹 $who limpió este equipo', 'Se liberaron ${fmtSize(r.freed)}');
+        return await _json(req, 200, {'freed': r.freed, 'deleted': r.deleted, 'busy': r.busy});
+      }
+
       // ----- Abrir en la PC un link o archivo mandado desde el celular (solo emparejados) -----
       if (req.method == 'POST' && (path == '/api/open/url' || path == '/api/open/file')) {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
@@ -1504,6 +1534,32 @@ class TransferClient {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Limpieza a distancia: qué se puede limpiar en ese equipo.
+  Future<Map<String, dynamic>?> remoteCleanScan(Peer p) async {
+    try {
+      final req = await _open(p, 'GET', '/api/clean/scan');
+      final res = await req.close().timeout(const Duration(seconds: 120)); // buscar puede tardar
+      final j = jsonDecode(await utf8.decoder.bind(res).join()) as Map<String, dynamic>;
+      return res.statusCode == 200 ? j : {'_error': j['error'] ?? 'Error ${res.statusCode}'};
+    } catch (_) {
+      return {'_error': 'No se pudo hablar con ${p.name}'};
+    }
+  }
+
+  /// Limpieza a distancia: borrar lo elegido. Devuelve {freed, deleted, busy} o {_error}.
+  Future<Map<String, dynamic>> remoteCleanRun(Peer p, String token, List<String> ids) async {
+    try {
+      final req = await _open(p, 'POST', '/api/clean/run');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'token': token, 'ids': ids})));
+      final res = await req.close().timeout(const Duration(minutes: 5));
+      final j = jsonDecode(await utf8.decoder.bind(res).join()) as Map<String, dynamic>;
+      return res.statusCode == 200 ? j : {'_error': j['error'] ?? 'Error ${res.statusCode}'};
+    } catch (_) {
+      return {'_error': 'Se cortó la conexión con ${p.name}'};
     }
   }
 

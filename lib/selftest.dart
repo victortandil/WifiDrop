@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 
 import 'device_status.dart';
 import 'main.dart';
@@ -291,6 +292,22 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     if (l == null) return 'no respondió';
     w('       impresoras: ${l.$1.join(', ')}');
     return null;
+  });
+
+  await check('limpieza a distancia: buscar y limpiar', () async {
+    // un temporal viejo de WiFiDrop para que haya algo seguro que borrar
+    final tmp = File('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}viejo_de_prueba.tmp')
+      ..writeAsBytesSync(List.filled(50000, 1));
+    tmp.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+    final j = await client.remoteCleanScan(self);
+    if (j == null || j['_error'] != null) return 'buscar: ${j?['_error']}';
+    final cats = j['cats'] as List;
+    final own = cats.firstWhere((c) => c['id'] == 'own', orElse: () => null);
+    if (own == null || (own['size'] as num) < 50000) return 'no encontró la caché (${own?['size']})';
+    final r = await client.remoteCleanRun(self, '${j['token']}', ['own']);
+    if (r['_error'] != null) return 'limpiar: ${r['_error']}';
+    w('       liberado a distancia: ${r['freed']} bytes, en uso ${r['busy']}');
+    return tmp.existsSync() ? 'el temporal sigue ahí' : null;
   });
 
   await check('estadísticas registradas', () async {

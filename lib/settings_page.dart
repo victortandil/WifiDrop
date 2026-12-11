@@ -278,6 +278,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: appState.autoClip,
                     onChanged: appState.setAutoClip,
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.cleaning_services_rounded, size: 30),
+                    title: const Text('Permitir limpieza a distancia'),
+                    subtitle: Text('Tus equipos emparejados pueden borrar temporales y cachés de este (nunca tus archivos)',
+                        style: TextStyle(color: kMuted)),
+                    value: appState.allowRemoteClean,
+                    onChanged: appState.setAllowRemoteClean,
+                  ),
                   if (Platform.isWindows)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,

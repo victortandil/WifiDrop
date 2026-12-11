@@ -250,6 +250,7 @@ class MainActivity : FlutterActivity() {
                     PhoneBridge.mirrorBusy = false
                     result.success(true)
                 }
+"abi" -> result.success(android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "selftestMode" -> result.success(intent?.getStringExtra("wd_selftest"))
                 "keepScreenOn" -> {
                     if (call.argument<Boolean>("on") == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
