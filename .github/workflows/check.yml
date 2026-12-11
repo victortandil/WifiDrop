@@ -19,6 +19,12 @@ jobs:
           channel: stable
           cache: true
       - run: bash tool/prepare.sh android && flutter pub get
+      - name: Código de pantalla completa de window_manager (diagnóstico)
+        run: |
+          F=$(find ~/.pub-cache -path '*window_manager-0.5*/windows/window_manager.cpp' | head -1)
+          echo "ARCHIVO $F"
+          grep -n "taskbar_\|void WindowManager::SetFullScreen\|MarkFullscreen\|ITaskbarList" "$F" | head -40
+          awk '/void WindowManager::SetFullScreen/,/^}/' "$F" | head -80
       - name: Capturas de pantallas y errores de diseño
         run: |
           mkdir -p test && cp tool/ui_test/*.dart test/
