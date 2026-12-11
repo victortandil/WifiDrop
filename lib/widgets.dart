@@ -180,10 +180,10 @@ class BigAction extends StatelessWidget {
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   color == null ? GradientIcon(icon, size: size) : Icon(icon, size: size, color: color),
                   SizedBox(height: c.maxHeight < 70 ? 2 : 4),
-                  Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: kMuted, fontSize: c.maxHeight < 70 ? 11 : 12)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, maxLines: 1, style: TextStyle(color: kMuted, fontSize: c.maxHeight < 70 ? 11 : 12)),
+                  ),
                 ]),
               );
             }),
