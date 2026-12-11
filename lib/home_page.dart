@@ -1047,10 +1047,12 @@ class _HomePageState extends State<HomePage> {
       );
 
   // ---------- Tamaños de la barra superior (más chicos en pantallas angostas) ----------
-  bool get _narrow => MediaQuery.of(context).size.width < 420;
-  double get _btn => _narrow ? 46 : 56;
-  double get _ico => _narrow ? 24 : 28;
-  double get _gap => _narrow ? 6 : 10;
+  double get _w => MediaQuery.of(context).size.width;
+  bool get _narrow => _w < 420;
+  bool get _tiny => _w < 360; // celulares chicos (320 de ancho): todo más compacto
+  double get _btn => _tiny ? 40 : (_narrow ? 46 : 56);
+  double get _ico => _tiny ? 21 : (_narrow ? 24 : 28);
+  double get _gap => _tiny ? 4 : (_narrow ? 6 : 10);
 
   // ---------- Grupos ----------
   Future<void> _saveGroup() async {
@@ -1528,9 +1530,9 @@ class _HomePageState extends State<HomePage> {
                       child: InkWell(
                         onTap: _rename,
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(6, 6, MediaQuery.of(context).size.width >= 420 ? 16 : 6, 6),
+                          padding: EdgeInsets.fromLTRB(_tiny ? 4 : 6, _tiny ? 4 : 6, _narrow ? (_tiny ? 4 : 6) : 16, _tiny ? 4 : 6),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Avatar(id: appState.me.id, type: appState.me.type, size: 38),
+                            Avatar(id: appState.me.id, type: appState.me.type, size: _tiny ? 32 : 38),
                             if (MediaQuery.of(context).size.width >= 420) const SizedBox(width: 10),
                             if (MediaQuery.of(context).size.width >= 420)
                             Flexible(

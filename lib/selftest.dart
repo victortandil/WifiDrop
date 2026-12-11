@@ -24,7 +24,7 @@ import 'state.dart';
 /// Prueba automática (solo en la compilación): la app se conecta a sí misma como si fuera
 /// un celular emparejado y manda fotos para la presentación. Anota todo en un archivo.
 Future<void> runSelfTest(String mode) async {
-  final log = File('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_selftest.log');
+  final log = File(selfTestLogPath);
   void w(String m) {
     final line = '${DateTime.now().toIso8601String().substring(11, 23)} $m\n';
     log.writeAsStringSync(line, mode: FileMode.append);
@@ -356,3 +356,8 @@ const _miniPdf = """%PDF-1.4
 trailer<</Root 1 0 R>>
 %%EOF
 """;
+
+/// Dónde queda el registro (en Android, en la caché de la app para poder leerlo con adb).
+String get selfTestLogPath => Platform.isAndroid
+    ? '/data/data/com.victortandil.wifidrop/cache/wifidrop_selftest.log'
+    : '${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_selftest.log';

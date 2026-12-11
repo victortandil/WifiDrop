@@ -82,7 +82,7 @@ void main() {
     UsageStats.recordReceived(pc, 1200000000, 120);
   });
 
-  final sizes = {'celular': const Size(360, 780), 'pc': const Size(1280, 800)};
+  final sizes = {'celular': const Size(360, 780), 'chico': const Size(320, 640), 'pc': const Size(1280, 800)};
 
   Future<void> shot(WidgetTester t, String name, Size size, Future<void> Function(NavigatorState nav) open) async {
     t.view.physicalSize = size * 2;

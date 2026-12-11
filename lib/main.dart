@@ -97,7 +97,7 @@ Future<void> main(List<String> args) async {
   }
   if (selfTest != null) {
     setFrameInfo(() => SlideShow.frame.value == null ? 'ninguno' : '${SlideShow.frame.value!.length} bytes');
-    SlideShow.debug = (m) => File('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_selftest.log')
+    SlideShow.debug = (m) => File(selfTestLogPath)
         .writeAsStringSync('${DateTime.now().toIso8601String().substring(11, 23)} [PC] $m\n', mode: FileMode.append);
     runSelfTest(selfTest);
   }
