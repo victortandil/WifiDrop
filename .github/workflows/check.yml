@@ -1,6 +1,9 @@
-name: Pruebas rápidas
+name: Pruebas rapidas
 
 on:
+  push:
+    branches: [main]
+    paths: ['tool/**', 'lib/server_thumbs.dart', '.github/workflows/check.yml']
   workflow_dispatch:
 
 jobs:
