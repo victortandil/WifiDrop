@@ -15,6 +15,9 @@ import 'version.dart';
 import 'widgets.dart';
 
 
+/// Primeros 8 caracteres de una huella (sin fallar si es más corta).
+String _short(String? fp) => (fp ?? '').length <= 8 ? (fp ?? '') : fp!.substring(0, 8);
+
 class SettingsPage extends StatefulWidget {
   final Future<void> Function() onRename;
   const SettingsPage({super.key, required this.onRename});
@@ -396,7 +399,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       leading: Icon(Icons.verified_user_rounded, color: kOk),
                       title: Text(appState.peers[e.key]?.name ?? e.value['name'] ?? 'Dispositivo'),
                       subtitle: Text(
-                          '${appState.peers.containsKey(e.key) ? 'Conectado' : 'Desconectado'} · huella ${(e.value['fp'] ?? '').substring(0, 8)}…',
+                          '${appState.peers.containsKey(e.key) ? 'Conectado' : 'Desconectado'} · huella ${_short(e.value['fp'])}…',
                           style: TextStyle(color: kMuted, fontSize: 12)),
                       trailing: IconButton(
                         tooltip: 'Desemparejar',
@@ -496,7 +499,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _info(Icons.tag_rounded, 'Versión $appVersion'),
                   _info(appState.me.tlsPort > 0 ? Icons.lock_rounded : Icons.lock_open_rounded,
                       appState.me.tlsPort > 0
-                          ? 'Cifrado activo · huella ${Security.fingerprint.substring(0, 8)}…'
+                          ? 'Cifrado activo · huella ${_short(Security.fingerprint)}…'
                           : 'Cifrado no disponible: ${Security.lastError ?? 'motivo desconocido'}'),
                   for (final ip in _ips) _info(Icons.lan_rounded, ip),
                   _info(Icons.devices_rounded, '${appState.peers.length} dispositivos conectados'),

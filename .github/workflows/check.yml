@@ -6,6 +6,9 @@ on:
     paths: ['tool/**', 'lib/server_thumbs.dart', '.github/workflows/check.yml']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   pantallas:
     runs-on: ubuntu-latest
@@ -21,7 +24,10 @@ jobs:
           mkdir -p test && cp tool/ui_test/*.dart test/
           flutter test test/screens_test.dart --update-goldens || true
           ls test/shots || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: capturas
-          path: test/shots/
+      - name: Publicar capturas en la rama "capturas"
+        run: |
+          cd test/shots
+          git init -q -b capturas
+          git config user.name "CI"; git config user.email "ci@example.com"
+          git add -A && git commit -qm "Capturas ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capturas

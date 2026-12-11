@@ -109,7 +109,7 @@ void main() {
     final s = e.value, k = e.key;
     testWidgets('inicio $k', (t) => shot(t, '${k}_1_inicio', s, (_) async {}));
     testWidgets('panel $k', (t) => shot(t, '${k}_2_panel_envio', s, (_) async {
-          await t.tap(find.text('Victor PC').first);
+          await t.tap(find.textContaining('Victor PC').first);
         }));
     testWidgets('chat $k', (t) => shot(t, '${k}_3_chat', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));

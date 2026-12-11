@@ -976,7 +976,8 @@ class AppState extends ChangeNotifier {
   void setOpenChat(String? id) {
     openChat = id;
     if (id != null) chatUnread.remove(id);
-    notifyListeners();
+    // se llama al abrir la pantalla (en plena construcción): avisar después, no durante
+    Future.microtask(notifyListeners);
   }
 
   // ---------- Historial persistente ----------
