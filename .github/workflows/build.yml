@@ -81,6 +81,9 @@ jobs:
       - run: bash tool/prepare.sh windows
         shell: bash
       - run: flutter pub get
+      - name: Prueba de captura de pantalla
+        run: dart run tool/screen_check.dart
+        continue-on-error: true
       - run: flutter build windows --release
       - name: Empaquetar
         shell: pwsh

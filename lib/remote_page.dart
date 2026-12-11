@@ -155,11 +155,25 @@ class _RemotePageState extends State<RemotePage> with SingleTickerProviderStateM
     _flush?.cancel();
     _ws?.close();
     _tabs.dispose();
+    if (_full) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setPreferredOrientations([]);
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_full,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _full) _setFull(false); // atrás: salir de pantalla completa
+      },
+      child: _full && _error == null && !_connecting ? _fullScreen() : _normal(),
+    );
+  }
+
+  Widget _normal() {
     return Scaffold(
         appBar: AppBar(
           title: Text('Controlar ${widget.peer.name}'),
@@ -504,31 +518,84 @@ class _RemotePageState extends State<RemotePage> with SingleTickerProviderStateM
         child: RotatedBox(
           // acostada aprovecha mejor el celular
           quarterTurns: MediaQuery.of(context).orientation == Orientation.portrait ? 1 : 0,
-          child: InteractiveViewer(
-            transformationController: _zoom,
-            maxScale: 5,
-            child: Center(
-              child: GestureDetector(
-                onTapUp: (d) => _tapAt(d.localPosition, 'l'),
-                onLongPressStart: (d) => _tapAt(d.localPosition, 'r'),
-                child: _SizeReporter(
-                  onSize: (s) => _imgSize = s,
-                  child: Image.memory(f, gaplessPlayback: true, fit: BoxFit.contain),
-                ),
-              ),
-            ),
-          ),
+          child: _screenView(f),
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-        child: Text(
-            'Tocá para hacer clic ahí · Mantené para clic derecho · Pellizcá para acercar   (${_fps.toStringAsFixed(1)} imágenes/s)',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: kMuted, fontSize: 12)),
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+        child: Row(children: [
+          Expanded(
+            child: Text('Tocá = clic ahí · Mantené = clic derecho · Pellizcá = zoom  (${_fps.toStringAsFixed(1)} img/s)',
+                style: TextStyle(color: kMuted, fontSize: 12)),
+          ),
+          FilledButton.icon(
+            onPressed: () => _setFull(true),
+            icon: const Icon(Icons.fullscreen_rounded),
+            label: const Text('Pantalla completa'),
+          ),
+        ]),
       ),
     ]);
   }
+
+  Widget _screenView(Uint8List f) => InteractiveViewer(
+        transformationController: _zoom,
+        maxScale: 5,
+        child: Center(
+          child: GestureDetector(
+            onTapUp: (d) => _tapAt(d.localPosition, 'l'),
+            onLongPressStart: (d) => _tapAt(d.localPosition, 'r'),
+            child: _SizeReporter(
+              onSize: (s) => _imgSize = s,
+              child: Image.memory(f, gaplessPlayback: true, fit: BoxFit.contain),
+            ),
+          ),
+        ),
+      );
+
+  // ---------------- Pantalla completa ----------------
+  bool _full = false;
+
+  Future<void> _setFull(bool on) async {
+    setState(() => _full = on);
+    _zoom.value = Matrix4.identity();
+    if (on) {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    } else {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      await SystemChrome.setPreferredOrientations([]);
+    }
+  }
+
+  Widget _fullScreen() {
+    final f = _frame;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(children: [
+        Positioned.fill(child: f == null ? const Center(child: CircularProgressIndicator()) : _screenView(f)),
+        // botones chicos y semitransparentes para no tapar la pantalla
+        Positioned(
+          top: 8,
+          right: 8,
+          child: Row(children: [
+            _floatBtn(Icons.keyboard_rounded, 'Teclado', () async {
+              await _setFull(false);
+              _tabs.index = 1;
+            }),
+            const SizedBox(width: 8),
+            _floatBtn(Icons.fullscreen_exit_rounded, 'Salir', () => _setFull(false)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _floatBtn(IconData icon, String tip, VoidCallback onTap) => Material(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: const CircleBorder(),
+        child: IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, color: Colors.white70)),
+      );
 
   // ---------------- Presentaciones y multimedia ----------------
   Widget _controlsTab() => ListView(padding: const EdgeInsets.all(16), children: [

@@ -34,7 +34,10 @@ class WinScreen {
       Isolate.run(() => _capture(width, quality));
 }
 
-Uint8List? _capture(int targetW, int quality) {
+/// Solo para la prueba de compilación: compara con el método anterior (con transparencia).
+Uint8List? captureForTest(int width, {bool legacyAlpha = false}) => _capture(width, 60, legacyAlpha: legacyAlpha);
+
+Uint8List? _capture(int targetW, int quality, {bool legacyAlpha = false}) {
   final u = DynamicLibrary.open('user32.dll');
   final g = DynamicLibrary.open('gdi32.dll');
   final getDC = u.lookupFunction<IntPtr Function(IntPtr), int Function(int)>('GetDC');
@@ -85,13 +88,20 @@ Uint8List? _capture(int targetW, int quality) {
     bi.setUint16(14, 32, Endian.little); // bits por píxel
     select(mem, old); // GetDIBits pide el bitmap fuera del DC
     if (getBits(mem, bmp, 0, h, buf, info, 0) == 0) return null;
-    final image = img.Image.fromBytes(
-      width: w,
-      height: h,
-      bytes: Uint8List.fromList(buf.asTypedList(w * h * 4)).buffer,
-      numChannels: 4,
-      order: img.ChannelOrder.bgra,
-    );
+    // Windows deja la transparencia en 0: se pasa a RGB puro (si no, el JPEG sale blanco)
+    final src = buf.asTypedList(w * h * 4);
+    if (legacyAlpha) {
+      final old = img.Image.fromBytes(
+          width: w, height: h, bytes: Uint8List.fromList(src).buffer, numChannels: 4, order: img.ChannelOrder.bgra);
+      return Uint8List.fromList(img.encodeJpg(old, quality: quality));
+    }
+    final rgb = Uint8List(w * h * 3);
+    for (var i = 0, j = 0; i < src.length; i += 4, j += 3) {
+      rgb[j] = src[i + 2];
+      rgb[j + 1] = src[i + 1];
+      rgb[j + 2] = src[i];
+    }
+    final image = img.Image.fromBytes(width: w, height: h, bytes: rgb.buffer, numChannels: 3);
     return Uint8List.fromList(img.encodeJpg(image, quality: quality));
   } finally {
     calloc.free(info);
