@@ -45,9 +45,25 @@ class _SlideShowPageState extends State<SlideShowPage> {
     super.initState();
     SlideShow.active.addListener(_onActive);
     SlideShow.debug?.call('pantalla abierta');
-    if (Platform.isWindows) {
-      Notifier.bringToFront();
-      windowManager.setFullScreen(true);
+    if (Platform.isWindows) _enterFull();
+  }
+
+  /// Modo de pantalla completa (prueba de compilación: WIFIDROP_FULLMODE=a|b|c).
+  Future<void> _enterFull() async {
+    await Notifier.bringToFront();
+    final mode = Platform.environment['WIFIDROP_FULLMODE'] ?? 'b';
+    SlideShow.debug?.call('modo pantalla completa: $mode');
+    if (mode == 'a') {
+      await windowManager.setFullScreen(true);
+    } else if (mode == 'b') {
+      // pantalla completa y después un "empujón" de tamaño para que Flutter vuelva a dibujar
+      await windowManager.setFullScreen(true);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final s = await windowManager.getSize();
+      await windowManager.setSize(Size(s.width + 1, s.height));
+      await windowManager.setSize(s);
+    } else {
+      await windowManager.maximize();
     }
   }
 
