@@ -22,16 +22,26 @@ class _RemotePageState extends State<RemotePage> {
   WebSocket? _ws;
   String? _error;
   bool _connecting = true;
-  double _speed = 1.8;
 
   // Movimiento acumulado y enviado ~60 veces por segundo
   double _mx = 0, _my = 0, _sy = 0, _sx = 0;
   Timer? _flush;
 
+  bool _dragging = false; // botón izquierdo apretado (arrastrar / seleccionar)
+  bool _retried = false;
+
   @override
   void initState() {
     super.initState();
     _connect();
+  }
+
+  void _setDrag(bool on) {
+    if (_dragging == on) return;
+    _dragging = on;
+    HapticFeedback.mediumImpact();
+    _send({'t': 'c', 'b': 'l', 'd': on});
+    if (mounted) setState(() {});
   }
 
   Future<void> _connect() async {
@@ -49,8 +59,16 @@ class _RemotePageState extends State<RemotePage> {
       _error = err;
       _connecting = false;
     });
+    if (ws != null) _retried = false;
     ws?.done.then((_) {
-      if (mounted && _ws == ws) setState(() => _error = 'Se cortó la conexión con ${widget.peer.name}');
+      if (!mounted || _ws != ws) return;
+      _dragging = false;
+      if (!_retried) {
+        _retried = true;
+        _connect(); // un corte breve (pantalla, WiFi): reconectar solo
+      } else {
+        setState(() => _error = 'Se cortó la conexión con ${widget.peer.name}');
+      }
     });
     _flush?.cancel();
     _flush = Timer.periodic(const Duration(milliseconds: 16), (_) => _sendPending());
@@ -89,6 +107,8 @@ class _RemotePageState extends State<RemotePage> {
 
   @override
   void dispose() {
+    _holdTimer?.cancel();
+    if (_dragging) _send({'t': 'c', 'b': 'l', 'd': false});
     _flush?.cancel();
     _ws?.close();
     super.dispose();
@@ -101,6 +121,13 @@ class _RemotePageState extends State<RemotePage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text('Controlar ${widget.peer.name}'),
+          actions: [
+            IconButton(
+              tooltip: 'Ajustes del touchpad',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: _settings,
+            ),
+          ],
           bottom: const TabBar(tabs: [
             Tab(icon: Icon(Icons.mouse_rounded), text: 'Mouse'),
             Tab(icon: Icon(Icons.keyboard_rounded), text: 'Teclado'),
@@ -138,67 +165,108 @@ class _RemotePageState extends State<RemotePage> {
   DateTime _downTime = DateTime.now();
   int _maxPointers = 0;
   double _moved = 0;
+  Timer? _holdTimer;
+  bool _holdDrag = false; // el arrastre empezó por mantener presionado
+
+  void _pointerDown(PointerDownEvent e) {
+    if (_pointers.isEmpty) {
+      _downAt = e.position;
+      _downTime = DateTime.now();
+      _maxPointers = 0;
+      _moved = 0;
+      // Mantener el dedo quieto medio segundo = agarrar (arrastrar ventanas, seleccionar)
+      _holdTimer?.cancel();
+      _holdTimer = Timer(const Duration(milliseconds: 450), () {
+        if (_pointers.length == 1 && _moved < 10 && !_dragging) {
+          _holdDrag = true;
+          _setDrag(true);
+        }
+      });
+    } else {
+      _holdTimer?.cancel();
+    }
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length > _maxPointers) _maxPointers = _pointers.length;
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    final last = _pointers[e.pointer];
+    if (last == null) return;
+    final d = e.position - last;
+    _pointers[e.pointer] = e.position;
+    _moved += d.distance;
+    if (_moved > 10) _holdTimer?.cancel();
+    if (_pointers.length >= 2) {
+      // dos dedos: desplazar (se toma un solo dedo para no duplicar)
+      if (e.pointer == _pointers.keys.first) {
+        final k = 4 * appState.remoteScroll * (appState.remoteInvert ? -1 : 1);
+        _sy -= d.dy * k;
+        _sx += d.dx * k;
+      }
+    } else {
+      // aceleración: lento = preciso, rápido = cruza la pantalla
+      final v = d.distance;
+      final accel = v < 2 ? 0.7 : (1 + ((v - 2) / 10).clamp(0.0, 2.2));
+      final f = appState.remoteSpeed * accel;
+      _mx += d.dx * f;
+      _my += d.dy * f;
+    }
+  }
+
+  void _pointerUp(PointerEvent e) {
+    _pointers.remove(e.pointer);
+    if (_pointers.isNotEmpty) return;
+    _holdTimer?.cancel();
+    if (_holdDrag) {
+      _holdDrag = false;
+      _setDrag(false); // al levantar el dedo se suelta lo agarrado
+      return;
+    }
+    if (e is PointerCancelEvent) return;
+    final quick = DateTime.now().difference(_downTime) < const Duration(milliseconds: 280);
+    if (quick && _moved < 12 && (e.position - _downAt).distance < 20) {
+      if (_dragging) {
+        _setDrag(false); // con "Arrastrar" fijo, un toque suelta
+      } else {
+        _click(_maxPointers >= 2 ? 'r' : 'l'); // toque = clic; con dos dedos = clic derecho
+      }
+    }
+  }
 
   Widget _mouseTab() => Column(children: [
         Expanded(
           child: Row(children: [
             Expanded(
               child: Listener(
-                onPointerDown: (e) {
-                  if (_pointers.isEmpty) {
-                    _downAt = e.position;
-                    _downTime = DateTime.now();
-                    _maxPointers = 0;
-                    _moved = 0;
-                  }
-                  _pointers[e.pointer] = e.position;
-                  if (_pointers.length > _maxPointers) _maxPointers = _pointers.length;
-                },
-                onPointerMove: (e) {
-                  final last = _pointers[e.pointer];
-                  if (last == null) return;
-                  final d = e.position - last;
-                  _pointers[e.pointer] = e.position;
-                  _moved += d.distance;
-                  if (_pointers.length >= 2) {
-                    // dos dedos: desplazar (solo cuenta un dedo para no duplicar)
-                    if (e.pointer == _pointers.keys.first) {
-                      _sy -= d.dy * 4;
-                      _sx += d.dx * 4;
-                    }
-                  } else {
-                    // aceleración suave: más rápido el dedo, más lejos llega
-                    final f = _speed * (1 + (d.distance / 12).clamp(0, 2));
-                    _mx += d.dx * f;
-                    _my += d.dy * f;
-                  }
-                },
-                onPointerUp: (e) {
-                  _pointers.remove(e.pointer);
-                  if (_pointers.isNotEmpty) return;
-                  final quick = DateTime.now().difference(_downTime) < const Duration(milliseconds: 280);
-                  if (quick && _moved < 12 && (e.position - _downAt).distance < 20) {
-                    _click(_maxPointers >= 2 ? 'r' : 'l'); // toque = clic; toque con dos dedos = clic derecho
-                  }
-                },
-                onPointerCancel: (e) => _pointers.remove(e.pointer),
-                child: Container(
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerUp,
+                onPointerCancel: _pointerUp,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
                   margin: const EdgeInsets.fromLTRB(12, 12, 6, 6),
                   decoration: BoxDecoration(
                     color: kCard,
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: kMuted.withValues(alpha: 0.25)),
+                    border: Border.all(
+                      color: _dragging ? const Color(0xFF22D3EE) : kMuted.withValues(alpha: 0.25),
+                      width: _dragging ? 3 : 1,
+                    ),
                   ),
                   child: Center(
-                    child: Text('Deslizá para mover\nToque = clic · Dos dedos = desplazar\nToque con dos dedos = clic derecho',
-                        textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+                    child: Text(
+                        _dragging
+                            ? 'Agarrado: mové el dedo para arrastrar\nLevantá el dedo (o tocá) para soltar'
+                            : 'Deslizá para mover · Toque = clic\nDos dedos = desplazar · Toque con dos dedos = clic derecho\nMantené quieto el dedo = agarrar y arrastrar',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: _dragging ? const Color(0xFF22D3EE) : kMuted)),
                   ),
                 ),
               ),
             ),
             // Barra de desplazamiento
             GestureDetector(
-              onVerticalDragUpdate: (d) => _sy -= d.delta.dy * 5,
+              onVerticalDragUpdate: (d) => _sy -= d.delta.dy * 5 * appState.remoteScroll * (appState.remoteInvert ? -1 : 1),
               child: Container(
                 width: 54,
                 margin: const EdgeInsets.fromLTRB(0, 12, 12, 6),
@@ -213,31 +281,71 @@ class _RemotePageState extends State<RemotePage> {
           ]),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
           child: Row(children: [
             Expanded(child: _bigButton('Clic', Icons.touch_app_rounded, () => _click('l'))),
-            const SizedBox(width: 10),
-            Expanded(child: _bigButton('Clic derecho', Icons.more_horiz_rounded, () => _click('r'))),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Row(children: [
-            Icon(Icons.speed_rounded, color: kMuted),
+            const SizedBox(width: 8),
             Expanded(
-              child: Slider(value: _speed, min: 0.6, max: 4, onChanged: (v) => setState(() => _speed = v)),
+              child: _bigButton(_dragging ? 'Soltar' : 'Arrastrar', Icons.pan_tool_rounded, () => _setDrag(!_dragging),
+                  active: _dragging),
             ),
+            const SizedBox(width: 8),
+            Expanded(child: _bigButton('Derecho', Icons.more_horiz_rounded, () => _click('r'))),
           ]),
         ),
       ]);
 
-  Widget _bigButton(String label, IconData icon, VoidCallback onTap) => SizedBox(
+  Future<void> _settings() => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: kCard,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, set) => Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Ajustes del touchpad', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text('Velocidad del puntero', style: TextStyle(color: kMuted)),
+              Slider(
+                value: appState.remoteSpeed,
+                min: 0.5,
+                max: 4,
+                divisions: 14,
+                label: appState.remoteSpeed.toStringAsFixed(1),
+                onChanged: (v) => set(() => appState.setRemoteTouchpad(speed: v)),
+              ),
+              Text('Velocidad del desplazamiento', style: TextStyle(color: kMuted)),
+              Slider(
+                value: appState.remoteScroll,
+                min: 0.3,
+                max: 3,
+                divisions: 9,
+                label: appState.remoteScroll.toStringAsFixed(1),
+                onChanged: (v) => set(() => appState.setRemoteTouchpad(scroll: v)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Invertir desplazamiento'),
+                subtitle: Text('Como en los celulares: la página sigue al dedo', style: TextStyle(color: kMuted)),
+                value: appState.remoteInvert,
+                onChanged: (v) => set(() => appState.setRemoteTouchpad(invert: v)),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _bigButton(String label, IconData icon, VoidCallback onTap, {bool active = false}) => SizedBox(
         height: 64,
         child: FilledButton.tonalIcon(
-          style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            backgroundColor: active ? const Color(0xFF22D3EE) : null,
+            foregroundColor: active ? Colors.black : null,
+          ),
           onPressed: onTap,
           icon: Icon(icon, size: 26),
-          label: Text(label, style: const TextStyle(fontSize: 16)),
+          label: FittedBox(child: Text(label, style: const TextStyle(fontSize: 16))),
         ),
       );
 

@@ -394,6 +394,7 @@ class TransferServer {
         ws.pingInterval = const Duration(seconds: 5);
         final who = state.peers[verifiedId]?.name ?? 'Un celular';
         Notifier.showAlways('🖱️ $who está controlando esta PC', 'Se puede desactivar en Configuración');
+        final held = <String>{}; // botones apretados (para soltarlos si se corta)
         ws.listen((data) {
           if (data is! String) return;
           try {
@@ -402,7 +403,11 @@ class TransferServer {
               case 'm':
                 WinInput.move((m['x'] as num).round(), (m['y'] as num).round());
               case 'c':
-                WinInput.click('${m['b']}', down: m['d'] as bool?);
+                final b = '${m['b']}';
+                final d = m['d'] as bool?;
+                if (d == true) held.add(b);
+                if (d == false) held.remove(b);
+                WinInput.click(b, down: d);
               case 'w':
                 WinInput.scroll((m['y'] as num? ?? 0).round(), dx: (m['x'] as num? ?? 0).round());
               case 'txt':
@@ -411,6 +416,10 @@ class TransferServer {
                 WinInput.key('${m['k']}');
             }
           } catch (_) {}
+        }, onDone: () {
+          for (final b in held) {
+            WinInput.click(b, down: false);
+          }
         });
         return;
       }

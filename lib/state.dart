@@ -521,6 +521,17 @@ class AppState extends ChangeNotifier {
 
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
 
+  // Ajustes del touchpad (celular)
+  double remoteSpeed = 1.8;
+  double remoteScroll = 1.0;
+  bool remoteInvert = false;
+
+  Future<void> setRemoteTouchpad({double? speed, double? scroll, bool? invert}) async {
+    if (speed != null) await _prefs.setDouble('remoteSpeed', remoteSpeed = speed);
+    if (scroll != null) await _prefs.setDouble('remoteScroll', remoteScroll = scroll);
+    if (invert != null) await _prefs.setBool('remoteInvert', remoteInvert = invert);
+  }
+
   Future<void> setAllowRemote(bool v) async {
     allowRemote = v;
     await _prefs.setBool('allowRemote', v);
@@ -749,6 +760,9 @@ class AppState extends ChangeNotifier {
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
+    remoteSpeed = _prefs.getDouble('remoteSpeed') ?? 1.8;
+    remoteScroll = _prefs.getDouble('remoteScroll') ?? 1.0;
+    remoteInvert = _prefs.getBool('remoteInvert') ?? false;
     forwardNotifs = _prefs.getBool('forwardNotifs') ?? false;
     mutedApps = (_prefs.getStringList('mutedApps') ?? []).toSet();
     try {
