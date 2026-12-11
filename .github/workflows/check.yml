@@ -16,9 +16,10 @@ jobs:
           channel: stable
           cache: true
       - run: bash tool/prepare.sh && flutter pub get
-      - name: Miniaturas (compilado)
+      - name: Miniaturas compilado
         run: |
           dart compile exe tool/thumb_check.dart -o /tmp/thumb_check
-          /tmp/thumb_check; echo "salida: $?"
-      - name: Miniaturas (dart run)
-        run: dart run tool/thumb_check.dart; echo "salida: $?"
+          /tmp/thumb_check; echo "salida=$?"
+      - name: Miniaturas dart run
+        run: |
+          dart run tool/thumb_check.dart; echo "salida=$?"
