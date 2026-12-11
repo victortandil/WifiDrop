@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'main.dart';
 import 'state.dart';
+import 'viewer_page.dart';
 import 'widgets.dart';
 
 final _imgExt = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif)$', caseSensitive: false);
@@ -225,6 +226,20 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
           setState(() => sel ? _selected.remove(name) : _selected.add(name));
         } else if (dir) {
           _enter(name);
+        } else if (_imgExt.hasMatch(name)) {
+          // Foto: visor a pantalla completa con las demás fotos de la carpeta
+          final photos = _entries!.where((x) => x['dir'] != true && _imgExt.hasMatch('${x['name']}')).toList();
+          Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => PhotoViewerPage(
+              peer: peer,
+              share: _share!,
+              folder: _rel,
+              photos: photos,
+              initial: photos.indexWhere((x) => x['name'] == name).clamp(0, photos.length - 1),
+            ),
+          ));
+        } else if (isVideoName(name) || isAudioName(name)) {
+          playRemote(context, peer, _share!, _join(name), name);
         } else {
           _download([e]);
         }

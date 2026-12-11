@@ -185,7 +185,10 @@ class TransferServer {
     final n = name.toLowerCase();
     const m = {
       '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
-      '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.pdf': 'application/pdf',
+      '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+      '.mkv': 'video/x-matroska', '.3gp': 'video/3gpp', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
+      '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
+      '.pdf': 'application/pdf', '.heic': 'image/heic',
       '.txt': 'text/plain; charset=utf-8',
     };
     for (final e in m.entries) {
@@ -344,16 +347,36 @@ class TransferServer {
           req.response.add(jpg);
           return await req.response.close();
         }
-        // /api/fetch: descarga del archivo (admite seguir desde un punto con "Range")
+        // /api/fetch: el archivo completo o un tramo ("Range"), para reanudar y para reproducir
         final size = await file.length();
-        final range = RegExp(r'bytes=(\d+)-').firstMatch(req.headers.value('range') ?? '');
-        final start = range == null ? 0 : min(int.parse(range.group(1)!), size);
-        req.response.statusCode = start > 0 ? 206 : 200;
+        final m = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(req.headers.value('range') ?? '');
+        var start = 0, end = size - 1;
+        if (m != null) {
+          if (m.group(1)!.isNotEmpty) start = int.parse(m.group(1)!);
+          if (m.group(2)!.isNotEmpty) end = min(int.parse(m.group(2)!), size - 1);
+          if (m.group(1)!.isEmpty && m.group(2)!.isNotEmpty) {
+            // "bytes=-N": los últimos N bytes
+            start = max(0, size - int.parse(m.group(2)!));
+            end = size - 1;
+          }
+        }
+        if (size == 0) {
+          start = 0;
+          end = -1;
+        }
+        if (start > end + 1 || start > size) {
+          req.response.statusCode = 416;
+          req.response.headers.set('Content-Range', 'bytes */$size');
+          return await req.response.close();
+        }
+        final partial = m != null && size > 0;
+        req.response.statusCode = partial ? 206 : 200;
         req.response.headers
-          ..set('Content-Type', 'application/octet-stream')
-          ..set('Content-Length', '${size - start}');
-        if (start > 0) req.response.headers.set('Content-Range', 'bytes $start-${size - 1}/$size');
-        await req.response.addStream(file.openRead(start));
+          ..set('Content-Type', _mime(target))
+          ..set('Accept-Ranges', 'bytes')
+          ..set('Content-Length', '${end - start + 1}');
+        if (partial) req.response.headers.set('Content-Range', 'bytes $start-$end/$size');
+        if (end >= start) await req.response.addStream(file.openRead(start, end + 1));
         return await req.response.close();
       }
 
@@ -818,6 +841,39 @@ class TransferClient {
       return false;
     } finally {
       state.endTransfer(t);
+    }
+  }
+
+  /// Abre la descarga de un archivo remoto, opcionalmente un tramo ("Range"). Lo usa el reproductor.
+  Future<HttpClientResponse> openRemote(Peer p, String share, String path, {String? range}) async {
+    final req = await _open(p, 'GET', '/api/fetch', {'share': share, 'path': path});
+    if (range != null) req.headers.set('range', range);
+    return req.close();
+  }
+
+  final Map<String, Uint8List> _fullCache = {};
+
+  /// Baja un archivo entero a memoria (para el visor de fotos). Guarda los últimos 6.
+  Future<Uint8List?> fetchBytes(Peer p, String share, String path) async {
+    final k = '${p.id}|$share|$path';
+    final hit = _fullCache[k];
+    if (hit != null) return hit;
+    try {
+      final res = await openRemote(p, share, path).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      final b = BytesBuilder(copy: false);
+      await for (final c in res.timeout(const Duration(seconds: 20))) {
+        b.add(c);
+      }
+      final bytes = b.takeBytes();
+      if (_fullCache.length >= 6) _fullCache.remove(_fullCache.keys.first);
+      _fullCache[k] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
     }
   }
 
