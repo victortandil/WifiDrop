@@ -9,6 +9,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'main.dart';
 import 'notifier.dart';
 import 'emoji_data.dart';
+import 'groups.dart';
+import 'pending.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'voice.dart';
@@ -57,6 +59,8 @@ class _ChatPageState extends State<ChatPage> {
   static const _maxRecordMs = 5 * 60 * 1000;
 
   String get id => widget.peerId;
+  bool get _isGroup => id.startsWith('g:');
+  Map<String, dynamic>? get _group => _isGroup ? Groups.byId(id.substring(2)) : null;
 
   @override
   void initState() {
@@ -88,6 +92,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _deliver(ChatMessage m) async {
     if (m.isVoice) return _deliverVoice(m);
+    if (_isGroup) return _deliverGroup(m);
     appState.setMsgStatus(m, MsgStatus.sending);
     final targets = _targets();
     if (targets.isEmpty) {
@@ -158,10 +163,47 @@ class _ChatPageState extends State<ChatPage> {
     appState.setMsgStatus(m, res.every((r) => r) ? MsgStatus.sent : MsgStatus.failed);
   }
 
+  /// Chat grupal: a cada miembro conectado ahora; a los demás, cuando aparezcan.
+  Future<void> _deliverGroup(ChatMessage m) async {
+    final g = _group;
+    if (g == null) {
+      appState.setMsgStatus(m, MsgStatus.failed);
+      return;
+    }
+    final wire = Groups.wire(g, appState.me.id, appState.me.name);
+    var failed = 0;
+    await Future.wait(Groups.members(g).map((mid) async {
+      final p = appState.peers[mid];
+      if (p != null && await client.sendText(p, m.text, group: wire)) return;
+      // no está o falló: queda pendiente para cuando aparezca
+      final known = Pending.known[mid]?['peer'];
+      final target = p ??
+          (known is Map
+              ? Peer.fromJson(Map<String, dynamic>.from(known), ip: '')
+              : Peer.fromJson({'id': mid, 'name': '${(g['names'] as Map?)?[mid] ?? 'Equipo'}', 'type': 'phone'}, ip: ''));
+      Pending.addText(target, m.text, group: wire);
+      failed++;
+    }));
+    appState.setMsgStatus(m, MsgStatus.sent);
+    if (failed > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('$failed ${failed == 1 ? 'miembro no está conectado: le llega' : 'miembros no están conectados: les llega'} '
+            'cuando aparezca${failed == 1 ? '' : 'n'}', style: TextStyle(color: kText)),
+      ));
+    }
+  }
+
   void _send() {
     final text = _ctrl.text.trim();
     if (text.isEmpty) return;
     _ctrl.clear();
+    if (_isGroup) {
+      final g = _group;
+      _deliverGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', text));
+      if (isDesktopPlatform) _focus.requestFocus();
+      return;
+    }
     _deliver(appState.addOutgoing(id, text));
     if (isDesktopPlatform) _focus.requestFocus();
   }
@@ -295,6 +337,16 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          // en grupos: quién lo mandó
+          if (!m.mine && m.from != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(m.from!,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colorFor(m.from!))),
+              ),
+            ),
           Align(
             alignment: Alignment.centerLeft,
             child: m.isVoice
@@ -434,7 +486,7 @@ class _ChatPageState extends State<ChatPage> {
           onPressed: _toggleEmoji,
           icon: Icon(_showEmoji ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, size: 26),
         ),
-        suffixIcon: widget.onAttach == null
+        suffixIcon: widget.onAttach == null || _isGroup
             ? null
             : IconButton(
                 onPressed: () => widget.onAttach!(id),
@@ -482,7 +534,7 @@ class _ChatPageState extends State<ChatPage> {
         ),
         const SizedBox(width: 8),
         // Sin texto: micrófono para grabar una nota de voz
-        _hasText
+        _hasText || _isGroup
             ? GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: _send)
             : GradientButton(icon: Icons.mic_rounded, size: 54, iconSize: 28, onTap: _startRecording),
       ]),
@@ -494,7 +546,11 @@ class _ChatPageState extends State<ChatPage> {
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) {
-        final online = id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id);
+        final members = _group == null ? const <String>[] : Groups.members(_group!);
+        final onlineCount = members.where(appState.peers.containsKey).length;
+        final online = _isGroup
+            ? onlineCount > 0
+            : (id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id));
         final msgs = appState.chatWith(id);
         return Scaffold(
           backgroundColor: Colors.transparent,
@@ -503,7 +559,14 @@ class _ChatPageState extends State<ChatPage> {
             titleSpacing: 0,
             title: Row(children: [
               Stack(children: [
-                Avatar(id: id, type: appState.chatType(id), size: 40),
+                _isGroup
+                    ? Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: kGradient),
+                        child: const Icon(Icons.groups_rounded, color: Colors.white, size: 24),
+                      )
+                    : Avatar(id: id, type: appState.chatType(id), size: 40),
                 Positioned(
                   right: 0,
                   bottom: 0,
@@ -520,8 +583,13 @@ class _ChatPageState extends State<ChatPage> {
               ]),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(appState.chatName(id),
-                    overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(_isGroup ? '${_group?['name'] ?? appState.chatName(id)}' : appState.chatName(id),
+                      overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                  if (_isGroup)
+                    Text('${members.length + 1} miembros · $onlineCount ${onlineCount == 1 ? 'conectado' : 'conectados'}',
+                        style: TextStyle(fontSize: 12, color: kMuted)),
+                ]),
               ),
             ]),
             actions: [

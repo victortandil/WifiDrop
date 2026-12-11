@@ -1143,24 +1143,51 @@ class _HomePageState extends State<HomePage> {
                   return ActionChip(
                     avatar: const Icon(Icons.groups_rounded, size: 20),
                     label: Text('${g['name']}  $online/${ids.length}'),
-                    onPressed: () {
-                      if (online == 0) {
-                        _toast(Icons.wifi_off_rounded, 'Nadie de "${g['name']}" está conectado ahora', error: true);
-                        return;
-                      }
-                      setState(() {
-                        _selected
-                          ..clear()
-                          ..addAll(ids.where(appState.peers.containsKey));
-                      });
-                      appState.pendingShare != null ? _sendPending('sel') : _openSheet('sel');
-                    },
+                    onPressed: () => _groupSheet(g, ids, online),
                   );
                 }),
               ),
           ],
         ),
       );
+
+  void _groupSheet(Map<String, dynamic> g, List<String> ids, int online) {
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('${g['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          Text('$online de ${ids.length} conectados', style: TextStyle(color: kMuted)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: BigAction(icon: Icons.forum_rounded, label: 'Chat del grupo', onTap: () {
+                Navigator.pop(ctx);
+                _openChat('g:${g['id']}');
+              }),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: BigAction(icon: Icons.send_rounded, label: 'Mandar a todos', onTap: () {
+                Navigator.pop(ctx);
+                if (online == 0) {
+                  _toast(Icons.wifi_off_rounded, 'Nadie de "${g['name']}" está conectado ahora', error: true);
+                  return;
+                }
+                setState(() {
+                  _selected
+                    ..clear()
+                    ..addAll(ids.where(appState.peers.containsKey));
+                });
+                appState.pendingShare != null ? _sendPending('sel') : _openSheet('sel');
+              }),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
 
   // ---------- Programar un envío ----------
   Future<void> _schedule(String targetId) async {
@@ -1626,7 +1653,7 @@ class _HomePageState extends State<HomePage> {
               ),
               if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
               if (_selecting) _selectionBar(),
-              if (!_selecting && Groups.items.isNotEmpty && appState.peers.isNotEmpty) _groupsBar(),
+              if (!_selecting && Groups.items.isNotEmpty) _groupsBar(),
               if (appState.latestVersion != null) _updateBanner(),
               Expanded(
                 child: peers.isEmpty

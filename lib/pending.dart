@@ -99,8 +99,15 @@ class Pending {
     appState.refresh();
   }
 
-  static void addText(Peer to, String text) {
-    items.add({'to': to.id, 'toName': to.name, 'kind': 'text', 'text': text, 'at': DateTime.now().millisecondsSinceEpoch});
+  static void addText(Peer to, String text, {Map<String, dynamic>? group}) {
+    items.add({
+      'to': to.id,
+      'toName': to.name,
+      'kind': 'text',
+      'text': text,
+      if (group != null) 'group': group,
+      'at': DateTime.now().millisecondsSinceEpoch,
+    });
     _remember(to);
     _save();
     appState.refresh();
@@ -129,9 +136,11 @@ class Pending {
         if (!appState.peers.containsKey(p.id)) break; // se volvió a ir
         if (it['kind'] == 'text') {
           final text = '${it['text']}';
-          final ok = await client.sendText(p, text);
+          final group = it['group'] is Map ? Map<String, dynamic>.from(it['group'] as Map) : null;
+          final ok = await client.sendText(p, text, group: group);
           if (!ok) break; // reintenta más tarde (sin llenar el chat de intentos fallidos)
-          appState.setMsgStatus(appState.addOutgoing(p.id, text), MsgStatus.sent); // recién ahora aparece en el chat, como enviado
+          // los mensajes grupales ya están en el chat del grupo; los individuales aparecen recién ahora
+          if (group == null) appState.setMsgStatus(appState.addOutgoing(p.id, text), MsgStatus.sent);
           remove(it);
           sentAny++;
           continue;

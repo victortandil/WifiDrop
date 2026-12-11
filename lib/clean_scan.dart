@@ -35,7 +35,18 @@ Future<LocalScan> scanThisDevice({void Function(String)? status}) async {
   final own = CleanCategory('own', 'Caché de WiFiDrop',
       'Miniaturas, páginas preparadas para imprimir y copias temporales de archivos elegidos para mandar.');
   try {
-    await cleaner.scanDir(own, (await getTemporaryDirectory()).path, olderThan: const Duration(hours: 1));
+    if (Platform.isWindows) {
+      // En Windows la carpeta temporal es la de todo el sistema: solo las carpetas que crea WiFiDrop
+      await for (final e in Directory.systemTemp.list(followLinks: false).handleError((_) {})) {
+        final name = e.path.split(RegExp(r'[\\/]')).last.toLowerCase();
+        if (e is Directory && (name.startsWith('wifidrop') || name.startsWith('wd_'))) {
+          await cleaner.scanDir(own, e.path, olderThan: const Duration(hours: 1));
+        }
+      }
+    } else {
+      // Android: la caché es propia de la app
+      await cleaner.scanDir(own, (await getTemporaryDirectory()).path, olderThan: const Duration(hours: 1));
+    }
   } catch (_) {}
   if (serverThumbDir != null) await cleaner.scanDir(own, serverThumbDir!);
   cats.add(own);

@@ -126,7 +126,10 @@ class Cleaner {
     status?.call('Archivos temporales…');
     final t = CleanCategory('temp', 'Archivos temporales',
         'Los que dejan los programas al instalar o trabajar. Solo los de hace más de un día.');
-    await scanDir(t, temp, olderThan: const Duration(days: 1));
+    // (las carpetas de WiFiDrop van en su propia categoría)
+    await scanDir(t, temp,
+        olderThan: const Duration(days: 1),
+        where: (p) => !RegExp(r'[\\/](wifidrop|wd_)[^\\/]*[\\/]', caseSensitive: false).hasMatch(p));
     out.add(t);
 
     status?.call('Papelera de reciclaje…');

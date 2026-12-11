@@ -29,6 +29,34 @@ class Groups {
     _store.save(() => items);
   }
 
+  static Map<String, dynamic>? byId(String id) => items.where((g) => g['id'] == id).firstOrNull;
+
+  /// Grupo que llegó de otro equipo (chat grupal): crearlo o actualizar sus miembros.
+  static void ensure(String id, String name, List<(String, String)> members) {
+    final data = {
+      'name': name,
+      'members': [for (final (mid, _) in members) mid],
+      'names': {for (final (mid, n) in members) mid: n},
+    };
+    final g = byId(id);
+    if (g == null) {
+      items.add({'id': id, ...data});
+    } else {
+      g.addAll(data);
+    }
+    _store.save(() => items);
+  }
+
+  /// Datos que viajan con cada mensaje grupal (incluye a quien lo manda).
+  static Map<String, dynamic> wire(Map<String, dynamic> g, String myId, String myName) => {
+        'id': g['id'],
+        'name': g['name'],
+        'members': [
+          {'id': myId, 'name': myName},
+          for (final id in members(g)) {'id': id, 'name': '${(g['names'] as Map?)?[id] ?? id}'},
+        ],
+      };
+
   static void rename(Map<String, dynamic> g, String name) {
     g['name'] = name;
     _store.save(() => items);

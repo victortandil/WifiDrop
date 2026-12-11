@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat_page.dart';
 import 'clip_history.dart';
 import 'cleaner_page.dart';
 import 'diagnostics_page.dart';
@@ -249,8 +250,9 @@ class _GroupsPageState extends State<GroupsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Grupos')),
       body: ListView(padding: const EdgeInsets.all(14), children: [
-        Text('Para crear un grupo: en la pantalla principal mantené presionado un dispositivo, '
-            'elegí varios y tocá el botón de guardar grupo. Los grupos aparecen arriba de los dispositivos.',
+        Text('Para crear un grupo: en la pantalla principal tocá "Elegir varios", marcá los dispositivos y tocá '
+            'el botón de guardar grupo. Los grupos aparecen arriba de los dispositivos y tienen su propio chat: '
+            'lo que escribas les llega a todos (y ellos pueden responder a todos).',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 12),
         if (Groups.items.isEmpty)
@@ -273,6 +275,12 @@ class _GroupsPageState extends State<GroupsPage> {
                 style: TextStyle(color: kMuted),
               ),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Chat del grupo',
+                  icon: const Icon(Icons.forum_rounded),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => ChatPage(peerId: 'g:${g['id']}'))),
+                ),
                 IconButton(tooltip: 'Renombrar', icon: const Icon(Icons.edit_rounded), onPressed: () => _rename(g)),
                 IconButton(
                   tooltip: 'Borrar',

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'transfer.dart';
 import 'clip_history.dart';
+import 'groups.dart';
 import 'stats.dart';
 import 'version.dart';
 
@@ -201,7 +202,9 @@ class ChatMessage {
   /// Nota de voz: ruta del audio y duración en milisegundos.
   final String? audio;
   final int? ms;
-  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent, this.audio, this.ms})
+  /// En chats grupales: quién lo mandó.
+  final String? from;
+  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent, this.audio, this.ms, this.from})
       : at = at ?? DateTime.now();
 
   bool get isVoice => audio != null;
@@ -213,11 +216,13 @@ class ChatMessage {
         's': status.index,
         if (audio != null) 'a': audio,
         if (ms != null) 'ms': ms,
+        if (from != null) 'f': from,
       };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         '${j['t']}',
         audio: j['a'] as String?,
         ms: (j['ms'] as num?)?.toInt(),
+        from: j['f'] as String?,
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
         // un mensaje que quedó "enviando" al cerrar la app, se marca como fallido
@@ -524,6 +529,13 @@ class AppState extends ChangeNotifier {
 
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
   bool allowRemoteClean = true; // permitir que un emparejado limpie temporales de este equipo
+  bool closeToTray = true; // Windows: al cerrar la ventana, seguir junto al reloj
+
+  Future<void> setCloseToTray(bool v) async {
+    closeToTray = v;
+    await _prefs.setBool('closeToTray', v);
+    notifyListeners();
+  }
 
   Future<void> setAllowRemoteClean(bool v) async {
     allowRemoteClean = v;
@@ -776,6 +788,7 @@ class AppState extends ChangeNotifier {
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
     allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
+    closeToTray = _prefs.getBool('closeToTray') ?? true;
     remoteSpeed = _prefs.getDouble('remoteSpeed') ?? 1.8;
     remoteScroll = _prefs.getDouble('remoteScroll') ?? 1.0;
     remoteInvert = _prefs.getBool('remoteInvert') ?? false;
@@ -901,8 +914,9 @@ class AppState extends ChangeNotifier {
 
   List<ChatMessage> chatWith(String id) => chats[id] ?? const [];
 
-  String chatName(String id) =>
-      id == 'all' ? 'Todos' : (peers[id]?.name ?? '${chatPeers[id]?['name'] ?? 'Dispositivo'}');
+  String chatName(String id) => id == 'all'
+      ? 'Todos'
+      : (peers[id]?.name ?? '${chatPeers[id]?['name'] ?? (id.startsWith('g:') ? 'Grupo' : 'Dispositivo')}');
 
   DeviceType? chatType(String id) =>
       id == 'all' ? null : (peers[id]?.type ?? parseType(chatPeers[id]?['type']));
@@ -916,6 +930,36 @@ class AppState extends ChangeNotifier {
     final list = chats.putIfAbsent(id, () => []);
     list.add(m);
     if (list.length > _maxPerChat) list.removeRange(0, list.length - _maxPerChat);
+  }
+
+  /// Mensaje de un chat grupal (llega con los datos del grupo: si no lo conocía, se suma).
+  void receiveGroupText(Peer from, String text, Map group) {
+    final gid = '${group['id']}';
+    final key = 'g:$gid';
+    Groups.ensure(gid, '${group['name']}', [
+      for (final m in (group['members'] as List? ?? const []))
+        if ('${(m as Map)['id']}' != me.id) ('${m['id']}', '${m['name']}')
+    ]);
+    chatPeers[key] = {'name': '${group['name']}', 'type': 'group'};
+    _push(key, ChatMessage(text, mine: false, from: from.name));
+    if (openChat != key) {
+      chatUnread[key] = (chatUnread[key] ?? 0) + 1;
+      // aviso con la "dirección" del chat grupal, para que al tocarlo se abra el grupo
+      _textIn.add(Peer.fromJson({'id': key, 'name': '${from.name} · ${group['name']}', 'type': from.type.name}, ip: ''));
+    }
+    _saveChats();
+    notifyListeners();
+  }
+
+  /// Mensaje propio en un chat grupal.
+  ChatMessage addOutgoingGroup(String gid, String name, String text) {
+    final key = 'g:$gid';
+    chatPeers[key] = {'name': name, 'type': 'group'};
+    final m = ChatMessage(text, mine: true, status: MsgStatus.sending);
+    _push(key, m);
+    _saveChats();
+    notifyListeners();
+    return m;
   }
 
   void receiveText(Peer from, String text) {

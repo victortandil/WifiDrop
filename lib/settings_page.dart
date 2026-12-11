@@ -290,6 +290,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (Platform.isWindows)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.push_pin_rounded, size: 30),
+                      title: const Text('Al cerrar, seguir junto al reloj'),
+                      subtitle: Text('La ventana se oculta y WiFiDrop sigue recibiendo. Para salir: clic derecho en el ícono → Salir.',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.closeToTray,
+                      onChanged: appState.setCloseToTray,
+                    ),
+                  if (Platform.isWindows)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       secondary: const Icon(Icons.mouse_rounded, size: 30),
                       title: const Text('Permitir control desde el celular'),
                       subtitle: Text('Tus celulares emparejados pueden usarse como mouse, teclado y control de presentaciones',

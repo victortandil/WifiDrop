@@ -12,6 +12,8 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
 import 'device_status.dart';
+import 'groups.dart';
+import 'update_check.dart';
 import 'main.dart';
 import 'mirror.dart';
 import 'stats.dart';
@@ -45,6 +47,14 @@ Future<void> runSelfTest(String mode) async {
   appState.peers['prueba-celu'] = self;
   final realMe = appState.me;
   w('secure=${self.secure} has(show)=${self.has('show')}');
+  if (mode == 'update') {
+    appState.me = realMe;
+    await UpdateCheck.run(appState);
+    w('buscando actualización: última publicada ${appState.latestVersion ?? '(igual o más vieja que esta)'}');
+    final err = await UpdateCheck.install();
+    w(err == null ? 'ACTUALIZACION: instalador lanzado' : 'ACTUALIZACION FALLA: $err');
+    return;
+  }
   if (mode == 'all') {
     await _all(self, realMe, w);
     return;
@@ -296,18 +306,42 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
 
   await check('limpieza a distancia: buscar y limpiar', () async {
     // un temporal viejo de WiFiDrop para que haya algo seguro que borrar
-    final tmp = File('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}viejo_de_prueba.tmp')
-      ..writeAsBytesSync(List.filled(50000, 1));
+    final base = Platform.isWindows
+        ? (Directory('${Directory.systemTemp.path}\\wifidrop_prueba')..createSync(recursive: true)).path
+        : (await getTemporaryDirectory()).path;
+    final tmp = File('$base${Platform.pathSeparator}viejo_de_prueba.tmp')..writeAsBytesSync(List.filled(50000, 1));
     tmp.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
     final j = await client.remoteCleanScan(self);
     if (j == null || j['_error'] != null) return 'buscar: ${j?['_error']}';
     final cats = j['cats'] as List;
     final own = cats.firstWhere((c) => c['id'] == 'own', orElse: () => null);
     if (own == null || (own['size'] as num) < 50000) return 'no encontró la caché (${own?['size']})';
+    if (Platform.isWindows && (own['size'] as num) > 50 * 1024 * 1024) return 'la caché propia incluye temporales ajenos (${own['size']})';
     final r = await client.remoteCleanRun(self, '${j['token']}', ['own']);
     if (r['_error'] != null) return 'limpiar: ${r['_error']}';
     w('       liberado a distancia: ${r['freed']} bytes, en uso ${r['busy']}');
     return tmp.existsSync() ? 'el temporal sigue ahí' : null;
+  });
+
+  await check('chat grupal: recibir y sumarse al grupo', () async {
+    final wire = {
+      'id': 'grupo-prueba',
+      'name': 'Familia de prueba',
+      'members': [
+        {'id': 'prueba-celu', 'name': 'Celular de prueba'},
+        {'id': realMe.id, 'name': realMe.name},
+        {'id': 'otro', 'name': 'Tablet'},
+      ],
+    };
+    if (!await client.sendText(self, 'Hola grupo', group: wire)) return 'no se envió';
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final msgs = appState.chatWith('g:grupo-prueba');
+    if (msgs.isEmpty || msgs.last.text != 'Hola grupo') return 'no llegó al chat del grupo';
+    final g = Groups.byId('grupo-prueba');
+    if (g == null) return 'no se creó el grupo';
+    final m = Groups.members(g);
+    // (en la prueba "este equipo" se hace pasar por prueba-celu: no debe figurar como miembro de sí mismo)
+    return m.contains('prueba-celu') ? 'se incluyó a sí mismo' : (m.length == 2 ? null : 'miembros: $m');
   });
 
   await check('estadísticas registradas', () async {

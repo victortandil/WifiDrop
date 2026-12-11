@@ -136,6 +136,28 @@ jobs:
           powershell -NoProfile -Command "Start-Process -FilePath 'ms-settings:startupapps'"
           "abrir lista de inicio: código $LASTEXITCODE"
           Start-Sleep 6; Shot "lista_de_inicio"
+          # cerrar la ventana: debe seguir funcionando junto al reloj
+          Remove-Item Env:\WIFIDROP_SELFTEST -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          Start-Sleep 10
+          $null = $p.CloseMainWindow()
+          Start-Sleep 4
+          $p.Refresh()
+          "CERRAR VENTANA -> sigue funcionando: $(-not $p.HasExited) · ventana visible: $($p.MainWindowHandle -ne 0)"
+          Shot "despues_de_cerrar"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          # actualización automática real: descarga de GitHub, instala en silencio y vuelve a abrir
+          Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          $env:WIFIDROP_SELFTEST = "update"
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          Start-Sleep 120
+          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-String "actualizaci|ACTUALIZACION"
+          "INSTALADO: $(Test-Path "$env:ProgramFiles\WiFiDrop\wifidrop.exe")"
+          $inst = Get-Process wifidrop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*Program Files*" }
+          "REABIERTO DESDE LA INSTALACION: $([bool]$inst)"
+          Get-Process wifidrop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Remove-Item Env:\WIFIDROP_SELFTEST -ErrorAction SilentlyContinue
           Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
           $env:WIFIDROP_SELFTEST = "sched"
           $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru

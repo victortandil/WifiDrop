@@ -777,7 +777,12 @@ class TransferServer {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
         if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
-        state.receiveText(_peerFrom(body['from'], req), text);
+        final g = body['group'];
+        if (g is Map) {
+          state.receiveGroupText(_peerFrom(body['from'], req), text, g);
+        } else {
+          state.receiveText(_peerFrom(body['from'], req), text);
+        }
         return await _json(req, 200, {'ok': true});
       }
 
@@ -1506,7 +1511,7 @@ class TransferClient {
     } catch (_) {}
   }
 
-  Future<bool> sendText(Peer p, String text) async {
+  Future<bool> sendText(Peer p, String text, {Map<String, dynamic>? group}) async {
     if (p.web) {
       state.offerWebText(p, text);
       return true;
@@ -1514,8 +1519,8 @@ class TransferClient {
     try {
       final req = await _open(p, 'POST', '/api/text');
       req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text})));
-      final res = await req.close();
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text, if (group != null) 'group': group})));
+      final res = await req.close().timeout(const Duration(seconds: 15));
       await res.drain<void>();
       return res.statusCode == 200;
     } catch (_) {

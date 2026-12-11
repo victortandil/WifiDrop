@@ -23,6 +23,7 @@ import 'single_instance.dart';
 import 'sync.dart';
 import 'state.dart';
 import 'transfer.dart';
+import 'tray.dart';
 import 'update_check.dart';
 import 'widgets.dart';
 
@@ -109,6 +110,7 @@ Future<void> main(List<String> args) async {
   await Scheduled.init();
   appState.refresh();
   UpdateCheck.start(appState);
+  await Tray.instance.init();
 }
 
 class WiFiDropApp extends StatefulWidget {
