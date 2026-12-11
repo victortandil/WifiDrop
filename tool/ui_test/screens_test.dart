@@ -1,0 +1,142 @@
+// Revisión visual: dibuja las pantallas principales en tamaño celular y PC,
+// guarda capturas y junta los errores de diseño (desbordes, textos que no entran, etc.).
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wifidrop/chat_page.dart';
+import 'package:wifidrop/inbox_page.dart';
+import 'package:wifidrop/main.dart';
+import 'package:wifidrop/settings_page.dart';
+import 'package:wifidrop/state.dart';
+import 'package:wifidrop/stats.dart';
+import 'package:wifidrop/stats_page.dart';
+import 'package:wifidrop/sync_page.dart';
+import 'package:wifidrop/transfer.dart';
+
+final problems = <String>[];
+
+Future<void> _font(String family, String path) async {
+  final f = File(path);
+  if (!f.existsSync()) return;
+  final l = FontLoader(family)..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+  await l.load();
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final tmp = Directory.systemTemp.createTempSync('wd_ui');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (c) async => tmp.path);
+    SharedPreferences.setMockInitialValues({'themeMode': 'dark', 'name': 'Mi celular'});
+    final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+    final fonts = '$root/bin/cache/artifacts/material_fonts';
+    await _font('Roboto', '$fonts/Roboto-Regular.ttf');
+    await _font('Roboto', '$fonts/Roboto-Medium.ttf');
+    await _font('Roboto', '$fonts/Roboto-Bold.ttf');
+    await _font('MaterialIcons', '$fonts/MaterialIcons-Regular.otf');
+
+    appState = AppState();
+    await appState.init(DeviceType.phone);
+    client = TransferClient(appState);
+    server = TransferServer(appState);
+    final pc = Peer(
+      id: 'pc1',
+      name: 'Victor PC',
+      type: DeviceType.desktop,
+      ip: '192.168.0.10',
+      port: 53318,
+      version: '2.8.0',
+      caps: const ['text', 'files', 'cancel', 'clip', 'folders', 'hello', 'preview', 'resume', 'voice', 'tls', 'pair',
+        'browse', 'ring', 'notif', 'autoclip', 'remote', 'screen', 'status', 'print', 'talk'],
+      tlsPort: 53320,
+      fp: 'x',
+    );
+    appState.upsertPeer(pc);
+    appState.upsertPeer(Peer(id: 'ph2', name: 'Celular de Ana con nombre largo', type: DeviceType.phone, version: '2.5.0'));
+    appState.upsertPeer(Peer(id: 'tb3', name: 'Tablet', type: DeviceType.tablet, version: '2.8.0'));
+    appState.paired['pc1'] = {'fp': 'x', 'key': 'k', 'name': 'Victor PC'};
+    appState.chats['pc1'] = [
+      ChatMessage('¡Hola! ¿Me pasás las fotos del viaje?', mine: false, at: DateTime.now().subtract(const Duration(days: 1))),
+      ChatMessage('Sí, ahora te las mando 👍', mine: true),
+      ChatMessage('😂🎉', mine: false),
+      ChatMessage('Mirá este link: https://github.com/victortandil/wifidrop/releases y avisame si anda', mine: true),
+    ];
+    appState.addInbox(InboxItem.file(pc, '${tmp.path}/IMG_20260904_181045.jpg', 'IMG_20260904_181045.jpg', 3400000));
+    appState.addInbox(InboxItem.file(pc, '${tmp.path}/Presupuesto final versión 3 corregida.pdf',
+        'Presupuesto final versión 3 corregida.pdf', 820000));
+    appState.addInbox(InboxItem.text(pc, 'Texto de prueba con varias palabras para ver cómo corta'));
+    UsageStats.recordSent(pc, 250000000, 34);
+    UsageStats.recordReceived(pc, 1200000000, 120);
+  });
+
+  final sizes = {'celular': const Size(360, 780), 'pc': const Size(1280, 800)};
+
+  Future<void> shot(WidgetTester t, String name, Size size, Future<void> Function(NavigatorState nav) open) async {
+    t.view.physicalSize = size * 2;
+    t.view.devicePixelRatio = 2;
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) {
+      final msg = d.exceptionAsString().split('\n').where((l) => l.trim().isNotEmpty).take(2).join(' | ');
+      final where = d.informationCollector?.call().map((e) => e.toString()).firstWhere(
+            (s) => s.contains('lib/'),
+            orElse: () => '',
+          );
+      problems.add('[$name] $msg ${where ?? ''}');
+    };
+    try {
+      await t.pumpWidget(const WiFiDropApp());
+      await t.pump(const Duration(milliseconds: 300));
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      await open(nav);
+      await t.pump(const Duration(milliseconds: 800));
+      await t.pump(const Duration(milliseconds: 800));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name.png'));
+    } catch (e) {
+      problems.add('[$name] FALLÓ: ${'$e'.split('\n').first}');
+    } finally {
+      FlutterError.onError = old;
+      // cerrar todo para la próxima captura
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    }
+  }
+
+  for (final e in sizes.entries) {
+    final s = e.value, k = e.key;
+    testWidgets('inicio $k', (t) => shot(t, '${k}_1_inicio', s, (_) async {}));
+    testWidgets('panel $k', (t) => shot(t, '${k}_2_panel_envio', s, (_) async {
+          await t.tap(find.text('Victor PC').first);
+        }));
+    testWidgets('chat $k', (t) => shot(t, '${k}_3_chat', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+        }));
+    testWidgets('emojis $k', (t) => shot(t, '${k}_4_emojis', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+          await t.pump(const Duration(milliseconds: 600));
+          await t.tap(find.byIcon(Icons.emoji_emotions_outlined));
+        }));
+    testWidgets('bandeja $k', (t) => shot(t, '${k}_5_bandeja', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const InboxPage()));
+        }));
+    testWidgets('ajustes $k', (t) => shot(t, '${k}_6_ajustes', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => SettingsPage(onRename: () async {})));
+        }));
+    testWidgets('estadisticas $k', (t) => shot(t, '${k}_7_estadisticas', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const StatsPage()));
+        }));
+    testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
+        }));
+  }
+
+  tearDownAll(() {
+    final f = File('test/shots/problemas.txt')..createSync(recursive: true);
+    f.writeAsStringSync(problems.isEmpty ? 'Sin problemas\n' : '${problems.join('\n')}\n');
+    // ignore: avoid_print
+    print('PROBLEMAS (${problems.length}):\n${problems.join('\n')}');
+  });
+}

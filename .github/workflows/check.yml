@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  pruebas:
+  pantallas:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,10 +16,12 @@ jobs:
           channel: stable
           cache: true
       - run: bash tool/prepare.sh android && flutter pub get
-      - name: Miniaturas compilado
+      - name: Capturas de pantallas y errores de diseño
         run: |
-          dart compile exe tool/thumb_check.dart -o /tmp/thumb_check
-          /tmp/thumb_check; echo "salida=$?"
-      - name: Miniaturas dart run
-        run: |
-          dart run tool/thumb_check.dart; echo "salida=$?"
+          mkdir -p test && cp tool/ui_test/*.dart test/
+          flutter test test/screens_test.dart --update-goldens || true
+          ls test/shots || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: test/shots/

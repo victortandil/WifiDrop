@@ -2,22 +2,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'main.dart';
 import 'notifier.dart';
+import 'emoji_data.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'voice.dart';
 import 'widgets.dart';
 
-const _emojis = [
-  '😀', '😂', '🤣', '😊', '😍', '😘', '😎', '🤔', '😅', '😉', '🤗', '😴',
-  '😢', '😭', '😡', '😱', '🙄', '🥳', '👍', '👎', '👏', '🙏', '💪', '👌',
-  '✌️', '🤝', '🙌', '👀', '❤️', '💔', '🔥', '🎉', '✅', '❌', '⭐', '💯',
-  '⚡', '💡', '📁', '📷', '🎵', '⏰', '📌', '🏠', '🚗', '☕', '🍕', '🎁',
-];
 
 final _urlRe = RegExp(r'https?://[^\s]+');
 
@@ -357,22 +353,68 @@ class _ChatPageState extends State<ChatPage> {
         ),
       );
 
-  Widget _emojiPanel() => Container(
-        height: 230,
-        color: kCard.withValues(alpha: .92),
-        child: GridView.count(
-          crossAxisCount: isDesktopPlatform ? 12 : 8,
-          padding: const EdgeInsets.all(8),
-          children: [
-            for (final e in _emojis)
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _insertEmoji(e),
-                child: Center(child: Text(e, style: const TextStyle(fontSize: 28))),
-              ),
-          ],
-        ),
-      );
+  // ---------- Emojis: categorías + recientes ----------
+  static List<String> _recent = [];
+  static bool _recentLoaded = false;
+
+  Future<void> _loadRecent() async {
+    if (_recentLoaded) return;
+    _recentLoaded = true;
+    final p = await SharedPreferences.getInstance();
+    _recent = p.getStringList('emojiRecientes') ?? [];
+    if (mounted) setState(() {});
+  }
+
+  void _useEmoji(String e) {
+    _insertEmoji(e);
+    _recent = [e, ..._recent.where((x) => x != e)].take(32).toList();
+    SharedPreferences.getInstance().then((p) => p.setStringList('emojiRecientes', _recent));
+  }
+
+  Widget _emojiPanel() {
+    _loadRecent();
+    final cats = [
+      if (_recent.isNotEmpty) EmojiCategory('Recientes', '🕘', ''),
+      ...emojiCategories,
+    ];
+    return Container(
+      height: isDesktopPlatform ? 300 : 290,
+      color: kCard.withValues(alpha: .94),
+      child: DefaultTabController(
+        key: ValueKey(cats.length),
+        length: cats.length,
+        child: Column(children: [
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+            tabs: [
+              for (final c in cats)
+                Tooltip(message: c.name, child: Tab(child: Text(c.icon, style: const TextStyle(fontSize: 24)))),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(children: [
+              for (final c in cats)
+                GridView.builder(
+                  padding: const EdgeInsets.all(6),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: isDesktopPlatform ? 46 : 48),
+                  itemCount: c.name == 'Recientes' ? _recent.length : c.emojis.length,
+                  itemBuilder: (_, i) {
+                    final e = c.name == 'Recientes' ? _recent[i] : c.emojis[i];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _useEmoji(e),
+                      child: Center(child: Text(e, style: const TextStyle(fontSize: 28))),
+                    );
+                  },
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 
   Widget _inputBar() {
     final field = TextField(
