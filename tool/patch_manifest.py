@@ -14,6 +14,8 @@ perms = [
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+    "android.permission.MANAGE_EXTERNAL_STORAGE",
+
     "android.permission.WAKE_LOCK",
     "android.permission.RECORD_AUDIO",
     "android.permission.READ_MEDIA_IMAGES",
@@ -123,6 +125,17 @@ if "MirrorService" not in xml:
     service += mirror
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
+
+# Permisos "especiales" (el usuario los da a mano en Ajustes): se marcan para que el análisis no los rechace
+if 'xmlns:tools=' not in xml:
+    xml = xml.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"',
+                      '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"', 1)
+special = ""
+for p in ["android.permission.PACKAGE_USAGE_STATS", "android.permission.QUERY_ALL_PACKAGES"]:
+    if p not in xml:
+        special += f'    <uses-permission android:name="{p}" tools:ignore="ProtectedPermissions,QueryAllPackagesPermission"/>\n'
+if special:
+    xml = xml.replace("<application", special + "    <application", 1)
 
 open(path, "w", encoding="utf-8").write(xml)
 print("manifest OK")

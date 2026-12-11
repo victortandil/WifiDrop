@@ -250,6 +250,48 @@ class MainActivity : FlutterActivity() {
                     PhoneBridge.mirrorBusy = false
                     result.success(true)
                 }
+                "cleanerStatus" -> {
+                    result.success(mapOf(
+                        "allFiles" to CleanerNative.hasAllFiles(applicationContext),
+                        "usage" to CleanerNative.hasUsage(applicationContext),
+                        "root" to android.os.Environment.getExternalStorageDirectory().path,
+                        "sdk" to android.os.Build.VERSION.SDK_INT
+                    ))
+                }
+                "requestAllFiles" -> {
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                android.net.Uri.parse("package:$packageName")))
+                        } else {
+                            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                android.Manifest.permission.READ_EXTERNAL_STORAGE), 7312)
+                        }
+                    } catch (e: Exception) { }
+                    result.success(true)
+                }
+                "requestUsage" -> {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (e: Exception) { }
+                    result.success(true)
+                }
+                "appCaches" -> CleanerNative.appCaches(applicationContext) { result.success(it) }
+                "openAppDetails" -> {
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + (call.argument<String>("pkg") ?: packageName))))
+                    } catch (e: Exception) { }
+                    result.success(true)
+                }
+                "openStorageManager" -> {
+                    try {
+                        val i = if (android.os.Build.VERSION.SDK_INT >= 25) Intent(android.os.storage.StorageManager.ACTION_MANAGE_STORAGE)
+                                else Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+                        startActivity(i)
+                    } catch (e: Exception) {
+                        try { startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } catch (e2: Exception) { }
+                    }
+                    result.success(true)
+                }
                 "minimize" -> {
                     moveTaskToBack(true)
                     result.success(true)

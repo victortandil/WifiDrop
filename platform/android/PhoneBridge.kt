@@ -298,3 +298,49 @@ object PcmOut {
         try { t.release() } catch (e: Exception) { }
     }
 }
+
+/** Limpieza: permisos y cuánto ocupa la caché de cada app (Android no deja borrarla desde otra app). */
+object CleanerNative {
+    private val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun hasAllFiles(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager()
+        else ctx.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    fun hasUsage(ctx: Context): Boolean {
+        val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        @Suppress("DEPRECATION")
+        val mode = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName)
+        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    /** Apps instaladas con su caché, de mayor a menor (necesita "Acceso a uso"). */
+    fun appCaches(ctx: Context, done: (List<Map<String, Any>>?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 26 || !hasUsage(ctx)) { done(null); return }
+        pool.execute {
+            val out = mutableListOf<Map<String, Any>>()
+            try {
+                val ssm = ctx.getSystemService(Context.STORAGE_STATS_SERVICE) as android.app.usage.StorageStatsManager
+                val pm = ctx.packageManager
+                val user = android.os.Process.myUserHandle()
+                @Suppress("DEPRECATION")
+                for (app in pm.getInstalledApplications(0)) {
+                    try {
+                        val st = ssm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, app.packageName, user)
+                        if (st.cacheBytes < 1_000_000) continue // menos de 1 MB: no vale la pena
+                        out.add(mapOf(
+                            "pkg" to app.packageName,
+                            "name" to pm.getApplicationLabel(app).toString(),
+                            "cache" to st.cacheBytes,
+                            "data" to st.dataBytes,
+                            "app" to st.appBytes
+                        ))
+                    } catch (e: Exception) { }
+                }
+            } catch (e: Exception) { }
+            out.sortByDescending { it["cache"] as Long }
+            main.post { done(out) }
+        }
+    }
+}

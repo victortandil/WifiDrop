@@ -43,6 +43,8 @@ jobs:
           grep -q '^FIN' /tmp/thumbs.txt || { echo 'La prueba no terminó (algo quedó esperando)'; exit 1; }
       - name: Prueba de la lógica de sincronización
         run: dart run tool/sync_check.dart
+      - name: Prueba de limpieza
+        run: dart run tool/cleaner_check.dart
       - name: Prueba del armado de eventos de mouse/teclado
         run: dart run tool/input_check.dart
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
@@ -86,6 +88,9 @@ jobs:
         continue-on-error: true
       - name: Prueba de impresión
         run: dart run tool/print_check.dart
+        continue-on-error: true
+      - name: Prueba de limpieza (Windows)
+        run: dart run tool/cleaner_check.dart
         continue-on-error: true
       - run: flutter build windows --release
       - name: Empaquetar

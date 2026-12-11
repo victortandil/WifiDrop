@@ -18,6 +18,7 @@ import 'package:wifidrop/sync_page.dart';
 import 'package:wifidrop/transfer.dart';
 import 'package:wifidrop/walkie_page.dart';
 import 'package:wifidrop/tools_page.dart';
+import 'package:wifidrop/cleaner_page.dart';
 import 'package:wifidrop/diagnostics_page.dart';
 import 'package:wifidrop/slideshow.dart';
 import 'package:wifidrop/duplicates_page.dart';
@@ -157,6 +158,10 @@ void main() {
     testWidgets('presentacion $k', (t) => shot(t, '${k}_14_presentacion_pc', s, (nav) async {
           SlideShow.begin('Celular de Ana');
           nav.push(MaterialPageRoute(builder: (_) => const SlideShowPage()));
+        }));
+    testWidgets('limpieza $k', (t) => shot(t, '${k}_15_limpieza', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const CleanerPage()));
+          await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
         }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
