@@ -40,15 +40,16 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
-            adb shell am start -n com.victortandil.wifidrop/.MainActivity --es wd_selftest all
-            sleep 120
             mkdir -p salida
-            adb exec-out screencap -p > salida/android_final.png
-            adb exec-out run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log > salida/registro.txt || true
+            adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
+            adb logcat -c
+            adb shell am start -n com.victortandil.wifidrop/.MainActivity --es wd_selftest all
+            for i in $(seq 1 30); do sleep 5; echo "--- $((i*5)) s"; adb shell run-as com.victortandil.wifidrop tail -n 2 cache/wifidrop_selftest.log || echo "EMULADOR NO RESPONDE"; adb shell run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log 2>/dev/null | grep -q RESUMEN && break; done
+            adb exec-out screencap -p > salida/android_final.png || true
+            adb shell run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log > salida/registro.txt || true
             echo "----- REGISTRO ANDROID -----"; cat salida/registro.txt
-            adb logcat -d -s flutter AndroidRuntime:E | tail -60 > salida/logcat.txt || true
-            cat salida/logcat.txt
+            adb logcat -d > salida/logcat_completo.txt || true
+            grep -E " E |FATAL|AndroidRuntime|flutter" salida/logcat_completo.txt | tail -80 || true
       - name: Publicar resultados en la rama "capturas-android"
         if: always()
         run: |
