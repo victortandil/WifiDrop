@@ -9,7 +9,9 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'thumbs.dart';
 
 import 'net_util.dart';
+import 'notifier.dart';
 import 'phone_link.dart';
+import 'win_input.dart';
 import 'security.dart';
 import 'state.dart';
 
@@ -381,6 +383,36 @@ class TransferServer {
         if (partial) req.response.headers.set('Content-Range', 'bytes $start-$end/$size');
         if (end >= start) await req.response.addStream(file.openRead(start, end + 1));
         return await req.response.close();
+      }
+
+      // ----- Control de la PC desde el celular (WebSocket cifrado, solo emparejados) -----
+      if (path == '/api/remote') {
+        if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!state.allowRemote || !WinInput.available) return await _json(req, 403, {'error': 'disabled'});
+        if (!WebSocketTransformer.isUpgradeRequest(req)) return await _json(req, 400, {'error': 'ws'});
+        final ws = await WebSocketTransformer.upgrade(req);
+        ws.pingInterval = const Duration(seconds: 5);
+        final who = state.peers[verifiedId]?.name ?? 'Un celular';
+        Notifier.showAlways('🖱️ $who está controlando esta PC', 'Se puede desactivar en Configuración');
+        ws.listen((data) {
+          if (data is! String) return;
+          try {
+            final m = jsonDecode(data) as Map<String, dynamic>;
+            switch (m['t']) {
+              case 'm':
+                WinInput.move((m['x'] as num).round(), (m['y'] as num).round());
+              case 'c':
+                WinInput.click('${m['b']}', down: m['d'] as bool?);
+              case 'w':
+                WinInput.scroll((m['y'] as num? ?? 0).round(), dx: (m['x'] as num? ?? 0).round());
+              case 'txt':
+                WinInput.type('${m['s']}');
+              case 'k':
+                WinInput.key('${m['k']}');
+            }
+          } catch (_) {}
+        });
+        return;
       }
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
@@ -1208,6 +1240,24 @@ class TransferClient {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Conexión para controlar la PC. Devuelve null y un motivo si no se pudo.
+  Future<(WebSocket?, String?)> remoteControl(Peer p) async {
+    if (!p.secure) return (null, 'Hace falta que los dos equipos estén cifrados y emparejados');
+    final key = state.pairedKey(p.id);
+    if (key.isEmpty) return (null, 'Primero emparejá este celular con la PC');
+    try {
+      final ws = await WebSocket.connect(
+        'wss://${p.ip}:${p.tlsPort}/api/remote',
+        headers: {'x-wd-auth': Security.authHeader(state.me.id, key, 'GET', '/api/remote')},
+        customClient: _https,
+      ).timeout(const Duration(seconds: 8));
+      ws.pingInterval = const Duration(seconds: 5);
+      return (ws, null);
+    } catch (_) {
+      return (null, 'La PC no lo permite: en la PC abrí Configuración y activá "Permitir control desde el celular"');
     }
   }
 

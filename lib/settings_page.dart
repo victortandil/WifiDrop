@@ -271,6 +271,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: appState.autoClip,
                     onChanged: appState.setAutoClip,
                   ),
+                  if (Platform.isWindows)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.mouse_rounded, size: 30),
+                      title: const Text('Permitir control desde el celular'),
+                      subtitle: Text('Tus celulares emparejados pueden usarse como mouse, teclado y control de presentaciones',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.allowRemote,
+                      onChanged: appState.setAllowRemote,
+                    ),
                   if (Platform.isAndroid) ...[
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,

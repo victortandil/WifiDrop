@@ -18,6 +18,7 @@ import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
+import 'remote_page.dart';
 import 'settings_page.dart';
 import 'state.dart';
 import 'transfer.dart';
@@ -663,6 +664,17 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(ctx);
                 appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
               },
+        onRemote: !isAll &&
+                Platform.isAndroid &&
+                peer!.has('remote') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => RemotePage(peer: peer)));
+              }
+            : null,
         onRing: !isAll &&
                 peer!.has('ring') &&
                 peer.type != DeviceType.desktop &&
@@ -1113,6 +1125,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onCapture;
   final VoidCallback? onBrowse;
   final VoidCallback? onRing;
+  final VoidCallback? onRemote;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1124,6 +1137,7 @@ class _SendSheet extends StatelessWidget {
     this.onCapture,
     this.onBrowse,
     this.onRing,
+    this.onRemote,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1176,7 +1190,8 @@ class _SendSheet extends StatelessWidget {
                   (onFolder == null ? 0 : 1) +
                   (onCapture == null ? 0 : 1) +
                   (onBrowse == null ? 0 : 1) +
-                  (onRing == null ? 0 : 1);
+                  (onRing == null ? 0 : 1) +
+                  (onRemote == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1196,6 +1211,7 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
+              if (onRemote != null) BigAction(icon: Icons.mouse_rounded, label: 'Controlar', onTap: onRemote!),
               if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
             ],
           ),

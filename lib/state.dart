@@ -519,6 +519,14 @@ class AppState extends ChangeNotifier {
   Set<String> mutedApps = {}; // apps cuyas notificaciones no se reenvían
   Map<String, String> seenNotifApps = {}; // paquete → nombre (para elegir cuáles silenciar)
 
+  bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
+
+  Future<void> setAllowRemote(bool v) async {
+    allowRemote = v;
+    await _prefs.setBool('allowRemote', v);
+    notifyListeners();
+  }
+
   Future<void> setAutoClip(bool v) async {
     autoClip = v;
     await _prefs.setBool('autoClip', v);
@@ -740,6 +748,7 @@ class AppState extends ChangeNotifier {
     captureTarget = _prefs.getString('captureTarget');
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     autoClip = _prefs.getBool('autoClip') ?? false;
+    allowRemote = _prefs.getBool('allowRemote') ?? false;
     forwardNotifs = _prefs.getBool('forwardNotifs') ?? false;
     mutedApps = (_prefs.getStringList('mutedApps') ?? []).toSet();
     try {
