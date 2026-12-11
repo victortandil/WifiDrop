@@ -1,10 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:math';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
+import 'device_status.dart';
 import 'main.dart';
+import 'mirror.dart';
+import 'stats.dart';
+import 'transfer.dart';
+import 'win_screen.dart';
 import 'pending.dart';
 import 'schedule.dart';
 import 'security.dart';
@@ -33,6 +44,10 @@ Future<void> runSelfTest(String mode) async {
   appState.peers['prueba-celu'] = self;
   final realMe = appState.me;
   w('secure=${self.secure} has(show)=${self.has('show')}');
+  if (mode == 'all') {
+    await _all(self, realMe, w);
+    return;
+  }
   if (mode == 'sched') {
     Scheduled.debug = (m) => w('[programado] $m');
     final at = DateTime.now().add(const Duration(seconds: 25));
@@ -78,3 +93,225 @@ Future<void> runSelfTest(String mode) async {
 
 String Function() _frameInfo = () => '?';
 void setFrameInfo(String Function() f) => _frameInfo = f;
+
+
+/// Prueba integral: casi todas las funciones contra la propia app, como si fuera un celular emparejado.
+Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
+  var ok = 0, bad = 0;
+  final dir = Directory.systemTemp.createTempSync('wd_prueba');
+  Future<void> check(String name, Future<String?> Function() f) async {
+    appState.peers['prueba-celu'] = self; // el descubrimiento lo borra si no se anuncia
+    appState.me = Peer.fromJson({...realMe.toJson(), 'id': 'prueba-celu'}, ip: realMe.ip);
+    try {
+      final err = await f().timeout(const Duration(seconds: 45));
+      if (err == null) {
+        ok++;
+        w('OK     $name');
+      } else {
+        bad++;
+        w('FALLA  $name: $err');
+      }
+    } catch (e) {
+      bad++;
+      w('FALLA  $name: excepción $e');
+    }
+  }
+
+  appState.autoAccept = true;
+  appState.allowRemote = true;
+
+  await check('responde (ping)', () async => await client.pingMs(self) == null ? 'sin respuesta' : null);
+
+  await check('mensaje de texto', () async {
+    if (!await client.sendText(self, 'Hola desde la prueba ñ 👍')) return 'no se envió';
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    return appState.chatWith('prueba-celu').any((m) => m.text.contains('Hola desde la prueba')) ? null : 'no llegó al chat';
+  });
+
+  await check('enviar archivos (3, con ñ y 6 MB)', () async {
+    final rnd = Random(7);
+    final files = <OutFile>[];
+    for (final (name, size) in [('nota ñandú.txt', 2000), ('grande de prueba.bin', 6 * 1024 * 1024), ('foto.jpg', 300000)]) {
+      final f = File('${dir.path}${Platform.pathSeparator}$name')
+        ..writeAsBytesSync(List.generate(size, (_) => rnd.nextInt(256)));
+      files.add(OutFile(f.path, name, size));
+    }
+    final r = await client.sendFiles(self, files);
+    if (r != SendResult.ok) return 'resultado ${r.name}';
+    for (final f in files) {
+      final got = File('${appState.saveDir.path}${Platform.pathSeparator}${f.name}');
+      if (!got.existsSync()) return 'no está ${f.name}';
+      if (sha1.convert(got.readAsBytesSync()) != sha1.convert(File(f.path).readAsBytesSync())) return '${f.name} llegó distinto';
+    }
+    return null;
+  });
+
+  await check('portapapeles automático', () async {
+    appState.autoClip = true;
+    if (!await client.sendClipboard(self, 'texto copiado de prueba', auto: true)) return 'no se envió';
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final c = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    return c == 'texto copiado de prueba' ? null : 'portapapeles: $c';
+  });
+
+  // carpeta compartida con fotos, subcarpeta y permiso de escritura
+  final share = Directory('${dir.path}${Platform.pathSeparator}compartida')..createSync();
+  for (var i = 0; i < 3; i++) {
+    final im = img.Image(width: 800, height: 600);
+    img.fill(im, color: img.ColorRgb8(50 * i, 120, 200));
+    File('${share.path}${Platform.pathSeparator}foto $i.jpg').writeAsBytesSync(img.encodeJpg(im));
+  }
+  Directory('${share.path}${Platform.pathSeparator}sub').createSync();
+  File('${share.path}${Platform.pathSeparator}sub${Platform.pathSeparator}doc.txt').writeAsStringSync('hola');
+  await appState.addShare(share.path, name: 'Prueba');
+  final shareId = appState.shares.firstWhere((s) => s['path'] == share.path)['id']!;
+  await appState.setShareWritable(shareId, true);
+
+  await check('ver carpetas compartidas', () async {
+    final l = await client.listShares(self);
+    return l != null && l.any((s) => s['id'] == shareId) ? null : 'no aparece la carpeta';
+  });
+  await check('explorar carpeta remota', () async {
+    final l = await client.browse(self, shareId, '');
+    return l != null && l.length == 4 ? null : 'esperaba 4 elementos, hay ${l?.length}';
+  });
+  await check('miniatura remota', () async {
+    final t = await client.remoteThumb(self, shareId, 'foto 1.jpg');
+    return t != null && t.length > 500 ? null : 'sin miniatura';
+  });
+  await check('leer parte de un archivo (para reproducir)', () async {
+    final res = await client.openRemote(self, shareId, 'foto 0.jpg', range: 'bytes=0-99');
+    final b = await res.fold<List<int>>([], (a, c) => a..addAll(c));
+    return res.statusCode == 206 && b.length == 100 ? null : 'código ${res.statusCode}, ${b.length} bytes';
+  });
+  await check('listar todo (galería/sincronizar)', () async {
+    final t = await client.listRemoteTree(self, shareId, '');
+    return t != null && t.length == 4 ? null : 'esperaba 4 archivos, hay ${t?.length}';
+  });
+  await check('administrar remoto: crear, subir, renombrar, borrar', () async {
+    var e = await client.remoteOp(self, 'mkdir', shareId, 'nueva');
+    if (e != null) return 'crear carpeta: $e';
+    final src = File('${dir.path}${Platform.pathSeparator}subir.txt')..writeAsStringSync('contenido');
+    e = await client.remoteUpload(self, shareId, 'nueva', OutFile(src.path, 'subir.txt', src.lengthSync()));
+    if (e != null) return 'subir: $e';
+    final up = File('${share.path}${Platform.pathSeparator}nueva${Platform.pathSeparator}subir.txt');
+    if (!up.existsSync()) return 'no quedó el archivo subido';
+    e = await client.remoteOp(self, 'rename', shareId, 'nueva/subir.txt', {'name': 'renombrado.txt'});
+    if (e != null) return 'renombrar: $e';
+    e = await client.remoteOp(self, 'delete', shareId, 'nueva/renombrado.txt');
+    if (e != null) return 'borrar: $e';
+    return File('${share.path}${Platform.pathSeparator}nueva${Platform.pathSeparator}renombrado.txt').existsSync()
+        ? 'no se borró'
+        : null;
+  });
+
+  await check('batería del celular en la PC', () async {
+    await client.sendStatus(self, {'level': 77, 'charging': true, 'free': 5000000000, 'total': 64000000000});
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return DeviceStatus.of('prueba-celu')?['level'] == 77 ? null : 'no se registró';
+  });
+
+  await check('medir velocidad', () async {
+    final v = await client.speedTest(self, mb: 5);
+    if (v == null || v <= 0) return 'no se pudo medir';
+    w('       velocidad local: ${v.toStringAsFixed(0)} Mbit/s');
+    return null;
+  });
+
+  await check('control remoto: mover el puntero', () async {
+    final (ws, err) = await client.remoteControl(self);
+    if (ws == null) return err;
+    ws.add(jsonEncode({'t': 'at', 'x': 0.25, 'y': 0.5}));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final (sw, sh) = WinScreen.size();
+    final (cx, cy) = _cursor();
+    // pedir una imagen de la pantalla
+    final frame = Completer<List<int>>();
+    ws.listen((d) {
+      if (d is List<int> && !frame.isCompleted) frame.complete(d);
+    });
+    ws.add(jsonEncode({'t': 'scr', 'w': 800}));
+    final jpg = await frame.future.timeout(const Duration(seconds: 15));
+    await ws.close();
+    if ((cx - sw * 0.25).abs() > 3 || (cy - sh * 0.5).abs() > 3) return 'puntero en $cx,$cy (pantalla ${sw}x$sh)';
+    final im = img.decodeJpg(Uint8List.fromList(jpg));
+    if (im == null) return 'la imagen de la pantalla no se pudo leer';
+    var white = 0;
+    for (final p in im) {
+      if (p.r > 250 && p.g > 250 && p.b > 250) white++;
+    }
+    return white > im.width * im.height * 0.95 ? 'la imagen de la pantalla salió en blanco' : null;
+  });
+
+  await check('walkie-talkie (1 s de voz)', () async {
+    final ws = await client.talk(self);
+    if (ws == null) return 'no conectó';
+    ws.add(jsonEncode({'t': 'start', 'rate': 16000}));
+    final pcm = ByteData(32000);
+    for (var i = 0; i < 16000; i++) {
+      pcm.setInt16(i * 2, (sin(i * 2 * pi * 440 / 16000) * 8000).round(), Endian.little);
+    }
+    final bytes = pcm.buffer.asUint8List();
+    for (var o = 0; o < bytes.length; o += 3200) {
+      ws.add(bytes.sublist(o, min(o + 3200, bytes.length)));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    ws.add(jsonEncode({'t': 'stop'}));
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await ws.close();
+    return null;
+  });
+
+  await check('espejo del celular (recibir en la PC)', () async {
+    final ws = await client.mirror(self);
+    if (ws == null) return 'no conectó';
+    final im = img.Image(width: 360, height: 780);
+    img.fill(im, color: img.ColorRgb8(30, 200, 120));
+    final got = Completer<void>();
+    ws.listen((_) {
+      if (!got.isCompleted) got.complete();
+    });
+    ws.add(Uint8List.fromList(img.encodeJpg(im)));
+    await got.future.timeout(const Duration(seconds: 10));
+    final f = Mirror.frame.value;
+    await ws.close();
+    return f != null && f.isNotEmpty ? null : 'la PC no guardó la imagen';
+  });
+
+  await check('abrir en la PC: un programa NO se ejecuta', () async {
+    final bat = File('${dir.path}${Platform.pathSeparator}peligro.bat')..writeAsStringSync('echo hola > "%TEMP%\\wd_ejecutado.txt"');
+    final r = await client.openFileOn(self, bat.path, 'peligro.bat');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (File('${Directory.systemTemp.path}\\wd_ejecutado.txt').existsSync()) return '¡SE EJECUTÓ!';
+    return r != null && r.contains('no se abrió') ? null : 'respuesta inesperada: $r';
+  });
+
+  await check('impresoras de la PC', () async {
+    final l = await client.printers(self);
+    if (l == null) return 'no respondió';
+    w('       impresoras: ${l.$1.join(', ')}');
+    return null;
+  });
+
+  await check('estadísticas registradas', () async {
+    final t = UsageStats.totals(null);
+    return t['sb']! > 0 && t['rb']! > 0 ? null : 'enviado ${t['sb']} recibido ${t['rb']}';
+  });
+
+  w('RESUMEN: $ok bien, $bad con fallas');
+  appState.me = realMe;
+  try {
+    dir.deleteSync(recursive: true);
+  } catch (_) {}
+}
+
+(int, int) _cursor() {
+  final p = calloc<Int32>(2);
+  try {
+    DynamicLibrary.open('user32.dll')
+        .lookupFunction<Int32 Function(Pointer<Int32>), int Function(Pointer<Int32>)>('GetCursorPos')(p);
+    return (p[0], p[1]);
+  } finally {
+    calloc.free(p);
+  }
+}

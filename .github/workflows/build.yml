@@ -124,6 +124,19 @@ jobs:
             Start-Sleep 3
           }
           Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          $env:WIFIDROP_SELFTEST = "all"
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 5; if (Select-String -Path "$env:TEMP\wifidrop_selftest.log" -Pattern "RESUMEN" -Quiet -ErrorAction SilentlyContinue) { break } }
+          Shot "integral_final"
+          "----- PRUEBA INTEGRAL (proceso vivo: $(-not $p.HasExited)) -----"
+          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-String "OK |FALLA|RESUMEN|       "
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          # botón "Elegir cuáles arrancan": abrir la lista de inicio de Windows
+          powershell -NoProfile -Command "Start-Process -FilePath 'ms-settings:startupapps'"
+          "abrir lista de inicio: código $LASTEXITCODE"
+          Start-Sleep 6; Shot "lista_de_inicio"
+          Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
           $env:WIFIDROP_SELFTEST = "sched"
           $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
           Start-Sleep 75

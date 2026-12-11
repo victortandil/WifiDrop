@@ -9,6 +9,7 @@ import 'main.dart';
 import 'pending.dart';
 import 'schedule.dart';
 import 'server_thumbs.dart';
+import 'sys_open.dart';
 import 'widgets.dart';
 
 /// Limpieza: libera espacio de forma segura y explica qué sirve (y qué no) para la velocidad.
@@ -151,6 +152,9 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
     );
     _scan();
   }
+
+  void _msg(String t) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(t, style: TextStyle(color: kText))));
 
   @override
   Widget build(BuildContext context) {
@@ -379,12 +383,16 @@ class _CleanerPageState extends State<CleanerPage> with WidgetsBindingObserver {
           const SizedBox(height: 10),
           Wrap(spacing: 10, runSpacing: 8, children: [
             FilledButton.icon(
-              onPressed: () => Process.start('taskmgr', ['/0', '/startup']),
+              onPressed: () async {
+                if (!await openStartupApps() && mounted) _msg('No se pudo abrir la lista de inicio de Windows');
+              },
               icon: const Icon(Icons.tune_rounded),
               label: const Text('Elegir cuáles arrancan'),
             ),
             OutlinedButton.icon(
-              onPressed: () => Process.start('cleanmgr', []),
+              onPressed: () async {
+                if (!await openWindows('cleanmgr') && mounted) _msg('No se pudo abrir el Liberador de espacio');
+              },
               icon: const Icon(Icons.cleaning_services_rounded),
               label: const Text('Liberador de Windows'),
             ),
