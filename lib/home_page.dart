@@ -1520,7 +1520,7 @@ class _HomePageState extends State<HomePage> {
             _selected.removeWhere((id) => !appState.peers.containsKey(id));
             return Column(children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: EdgeInsets.fromLTRB(_tiny ? 10 : 16, 12, _tiny ? 10 : 16, 8),
                 child: Row(children: [
                   Flexible(
                    child: Glass(
