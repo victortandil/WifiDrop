@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -12,21 +13,98 @@ import 'package:image/image.dart' as img;
 
 final Map<String, Uint8List> _serverThumbs = {};
 
+/// En Android lo pone main.dart: decodificador del sistema (mucho más rápido, y lee HEIC y videos).
+Future<Uint8List?> Function(String path)? nativeThumb;
+
+/// Carpeta para guardar miniaturas ya hechas (sobreviven a reinicios). La pone main.dart.
+String? serverThumbDir;
+
+// Pocas a la vez: decodificar fotos grandes en paralelo agota memoria y todo se traba.
+int _running = 0;
+final List<Completer<void>> _waiting = [];
+int get _maxRunning => nativeThumb != null ? 3 : 2;
+
+Future<void> _acquire() async {
+  if (_running < _maxRunning) {
+    _running++;
+    return;
+  }
+  final c = Completer<void>();
+  _waiting.add(c);
+  await c.future; // el que libera ya contó este lugar
+}
+
+void _release() {
+  if (_waiting.isNotEmpty) {
+    _waiting.removeAt(0).complete();
+  } else {
+    _running--;
+  }
+}
+
+final Map<String, Future<Uint8List?>> _inflight = {};
+
+final _dartDecodable = RegExp(r'\.(jpe?g|png|gif|bmp|webp|tiff?)$', caseSensitive: false);
+final _nativeDecodable = RegExp(r'\.(jpe?g|png|gif|bmp|webp|heic|heif|mp4|mov|3gp|mkv|webm|m4v)$', caseSensitive: false);
+
 Future<Uint8List?> serverThumb(String path) async {
+  // Sin decodificador para este tipo: responder enseguida (nunca leer un video entero en memoria)
+  if (!(nativeThumb != null ? _nativeDecodable : _dartDecodable).hasMatch(path)) return null;
   try {
     final st = await File(path).stat();
     final key = '$path|${st.modified.millisecondsSinceEpoch}|${st.size}';
     final hit = _serverThumbs[key];
     if (hit != null) return hit;
-    final bytes = await Isolate.run(() => _thumbJob(path)).timeout(const Duration(seconds: 25));
-    if (bytes != null) {
-      if (_serverThumbs.length > 500) _serverThumbs.remove(_serverThumbs.keys.first);
-      _serverThumbs[key] = bytes;
-    }
-    return bytes;
+    return await (_inflight[key] ??= _make(path, key).whenComplete(() => _inflight.remove(key)));
   } catch (_) {
     return null;
   }
+}
+
+String _diskName(String key) {
+  // hash simple y estable (FNV-1a 64) para el nombre del archivo
+  var h = 0xcbf29ce484222325;
+  for (final c in key.codeUnits) {
+    h ^= c;
+    h = (h * 0x100000001b3) & 0x7fffffffffffffff;
+  }
+  return '${h.toRadixString(16)}.jpg';
+}
+
+Future<Uint8List?> _make(String path, String key) async {
+  final dir = serverThumbDir;
+  final disk = dir == null ? null : File('$dir${Platform.pathSeparator}${_diskName(key)}');
+  if (disk != null && await disk.exists()) {
+    final b = await disk.readAsBytes();
+    _remember(key, b);
+    return b;
+  }
+  await _acquire();
+  Uint8List? bytes;
+  try {
+    final nat = nativeThumb;
+    if (nat != null) bytes = await nat(path).timeout(const Duration(seconds: 20), onTimeout: () => null);
+    if (bytes == null && _dartDecodable.hasMatch(path)) bytes = await Isolate.run(() => _thumbJob(path)).timeout(const Duration(seconds: 25), onTimeout: () => null);
+  } catch (_) {
+    bytes = null;
+  } finally {
+    _release();
+  }
+  if (bytes != null) {
+    _remember(key, bytes);
+    if (disk != null) {
+      try {
+        await disk.parent.create(recursive: true);
+        await disk.writeAsBytes(bytes, flush: false);
+      } catch (_) {}
+    }
+  }
+  return bytes;
+}
+
+void _remember(String key, Uint8List b) {
+  if (_serverThumbs.length > 800) _serverThumbs.remove(_serverThumbs.keys.first);
+  _serverThumbs[key] = b;
 }
 
 Uint8List? _thumbJob(String path) {

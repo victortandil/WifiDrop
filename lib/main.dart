@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'android_bg.dart';
 import 'discovery.dart';
@@ -9,6 +11,7 @@ import 'notifier.dart';
 import 'phone_link.dart';
 import 'screenshot.dart';
 import 'security.dart';
+import 'server_thumbs.dart';
 import 'share_intent.dart';
 import 'single_instance.dart';
 import 'sync.dart';
@@ -48,6 +51,16 @@ Future<void> main(List<String> args) async {
     Security.lastError = 'identidad: $e';
   }
   try {
+    try {
+      serverThumbDir = '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}miniaturas';
+    } catch (_) {}
+    if (Platform.isAndroid) {
+      const ch = MethodChannel('wifidrop/net');
+      nativeThumb = (path) async {
+        final r = await ch.invokeMethod<Uint8List>('thumb', {'path': path, 'size': 240});
+        return r;
+      };
+    }
     await server.start();
     if (securityOk && server.tlsReady) {
       appState.me.tlsPort = AppState.tlsPort;

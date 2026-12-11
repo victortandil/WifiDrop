@@ -199,6 +199,10 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "thumb" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    NativeThumbs.make(path, call.argument<Int>("size") ?: 240) { result.success(it) }
+                }
                 "ring" -> {
                     try {
                         if (call.argument<Boolean>("on") == true) Ringer.startRing(applicationContext)

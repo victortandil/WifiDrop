@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'thumbs.dart';
@@ -898,39 +899,102 @@ class TransferClient {
     return [for (final x in j['entries'] as List) Map<String, dynamic>.from(x as Map)];
   }
 
+  // ---------- Miniaturas remotas: cola con prioridad ----------
+  // Las que están en pantalla van primero; el resto se precarga detrás, pocas a la vez.
   final Map<String, Uint8List> _thumbCache = {};
+  final Set<String> _thumbFailed = {};
+  final Map<String, Completer<Uint8List?>> _thumbPending = {};
+  final List<(String key, Peer p, String share, String path)> _thumbQueue = [];
+  int _thumbWorkers = 0;
+  int _thumbBytes = 0;
 
-  final Map<String, Future<Uint8List?>> _thumbInflight = {};
+  /// Cambia cada vez que llega (o falla) una miniatura: las pantallas lo escuchan para redibujar.
+  final ValueNotifier<int> thumbsVersion = ValueNotifier(0);
 
-  bool hasThumb(Peer p, String share, String path) => _thumbCache.containsKey('${p.id}|$share|$path');
-  Uint8List? cachedThumb(Peer p, String share, String path) => _thumbCache['${p.id}|$share|$path'];
+  String _thumbKey(Peer p, String share, String path) => '${p.id}|$share|$path';
+  bool hasThumb(Peer p, String share, String path) => _thumbCache.containsKey(_thumbKey(p, share, path));
+  bool thumbFailed(Peer p, String share, String path) => _thumbFailed.contains(_thumbKey(p, share, path));
+  Uint8List? cachedThumb(Peer p, String share, String path) => _thumbCache[_thumbKey(p, share, path)];
 
-  Future<Uint8List?> remoteThumb(Peer p, String share, String path) {
-    final k = '${p.id}|$share|$path';
-    if (_thumbCache.containsKey(k)) return Future.value(_thumbCache[k]);
-    return _thumbInflight[k] ??= _loadThumb(p, share, path, k)
-        .timeout(const Duration(seconds: 30), onTimeout: () => null)
-        .whenComplete(() => _thumbInflight.remove(k));
+  /// Olvida las que fallaron (para el botón actualizar).
+  void retryFailedThumbs() => _thumbFailed.clear();
+
+  /// Pide una miniatura. [visible]: está en pantalla, pasa adelante en la cola.
+  Future<Uint8List?> remoteThumb(Peer p, String share, String path, {bool visible = true}) {
+    final k = _thumbKey(p, share, path);
+    final hit = _thumbCache[k];
+    if (hit != null) return Future.value(hit);
+    if (_thumbFailed.contains(k)) return Future.value(null);
+    final pending = _thumbPending[k];
+    if (pending != null) {
+      if (visible) {
+        final i = _thumbQueue.indexWhere((j) => j.$1 == k);
+        if (i > 0) _thumbQueue.insert(0, _thumbQueue.removeAt(i));
+      }
+      return pending.future;
+    }
+    final c = Completer<Uint8List?>();
+    _thumbPending[k] = c;
+    final job = (k, p, share, path);
+    visible ? _thumbQueue.insert(0, job) : _thumbQueue.add(job);
+    while (_thumbWorkers < 4 && _thumbQueue.isNotEmpty) {
+      _thumbWorkers++;
+      _thumbWorker();
+    }
+    return c.future;
   }
 
-  Future<Uint8List?> _loadThumb(Peer p, String share, String path, String k) async {
+  /// Saca de la cola lo que se precargaba de otra carpeta (al cambiar de carpeta).
+  void dropQueuedThumbs(bool Function(String path) keep) {
+    _thumbQueue.removeWhere((j) {
+      if (keep(j.$4)) return false;
+      _thumbPending.remove(j.$1)?.complete(null);
+      return true;
+    });
+  }
+
+  Future<void> _thumbWorker() async {
+    try {
+      while (_thumbQueue.isNotEmpty) {
+        final (k, p, share, path) = _thumbQueue.removeAt(0);
+        Uint8List? bytes;
+        for (var attempt = 0; attempt < 2 && bytes == null; attempt++) {
+          final (b, status) =
+              await _loadThumb(p, share, path, k).timeout(const Duration(seconds: 40), onTimeout: () => (null, 0));
+          bytes = b;
+          if (bytes == null && status == 404) break; // no tiene miniatura: no insistir
+        }
+        if (bytes == null) _thumbFailed.add(k);
+        _thumbPending.remove(k)?.complete(bytes);
+        thumbsVersion.value++;
+      }
+    } finally {
+      _thumbWorkers--;
+    }
+  }
+
+  Future<(Uint8List?, int)> _loadThumb(Peer p, String share, String path, String k) async {
     try {
       final req = await _open(p, 'GET', '/api/thumb', {'share': share, 'path': path});
-      final res = await req.close().timeout(const Duration(seconds: 15));
+      final res = await req.close().timeout(const Duration(seconds: 35));
       if (res.statusCode != 200) {
         await res.drain<void>();
-        return null;
+        return (null, res.statusCode);
       }
       final b = BytesBuilder(copy: false);
       await for (final c in res) {
         b.add(c);
       }
       final bytes = b.takeBytes();
-      if (_thumbCache.length > 300) _thumbCache.remove(_thumbCache.keys.first);
+      // hasta ~80 MB de miniaturas en memoria (unas 5000 fotos)
+      while (_thumbBytes > 80 * 1024 * 1024 && _thumbCache.isNotEmpty) {
+        _thumbBytes -= _thumbCache.remove(_thumbCache.keys.first)!.length;
+      }
       _thumbCache[k] = bytes;
-      return bytes;
+      _thumbBytes += bytes.length;
+      return (bytes, 200);
     } catch (_) {
-      return null;
+      return (null, 0);
     }
   }
 

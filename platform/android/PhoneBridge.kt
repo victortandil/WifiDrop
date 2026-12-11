@@ -97,3 +97,65 @@ object Ringer {
         PhoneBridge.send("ringStopped", null)
     }
 }
+
+/** Miniaturas rápidas con el decodificador del sistema (reduce al leer, no decodifica la foto entera). */
+object NativeThumbs {
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+
+    fun make(path: String, size: Int, done: (ByteArray?) -> Unit) {
+        pool.execute {
+            val out = try { build(path, size) } catch (e: Throwable) { null }
+            main.post { done(out) }
+        }
+    }
+
+    private fun build(path: String, size: Int): ByteArray? {
+        val lower = path.lowercase()
+        val video = listOf(".mp4", ".mov", ".3gp", ".mkv", ".webm", ".m4v").any { lower.endsWith(it) }
+        var bm: android.graphics.Bitmap? = if (video) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(path)
+                if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size * 2, size * 2)
+                else r.getFrameAtTime(1_000_000)
+            } finally { try { r.release() } catch (e: Exception) { } }
+        } else {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, o)
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null
+            var s = 1
+            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= size) s *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = s
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            android.graphics.BitmapFactory.decodeFile(path, opts)
+        }
+        if (bm == null) return null
+        // girar según la orientación guardada por la cámara
+        if (!video) {
+            val deg = try {
+                when (android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+                }
+            } catch (e: Exception) { 0f }
+            if (deg != 0f) {
+                val m = android.graphics.Matrix().apply { postRotate(deg) }
+                val r = android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, m, true)
+                if (r !== bm) bm.recycle()
+                bm = r
+            }
+        }
+        val scale = size.toFloat() / maxOf(bm!!.width, bm.height)
+        if (scale < 1f) {
+            val r = android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * scale).toInt().coerceAtLeast(1), (bm.height * scale).toInt().coerceAtLeast(1), true)
+            if (r !== bm) bm.recycle()
+            bm = r
+        }
+        val os = java.io.ByteArrayOutputStream()
+        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, os)
+        bm.recycle()
+        return os.toByteArray()
+    }
+}

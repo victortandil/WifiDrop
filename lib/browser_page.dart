@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +11,8 @@ import 'viewer_page.dart';
 import 'widgets.dart';
 
 final _imgExt = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif)$', caseSensitive: false);
+// Archivos que pueden tener miniatura (los videos solo si el otro equipo es Android)
+final _thumbExt = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif|mp4|mov|3gp|mkv|webm|m4v)$', caseSensitive: false);
 
 IconData _iconFor(String name, bool dir) {
   if (dir) return Icons.folder_rounded;
@@ -51,7 +54,32 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
   @override
   void initState() {
     super.initState();
+    client.thumbsVersion.addListener(_onThumb);
     _loadShares();
+  }
+
+  @override
+  void dispose() {
+    client.thumbsVersion.removeListener(_onThumb);
+    _countTimer?.cancel();
+    client.dropQueuedThumbs((_) => false); // dejar de precargar al salir
+    super.dispose();
+  }
+
+  // El contador se recalcula como mucho 3 veces por segundo (no por cada miniatura)
+  Timer? _countTimer;
+  List<String> _thumbNames = [];
+  void _onThumb() {
+    if (_countTimer != null || !mounted) return;
+    _countTimer = Timer(const Duration(milliseconds: 300), () {
+      _countTimer = null;
+      if (!mounted || _share == null) return;
+      final share = _share!;
+      final done = _thumbNames
+          .where((n) => client.hasThumb(peer, share, _join(n)) || client.thumbFailed(peer, share, _join(n)))
+          .length;
+      if (done != _thumbsDone) setState(() => _thumbsDone = done);
+    });
   }
 
   Future<void> _loadShares() async {
@@ -89,29 +117,26 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
     if (e != null) _preloadThumbs(e);
   }
 
-  /// Carga las miniaturas de a 4 y va mostrando el avance en la barra.
-  Future<void> _preloadThumbs(List<Map<String, dynamic>> entries) async {
-    final token = ++_loadToken;
+  /// Pone en cola todas las miniaturas de la carpeta: primero las que se ven, el resto detrás.
+  void _preloadThumbs(List<Map<String, dynamic>> entries) {
+    ++_loadToken;
     final share = _share!;
     final names = [
       for (final e in entries)
-        if (e['dir'] != true && _imgExt.hasMatch('${e['name']}')) '${e['name']}'
+        if (e['dir'] != true && _thumbExt.hasMatch('${e['name']}')) '${e['name']}'
     ];
+    final paths = {for (final n in names) _join(n)};
+    client.dropQueuedThumbs(paths.contains); // lo de la carpeta anterior ya no hace falta
+    _thumbNames = names;
     setState(() {
       _thumbsTotal = names.length;
-      _thumbsDone = names.where((n) => client.hasThumb(peer, share, _join(n))).length;
+      _thumbsDone = names
+          .where((n) => client.hasThumb(peer, share, _join(n)) || client.thumbFailed(peer, share, _join(n)))
+          .length;
     });
-    var next = 0;
-    Future<void> worker() async {
-      while (next < names.length && token == _loadToken && mounted) {
-        final n = names[next++];
-        if (client.hasThumb(peer, share, _join(n))) continue;
-        await client.remoteThumb(peer, share, _join(n));
-        if (mounted && token == _loadToken) setState(() => _thumbsDone++);
-      }
+    for (final n in names) {
+      client.remoteThumb(peer, share, _join(n), visible: false);
     }
-
-    await Future.wait(List.generate(4, (_) => worker()));
   }
 
   void _msg(String text, {bool error = false}) {
@@ -363,17 +388,27 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
     final dir = e['dir'] == true;
     final sel = _selected.contains(name);
     Widget preview;
-    final cached = !dir && _imgExt.hasMatch(name) ? client.cachedThumb(peer, _share!, _join(name)) : null;
-    if (cached != null) {
-      // ya está: se muestra directo, sin parpadeos al redibujar
-      preview = Image.memory(cached, fit: BoxFit.cover, gaplessPlayback: true);
-    } else if (!dir && _imgExt.hasMatch(name)) {
-      preview = FutureBuilder<Uint8List?>(
-        future: client.remoteThumb(peer, _share!, _join(name)),
-        builder: (_, snap) => snap.data != null
-            ? Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true)
-            : Center(child: GradientIcon(_iconFor(name, dir), size: 40)),
+    if (!dir && _thumbExt.hasMatch(name)) {
+      final share = _share!;
+      final path = _join(name);
+      final icon = Center(child: GradientIcon(_iconFor(name, dir), size: 40));
+      preview = ValueListenableBuilder<int>(
+        valueListenable: client.thumbsVersion,
+        builder: (_, __, ___) {
+          final bytes = client.cachedThumb(peer, share, path);
+          if (bytes != null) return Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true);
+          if (!client.thumbFailed(peer, share, path)) {
+            client.remoteThumb(peer, share, path); // en pantalla: pasa adelante en la cola
+          }
+          return icon;
+        },
       );
+      if (isVideoName(name)) {
+        preview = Stack(fit: StackFit.expand, children: [
+          preview,
+          const Center(child: Icon(Icons.play_circle_fill_rounded, size: 40, color: Colors.white70)),
+        ]);
+      }
     } else {
       preview = Center(child: GradientIcon(_iconFor(name, dir), size: 44));
     }
@@ -458,7 +493,14 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
               IconButton(tooltip: 'Subir archivos aquí', onPressed: _upload, icon: const Icon(Icons.upload_file_rounded)),
               IconButton(tooltip: 'Nueva carpeta', onPressed: _newFolder, icon: const Icon(Icons.create_new_folder_rounded)),
             ],
-            if (_share != null) IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+            if (_share != null)
+              IconButton(
+                onPressed: () {
+                  client.retryFailedThumbs();
+                  _load();
+                },
+                icon: const Icon(Icons.refresh_rounded),
+              ),
           ],
         ),
         bottomNavigationBar: _selected.isEmpty
