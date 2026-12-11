@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 
 import 'main.dart';
+import 'pending.dart';
+import 'schedule.dart';
 import 'security.dart';
 import 'state.dart';
 
@@ -31,6 +33,17 @@ Future<void> runSelfTest(String mode) async {
   appState.peers['prueba-celu'] = self;
   final realMe = appState.me;
   w('secure=${self.secure} has(show)=${self.has('show')}');
+  if (mode == 'sched') {
+    Scheduled.debug = (m) => w('[programado] $m');
+    final at = DateTime.now().add(const Duration(seconds: 25));
+    Scheduled.add(to: [self], at: at, text: 'Mensaje programado de prueba');
+    w('programado para ${at.toIso8601String().substring(11, 19)} · en lista: ${Scheduled.items.length}');
+    for (var i = 0; i < 8; i++) {
+      await Future<void>.delayed(const Duration(seconds: 8));
+      w('pendientes en lista: ${Scheduled.items.length} · pendientes de entrega: ${Pending.items.length}');
+    }
+    return;
+  }
   // el servidor reconoce al que se conecta por su id: hacerse pasar por "prueba-celu"
   appState.me = Peer.fromJson({...realMe.toJson(), 'id': 'prueba-celu'}, ip: realMe.ip);
   final ws = await client.slideshow(self);

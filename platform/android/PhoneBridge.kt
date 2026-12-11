@@ -344,3 +344,33 @@ object CleanerNative {
         }
     }
 }
+
+/** Despierta el celular a la hora de un envío programado (aunque esté con la pantalla apagada). */
+class ScheduleAlarmReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: android.content.Intent) {
+        // mantener el procesador despierto un minuto para que alcance a mandar
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "wifidrop:programado").acquire(60_000)
+        PhoneBridge.send("scheduledTick", null)
+    }
+}
+
+object ScheduleAlarm {
+    fun set(ctx: Context, atMs: Long) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val pi = android.app.PendingIntent.getBroadcast(ctx, 7313,
+            android.content.Intent(ctx, ScheduleAlarmReceiver::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        if (atMs <= 0) {
+            am.cancel(pi)
+            return
+        }
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        if (Build.VERSION.SDK_INT >= 23) {
+            if (exact) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, atMs, pi)
+            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, atMs, pi)
+        } else {
+            am.setExact(android.app.AlarmManager.RTC_WAKEUP, atMs, pi)
+        }
+    }
+}

@@ -250,6 +250,10 @@ class MainActivity : FlutterActivity() {
                     PhoneBridge.mirrorBusy = false
                     result.success(true)
                 }
+                "scheduleAlarm" -> {
+                    try { ScheduleAlarm.set(applicationContext, (call.argument<Number>("at") ?: 0).toLong()) } catch (e: Exception) { }
+                    result.success(true)
+                }
                 "cleanerStatus" -> {
                     result.success(mapOf(
                         "allFiles" to CleanerNative.hasAllFiles(applicationContext),

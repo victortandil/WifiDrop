@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import 'main.dart';
 import 'notifier.dart';
 import 'pending.dart';
@@ -15,15 +17,30 @@ class Scheduled {
   /// {id, to: [ids], toNames: [..], kind: files|text, files: [{path,name,rel}], text, at (ms)}
   static final List<Map<String, dynamic>> items = [];
   static Timer? _timer;
+  static void Function(String)? debug;
 
   static Future<void> init() async {
     final j = await _store.load();
     if (j is List) items.addAll([for (final x in j) Map<String, dynamic>.from(x as Map)]);
     _timer ??= Timer.periodic(const Duration(seconds: 20), (_) => _tick());
     Future<void>.delayed(const Duration(seconds: 8), _tick); // los que vencieron con la app cerrada
+    _armAlarm();
   }
 
-  static void _save() => _store.save(() => items);
+  static void _save() {
+    _store.save(() => items);
+    _armAlarm();
+  }
+
+  /// Android: alarma del sistema para la próxima hora (despierta al celular dormido).
+  static void _armAlarm() {
+    if (!Platform.isAndroid) return;
+    final next = items.isEmpty ? 0 : items.map((i) => i['at'] as int).reduce((a, b) => a < b ? a : b);
+    const MethodChannel('wifidrop/net').invokeMethod('scheduleAlarm', {'at': next}).catchError((_) => null);
+  }
+
+  /// Lo llama la alarma de Android al despertar el celular.
+  static Future<void> tickNow() => _tick();
 
   static void add({required List<Peer> to, required DateTime at, List<OutFile>? files, String? text}) {
     items.add({
@@ -56,6 +73,7 @@ class Scheduled {
     final now = DateTime.now().millisecondsSinceEpoch;
     final due = [for (final i in items) if ((i['at'] as int) <= now) i];
     if (due.isEmpty) return;
+    debug?.call('vencidos: ${due.length}');
     _busy = true;
     try {
       for (final it in due) {
@@ -69,7 +87,9 @@ class Scheduled {
           final target = online ?? Peer.fromJson(pj, ip: '');
           if (it['kind'] == 'text') {
             final text = '${it['text']}';
-            if (online != null && await client.sendText(online, text)) {
+            final ok = online != null && await client.sendText(online, text);
+            debug?.call('texto a ${pj['name']}: ${online == null ? 'no está conectado' : (ok ? 'enviado' : 'falló')}');
+            if (ok) {
               appState.setMsgStatus(appState.addOutgoing(id, text), MsgStatus.sent);
               sent++;
             } else {

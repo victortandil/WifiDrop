@@ -15,6 +15,7 @@ perms = [
     "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
     "android.permission.MANAGE_EXTERNAL_STORAGE",
+    "android.permission.SCHEDULE_EXACT_ALARM",
 
     "android.permission.WAKE_LOCK",
     "android.permission.RECORD_AUDIO",
@@ -116,6 +117,10 @@ notif = """        <service
 """
 if "WiFiDropNotifListener" not in xml:
     service += notif
+alarm = """        <receiver android:name=".ScheduleAlarmReceiver" android:exported="false"/>
+"""
+if "ScheduleAlarmReceiver" not in xml:
+    service += alarm
 mirror = """        <service
             android:name=".MirrorService"
             android:exported="false"

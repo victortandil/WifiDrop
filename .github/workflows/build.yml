@@ -107,17 +107,29 @@ jobs:
           }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
           Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          # control: la app normal, sin presentación
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          Start-Sleep 12; Shot "control_inicio"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
           $env:WIFIDROP_SELFTEST = "show"
-          foreach ($m in @("a","b","c")) {
+          foreach ($m in @("a","c")) {
             Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
             $env:WIFIDROP_FULLMODE = $m
             $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
             Start-Sleep 14; Shot "modo_$m"
             "MODO $m PROCESO VIVO: $(-not $p.HasExited)"
-            Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-String "PC\]" | Select-Object -First 6
+            Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-Object -First 8
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
             Start-Sleep 3
           }
+          Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          $env:WIFIDROP_SELFTEST = "sched"
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          Start-Sleep 75
+          "----- PROGRAMADO -----"
+          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           cd "$env:RUNNER_TEMP\shots"
           git init -q -b capturas-windows
           git config user.name "CI"; git config user.email "ci@example.com"
