@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -46,7 +45,6 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
   // Progreso de carga de las miniaturas de la carpeta abierta
   int _thumbsTotal = 0;
   int _thumbsDone = 0;
-  int _loadToken = 0;
 
   Peer get peer => widget.peer;
   String get _rel => _path.join('/');
@@ -119,7 +117,6 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
 
   /// Pone en cola todas las miniaturas de la carpeta: primero las que se ven, el resto detrás.
   void _preloadThumbs(List<Map<String, dynamic>> entries) {
-    ++_loadToken;
     final share = _share!;
     final names = [
       for (final e in entries)

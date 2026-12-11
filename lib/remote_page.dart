@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'main.dart';
@@ -18,7 +20,8 @@ class RemotePage extends StatefulWidget {
   State<RemotePage> createState() => _RemotePageState();
 }
 
-class _RemotePageState extends State<RemotePage> {
+class _RemotePageState extends State<RemotePage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 4, vsync: this)..addListener(_onTab);
   WebSocket? _ws;
   String? _error;
   bool _connecting = true;
@@ -29,6 +32,44 @@ class _RemotePageState extends State<RemotePage> {
 
   bool _dragging = false; // botón izquierdo apretado (arrastrar / seleccionar)
   bool _retried = false;
+
+  // ---- Pantalla de la PC ----
+  Uint8List? _frame;
+  bool _screenOn = false;
+  int _frames = 0;
+  DateTime _fpsFrom = DateTime.now();
+  double _fps = 0;
+
+  void _onTab() {
+    final on = _tabs.index == 3;
+    if (on == _screenOn) return;
+    _screenOn = on;
+    if (on) _askFrame();
+  }
+
+  void _askFrame() {
+    if (!_screenOn) return;
+    final w = MediaQuery.maybeOf(context)?.size;
+    final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 2;
+    // la imagen se ve acostada: su ancho es el alto del celular (con tope para no saturar la WiFi)
+    final want = w == null ? 1024 : (w.longestSide * dpr).clamp(640, 1280).round();
+    _send({'t': 'scr', 'w': want});
+  }
+
+  void _onData(dynamic data) {
+    if (data is List<int>) {
+      _frames++;
+      final now = DateTime.now();
+      final secs = now.difference(_fpsFrom).inMilliseconds / 1000;
+      if (secs >= 2) {
+        _fps = _frames / secs;
+        _frames = 0;
+        _fpsFrom = now;
+      }
+      if (mounted) setState(() => _frame = Uint8List.fromList(data));
+      _askFrame(); // pedir la siguiente apenas llega una (se adapta solo a la velocidad de la WiFi)
+    }
+  }
 
   @override
   void initState() {
@@ -60,6 +101,8 @@ class _RemotePageState extends State<RemotePage> {
       _connecting = false;
     });
     if (ws != null) _retried = false;
+    ws?.listen(_onData, onError: (_) {}, cancelOnError: false);
+    if (ws != null && _screenOn) Future<void>.delayed(const Duration(milliseconds: 200), _askFrame);
     ws?.done.then((_) {
       if (!mounted || _ws != ws) return;
       _dragging = false;
@@ -111,14 +154,13 @@ class _RemotePageState extends State<RemotePage> {
     if (_dragging) _send({'t': 'c', 'b': 'l', 'd': false});
     _flush?.cancel();
     _ws?.close();
+    _tabs.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: Text('Controlar ${widget.peer.name}'),
           actions: [
@@ -128,10 +170,11 @@ class _RemotePageState extends State<RemotePage> {
               onPressed: _settings,
             ),
           ],
-          bottom: const TabBar(tabs: [
+          bottom: TabBar(controller: _tabs, tabs: const [
             Tab(icon: Icon(Icons.mouse_rounded), text: 'Mouse'),
             Tab(icon: Icon(Icons.keyboard_rounded), text: 'Teclado'),
             Tab(icon: Icon(Icons.slideshow_rounded), text: 'Controles'),
+            Tab(icon: Icon(Icons.desktop_windows_rounded), text: 'Pantalla'),
           ]),
         ),
         body: _connecting
@@ -139,10 +182,10 @@ class _RemotePageState extends State<RemotePage> {
             : _error != null
                 ? _errorView()
                 : TabBarView(
+                    controller: _tabs,
                     physics: const NeverScrollableScrollPhysics(), // el deslizamiento es del touchpad
-                    children: [_mouseTab(), _keyboardTab(), _controlsTab()],
+                    children: [_mouseTab(), _keyboardTab(), _controlsTab(), _screenTab()],
                   ),
-      ),
     );
   }
 
@@ -426,6 +469,67 @@ class _RemotePageState extends State<RemotePage> {
         ]),
       ]);
 
+  // ---------------- Ver la pantalla de la PC ----------------
+  final _zoom = TransformationController();
+  Size _imgSize = Size.zero;
+
+  void _tapAt(Offset local, String? button) {
+    if (_imgSize.isEmpty) return;
+    HapticFeedback.lightImpact();
+    _send({'t': 'at', 'x': local.dx / _imgSize.width, 'y': local.dy / _imgSize.height, 'b': button});
+  }
+
+  Widget _screenTab() {
+    if (!widget.peer.has('screen')) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Text('Para ver la pantalla, actualizá WiFiDrop en ${widget.peer.name} (versión 2.6.0 o más nueva).',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+        ),
+      );
+    }
+    final f = _frame;
+    if (f == null) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 16),
+          Text('Trayendo la pantalla de ${widget.peer.name}…', style: TextStyle(color: kMuted)),
+        ]),
+      );
+    }
+    return Column(children: [
+      Expanded(
+        child: RotatedBox(
+          // acostada aprovecha mejor el celular
+          quarterTurns: MediaQuery.of(context).orientation == Orientation.portrait ? 1 : 0,
+          child: InteractiveViewer(
+            transformationController: _zoom,
+            maxScale: 5,
+            child: Center(
+              child: GestureDetector(
+                onTapUp: (d) => _tapAt(d.localPosition, 'l'),
+                onLongPressStart: (d) => _tapAt(d.localPosition, 'r'),
+                child: _SizeReporter(
+                  onSize: (s) => _imgSize = s,
+                  child: Image.memory(f, gaplessPlayback: true, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+        child: Text(
+            'Tocá para hacer clic ahí · Mantené para clic derecho · Pellizcá para acercar   (${_fps.toStringAsFixed(1)} imágenes/s)',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: kMuted, fontSize: 12)),
+      ),
+    ]);
+  }
+
   // ---------------- Presentaciones y multimedia ----------------
   Widget _controlsTab() => ListView(padding: const EdgeInsets.all(16), children: [
         Text('Presentación', style: TextStyle(color: kMuted, fontWeight: FontWeight.bold)),
@@ -479,4 +583,27 @@ class _RemotePageState extends State<RemotePage> {
           ),
         ),
       );
+}
+
+/// Informa el tamaño en pantalla de la imagen (para convertir un toque en una posición de la PC).
+class _SizeReporter extends SingleChildRenderObjectWidget {
+  final void Function(Size) onSize;
+  const _SizeReporter({required this.onSize, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSizeReporter(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSizeReporter r) => r.onSize = onSize;
+}
+
+class _RenderSizeReporter extends RenderProxyBox {
+  void Function(Size) onSize;
+  _RenderSizeReporter(this.onSize);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onSize(size);
+  }
 }

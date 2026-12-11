@@ -13,6 +13,7 @@ import 'net_util.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
 import 'win_input.dart';
+import 'win_screen.dart';
 import 'security.dart';
 import 'state.dart';
 
@@ -396,6 +397,7 @@ class TransferServer {
         final who = state.peers[verifiedId]?.name ?? 'Un celular';
         Notifier.showAlways('🖱️ $who está controlando esta PC', 'Se puede desactivar en Configuración');
         final held = <String>{}; // botones apretados (para soltarlos si se corta)
+        var capturing = false;
         ws.listen((data) {
           if (data is! String) return;
           try {
@@ -415,6 +417,20 @@ class TransferServer {
                 WinInput.type('${m['s']}');
               case 'k':
                 WinInput.key('${m['k']}');
+              case 'scr':
+                // El celular pide la próxima imagen de la pantalla (pide otra al recibirla)
+                if (capturing) break;
+                capturing = true;
+                WinScreen.frame(width: ((m['w'] as num?) ?? 1024).toInt().clamp(320, 1920), quality: 60)
+                    .then((jpg) {
+                  if (jpg != null && ws.readyState == WebSocket.open) ws.add(jpg);
+                }).whenComplete(() {
+                  capturing = false;
+                });
+              case 'at':
+                // Toque sobre la imagen: llevar el puntero ahí y (opcional) hacer clic
+                WinScreen.pointAt((m['x'] as num).toDouble(), (m['y'] as num).toDouble());
+                if (m['b'] != null) WinInput.click('${m['b']}');
             }
           } catch (_) {}
         }, onDone: () {

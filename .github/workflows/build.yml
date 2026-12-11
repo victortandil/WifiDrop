@@ -38,7 +38,9 @@ jobs:
           dart compile exe tool/tls_check.dart -o /tmp/tls_check && /tmp/tls_check
         continue-on-error: true
       - name: Prueba de miniaturas del servidor
-        run: dart run tool/thumb_check.dart
+        run: |
+          dart run tool/thumb_check.dart | tee /tmp/thumbs.txt
+          grep -q '^FIN' /tmp/thumbs.txt || { echo 'La prueba no terminó (algo quedó esperando)'; exit 1; }
       - name: Prueba de la lógica de sincronización
         run: dart run tool/sync_check.dart
       - name: Prueba del armado de eventos de mouse/teclado

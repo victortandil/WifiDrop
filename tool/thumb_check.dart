@@ -5,13 +5,9 @@ import 'package:image/image.dart' as img;
 import 'package:wifidrop/server_thumbs.dart';
 
 Future<void> main() async {
-  stderr.writeln('inicio');
-  thumbTrace = (m) => stderr.writeln('  · $m');
   for (final f in ['tool/testdata/con_exif.jpg', 'tool/testdata/sin_exif.jpg']) {
     final sw = Stopwatch()..start();
-    stderr.writeln('pidiendo $f');
     final t = await serverThumb(f);
-    stderr.writeln('volvió $f');
     final ms = sw.elapsedMilliseconds;
     if (t == null) {
       print('MINIATURA $f: ERROR (null)');
@@ -25,6 +21,7 @@ Future<void> main() async {
     print('  segunda vez (caché): ${sw.elapsedMilliseconds} ms');
   }
   await heavy();
+  print('FIN');
 }
 
 /// Carga pesada: muchas fotos grandes sin miniatura EXIF pedidas a la vez (como una carpeta de cámara).
