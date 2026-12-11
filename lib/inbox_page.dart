@@ -84,7 +84,7 @@ class InboxPage extends StatelessWidget {
       child = Icon(Icons.chat_bubble_rounded, color: kAccent, size: 30);
     } else if (it.folder) {
       child = const GradientIcon(Icons.folder_rounded, size: 32);
-    } else if (_images.any((e) => it.name!.toLowerCase().endsWith(e))) {
+    } else if (_images.any((e) => it.name!.toLowerCase().endsWith(e)) && File(it.path!).existsSync()) {
       child = Image.file(File(it.path!), fit: BoxFit.cover, cacheWidth: 180,
           errorBuilder: (_, __, ___) => Icon(Icons.image_rounded, color: kAccent, size: 30));
     } else {
@@ -463,7 +463,7 @@ class InboxPage extends StatelessWidget {
         padding: const EdgeInsets.all(8),
         child: Text(it.text!, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
       );
-    } else if (isImg) {
+    } else if (isImg && File(it.path!).existsSync()) {
       preview = Image.file(File(it.path!), fit: BoxFit.cover, cacheWidth: 320,
           errorBuilder: (_, __, ___) => const Center(child: GradientIcon(Icons.broken_image_rounded, size: 40)));
     } else {
