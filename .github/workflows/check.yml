@@ -15,7 +15,7 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: bash tool/prepare.sh && flutter pub get
+      - run: bash tool/prepare.sh android && flutter pub get
       - name: Miniaturas compilado
         run: |
           dart compile exe tool/thumb_check.dart -o /tmp/thumb_check
