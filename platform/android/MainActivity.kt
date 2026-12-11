@@ -199,6 +199,40 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "pcmStart" -> {
+                    PcmOut.start(call.argument<Int>("rate") ?: 16000)
+                    result.success(true)
+                }
+                "pcmWrite" -> {
+                    call.argument<ByteArray>("data")?.let { PcmOut.write(it) }
+                    result.success(true)
+                }
+                "pcmStop" -> {
+                    PcmOut.stop()
+                    result.success(true)
+                }
+                "printPages" -> {
+                    val paths = call.argument<List<String>>("paths") ?: emptyList()
+                    PrintPages.make(applicationContext, paths) { result.success(it) }
+                }
+                "minimize" -> {
+                    moveTaskToBack(true)
+                    result.success(true)
+                }
+                "exitApp" -> {
+                    // Cerrar del todo: servicio, motor en caché, ventana y proceso
+                    result.success(true)
+                    try { stopService(Intent(this, WifiDropService::class.java)) } catch (e: Exception) { }
+                    try { Ringer.stopRing(applicationContext) } catch (e: Exception) { }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        try { finishAndRemoveTask() } catch (e: Exception) { }
+                        try {
+                            FlutterEngineCache.getInstance().get("main")?.destroy()
+                            FlutterEngineCache.getInstance().remove("main")
+                        } catch (e: Exception) { }
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }, 250)
+                }
                 "deviceStatus" -> {
                     try {
                         val b = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))

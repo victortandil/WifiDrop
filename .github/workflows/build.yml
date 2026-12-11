@@ -84,6 +84,9 @@ jobs:
       - name: Prueba de captura de pantalla
         run: dart run tool/screen_check.dart
         continue-on-error: true
+      - name: Prueba de impresión
+        run: dart run tool/print_check.dart
+        continue-on-error: true
       - run: flutter build windows --release
       - name: Empaquetar
         shell: pwsh

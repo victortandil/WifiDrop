@@ -19,6 +19,8 @@ import 'android_bg.dart';
 import 'notifier.dart';
 import 'device_status.dart';
 import 'pending.dart';
+import 'print_flow.dart';
+import 'walkie_page.dart';
 import 'phone_link.dart';
 import 'remote_page.dart';
 import 'settings_page.dart';
@@ -67,6 +69,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.captures.listen(_onCapture));
     _subs.add(appState.pairingRequests.listen(_showPairing));
     _subs.add(appState.ringRequests.listen(_onRing));
+    _subs.add(appState.talkEvents.listen(_onTalk));
     if (Platform.isAndroid) WidgetsBinding.instance.addPostFrameCallback((_) => _askBattery());
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
@@ -136,6 +139,24 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  // ---------- Walkie-talkie entrante ----------
+  final Set<String> _talkNotified = {};
+
+  void _onTalk((Peer, bool) e) {
+    final (from, speaking) = e;
+    if (!speaking || !mounted) return;
+    // Si ya está en la pantalla de hablar con esa persona, no hace falta avisar
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      _toast(Icons.record_voice_over_rounded, '🎙️ ${from.name} te está hablando · Tocá para responder', onTap: () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => WalkiePage(peer: from)));
+      });
+    }
+    if (!Notifier.inForeground && _talkNotified.add(from.id)) {
+      Notifier.showAlways('🎙️ ${from.name} te está hablando', 'Abrí WiFiDrop para responder');
+      Future<void>.delayed(const Duration(minutes: 2), () => _talkNotified.remove(from.id));
+    }
   }
 
   // ---------- Hacer sonar ----------
@@ -674,6 +695,27 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(ctx);
                 appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
               },
+        onPrint: !isAll &&
+                Platform.isAndroid &&
+                peer!.has('print') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                printOnPc(context, peer);
+              }
+            : null,
+        onTalk: !isAll &&
+                !peer!.web &&
+                peer.has('talk') &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => WalkiePage(peer: peer)));
+              }
+            : null,
         onRemote: !isAll &&
                 Platform.isAndroid &&
                 peer!.has('remote') &&
@@ -916,6 +958,64 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
+  // ---------- Minimizar o salir (celular) ----------
+  static const _sys = MethodChannel('wifidrop/net');
+
+  void _exitMenu() {
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(
+              child: BigAction(icon: Icons.minimize_rounded, label: 'Minimizar', onTap: () {
+                Navigator.pop(ctx);
+                _sys.invokeMethod('minimize');
+              }),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: BigAction(icon: Icons.power_settings_new_rounded, label: 'Salir', onTap: () async {
+                Navigator.pop(ctx);
+                await _exitApp();
+              }),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Text(
+              'Minimizar: sigue recibiendo en segundo plano.\n'
+              'Salir: se cierra del todo y libera la memoria; no recibe nada hasta que la vuelvas a abrir.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: kMuted)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _exitApp() async {
+    if (appState.transfers.isNotEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: kCard,
+          title: const Text('Hay transferencias en curso'),
+          content: const Text('Si salís ahora se cortan. ¿Salir igual?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salir')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    try {
+      discovery.stop(); // avisa a los demás que se va (desaparece de su lista enseguida)
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    } catch (_) {}
+    await _sys.invokeMethod('exitApp');
+  }
+
   // ---------- Equipos sin conexión y envíos pendientes ----------
   Widget _offlineBar() {
     final off = Pending.offline;
@@ -1137,7 +1237,8 @@ class _HomePageState extends State<HomePage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(children: [
-                  Glass(
+                  Flexible(
+                   child: Glass(
                     radius: BorderRadius.circular(999),
                     child: Material(
                       type: MaterialType.transparency,
@@ -1148,13 +1249,19 @@ class _HomePageState extends State<HomePage> {
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Avatar(id: appState.me.id, type: appState.me.type, size: 38),
                             const SizedBox(width: 10),
-                            Text(appState.me.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                            Flexible(
+                              child: Text(appState.me.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                            ),
                           ]),
                         ),
                       ),
                     ),
+                   ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 10),
                   GlassIconButton(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
                     icon: const Icon(Icons.qr_code_2_rounded, size: 28),
@@ -1162,6 +1269,10 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(width: 10),
                   GlassIconButton(onTap: _openSettings, icon: const Icon(Icons.settings_rounded, size: 28)),
                   const SizedBox(width: 10),
+                  if (Platform.isAndroid) ...[
+                    GlassIconButton(onTap: _exitMenu, icon: const Icon(Icons.power_settings_new_rounded, size: 28)),
+                    const SizedBox(width: 10),
+                  ],
                   GlassIconButton(
                     onTap: _openInbox,
                     icon: Badge(
@@ -1271,6 +1382,8 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onBrowse;
   final VoidCallback? onRing;
   final VoidCallback? onRemote;
+  final VoidCallback? onPrint;
+  final VoidCallback? onTalk;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1283,6 +1396,8 @@ class _SendSheet extends StatelessWidget {
     this.onBrowse,
     this.onRing,
     this.onRemote,
+    this.onPrint,
+    this.onTalk,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1336,7 +1451,9 @@ class _SendSheet extends StatelessWidget {
                   (onCapture == null ? 0 : 1) +
                   (onBrowse == null ? 0 : 1) +
                   (onRing == null ? 0 : 1) +
-                  (onRemote == null ? 0 : 1);
+                  (onRemote == null ? 0 : 1) +
+                  (onPrint == null ? 0 : 1) +
+                  (onTalk == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1356,6 +1473,8 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
+              if (onTalk != null) BigAction(icon: Icons.record_voice_over_rounded, label: 'Hablar', onTap: onTalk!),
+              if (onPrint != null) BigAction(icon: Icons.print_rounded, label: 'Imprimir', onTap: onPrint!),
               if (onRemote != null) BigAction(icon: Icons.mouse_rounded, label: 'Controlar', onTap: onRemote!),
               if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
             ],

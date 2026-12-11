@@ -14,6 +14,8 @@ import 'device_status.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
 import 'win_input.dart';
+import 'win_print.dart';
+import 'pcm_out.dart';
 import 'win_screen.dart';
 import 'security.dart';
 import 'state.dart';
@@ -443,6 +445,73 @@ class TransferServer {
       }
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
+      // ----- Walkie-talkie: voz en vivo (WebSocket cifrado, solo emparejados) -----
+      if (path == '/api/talk') {
+        if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!WebSocketTransformer.isUpgradeRequest(req)) return await _json(req, 400, {'error': 'ws'});
+        final from = state.peers[verifiedId];
+        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        final ws = await WebSocketTransformer.upgrade(req);
+        ws.pingInterval = const Duration(seconds: 5);
+        PcmJitter? jitter;
+        Future<void> endTalk() async {
+          final j = jitter;
+          jitter = null;
+          if (j != null) {
+            state.emitTalk(from, false);
+            await j.end();
+          }
+        }
+
+        ws.listen((data) {
+          if (data is String) {
+            try {
+              final m = jsonDecode(data) as Map<String, dynamic>;
+              if (m['t'] == 'start') {
+                endTalk();
+                jitter = PcmJitter(PcmOut(), ((m['rate'] as num?) ?? 16000).toInt().clamp(8000, 48000));
+                state.emitTalk(from, true);
+              } else if (m['t'] == 'stop') {
+                endTalk();
+              }
+            } catch (_) {}
+          } else if (data is List<int>) {
+            jitter?.add(data is Uint8List ? data : Uint8List.fromList(data));
+          }
+        }, onDone: endTalk);
+        return;
+      }
+
+      // ----- Imprimir en esta PC (solo emparejados) -----
+      if (path == '/api/printers' || path == '/api/print') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!Platform.isWindows) return await _json(req, 400, {'error': 'Este equipo no imprime'});
+        if (path == '/api/printers') {
+          final (list, def) = await WinPrint.printers();
+          return await _json(req, 200, {'printers': list, 'default': def});
+        }
+        final q = req.uri.queryParameters;
+        final job = (q['job'] ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+        final i = int.tryParse(q['i'] ?? '') ?? -1;
+        final n = int.tryParse(q['n'] ?? '') ?? 0;
+        if (job.isEmpty || i < 0 || n <= 0 || i >= n || n > 500) return await _json(req, 400, {'error': 'pedido'});
+        final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_imprimir${Platform.pathSeparator}$job');
+        await dir.create(recursive: true);
+        final page = File('${dir.path}${Platform.pathSeparator}${i.toString().padLeft(4, '0')}.jpg');
+        await req.cast<List<int>>().pipe(page.openWrite());
+        if (i < n - 1) return await _json(req, 200, {'ok': true});
+        final pages = [for (var k = 0; k < n; k++) '${dir.path}${Platform.pathSeparator}${k.toString().padLeft(4, '0')}.jpg'];
+        if (!pages.every((f) => File(f).existsSync())) return await _json(req, 400, {'error': 'Faltan páginas'});
+        final who = state.peers[verifiedId]?.name ?? 'Un celular';
+        Notifier.showAlways('🖨️ Imprimiendo $n ${n == 1 ? 'página' : 'páginas'}', 'Enviado por $who');
+        final err = await WinPrint.printImages(pages,
+            printer: (q['printer'] ?? '').isEmpty ? null : q['printer'],
+            copies: (int.tryParse(q['copies'] ?? '') ?? 1).clamp(1, 99),
+            title: q['name'] ?? 'WiFiDrop');
+        dir.delete(recursive: true).catchError((_) => dir);
+        return err == null ? await _json(req, 200, {'ok': true}) : await _json(req, 500, {'error': err});
+      }
+
       if (req.method == 'POST' && path == '/api/status') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final from = _peerFrom(body['from'], req);
@@ -1341,6 +1410,23 @@ class TransferClient {
     }
   }
 
+  /// Conexión de walkie-talkie con un emparejado.
+  Future<WebSocket?> talk(Peer p) async {
+    final key = state.pairedKey(p.id);
+    if (!p.secure || key.isEmpty) return null;
+    try {
+      final ws = await WebSocket.connect(
+        'wss://${p.ip}:${p.tlsPort}/api/talk',
+        headers: {'x-wd-auth': Security.authHeader(state.me.id, key, 'GET', '/api/talk')},
+        customClient: _https,
+      ).timeout(const Duration(seconds: 8));
+      ws.pingInterval = const Duration(seconds: 5);
+      return ws;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Conexión para controlar la PC. Devuelve null y un motivo si no se pudo.
   Future<(WebSocket?, String?)> remoteControl(Peer p) async {
     if (!p.secure) return (null, 'Hace falta que los dos equipos estén cifrados y emparejados');
@@ -1361,6 +1447,47 @@ class TransferClient {
 
   Future<bool> sendNotification(Peer p, String app, String title, String text) =>
       _postJson(p, '/api/notif', {'app': app, 'title': title, 'text': text});
+
+  /// Impresoras de la PC: (lista, predeterminada) o null si no se pudo.
+  Future<(List<String>, String?)?> printers(Peer p) async {
+    final j = await _getJson(p, '/api/printers');
+    if (j == null || j['_error'] != null) return null;
+    return ([for (final x in j['printers'] as List) '$x'], j['default'] as String?);
+  }
+
+  /// Manda las páginas (JPEG) a imprimir. Devuelve null si salió bien o el error.
+  Future<String?> printPages(Peer p, List<String> pages,
+      {String? printer, int copies = 1, String name = 'WiFiDrop', void Function(int done)? onPage}) async {
+    final job = _randomId().replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    for (var i = 0; i < pages.length; i++) {
+      try {
+        final req = await _open(p, 'POST', '/api/print', {
+          'job': job,
+          'i': '$i',
+          'n': '${pages.length}',
+          'printer': printer ?? '',
+          'copies': '$copies',
+          'name': name,
+        });
+        req.headers.contentType = ContentType('image', 'jpeg');
+        await req.addStream(File(pages[i]).openRead());
+        // la última espera a que la PC termine de mandar a la impresora
+        final res = await req.close().timeout(Duration(seconds: i == pages.length - 1 ? 180 : 60));
+        final body = await utf8.decoder.bind(res).join();
+        if (res.statusCode != 200) {
+          try {
+            return '${(jsonDecode(body) as Map)['error']}';
+          } catch (_) {
+            return 'Error ${res.statusCode}';
+          }
+        }
+        onPage?.call(i + 1);
+      } catch (e) {
+        return 'Se cortó la conexión con ${p.name}';
+      }
+    }
+    return null;
+  }
 
   Future<bool> sendStatus(Peer p, Map<String, dynamic> st) => _postJson(p, '/api/status', {'status': st});
 

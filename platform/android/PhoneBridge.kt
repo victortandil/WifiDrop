@@ -159,3 +159,139 @@ object NativeThumbs {
         return os.toByteArray()
     }
 }
+
+/** Convierte PDFs y fotos en páginas JPEG listas para imprimir en la PC. */
+object PrintPages {
+    private val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun make(ctx: Context, paths: List<String>, done: (List<String>?) -> Unit) {
+        pool.execute {
+            val out = try { build(ctx, paths) } catch (e: Throwable) { null }
+            main.post { done(out) }
+        }
+    }
+
+    private fun save(bm: android.graphics.Bitmap, dir: java.io.File, n: Int): String {
+        val f = java.io.File(dir, "pagina_%03d.jpg".format(n))
+        java.io.FileOutputStream(f).use { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        bm.recycle()
+        return f.path
+    }
+
+    private fun build(ctx: Context, paths: List<String>): List<String> {
+        val dir = java.io.File(ctx.cacheDir, "imprimir")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        val pages = mutableListOf<String>()
+        for (path in paths) {
+            if (path.lowercase().endsWith(".pdf")) {
+                val fd = android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                val r = android.graphics.pdf.PdfRenderer(fd)
+                try {
+                    for (i in 0 until r.pageCount) {
+                        val page = r.openPage(i)
+                        // ~200 ppp, con tope para no agotar memoria
+                        var scale = 200f / 72f
+                        val maxSide = maxOf(page.width, page.height) * scale
+                        if (maxSide > 2600f) scale *= 2600f / maxSide
+                        val bm = android.graphics.Bitmap.createBitmap(
+                            (page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1),
+                            android.graphics.Bitmap.Config.ARGB_8888)
+                        bm.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        page.close()
+                        pages.add(save(bm, dir, pages.size))
+                    }
+                } finally {
+                    r.close()
+                    fd.close()
+                }
+            } else {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(path, o)
+                if (o.outWidth <= 0) continue
+                var s = 1
+                while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 3000) s *= 2
+                var bm = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })
+                    ?: continue
+                val deg = try {
+                    when (android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                        6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+                    }
+                } catch (e: Exception) { 0f }
+                if (deg != 0f) {
+                    val m = android.graphics.Matrix().apply { postRotate(deg) }
+                    val rb = android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, m, true)
+                    if (rb !== bm) bm.recycle()
+                    bm = rb
+                }
+                pages.add(save(bm, dir, pages.size))
+            }
+        }
+        return pages
+    }
+}
+
+/** Reproduce audio PCM a medida que llega (walkie-talkie). */
+object PcmOut {
+    private var track: android.media.AudioTrack? = null
+    private var written = 0L
+    private var rate = 16000
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun start(rate: Int) {
+        worker.execute {
+            close()
+            this.rate = rate
+            written = 0
+            val min = android.media.AudioTrack.getMinBufferSize(
+                rate, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+            val size = maxOf(min * 4, rate) // ~0,5 s de colchón
+            track = if (Build.VERSION.SDK_INT >= 23) {
+                android.media.AudioTrack.Builder()
+                    .setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(android.media.AudioFormat.Builder()
+                        .setSampleRate(rate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(size)
+                    .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                android.media.AudioTrack(AudioManager.STREAM_MUSIC, rate, android.media.AudioFormat.CHANNEL_OUT_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT, size, android.media.AudioTrack.MODE_STREAM)
+            }
+            try { track?.play() } catch (e: Exception) { }
+        }
+    }
+
+    fun write(b: ByteArray) {
+        worker.execute {
+            try {
+                val n = track?.write(b, 0, b.size) ?: 0
+                if (n > 0) written += n / 2
+            } catch (e: Exception) { }
+        }
+    }
+
+    /** Termina de sonar lo que quedó y libera. */
+    fun stop() {
+        worker.execute { close() }
+    }
+
+    private fun close() {
+        val t = track ?: return
+        track = null
+        // esperar a que suene lo que ya está en el colchón (hasta 3 s)
+        try {
+            val left = written - (t.playbackHeadPosition.toLong() and 0xffffffffL)
+            if (left > 0) Thread.sleep(minOf(3000L, left * 1000L / rate + 60))
+        } catch (e: Exception) { }
+        try { t.stop() } catch (e: Exception) { }
+        try { t.release() } catch (e: Exception) { }
+    }
+}

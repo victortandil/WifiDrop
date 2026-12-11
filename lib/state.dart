@@ -564,6 +564,11 @@ class AppState extends ChangeNotifier {
     _prefs.setString('seenNotifApps', jsonEncode(seenNotifApps));
   }
 
+  final _talkIn = StreamController<(Peer, bool)>.broadcast();
+  /// Alguien empezó (true) o terminó (false) de hablar por walkie-talkie.
+  Stream<(Peer, bool)> get talkEvents => _talkIn.stream;
+  void emitTalk(Peer from, bool speaking) => _talkIn.add((from, speaking));
+
   final _ringIn = StreamController<(Peer, bool)>.broadcast();
   /// Otro equipo pide hacer sonar (o dejar de sonar) este celular.
   Stream<(Peer, bool)> get ringRequests => _ringIn.stream;
