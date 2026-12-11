@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wifidrop/chat_page.dart';
 import 'package:wifidrop/inbox_page.dart';
@@ -29,8 +30,7 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final tmp = Directory.systemTemp.createTempSync('wd_ui');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'), (c) async => tmp.path);
+    PathProviderPlatform.instance = _FakePaths(tmp.path);
     SharedPreferences.setMockInitialValues({'themeMode': 'dark', 'name': 'Mi celular'});
     final root = Platform.environment['FLUTTER_ROOT'] ?? '';
     final fonts = '$root/bin/cache/artifacts/material_fonts';
@@ -139,4 +139,23 @@ void main() {
     // ignore: avoid_print
     print('PROBLEMAS (${problems.length}):\n${problems.join('\n')}');
   });
+}
+
+class _FakePaths extends PathProviderPlatform {
+  final String dir;
+  _FakePaths(this.dir);
+  @override
+  Future<String?> getApplicationSupportPath() async => dir;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => dir;
+  @override
+  Future<String?> getTemporaryPath() async => dir;
+  @override
+  Future<String?> getDownloadsPath() async => dir;
+  @override
+  Future<String?> getApplicationCachePath() async => dir;
+  @override
+  Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => [dir];
+  @override
+  Future<String?> getExternalStoragePath() async => dir;
 }
