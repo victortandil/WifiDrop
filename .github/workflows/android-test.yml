@@ -39,17 +39,21 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          ram-size: 4096M
+          cores: 4
           script: |
             mkdir -p salida
             adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
             adb logcat -c
+            sh -c 'adb logcat -v time > salida/logcat_vivo.txt 2>&1 &'
             adb shell am start -n com.victortandil.wifidrop/.MainActivity --es wd_selftest all
-            for i in $(seq 1 30); do sleep 5; echo "--- $((i*5)) s"; adb shell run-as com.victortandil.wifidrop tail -n 2 cache/wifidrop_selftest.log || echo "EMULADOR NO RESPONDE"; adb shell run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log 2>/dev/null | grep -q RESUMEN && break; done
+            for i in $(seq 1 30); do sleep 5; echo "--- $((i*5)) s"; [ $((i % 3)) -eq 0 ] && adb exec-out screencap -p > salida/a_$((i*5))s.png; adb shell run-as com.victortandil.wifidrop tail -n 2 cache/wifidrop_selftest.log || echo "EMULADOR NO RESPONDE"; adb shell run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log 2>/dev/null | grep -q RESUMEN && break; done
             adb exec-out screencap -p > salida/android_final.png || true
             adb shell run-as com.victortandil.wifidrop cat cache/wifidrop_selftest.log > salida/registro.txt || true
             echo "----- REGISTRO ANDROID -----"; cat salida/registro.txt
             adb logcat -d > salida/logcat_completo.txt || true
-            grep -E " E |FATAL|AndroidRuntime|flutter" salida/logcat_completo.txt | tail -80 || true
+            echo "----- LOGCAT (errores y app) -----"
+            grep -E "FATAL|AndroidRuntime|flutter|wifidrop|lowmemorykiller|E/" salida/logcat_vivo.txt | grep -v "E/libc\|E/ziparchive" | tail -120 || true
       - name: Publicar resultados en la rama "capturas-android"
         if: always()
         run: |
