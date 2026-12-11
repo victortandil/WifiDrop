@@ -15,6 +15,8 @@ import 'schedule.dart';
 import 'phone_link.dart';
 import 'screenshot.dart';
 import 'security.dart';
+import 'selftest.dart';
+import 'slideshow.dart';
 import 'server_thumbs.dart';
 import 'share_intent.dart';
 import 'single_instance.dart';
@@ -87,6 +89,13 @@ Future<void> main(List<String> args) async {
     if (path != null) appState.emitCapture(path);
   });
   runApp(const WiFiDropApp());
+  final selfTest = Platform.environment['WIFIDROP_SELFTEST'];
+  if (selfTest != null) {
+    setFrameInfo(() => SlideShow.frame.value == null ? 'ninguno' : '${SlideShow.frame.value!.length} bytes');
+    SlideShow.debug = (m) => File('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_selftest.log')
+        .writeAsStringSync('${DateTime.now().toIso8601String().substring(11, 23)} [PC] $m\n', mode: FileMode.append);
+    runSelfTest(selfTest);
+  }
   SyncRunner.startAuto();
   PhoneLink.start();
   DeviceStatus.start();

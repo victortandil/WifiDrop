@@ -93,6 +93,35 @@ jobs:
         run: dart run tool/cleaner_check.dart
         continue-on-error: true
       - run: flutter build windows --release
+      - name: Prueba real de la presentación en Windows
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$env:RUNNER_TEMP\shots\$name.png")
+          }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
+          Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          $env:WIFIDROP_SELFTEST = "show"
+          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
+          Start-Sleep 10; Shot "win_1_a_los_10s"
+          Start-Sleep 12; Shot "win_2_a_los_22s"
+          Start-Sleep 18; Shot "win_3_a_los_40s"
+          "PROCESO VIVO: $(-not $p.HasExited)"
+          "----- REGISTRO -----"
+          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Copy-Item "$env:TEMP\wifidrop_selftest.log" "$env:RUNNER_TEMP\shots\registro.txt" -ErrorAction SilentlyContinue
+          cd "$env:RUNNER_TEMP\shots"
+          git init -q -b capturas-windows
+          git config user.name "CI"; git config user.email "ci@example.com"
+          git add -A; git commit -qm "Prueba Windows"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capturas-windows
       - name: Empaquetar
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath WiFiDrop-windows.zip

@@ -16,14 +16,17 @@ class SlideShow {
   static final frame = ValueNotifier<Uint8List?>(null);
   static final active = ValueNotifier<bool>(false);
   static String from = '';
+  static void Function(String)? debug;
 
   static void begin(String who) {
+    debug?.call('begin $who');
     from = who;
     frame.value = null;
     active.value = true;
   }
 
   static void end() {
+    debug?.call('end');
     active.value = false;
     frame.value = null;
   }
@@ -41,6 +44,7 @@ class _SlideShowPageState extends State<SlideShowPage> {
   void initState() {
     super.initState();
     SlideShow.active.addListener(_onActive);
+    SlideShow.debug?.call('pantalla abierta');
     if (Platform.isWindows) {
       Notifier.bringToFront();
       windowManager.setFullScreen(true);
@@ -72,7 +76,14 @@ class _SlideShowPageState extends State<SlideShowPage> {
                         style: const TextStyle(color: Colors.white70, fontSize: 22)))
                 : AnimatedSwitcher(
                     duration: const Duration(milliseconds: 350),
-                    child: Image.memory(f, key: ValueKey(f.hashCode), fit: BoxFit.contain, gaplessPlayback: true),
+                    child: Image.memory(f, key: ValueKey(f.hashCode), fit: BoxFit.contain, gaplessPlayback: true,
+                        frameBuilder: (_, child, frame, __) {
+                      if (frame != null) SlideShow.debug?.call('imagen dibujada (${f.length} bytes)');
+                      return child;
+                    }, errorBuilder: (_, e, __) {
+                      SlideShow.debug?.call('ERROR al dibujar: $e');
+                      return const Center(child: Icon(Icons.broken_image_rounded, color: Colors.white54, size: 64));
+                    }),
                   ),
           ),
         ),
