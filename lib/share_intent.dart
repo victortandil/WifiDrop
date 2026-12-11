@@ -1,7 +1,9 @@
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'mirror.dart';
 import 'phone_link.dart';
 import 'state.dart';
 import 'transfer.dart';
@@ -17,6 +19,8 @@ class ShareIntent {
       if (call.method == 'sharedReady') await _take(state);
       if (call.method == 'linkReady') await _takeLink(state);
       if (call.method == 'quickReady') await _takeQuick(state);
+      if (call.method == 'mirrorFrame' && call.arguments is Uint8List) Mirror.onFrame(call.arguments as Uint8List);
+      if (call.method == 'mirrorStopped') Mirror.onStopped();
       if (call.method == 'phoneNotification' && call.arguments is Map) PhoneLink.onPhoneNotification(call.arguments as Map);
       return null;
     });

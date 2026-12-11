@@ -20,6 +20,7 @@ import 'notifier.dart';
 import 'device_status.dart';
 import 'gallery_page.dart';
 import 'groups.dart';
+import 'mirror.dart';
 import 'slideshow.dart';
 import 'pending.dart';
 import 'schedule.dart';
@@ -76,6 +77,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.ringRequests.listen(_onRing));
     _subs.add(appState.talkEvents.listen(_onTalk));
     SlideShow.active.addListener(_onSlideShow);
+    Mirror.active.addListener(_onMirror);
     if (Platform.isAndroid) WidgetsBinding.instance.addPostFrameCallback((_) => _askBattery());
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
@@ -88,6 +90,7 @@ class _HomePageState extends State<HomePage> {
       s.cancel();
     }
     SlideShow.active.removeListener(_onSlideShow);
+    Mirror.active.removeListener(_onMirror);
     super.dispose();
   }
 
@@ -156,6 +159,17 @@ class _HomePageState extends State<HomePage> {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SlideShowPage()));
     _showing = false;
     SlideShow.end();
+  }
+
+  // ---------- Pantalla de un celular (espejo) ----------
+  bool _mirroring = false;
+  Future<void> _onMirror() async {
+    if (!Mirror.active.value || _mirroring || !mounted) return;
+    _mirroring = true;
+    await Notifier.bringToFront();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MirrorViewPage()));
+    _mirroring = false;
   }
 
   // ---------- Walkie-talkie entrante ----------
@@ -774,6 +788,21 @@ class _HomePageState extends State<HomePage> {
             ? () {
                 Navigator.pop(ctx);
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => GalleryPage(peer: peer)));
+              }
+            : null,
+        onMirror: !isAll &&
+                Platform.isAndroid &&
+                peer!.has('mirror') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () async {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => MirrorSenderPage(peer: peer)));
+                if (!Mirror.sending.value) {
+                  final err = await Mirror.start(peer);
+                  if (err != null) _toast(Icons.error_outline_rounded, err, error: true);
+                }
               }
             : null,
         onShow: !isAll &&
@@ -1652,6 +1681,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onOpenOnPc;
   final VoidCallback? onGallery;
   final VoidCallback? onShow;
+  final VoidCallback? onMirror;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1670,6 +1700,7 @@ class _SendSheet extends StatelessWidget {
     this.onOpenOnPc,
     this.onGallery,
     this.onShow,
+    this.onMirror,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1729,7 +1760,8 @@ class _SendSheet extends StatelessWidget {
                   (onSchedule == null ? 0 : 1) +
                   (onOpenOnPc == null ? 0 : 1) +
                   (onGallery == null ? 0 : 1) +
-                  (onShow == null ? 0 : 1);
+                  (onShow == null ? 0 : 1) +
+                  (onMirror == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1750,6 +1782,7 @@ class _SendSheet extends StatelessWidget {
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
               if (onGallery != null) BigAction(icon: Icons.photo_library_rounded, label: 'Galería', onTap: onGallery!),
+              if (onMirror != null) BigAction(icon: Icons.cast_rounded, label: 'Mi pantalla', onTap: onMirror!),
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),
               if (onSchedule != null) BigAction(icon: Icons.schedule_send_rounded, label: 'Programar', onTap: onSchedule!),

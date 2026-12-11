@@ -207,7 +207,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Diagnóstico de conexión'), actions: [
+      appBar: AppBar(title: const Text('Diagnóstico'), actions: [
         IconButton(tooltip: 'Revisar de nuevo', onPressed: _running ? null : _run, icon: const Icon(Icons.refresh_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(14), children: [

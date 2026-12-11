@@ -23,6 +23,7 @@ if [ "$P" = "android" ]; then
   cp platform/android/QuickTileService.kt "$(dirname "$DEST")/QuickTileService.kt"
   cp platform/android/WiFiDropWidget.kt "$(dirname "$DEST")/WiFiDropWidget.kt"
   cp platform/android/PhoneBridge.kt "$(dirname "$DEST")/PhoneBridge.kt"
+  cp platform/android/MirrorService.kt "$(dirname "$DEST")/MirrorService.kt"
   cp -r platform/android/res/. android/app/src/main/res/
   # Media3 Transformer (compresión de video por hardware)
   GRADLE=android/app/build.gradle.kts

@@ -19,6 +19,7 @@ import 'win_input.dart';
 import 'win_print.dart';
 import 'pcm_out.dart';
 import 'slideshow.dart';
+import 'mirror.dart';
 import 'win_screen.dart';
 import 'security.dart';
 import 'state.dart';
@@ -481,6 +482,27 @@ class TransferServer {
         final r = await OpenFilex.open(file.path);
         Notifier.showAlways('📂 ${from.name} abrió $name', 'También quedó en Recibidos');
         return await _json(req, 200, {'ok': true, 'opened': r.type == ResultType.done});
+      }
+
+      // ----- Espejo: la pantalla de un celular emparejado en esta PC -----
+      if (path == '/api/mirror') {
+        if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return await _json(req, 400, {'error': 'Solo en computadoras'});
+        if (!WebSocketTransformer.isUpgradeRequest(req)) return await _json(req, 400, {'error': 'ws'});
+        final from = state.peers[verifiedId];
+        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        final ws = await WebSocketTransformer.upgrade(req);
+        ws.pingInterval = const Duration(seconds: 5);
+        Mirror.begin(from.name, () => ws.close());
+        ws.listen((data) {
+          if (data is List<int>) {
+            Mirror.frame.value = data is Uint8List ? data : Uint8List.fromList(data);
+            try {
+              ws.add('k'); // recibido: puede mandar el siguiente
+            } catch (_) {}
+          }
+        }, onDone: Mirror.end);
+        return;
       }
 
       // ----- Presentación de fotos en esta PC (WebSocket cifrado, solo emparejados) -----
@@ -1557,6 +1579,9 @@ class TransferClient {
 
   /// Conexión de walkie-talkie con un emparejado.
   Future<WebSocket?> talk(Peer p) => _wsConnect(p, '/api/talk');
+
+  /// Conexión para mandar la pantalla del celular a una PC emparejada.
+  Future<WebSocket?> mirror(Peer p) => _wsConnect(p, '/api/mirror');
 
   /// Conexión para mostrar fotos en pantalla completa en una PC emparejada.
   Future<WebSocket?> slideshow(Peer p) => _wsConnect(p, '/api/show');

@@ -18,6 +18,8 @@ import io.flutter.plugin.common.MethodChannel
 /** Canal hacia Flutter que sobrevive a que se cierre la pantalla (el motor queda en caché). */
 object PhoneBridge {
     @Volatile var channel: MethodChannel? = null
+    /** Espejo: hay un cuadro en camino a la PC (no mandar otro hasta que llegue). */
+    @Volatile var mirrorBusy = false
     private val main = Handler(Looper.getMainLooper())
 
     fun send(method: String, args: Any?) {

@@ -29,6 +29,25 @@ object NetLocks {
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
+    private var mirrorResult: MethodChannel.Result? = null
+
+    @Deprecated("API de actividad clásica, alcanza para pedir el permiso de captura")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 7311) {
+            val r = mirrorResult
+            mirrorResult = null
+            if (resultCode == RESULT_OK && data != null) {
+                val i = Intent(this, MirrorService::class.java).putExtra("code", resultCode).putExtra("data", data)
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                r?.success(true)
+            } else {
+                r?.success(false)
+            }
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
 
     // El motor de Flutter (con el servidor de recepción) se guarda en caché y no se
     // destruye al cerrar la pantalla; el servicio en primer plano mantiene vivo el proceso.
@@ -214,6 +233,22 @@ class MainActivity : FlutterActivity() {
                 "printPages" -> {
                     val paths = call.argument<List<String>>("paths") ?: emptyList()
                     PrintPages.make(applicationContext, paths) { result.success(it) }
+                }
+                "mirrorStart" -> {
+                    if (android.os.Build.VERSION.SDK_INT < 21) { result.success(false); return@setMethodCallHandler }
+                    MirrorService.width = call.argument<Int>("width") ?: 720
+                    val mpm = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                    mirrorResult = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(mpm.createScreenCaptureIntent(), 7311)
+                }
+                "mirrorStop" -> {
+                    try { startService(Intent(this, MirrorService::class.java).setAction(MirrorService.ACTION_STOP)) } catch (e: Exception) { }
+                    result.success(true)
+                }
+                "mirrorReady" -> {
+                    PhoneBridge.mirrorBusy = false
+                    result.success(true)
                 }
                 "minimize" -> {
                     moveTaskToBack(true)
