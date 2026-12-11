@@ -20,6 +20,7 @@ perms = [
     "android.permission.READ_MEDIA_AUDIO",
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "android.permission.VIBRATE",
 ]
 lines = "".join(
     f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in xml
@@ -100,6 +101,18 @@ quick = """        <service
 """
 if "QuickTileService" not in xml:
     service += quick
+notif = """        <service
+            android:name=".WiFiDropNotifListener"
+            android:label="WiFiDrop"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+"""
+if "WiFiDropNotifListener" not in xml:
+    service += notif
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
 

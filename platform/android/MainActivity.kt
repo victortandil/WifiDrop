@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "wifidrop/net")
         channel = ch
+        PhoneBridge.channel = ch
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "acquireMulticastLock" -> {
@@ -193,6 +194,27 @@ class MainActivity : FlutterActivity() {
                                 )
                             )
                         }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "ring" -> {
+                    try {
+                        if (call.argument<Boolean>("on") == true) Ringer.startRing(applicationContext)
+                        else Ringer.stopRing(applicationContext)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "notifAccessEnabled" -> {
+                    val list = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+                    result.success(list.contains(packageName))
+                }
+                "openNotifAccess" -> {
+                    try {
+                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
                         result.success(true)
                     } catch (e: Exception) {
                         result.success(false)

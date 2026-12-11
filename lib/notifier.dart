@@ -77,6 +77,19 @@ class Notifier {
     } catch (_) {}
   }
 
+  /// Aviso aunque la app esté en primer plano (notificaciones que llegan del celular).
+  static Future<void> showAlways(String title, String body) async {
+    try {
+      if (Platform.isAndroid) {
+        await _ch.invokeMethod('notify', {'id': _id++, 'title': title, 'body': body});
+      } else if (Platform.isWindows) {
+        final n = LocalNotification(title: title, body: body);
+        n.onClick = bringToFront;
+        await n.show();
+      }
+    } catch (_) {}
+  }
+
   static Future<void> show(String title, String body) async {
     if (inForeground) return;
     try {

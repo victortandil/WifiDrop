@@ -513,6 +513,42 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Equipos como uno solo ----------
+  bool autoClip = false; // portapapeles automático entre emparejados
+  bool forwardNotifs = false; // reenviar las notificaciones del celular a la PC
+  Set<String> mutedApps = {}; // apps cuyas notificaciones no se reenvían
+  Map<String, String> seenNotifApps = {}; // paquete → nombre (para elegir cuáles silenciar)
+
+  Future<void> setAutoClip(bool v) async {
+    autoClip = v;
+    await _prefs.setBool('autoClip', v);
+    notifyListeners();
+  }
+
+  Future<void> setForwardNotifs(bool v) async {
+    forwardNotifs = v;
+    await _prefs.setBool('forwardNotifs', v);
+    notifyListeners();
+  }
+
+  Future<void> setAppMuted(String pkg, bool muted) async {
+    mutedApps = {...mutedApps};
+    muted ? mutedApps.add(pkg) : mutedApps.remove(pkg);
+    await _prefs.setStringList('mutedApps', mutedApps.toList());
+    notifyListeners();
+  }
+
+  void seeNotifApp(String pkg, String name) {
+    if (seenNotifApps[pkg] == name) return;
+    seenNotifApps = {...seenNotifApps, pkg: name};
+    _prefs.setString('seenNotifApps', jsonEncode(seenNotifApps));
+  }
+
+  final _ringIn = StreamController<(Peer, bool)>.broadcast();
+  /// Otro equipo pide hacer sonar (o dejar de sonar) este celular.
+  Stream<(Peer, bool)> get ringRequests => _ringIn.stream;
+  void emitRing(Peer from, bool on) => _ringIn.add((from, on));
+
   // ---------- Sincronizar carpetas ----------
   /// [{id, peerId, peerName, share, shareName, remote, local, mode (up|down|both), auto, last, result}]
   List<Map<String, dynamic>> syncs = [];
@@ -703,6 +739,13 @@ class AppState extends ChangeNotifier {
     captureHotkey = _prefs.getBool('captureHotkey') ?? true;
     captureTarget = _prefs.getString('captureTarget');
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
+    autoClip = _prefs.getBool('autoClip') ?? false;
+    forwardNotifs = _prefs.getBool('forwardNotifs') ?? false;
+    mutedApps = (_prefs.getStringList('mutedApps') ?? []).toSet();
+    try {
+      final sa = _prefs.getString('seenNotifApps');
+      if (sa != null) seenNotifApps = Map<String, String>.from(jsonDecode(sa) as Map);
+    } catch (_) {}
     try {
       final sy = _prefs.getString('syncs');
       if (sy != null) syncs = [for (final m in jsonDecode(sy) as List) Map<String, dynamic>.from(m as Map)];

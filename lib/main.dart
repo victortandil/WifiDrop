@@ -6,6 +6,7 @@ import 'android_bg.dart';
 import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
+import 'phone_link.dart';
 import 'screenshot.dart';
 import 'security.dart';
 import 'share_intent.dart';
@@ -70,6 +71,7 @@ Future<void> main(List<String> args) async {
   });
   runApp(const WiFiDropApp());
   SyncRunner.startAuto();
+  PhoneLink.start();
   Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }
 

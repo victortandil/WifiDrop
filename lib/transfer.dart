@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'thumbs.dart';
 
 import 'net_util.dart';
+import 'phone_link.dart';
 import 'security.dart';
 import 'state.dart';
 
@@ -382,6 +383,19 @@ class TransferServer {
         return await req.response.close();
       }
 
+      // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
+      if (req.method == 'POST' && (path == '/api/notif' || path == '/api/ring')) {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (verifiedId == null || verifiedId != from.id) return await _json(req, 403, {'error': 'pairing'});
+        if (path == '/api/notif') {
+          PhoneLink.showPhoneNotification(from, '${body['app']}', '${body['title']}', '${body['text']}');
+        } else {
+          state.emitRing(from, body['on'] == true);
+        }
+        return await _json(req, 200, {'ok': true});
+      }
+
       // ----- Modificar carpetas compartidas (solo emparejados y si la carpeta lo permite) -----
       if (req.method == 'POST' && path.startsWith('/api/fs/')) {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
@@ -735,7 +749,14 @@ class TransferServer {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
         if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
-        state.receiveClipboard(_peerFrom(body['from'], req), text);
+        final from = _peerFrom(body['from'], req);
+        if (body['auto'] == true) {
+          // Portapapeles automático: solo de emparejados verificados, sin avisos ni chat
+          if (verifiedId == null || verifiedId != from.id) return await _json(req, 403, {'error': 'pairing'});
+          await PhoneLink.applyRemoteClip(text);
+          return await _json(req, 200, {'ok': true});
+        }
+        state.receiveClipboard(from, text);
         return await _json(req, 200, {'ok': true});
       }
 
@@ -1177,7 +1198,26 @@ class TransferClient {
   }
 
   /// Manda el texto del portapapeles para que el otro lo tenga listo para pegar.
-  Future<bool> sendClipboard(Peer p, String text) async {
+  Future<bool> _postJson(Peer p, String path, Map<String, dynamic> body) async {
+    try {
+      final req = await _open(p, 'POST', path);
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), ...body})));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      await res.drain<void>();
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> sendNotification(Peer p, String app, String title, String text) =>
+      _postJson(p, '/api/notif', {'app': app, 'title': title, 'text': text});
+
+  Future<bool> ring(Peer p, bool on) => _postJson(p, '/api/ring', {'on': on});
+
+  Future<bool> sendClipboard(Peer p, String text, {bool auto = false}) async {
+    if (auto) return _postJson(p, '/api/clip', {'text': text, 'auto': true});
     if (p.web) {
       state.offerWebText(p, text);
       return true;

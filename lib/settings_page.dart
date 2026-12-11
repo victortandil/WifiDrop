@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'android_bg.dart';
 import 'main.dart';
 import 'net_util.dart';
+import 'phone_link.dart';
 import 'security.dart';
 import 'sync_page.dart';
 import 'screenshot.dart';
@@ -254,6 +255,70 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: Text('En Android solo se ven fotos, videos y audios de otras carpetas (regla del sistema).',
                           style: TextStyle(color: kMuted, fontSize: 12)),
                     ),
+                ]),
+
+                // Equipos como uno solo
+                _section(Icons.devices_rounded, 'Equipos como uno solo (emparejados)', [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.content_paste_go_rounded, size: 30),
+                    title: const Text('Portapapeles automático'),
+                    subtitle: Text(
+                        Platform.isAndroid
+                            ? 'Lo que copiás acá se pega en el otro equipo. En el celular, solo con WiFiDrop abierto (regla de Android).'
+                            : 'Lo que copiás acá queda listo para pegar en tus equipos emparejados',
+                        style: TextStyle(color: kMuted)),
+                    value: appState.autoClip,
+                    onChanged: appState.setAutoClip,
+                  ),
+                  if (Platform.isAndroid) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.notifications_rounded, size: 30),
+                      title: const Text('Mostrar mis notificaciones en la PC'),
+                      subtitle: Text('WhatsApp, llamadas, mails… en tus PC emparejadas', style: TextStyle(color: kMuted)),
+                      value: appState.forwardNotifs,
+                      onChanged: (v) async {
+                        await appState.setForwardNotifs(v);
+                        if (v && !await PhoneLink.notifAccessEnabled()) await PhoneLink.openNotifAccess();
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    if (appState.forwardNotifs)
+                      FutureBuilder<bool>(
+                        future: PhoneLink.notifAccessEnabled(),
+                        builder: (context, snap) => snap.data == false
+                            ? ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.warning_rounded, color: Color(0xFFF59E0B)),
+                                title: const Text('Falta darle acceso a las notificaciones'),
+                                trailing: FilledButton(
+                                  onPressed: () async {
+                                    await PhoneLink.openNotifAccess();
+                                    await Future<void>.delayed(const Duration(seconds: 2));
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: const Text('Permitir'),
+                                ),
+                              )
+                            : const SizedBox(),
+                      ),
+                    if (appState.forwardNotifs && appState.seenNotifApps.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 4),
+                        child: Text('Apps (apagá las que no quieras ver en la PC):',
+                            style: TextStyle(color: kMuted, fontSize: 13)),
+                      ),
+                      for (final e in (appState.seenNotifApps.entries.toList()..sort((a, b) => a.value.compareTo(b.value))))
+                        SwitchListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(e.value),
+                          value: !appState.mutedApps.contains(e.key),
+                          onChanged: (v) => appState.setAppMuted(e.key, !v),
+                        ),
+                    ],
+                  ],
                 ]),
 
                 // Sincronizar carpetas

@@ -17,6 +17,7 @@ import 'inbox_page.dart';
 import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
+import 'phone_link.dart';
 import 'settings_page.dart';
 import 'state.dart';
 import 'transfer.dart';
@@ -62,6 +63,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.clipboardReceived.listen(_onClipboard));
     _subs.add(appState.captures.listen(_onCapture));
     _subs.add(appState.pairingRequests.listen(_showPairing));
+    _subs.add(appState.ringRequests.listen(_onRing));
     if (Platform.isAndroid) WidgetsBinding.instance.addPostFrameCallback((_) => _askBattery());
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
@@ -131,6 +133,77 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  // ---------- Hacer sonar ----------
+  bool _ringDialog = false;
+
+  /// Un equipo emparejado busca este celular: sonar a todo volumen hasta que lo detengas.
+  Future<void> _onRing((Peer, bool) e) async {
+    final (from, on) = e;
+    if (!on) {
+      await PhoneLink.ring(false);
+      if (_ringDialog && mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (!Platform.isAndroid) {
+      Notifier.showAlways('🔔 ${from.name}', 'Te está buscando');
+      return;
+    }
+    await PhoneLink.ring(true);
+    if (!mounted || _ringDialog) return;
+    _ringDialog = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.notifications_active_rounded, size: 64),
+        title: Text('${from.name} te está buscando', textAlign: TextAlign.center),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          SizedBox(
+            width: 200,
+            height: 64,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kDanger),
+              onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.stop_circle_rounded, size: 30),
+              label: const Text('Detener', style: TextStyle(fontSize: 20)),
+            ),
+          ),
+        ],
+      ),
+    );
+    _ringDialog = false;
+    await PhoneLink.ring(false);
+  }
+
+  Future<void> _ringPeer(Peer p) async {
+    if (!await client.ring(p, true)) {
+      _toast(Icons.error_outline_rounded, 'No se pudo hacer sonar ${p.name}', error: true);
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.volume_up_rounded, size: 56),
+        title: Text('Sonando en ${p.name}…', textAlign: TextAlign.center),
+        content: Text('Suena hasta 30 segundos, aunque esté en silencio.',
+            textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx),
+            icon: const Icon(Icons.stop_rounded),
+            label: const Text('Detener'),
+          ),
+        ],
+      ),
+    );
+    await client.ring(p, false);
   }
 
   /// Una sola vez: pedir que Android no restrinja a WiFiDrop con la pantalla apagada.
@@ -590,6 +663,16 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(ctx);
                 appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
               },
+        onRing: !isAll &&
+                peer!.has('ring') &&
+                peer.type != DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                _ringPeer(peer);
+              }
+            : null,
         onBrowse: !isAll && peer!.has('browse') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
             ? () {
                 Navigator.pop(ctx);
@@ -1029,6 +1112,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onFolder;
   final VoidCallback? onCapture;
   final VoidCallback? onBrowse;
+  final VoidCallback? onRing;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1039,6 +1123,7 @@ class _SendSheet extends StatelessWidget {
     this.onPairTap,
     this.onCapture,
     this.onBrowse,
+    this.onRing,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1086,9 +1171,14 @@ class _SendSheet extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
           GridView.count(
-            crossAxisCount: 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1) + (onBrowse == null ? 0 : 1) > 6
-                ? 4
-                : 4 + (onFolder == null ? 0 : 1) + (onCapture == null ? 0 : 1) + (onBrowse == null ? 0 : 1),
+            crossAxisCount: () {
+              final n = 4 +
+                  (onFolder == null ? 0 : 1) +
+                  (onCapture == null ? 0 : 1) +
+                  (onBrowse == null ? 0 : 1) +
+                  (onRing == null ? 0 : 1);
+              return n > 6 ? 4 : n;
+            }(),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 12,
@@ -1106,6 +1196,7 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
+              if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
             ],
           ),
           if (versionNote != null) ...[
