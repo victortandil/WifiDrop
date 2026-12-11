@@ -18,7 +18,10 @@ import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
 import 'device_status.dart';
+import 'groups.dart';
 import 'pending.dart';
+import 'schedule.dart';
+import 'tools_page.dart';
 import 'print_flow.dart';
 import 'walkie_page.dart';
 import 'phone_link.dart';
@@ -696,6 +699,21 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(ctx);
                 appState.isTrusted(pp.id) && !appState.identityChanged(pp) ? _unpair(pp) : _pair(pp);
               },
+        onSchedule: () {
+          Navigator.pop(ctx);
+          _schedule(targetId);
+        },
+        onOpenOnPc: !isAll &&
+                !isDesktopPlatform &&
+                peer!.has('open') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                _openOnPc(peer);
+              }
+            : null,
         onPrint: !isAll &&
                 Platform.isAndroid &&
                 peer!.has('print') &&
@@ -821,6 +839,11 @@ class _HomePageState extends State<HomePage> {
             tooltip: 'Elegir todos',
             onPressed: () => setState(() => _selected.addAll(appState.peers.keys)),
             icon: const Icon(Icons.select_all_rounded, size: 28),
+          ),
+          IconButton(
+            tooltip: 'Guardar como grupo',
+            onPressed: n < 2 ? null : _saveGroup,
+            icon: const Icon(Icons.group_add_rounded, size: 28),
           ),
           const SizedBox(width: 4),
           GradientButton(
@@ -958,6 +981,201 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       );
+
+  // ---------- Tamaños de la barra superior (más chicos en pantallas angostas) ----------
+  bool get _narrow => MediaQuery.of(context).size.width < 420;
+  double get _btn => _narrow ? 46 : 56;
+  double get _ico => _narrow ? 24 : 28;
+  double get _gap => _narrow ? 6 : 10;
+
+  // ---------- Grupos ----------
+  Future<void> _saveGroup() async {
+    final peers = _targets('sel');
+    final c = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        title: Text('Guardar grupo de ${peers.length}'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Ej.: Familia, Oficina'),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    Groups.save(name, peers);
+    _clearSelection();
+    _toast(Icons.groups_rounded, 'Grupo "$name" guardado');
+  }
+
+  Widget _groupsBar() => SizedBox(
+        height: 52,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          children: [
+            for (final g in Groups.items)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Builder(builder: (_) {
+                  final ids = Groups.members(g);
+                  final online = ids.where(appState.peers.containsKey).length;
+                  return ActionChip(
+                    avatar: const Icon(Icons.groups_rounded, size: 20),
+                    label: Text('${g['name']}  $online/${ids.length}'),
+                    onPressed: () {
+                      if (online == 0) {
+                        _toast(Icons.wifi_off_rounded, 'Nadie de "${g['name']}" está conectado ahora', error: true);
+                        return;
+                      }
+                      setState(() {
+                        _selected
+                          ..clear()
+                          ..addAll(ids.where(appState.peers.containsKey));
+                      });
+                      appState.pendingShare != null ? _sendPending('sel') : _openSheet('sel');
+                    },
+                  );
+                }),
+              ),
+          ],
+        ),
+      );
+
+  // ---------- Programar un envío ----------
+  Future<void> _schedule(String targetId) async {
+    final targets = [for (final p in _targets(targetId)) if (!p.web) p];
+    if (targets.isEmpty) return;
+    final kind = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: kCard,
+        title: const Text('¿Qué querés programar?'),
+        children: [
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'files'),
+              child: const ListTile(leading: Icon(Icons.insert_drive_file_rounded), title: Text('Archivos o fotos'))),
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'text'),
+              child: const ListTile(leading: Icon(Icons.chat_rounded), title: Text('Un mensaje'))),
+        ],
+      ),
+    );
+    if (kind == null || !mounted) return;
+    List<OutFile>? files;
+    String? text;
+    if (kind == 'files') {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      files = [];
+      for (final f in picked) {
+        if (f.path == null) continue;
+        try {
+          files.add(await OutFile.fromPath(f.path!, name: f.name));
+        } catch (_) {}
+      }
+      if (files.isEmpty) return;
+    } else {
+      final c = TextEditingController();
+      if (!mounted) return;
+      text = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: kCard,
+          title: const Text('Mensaje programado'),
+          content: TextField(controller: c, autofocus: true, minLines: 2, maxLines: 6),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Siguiente')),
+          ],
+        ),
+      );
+      if (text == null || text.isEmpty) return;
+    }
+    if (!mounted) return;
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+      helpText: '¿Qué día?',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      helpText: '¿A qué hora?',
+    );
+    if (time == null) return;
+    var at = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (at.isBefore(now)) at = now.add(const Duration(seconds: 30));
+    Scheduled.add(to: targets, at: at, files: files, text: text);
+    _toast(Icons.schedule_send_rounded,
+        'Programado para el ${at.day}/${at.month} a las ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}');
+  }
+
+  // ---------- Abrir en la PC ----------
+  Future<void> _openOnPc(Peer pc) async {
+    String clip = '';
+    try {
+      clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+    } catch (_) {}
+    final c = TextEditingController(text: RegExp(r'^https?://\S+$').hasMatch(clip) ? clip : '');
+    if (!mounted) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: const GradientIcon(Icons.open_in_new_rounded, size: 48),
+        title: Text('Abrir en ${pc.name}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: c,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'Link (https://…)', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 10),
+          Text('o mandá un archivo y se abre con el programa que tenga la PC', style: TextStyle(color: kMuted, fontSize: 13)),
+        ]),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'file'),
+            icon: const Icon(Icons.attach_file_rounded),
+            label: const Text('Archivo'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'url'),
+            icon: const Icon(Icons.link_rounded),
+            label: const Text('Abrir link'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    String? err;
+    if (choice == 'url') {
+      var url = c.text.trim();
+      if (url.isEmpty) return;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://$url';
+      err = await client.openUrlOn(pc, url);
+    } else {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      final f = picked.where((x) => x.path != null).firstOrNull;
+      if (f == null) return;
+      _toast(Icons.upload_rounded, 'Mandando ${f.name}…');
+      err = await client.openFileOn(pc, f.path!, f.name);
+    }
+    err == null
+        ? _toast(Icons.check_circle_rounded, 'Abierto en ${pc.name}')
+        : _toast(Icons.error_outline_rounded, err, error: true);
+  }
 
   // ---------- Minimizar o salir (celular) ----------
   static const _sys = MethodChannel('wifidrop/net');
@@ -1263,30 +1481,39 @@ class _HomePageState extends State<HomePage> {
                     ),
                    ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: _gap),
                   GlassIconButton(
+                    size: _btn,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 28),
+                    icon: Icon(Icons.qr_code_2_rounded, size: _ico),
                   ),
-                  const SizedBox(width: 10),
-                  GlassIconButton(onTap: _openSettings, icon: const Icon(Icons.settings_rounded, size: 28)),
-                  const SizedBox(width: 10),
+                  SizedBox(width: _gap),
+                  GlassIconButton(
+                    size: _btn,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ToolsPage())),
+                    icon: Icon(Icons.apps_rounded, size: _ico),
+                  ),
+                  SizedBox(width: _gap),
+                  GlassIconButton(size: _btn, onTap: _openSettings, icon: Icon(Icons.settings_rounded, size: _ico)),
+                  SizedBox(width: _gap),
                   if (Platform.isAndroid) ...[
-                    GlassIconButton(onTap: _exitMenu, icon: const Icon(Icons.power_settings_new_rounded, size: 28)),
-                    const SizedBox(width: 10),
+                    GlassIconButton(size: _btn, onTap: _exitMenu, icon: Icon(Icons.power_settings_new_rounded, size: _ico)),
+                    SizedBox(width: _gap),
                   ],
                   GlassIconButton(
+                    size: _btn,
                     onTap: _openInbox,
                     icon: Badge(
                       isLabelVisible: appState.unread > 0,
                       label: Text('${appState.unread}'),
-                      child: const Icon(Icons.inbox_rounded, size: 30),
+                      child: Icon(Icons.inbox_rounded, size: _ico + 2),
                     ),
                   ),
                 ]),
               ),
               if (appState.shareLoading || appState.pendingShare != null) _shareBanner(),
               if (_selecting) _selectionBar(),
+              if (!_selecting && Groups.items.isNotEmpty && appState.peers.isNotEmpty) _groupsBar(),
               if (appState.latestVersion != null) _updateBanner(),
               Expanded(
                 child: peers.isEmpty
@@ -1386,6 +1613,8 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onRemote;
   final VoidCallback? onPrint;
   final VoidCallback? onTalk;
+  final VoidCallback? onSchedule;
+  final VoidCallback? onOpenOnPc;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1400,6 +1629,8 @@ class _SendSheet extends StatelessWidget {
     this.onRemote,
     this.onPrint,
     this.onTalk,
+    this.onSchedule,
+    this.onOpenOnPc,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1455,7 +1686,9 @@ class _SendSheet extends StatelessWidget {
                   (onRing == null ? 0 : 1) +
                   (onRemote == null ? 0 : 1) +
                   (onPrint == null ? 0 : 1) +
-                  (onTalk == null ? 0 : 1);
+                  (onTalk == null ? 0 : 1) +
+                  (onSchedule == null ? 0 : 1) +
+                  (onOpenOnPc == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1475,6 +1708,8 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
+              if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),
+              if (onSchedule != null) BigAction(icon: Icons.schedule_send_rounded, label: 'Programar', onTap: onSchedule!),
               if (onTalk != null) BigAction(icon: Icons.record_voice_over_rounded, label: 'Hablar', onTap: onTalk!),
               if (onPrint != null) BigAction(icon: Icons.print_rounded, label: 'Imprimir', onTap: onPrint!),
               if (onRemote != null) BigAction(icon: Icons.mouse_rounded, label: 'Controlar', onTap: onRemote!),

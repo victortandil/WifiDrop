@@ -5,6 +5,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'thumbs.dart';
@@ -445,6 +447,41 @@ class TransferServer {
       }
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
+      // ----- Abrir en la PC un link o archivo mandado desde el celular (solo emparejados) -----
+      if (req.method == 'POST' && (path == '/api/open/url' || path == '/api/open/file')) {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final from = state.peers[verifiedId];
+        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        if (path == '/api/open/url') {
+          final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+          final uri = Uri.tryParse('${body['url']}'.trim());
+          // solo páginas web: nunca file:, ms-settings:, etc.
+          if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
+            return await _json(req, 400, {'error': 'Solo se pueden abrir links que empiecen con http:// o https://'});
+          }
+          final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+          Notifier.showAlways('🔗 ${from.name} abrió un link', uri.host);
+          return await _json(req, ok ? 200 : 500, ok ? {'ok': true} : {'error': 'No se pudo abrir el navegador'});
+        }
+        final name = _sanitize(req.uri.queryParameters['name'] ?? 'archivo');
+        await state.saveDir.create(recursive: true);
+        final file = await _uniqueFile(state.saveDir, name);
+        await req.cast<List<int>>().pipe(file.openWrite());
+        final len = await file.length();
+        state.addInbox(InboxItem.file(from, file.path, file.path.split(RegExp(r'[\\/]')).last, len));
+        // Por seguridad no se ejecutan programas ni scripts: solo se guardan
+        final risky = RegExp(r'\.(exe|msi|bat|cmd|com|scr|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|reg|jar|cpl|msc|pif|appx|msix)$',
+                caseSensitive: false)
+            .hasMatch(name);
+        if (risky) {
+          Notifier.showAlways('📥 ${from.name} mandó $name', 'Se guardó en Recibidos (los programas no se abren solos)');
+          return await _json(req, 200, {'ok': true, 'opened': false});
+        }
+        final r = await OpenFilex.open(file.path);
+        Notifier.showAlways('📂 ${from.name} abrió $name', 'También quedó en Recibidos');
+        return await _json(req, 200, {'ok': true, 'opened': r.type == ResultType.done});
+      }
+
       // ----- Walkie-talkie: voz en vivo (WebSocket cifrado, solo emparejados) -----
       if (path == '/api/talk') {
         if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
@@ -889,7 +926,7 @@ class TransferServer {
         if (body['auto'] == true) {
           // Portapapeles automático: solo de emparejados verificados, sin avisos ni chat
           if (verifiedId == null || verifiedId != from.id) return await _json(req, 403, {'error': 'pairing'});
-          await PhoneLink.applyRemoteClip(text);
+          await PhoneLink.applyRemoteClip(text, from: from.name);
           return await _json(req, 200, {'ok': true});
         }
         state.receiveClipboard(from, text);
@@ -1407,6 +1444,43 @@ class TransferClient {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Abrir un link en la PC. Devuelve null si salió bien, o el error.
+  Future<String?> openUrlOn(Peer p, String url) async {
+    try {
+      final req = await _open(p, 'POST', '/api/open/url');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'url': url})));
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode == 200) return null;
+      return '${(jsonDecode(body) as Map)['error'] ?? 'Error ${res.statusCode}'}';
+    } catch (_) {
+      return 'No se pudo hablar con ${p.name}';
+    }
+  }
+
+  /// Manda un archivo y la PC lo abre con su programa. Devuelve null si salió bien, o el error.
+  Future<String?> openFileOn(Peer p, String path, String name, {void Function(double)? onProgress}) async {
+    try {
+      final len = await File(path).length();
+      final req = await _open(p, 'POST', '/api/open/file', {'name': name});
+      req.contentLength = len;
+      var sent = 0;
+      await req.addStream(File(path).openRead().map((c) {
+        sent += c.length;
+        onProgress?.call(len == 0 ? 1 : sent / len);
+        return c;
+      }));
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode != 200) return '${(jsonDecode(body) as Map)['error'] ?? 'Error ${res.statusCode}'}';
+      final j = jsonDecode(body) as Map;
+      return j['opened'] == false ? 'Se guardó en Recibidos de la PC, pero no se abrió (los programas no se abren solos)' : null;
+    } catch (_) {
+      return 'Se cortó la conexión con ${p.name}';
     }
   }
 

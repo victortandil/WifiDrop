@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'clip_history.dart';
 import 'main.dart';
 import 'notifier.dart';
 import 'state.dart';
@@ -28,7 +29,7 @@ class PhoneLink {
 
   static bool _busy = false;
   static Future<void> _checkClipboard() async {
-    if (_busy || !appState.autoClip) return;
+    if (_busy) return;
     // Android solo deja leer el portapapeles con la app en primer plano
     if (Platform.isAndroid && !Notifier.inForeground) return;
     _busy = true;
@@ -41,6 +42,8 @@ class PhoneLink {
       }
       if (text == _lastLocal || text == _lastRemote) return;
       _lastLocal = text;
+      ClipHistory.add(text); // se guarda siempre en el historial
+      if (!appState.autoClip) return;
       for (final p in _pairedOnline('autoclip')) {
         client.sendClipboard(p, text, auto: true);
       }
@@ -50,9 +53,13 @@ class PhoneLink {
     }
   }
 
+  static String? _fromName;
+
   /// Llegó el portapapeles de un equipo emparejado: dejarlo listo para pegar, sin avisos.
-  static Future<void> applyRemoteClip(String text) async {
+  static Future<void> applyRemoteClip(String text, {String? from}) async {
+    _fromName = from;
     if (!appState.autoClip) return;
+    ClipHistory.add(text, from: _fromName);
     _lastRemote = text;
     _lastLocal = text;
     try {

@@ -9,7 +9,9 @@ import 'device_status.dart';
 import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
+import 'groups.dart';
 import 'pending.dart';
+import 'schedule.dart';
 import 'phone_link.dart';
 import 'screenshot.dart';
 import 'security.dart';
@@ -89,6 +91,8 @@ Future<void> main(List<String> args) async {
   PhoneLink.start();
   DeviceStatus.start();
   await Pending.init();
+  await Groups.load();
+  await Scheduled.init();
   appState.refresh();
   Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }

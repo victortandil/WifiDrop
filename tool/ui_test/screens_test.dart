@@ -17,6 +17,10 @@ import 'package:wifidrop/stats_page.dart';
 import 'package:wifidrop/sync_page.dart';
 import 'package:wifidrop/transfer.dart';
 import 'package:wifidrop/walkie_page.dart';
+import 'package:wifidrop/tools_page.dart';
+import 'package:wifidrop/duplicates_page.dart';
+import 'package:wifidrop/clip_history.dart';
+import 'package:wifidrop/groups.dart';
 
 final problems = <String>[];
 
@@ -70,6 +74,7 @@ void main() {
     appState.addInbox(InboxItem.file(pc, '${tmp.path}/Presupuesto final versión 3 corregida.pdf',
         'Presupuesto final versión 3 corregida.pdf', 820000));
     appState.addInbox(InboxItem.text(pc, 'Texto de prueba con varias palabras para ver cómo corta'));
+    Groups.save('Familia', [pc, appState.peers['tb3']!]);
     UsageStats.recordSent(pc, 250000000, 34);
     UsageStats.recordReceived(pc, 1200000000, 120);
   });
@@ -132,6 +137,17 @@ void main() {
         }));
     testWidgets('walkie $k', (t) => shot(t, '${k}_9_walkie', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => WalkiePage(peer: appState.peers['pc1']!)));
+        }));
+    testWidgets('herramientas $k', (t) => shot(t, '${k}_10_herramientas', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const ToolsPage()));
+        }));
+    testWidgets('duplicados $k', (t) => shot(t, '${k}_11_repetidos', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const DuplicatesPage()));
+        }));
+    testWidgets('portapapeles $k', (t) => shot(t, '${k}_12_portapapeles', s, (nav) async {
+          ClipHistory.add('https://www.ejemplo.com/una/direccion/bastante/larga/para/ver/como/corta');
+          ClipHistory.add('Dirección: Av. Siempre Viva 742', from: 'Victor PC');
+          nav.push(MaterialPageRoute(builder: (_) => const ClipHistoryPage()));
         }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));

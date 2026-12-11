@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'transfer.dart';
+import 'clip_history.dart';
 import 'stats.dart';
 import 'version.dart';
 
@@ -448,6 +449,7 @@ class AppState extends ChangeNotifier {
     if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
     _push(from.id, ChatMessage('📋 $text', mine: false));
     _saveChats();
+    ClipHistory.add(text, from: from.name);
     _clipIn.add((from, text));
     notifyListeners();
   }
@@ -798,6 +800,7 @@ class AppState extends ChangeNotifier {
     await _loadChats();
     await _loadSent();
     await UsageStats.load(this);
+    await ClipHistory.load();
   }
 
   // ---------- Ajustes ----------
