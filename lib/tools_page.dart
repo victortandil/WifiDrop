@@ -37,7 +37,7 @@ class ToolsPage extends StatelessWidget {
         maxCrossAxisExtent: 220,
         mainAxisSpacing: 14,
         crossAxisSpacing: 14,
-        childAspectRatio: .95,
+        childAspectRatio: MediaQuery.of(context).size.width < 360 ? .8 : .95,
         children: [
           for (final (icon, title, sub, page) in tools)
             Material(

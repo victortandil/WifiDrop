@@ -172,11 +172,21 @@ class BigAction extends StatelessWidget {
           onTap: onTap,
           child: AspectRatio(
             aspectRatio: 1,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              color == null ? GradientIcon(icon, size: 40) : Icon(icon, size: 40, color: color),
-              const SizedBox(height: 4),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted, fontSize: 12)),
-            ]),
+            // en pantallas chicas el ícono se achica para que entre el texto
+            child: LayoutBuilder(builder: (context, c) {
+              final size = (c.maxHeight * .5).clamp(24.0, 40.0);
+              return Padding(
+                padding: const EdgeInsets.all(4),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  color == null ? GradientIcon(icon, size: size) : Icon(icon, size: size, color: color),
+                  SizedBox(height: c.maxHeight < 70 ? 2 : 4),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: kMuted, fontSize: c.maxHeight < 70 ? 11 : 12)),
+                ]),
+              );
+            }),
           ),
         ),
       ),
