@@ -61,7 +61,9 @@ Future<Uint8List?> serverThumb(String path) async {
     final key = '$path|${st.modified.millisecondsSinceEpoch}|${st.size}';
     final hit = _serverThumbs[key];
     if (hit != null) return hit;
-    return await (_inflight[key] ??= _make(path, key).whenComplete(() => _inflight.remove(key)));
+    return await (_inflight[key] ??= _make(path, key).whenComplete(() {
+      _inflight.remove(key); // (con => esperaría al propio Future y nunca terminaría)
+    }));
   } catch (_) {
     return null;
   }
