@@ -16,6 +16,7 @@ import 'package:wifidrop/stats.dart';
 import 'package:wifidrop/stats_page.dart';
 import 'package:wifidrop/sync_page.dart';
 import 'package:wifidrop/transfer.dart';
+import 'package:wifidrop/walkie_page.dart';
 
 final problems = <String>[];
 
@@ -116,8 +117,9 @@ void main() {
         }));
     testWidgets('emojis $k', (t) => shot(t, '${k}_4_emojis', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+          await t.pump();
           await t.pump(const Duration(milliseconds: 600));
-          await t.tap(find.byIcon(Icons.emoji_emotions_outlined));
+          await t.tap(find.byIcon(Icons.emoji_emotions_outlined, skipOffstage: false).last, warnIfMissed: false);
         }));
     testWidgets('bandeja $k', (t) => shot(t, '${k}_5_bandeja', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const InboxPage()));
@@ -127,6 +129,9 @@ void main() {
         }));
     testWidgets('estadisticas $k', (t) => shot(t, '${k}_7_estadisticas', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const StatsPage()));
+        }));
+    testWidgets('walkie $k', (t) => shot(t, '${k}_9_walkie', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => WalkiePage(peer: appState.peers['pc1']!)));
         }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));

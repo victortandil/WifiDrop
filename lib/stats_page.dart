@@ -15,6 +15,9 @@ class StatsPage extends StatefulWidget {
   State<StatsPage> createState() => _StatsPageState();
 }
 
+/// 'AAAA-MM-DD' → 'DD/MM' (como se lee en Argentina).
+String _dm(String k) => '${k.substring(8)}/${k.substring(5, 7)}';
+
 class _StatsPageState extends State<StatsPage> {
   int? _period = 30; // días; null = todo
   int? _onDisk; // bytes de recibidos que siguen en el disco
@@ -200,7 +203,7 @@ class _StatsPageState extends State<StatsPage> {
           for (var i = 0; i < n; i++)
             Expanded(
               child: Tooltip(
-                message: '${keys[i].substring(5)}: ↑ ${fmtSize(sent[i])}  ↓ ${fmtSize(recv[i])}',
+                message: '${_dm(keys[i])}: ↑ ${fmtSize(sent[i])}  ↓ ${fmtSize(recv[i])}',
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 1.5),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -214,7 +217,7 @@ class _StatsPageState extends State<StatsPage> {
       ),
       const SizedBox(height: 6),
       Row(children: [
-        Text(keys.first.substring(5).replaceAll('-', '/'), style: TextStyle(color: kMuted, fontSize: 12)),
+        Text(_dm(keys.first), style: TextStyle(color: kMuted, fontSize: 12)),
         const Spacer(),
         _legend(sentColor, 'Enviado'),
         const SizedBox(width: 12),

@@ -129,10 +129,9 @@ class Pending {
         if (!appState.peers.containsKey(p.id)) break; // se volvió a ir
         if (it['kind'] == 'text') {
           final text = '${it['text']}';
-          final m = appState.addOutgoing(p.id, text);
           final ok = await client.sendText(p, text);
-          appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
-          if (!ok) break;
+          if (!ok) break; // reintenta más tarde (sin llenar el chat de intentos fallidos)
+          appState.setMsgStatus(appState.addOutgoing(p.id, text), MsgStatus.sent); // recién ahora aparece en el chat, como enviado
           remove(it);
           sentAny++;
           continue;

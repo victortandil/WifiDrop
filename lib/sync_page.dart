@@ -55,7 +55,12 @@ class SyncPage extends StatelessWidget {
                 if (jobs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(30),
-                    child: Icon(Icons.sync_disabled_rounded, size: 80, color: kCard2),
+                    child: Column(children: [
+                      Icon(Icons.sync_disabled_rounded, size: 80, color: kMuted.withValues(alpha: .5)),
+                      const SizedBox(height: 12),
+                      Text('Todavía no hay carpetas sincronizadas.\nTocá + para crear la primera.',
+                          textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 16)),
+                    ]),
                   ),
                 for (final j in jobs) _JobCard(job: j),
               ]),
@@ -229,7 +234,7 @@ class _NewSyncPageState extends State<_NewSyncPage> {
               label: Text(_local ?? 'Elegir carpeta', overflow: TextOverflow.ellipsis),
               onPressed: () async {
                 final d = await FilePicker.getDirectoryPath();
-                if (d != null) setState(() => _local = d);
+                if (d != null && mounted) setState(() => _local = d);
               },
             ),
             const SizedBox(height: 18),

@@ -437,7 +437,7 @@ class InboxPage extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   it.isText
-                      ? SelectableText(it.text!, maxLines: 8, style: const TextStyle(fontSize: 15))
+                      ? SelectableText(it.text!, minLines: 1, maxLines: 8, style: const TextStyle(fontSize: 15))
                       : Text(it.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
                   meta,

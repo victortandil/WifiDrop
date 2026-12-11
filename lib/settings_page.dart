@@ -66,23 +66,26 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Widget _section(IconData icon, String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
+  // Material (no un Container con color) para que se vean los efectos al tocar las opciones
+  Widget _section(IconData icon, String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Material(
           color: kCard.withValues(alpha: .72),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: kGlassBorder),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kGlassBorder)),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                GradientIcon(icon, size: 26),
+                const SizedBox(width: 10),
+                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+              ]),
+              const SizedBox(height: 12),
+              ...children,
+            ]),
+          ),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            GradientIcon(icon, size: 26),
-            const SizedBox(width: 10),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          ]),
-          const SizedBox(height: 12),
-          ...children,
-        ]),
       );
 
   Widget _squareButton(IconData icon, String label, VoidCallback? onTap, {Color? color}) => Expanded(
@@ -262,7 +265,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ]),
 
                 // Equipos como uno solo
-                _section(Icons.devices_rounded, 'Equipos como uno solo (emparejados)', [
+                _section(Icons.devices_rounded, 'Equipos unidos (emparejados)', [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.content_paste_go_rounded, size: 30),

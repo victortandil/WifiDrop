@@ -236,6 +236,7 @@ class _HomePageState extends State<HomePage> {
     if (await AndroidBackground.isIgnoringBattery()) return;
     if (!mounted) return;
     await appState.setAskedBattery();
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1245,10 +1246,11 @@ class _HomePageState extends State<HomePage> {
                       child: InkWell(
                         onTap: _rename,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+                          padding: EdgeInsets.fromLTRB(6, 6, MediaQuery.of(context).size.width >= 420 ? 16 : 6, 6),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Avatar(id: appState.me.id, type: appState.me.type, size: 38),
-                            const SizedBox(width: 10),
+                            if (MediaQuery.of(context).size.width >= 420) const SizedBox(width: 10),
+                            if (MediaQuery.of(context).size.width >= 420)
                             Flexible(
                               child: Text(appState.me.name,
                                   maxLines: 1,
