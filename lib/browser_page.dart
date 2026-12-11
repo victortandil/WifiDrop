@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'main.dart';
 import 'state.dart';
+import 'transfer.dart';
 import 'viewer_page.dart';
 import 'widgets.dart';
 
@@ -32,6 +34,7 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
   List<Map<String, dynamic>>? _shares;
   String? _share;
   String _shareName = '';
+  bool _writable = false; // la carpeta permite subir, renombrar y borrar
   final List<String> _path = [];
   List<Map<String, dynamic>>? _entries;
   bool _loading = true;
@@ -66,6 +69,7 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
   Future<void> _openShare(Map<String, dynamic> sh) async {
     _share = '${sh['id']}';
     _shareName = '${sh['name']}';
+    _writable = sh['write'] == true;
     _path.clear();
     await _load();
   }
@@ -110,6 +114,143 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
     await Future.wait(List.generate(4, (_) => worker()));
   }
 
+  void _msg(String text, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Row(children: [
+        Icon(error ? Icons.error_outline_rounded : Icons.check_circle_rounded, color: error ? kDanger : kOk),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: TextStyle(color: kText))),
+      ]),
+    ));
+  }
+
+  Future<String?> _askName(String title, {String initial = ''}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, onSubmitted: (v) => Navigator.pop(ctx, v)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Aceptar')),
+        ],
+      ),
+    );
+  }
+
+  /// Subir archivos de este equipo a la carpeta remota abierta.
+  Future<void> _upload() async {
+    final picked = await FilePicker.pickFiles();
+    final files = <OutFile>[];
+    for (final f in picked) {
+      if (f.path != null) files.add(await OutFile.fromPath(f.path!, name: f.name));
+    }
+    if (files.isEmpty) return;
+    final total = files.fold<int>(0, (a, f) => a + f.size);
+    final t = appState.startTransfer(peer,
+        id: 'fsup-${DateTime.now().microsecondsSinceEpoch}',
+        sending: true,
+        total: total,
+        label: files.length == 1 ? files.first.name : '${files.length} archivos → $_shareName');
+    var base = 0;
+    String? err;
+    for (final f in files) {
+      err = await client.remoteUpload(peer, _share!, _rel, f, t: t, base: base);
+      if (err != null) break;
+      base += f.size;
+    }
+    appState.endTransfer(t);
+    err == null ? _msg('Subido a "${[_shareName, ..._path].join(' › ')}"') : _msg(err, error: true);
+    _load();
+  }
+
+  Future<void> _newFolder() async {
+    final name = (await _askName('Nueva carpeta'))?.trim();
+    if (name == null || name.isEmpty) return;
+    final err = await client.remoteOp(peer, 'mkdir', _share!, _rel, {'name': name});
+    err == null ? _load() : _msg(err, error: true);
+  }
+
+  Future<void> _rename(String name) async {
+    final nn = (await _askName('Renombrar', initial: name))?.trim();
+    if (nn == null || nn.isEmpty || nn == name) return;
+    final err = await client.remoteOp(peer, 'rename', _share!, _join(name), {'name': nn});
+    err == null ? _load() : _msg(err, error: true);
+  }
+
+  Future<void> _delete(String name, bool dir) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        icon: Icon(Icons.delete_forever_rounded, color: kDanger, size: 44),
+        title: Text(dir ? '¿Borrar la carpeta y todo su contenido?' : '¿Borrar el archivo?', textAlign: TextAlign.center),
+        content: Text('"$name" en ${peer.name}. No se puede deshacer.', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kDanger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await client.remoteOp(peer, 'delete', _share!, _join(name));
+    err == null ? _load() : _msg(err, error: true);
+  }
+
+  /// Mantener apretado un archivo: descargar, elegir varios y (si se permite) renombrar o borrar.
+  void _fileMenu(Map<String, dynamic> e) {
+    final name = '${e['name']}';
+    showGlassSheet(
+      context,
+      (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            GradientIcon(_iconFor(name, false), size: 28),
+            const SizedBox(width: 10),
+            Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+          ]),
+          const SizedBox(height: 16),
+          GridView.count(
+            crossAxisCount: _writable ? 4 : 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            children: [
+              BigAction(icon: Icons.download_rounded, label: 'Descargar', onTap: () {
+                Navigator.pop(ctx);
+                _download([e]);
+              }),
+              BigAction(icon: Icons.checklist_rounded, label: 'Elegir', onTap: () {
+                Navigator.pop(ctx);
+                setState(() => _selected.add(name));
+              }),
+              if (_writable) ...[
+                BigAction(icon: Icons.drive_file_rename_outline_rounded, label: 'Renombrar', onTap: () {
+                  Navigator.pop(ctx);
+                  _rename(name);
+                }),
+                BigAction(icon: Icons.delete_outline_rounded, label: 'Borrar', color: kDanger, onTap: () {
+                  Navigator.pop(ctx);
+                  _delete(name, false);
+                }),
+              ],
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
   /// Mantener apretada una carpeta: abrirla o descargarla completa.
   void _folderMenu(String name) {
     showGlassSheet(
@@ -137,6 +278,22 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
                 _downloadFolder(name);
               }),
             ),
+            if (_writable) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: BigAction(icon: Icons.drive_file_rename_outline_rounded, label: 'Renombrar', onTap: () {
+                  Navigator.pop(ctx);
+                  _rename(name);
+                }),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: BigAction(icon: Icons.delete_outline_rounded, label: 'Borrar', color: kDanger, onTap: () {
+                  Navigator.pop(ctx);
+                  _delete(name, true);
+                }),
+              ),
+            ],
           ]),
         ]),
       ),
@@ -244,8 +401,10 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
           _download([e]);
         }
       },
-      onLongPress: dir ? () => _folderMenu(name) : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
-      onSecondaryTap: dir ? () => _folderMenu(name) : () => setState(() => sel ? _selected.remove(name) : _selected.add(name)),
+      onLongPress: dir
+          ? () => _folderMenu(name)
+          : () => _selected.isNotEmpty ? setState(() => sel ? _selected.remove(name) : _selected.add(name)) : _fileMenu(e),
+      onSecondaryTap: dir ? () => _folderMenu(name) : () => _fileMenu(e),
       child: Container(
         decoration: BoxDecoration(
           color: kCard.withValues(alpha: .72),
@@ -295,6 +454,10 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
             Expanded(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16))),
           ]),
           actions: [
+            if (_share != null && _writable) ...[
+              IconButton(tooltip: 'Subir archivos aquí', onPressed: _upload, icon: const Icon(Icons.upload_file_rounded)),
+              IconButton(tooltip: 'Nueva carpeta', onPressed: _newFolder, icon: const Icon(Icons.create_new_folder_rounded)),
+            ],
             if (_share != null) IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
           ],
         ),
@@ -344,7 +507,7 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
           ListenableBuilder(
             listenable: appState,
             builder: (context, _) {
-              final mine = appState.transfers.where((t) => t.peer.id == peer.id && !t.sending).toList();
+              final mine = appState.transfers.where((t) => t.peer.id == peer.id).toList();
               if (mine.isEmpty) return const SizedBox();
               return ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .35),

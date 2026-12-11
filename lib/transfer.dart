@@ -307,7 +307,9 @@ class TransferServer {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
         if (path == '/api/shares') {
           return await _json(req, 200, {
-            'shares': [for (final sh in state.shares) {'id': sh['id'], 'name': sh['name']}],
+            'shares': [
+              for (final sh in state.shares) {'id': sh['id'], 'name': sh['name'], 'write': sh['write'] == 'true'},
+            ],
           });
         }
         final target = _resolveShared(req.uri.queryParameters['share'], req.uri.queryParameters['path'] ?? '');
@@ -378,6 +380,95 @@ class TransferServer {
         if (partial) req.response.headers.set('Content-Range', 'bytes $start-$end/$size');
         if (end >= start) await req.response.addStream(file.openRead(start, end + 1));
         return await req.response.close();
+      }
+
+      // ----- Modificar carpetas compartidas (solo emparejados y si la carpeta lo permite) -----
+      if (req.method == 'POST' && path.startsWith('/api/fs/')) {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final q = req.uri.queryParameters;
+        final shareId = q['share'];
+        if (!state.shareWritable(shareId)) {
+          await req.drain<void>();
+          return await _json(req, 403, {'error': 'Esta carpeta es de solo lectura'});
+        }
+        final sep = Platform.pathSeparator;
+        final rel = q['path'] ?? '';
+        final target = _resolveShared(shareId, rel);
+        if (target == null) {
+          await req.drain<void>();
+          return await _json(req, 404, {'error': 'ruta'});
+        }
+        final from = state.peers[verifiedId];
+        try {
+          if (path == '/api/fs/upload') {
+            // Subir un archivo a la carpeta [path]; overwrite=1 lo reemplaza (sincronizar)
+            final name = _sanitize(q['name'] ?? 'archivo');
+            final size = int.tryParse(q['size'] ?? '') ?? -1;
+            await Directory(target).create(recursive: true);
+            final overwrite = q['overwrite'] == '1';
+            final dest = overwrite ? File('$target$sep$name') : await _uniqueFile(Directory(target), name);
+            final tmp = File('${dest.path}.wifidrop-tmp');
+            final t = from == null
+                ? null
+                : state.startTransfer(from,
+                    id: 'up-${DateTime.now().microsecondsSinceEpoch}', sending: false, total: size > 0 ? size : 1, label: name);
+            var got = 0;
+            final sink = tmp.openWrite();
+            try {
+              await for (final c in req.timeout(const Duration(seconds: 30))) {
+                sink.add(c);
+                got += c.length;
+                if (t != null) state.updateTransfer(t, got);
+              }
+            } finally {
+              await sink.close();
+              if (t != null) state.endTransfer(t);
+            }
+            if (size >= 0 && got != size) {
+              await tmp.delete();
+              return await _json(req, 500, {'error': 'incompleto'});
+            }
+            if (overwrite && await dest.exists()) await dest.delete();
+            await tmp.rename(dest.path);
+            final mtime = int.tryParse(q['mtime'] ?? '');
+            if (mtime != null) await dest.setLastModified(DateTime.fromMillisecondsSinceEpoch(mtime));
+            return await _json(req, 200, {'name': dest.path.split(RegExp(r'[\\/]')).last});
+          }
+          final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+          if (path == '/api/fs/mkdir') {
+            final d = Directory('$target$sep${_sanitize('${body['name']}')}');
+            await d.create(recursive: true);
+            return await _json(req, 200, {'ok': true});
+          }
+          if (rel.isEmpty) return await _json(req, 403, {'error': 'No se puede modificar la carpeta compartida en sí'});
+          final type = await FileSystemEntity.type(target);
+          if (type == FileSystemEntityType.notFound) return await _json(req, 404, {'error': 'No existe'});
+          if (path == '/api/fs/rename') {
+            final newName = _sanitize('${body['name']}');
+            final parent = target.substring(0, target.lastIndexOf(sep));
+            final dest = '$parent$sep$newName';
+            if (await FileSystemEntity.type(dest) != FileSystemEntityType.notFound) {
+              return await _json(req, 409, {'error': 'Ya existe "$newName"'});
+            }
+            type == FileSystemEntityType.directory
+                ? await Directory(target).rename(dest)
+                : await File(target).rename(dest);
+            return await _json(req, 200, {'ok': true});
+          }
+          if (path == '/api/fs/delete') {
+            type == FileSystemEntityType.directory
+                ? await Directory(target).delete(recursive: true)
+                : await File(target).delete();
+            return await _json(req, 200, {'ok': true});
+          }
+        } on FileSystemException catch (e) {
+          return await _json(req, 500, {
+            'error': Platform.isAndroid
+                ? 'Android no permite esta operación en esa carpeta (${e.osError?.message ?? e.message})'
+                : 'No se pudo: ${e.osError?.message ?? e.message}',
+          });
+        }
+        return await _json(req, 404, {'error': 'no encontrado'});
       }
 
       // ----- Emparejamiento (solo por el canal cifrado) -----
@@ -874,6 +965,61 @@ class TransferClient {
       return bytes;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Operación sobre una carpeta remota (mkdir/rename/delete). Devuelve null si salió bien, o el motivo.
+  Future<String?> remoteOp(Peer p, String op, String share, String path, [Map<String, dynamic>? body]) async {
+    try {
+      final req = await _open(p, 'POST', '/api/fs/$op', {'share': share, 'path': path});
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(body ?? {})));
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      final b = await utf8.decoder.bind(res).join();
+      if (res.statusCode == 200) return null;
+      try {
+        return '${(jsonDecode(b) as Map)['error']}';
+      } catch (_) {
+        return 'Error ${res.statusCode}';
+      }
+    } catch (e) {
+      return 'No se pudo conectar';
+    }
+  }
+
+  /// Sube un archivo a una carpeta remota. Devuelve null si salió bien, o el motivo.
+  Future<String?> remoteUpload(Peer p, String share, String folder, OutFile f,
+      {bool overwrite = false, int? mtime, Transfer? t, int base = 0}) async {
+    HttpClientRequest? req;
+    try {
+      req = await _open(p, 'POST', '/api/fs/upload', {
+        'share': share,
+        'path': folder,
+        'name': f.name,
+        'size': '${f.size}',
+        if (overwrite) 'overwrite': '1',
+        if (mtime != null) 'mtime': '$mtime',
+      });
+      final r = req;
+      if (t != null) t.onCancel = (_) => r.abort(const _Cancelled());
+      req.headers.contentType = ContentType.binary;
+      req.contentLength = f.size;
+      var sent = 0;
+      await req.addStream(File(f.path).openRead().map((c) {
+        sent += c.length;
+        if (t != null) state.updateTransfer(t, base + sent);
+        return c;
+      }));
+      final res = await req.close();
+      final b = await utf8.decoder.bind(res).join();
+      if (res.statusCode == 200) return null;
+      try {
+        return '${(jsonDecode(b) as Map)['error']}';
+      } catch (_) {
+        return 'Error ${res.statusCode}';
+      }
+    } catch (e) {
+      return t?.cancelled == true ? 'Cancelado' : 'No se pudo subir';
     }
   }
 

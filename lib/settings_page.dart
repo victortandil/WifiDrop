@@ -201,7 +201,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
                 // Carpetas compartidas (las pueden explorar los emparejados)
                 _section(Icons.folder_shared_rounded, 'Carpetas compartidas', [
-                  Text('Tus dispositivos emparejados pueden ver estas carpetas y bajar lo que quieran (botón Explorar).',
+                  Text('Tus dispositivos emparejados pueden ver estas carpetas y bajar lo que quieran (botón Explorar). '
+                      'El candado 🔒 permite además que suban, renombren y borren.',
                       style: TextStyle(color: kMuted, fontSize: 13)),
                   for (final sh in appState.shares)
                     ListTile(
@@ -210,11 +211,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: Text(sh['name'] ?? ''),
                       subtitle: Text(sh['path'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: kMuted, fontSize: 12)),
-                      trailing: IconButton(
-                        tooltip: 'Dejar de compartir',
-                        icon: Icon(Icons.remove_circle_outline_rounded, color: kDanger),
-                        onPressed: () => appState.removeShare(sh['id']!),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: sh['write'] == 'true'
+                              ? 'Los emparejados pueden subir, renombrar y borrar'
+                              : 'Solo lectura (tocá para permitir modificar)',
+                          icon: Icon(sh['write'] == 'true' ? Icons.edit_note_rounded : Icons.lock_rounded,
+                              color: sh['write'] == 'true' ? const Color(0xFFF59E0B) : kMuted),
+                          onPressed: () => appState.setShareWritable(sh['id']!, sh['write'] != 'true'),
+                        ),
+                        IconButton(
+                          tooltip: 'Dejar de compartir',
+                          icon: Icon(Icons.remove_circle_outline_rounded, color: kDanger),
+                          onPressed: () => appState.removeShare(sh['id']!),
+                        ),
+                      ]),
                     ),
                   const SizedBox(height: 8),
                   Row(children: [

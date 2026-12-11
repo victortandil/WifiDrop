@@ -496,6 +496,17 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool shareWritable(String? id) => shares.any((s) => s['id'] == id && s['write'] == 'true');
+
+  /// Permite (o no) que los emparejados modifiquen esta carpeta (subir, renombrar, borrar).
+  Future<void> setShareWritable(String id, bool v) async {
+    shares = [
+      for (final s in shares) s['id'] == id ? {...s, 'write': v ? 'true' : 'false'} : s,
+    ];
+    await _prefs.setString('shares', jsonEncode(shares));
+    notifyListeners();
+  }
+
   Future<void> removeShare(String id) async {
     shares = shares.where((s) => s['id'] != id).toList();
     await _prefs.setString('shares', jsonEncode(shares));
