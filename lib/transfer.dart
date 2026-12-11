@@ -910,6 +910,14 @@ class TransferClient {
     }
   }
 
+  /// Baja un archivo remoto a [file] actualizando [t] desde [base] bytes (sincronizar).
+  Future<int> fetchToFile(Peer p, String share, String path, File file, int size, Transfer t, int base) {
+    HttpClientRequest? current;
+    t.onCancel = (_) => current?.abort(const _Cancelled());
+    return _fetchTo(p, share, path, file, size, t, (g) => state.updateTransfer(t, base + g), () => t.cancelled,
+        (r) => current = r);
+  }
+
   /// Descarga un archivo de una carpeta compartida a la carpeta de recepción.
   Future<bool> fetchRemote(Peer p, String share, String path, String name, int size) async {
     final t = state.startTransfer(p, id: 'get-${DateTime.now().microsecondsSinceEpoch}', sending: false, total: size, label: name);
@@ -1024,11 +1032,12 @@ class TransferClient {
   }
 
   /// Lista recursiva de una carpeta remota: (ruta relativa a [folder], tamaño).
-  Future<List<(String, int)>?> listRemoteTree(Peer p, String share, String folder,
+  Future<List<(String, int, int)>?> listRemoteTree(Peer p, String share, String folder,
       {void Function(int found)? onFound}) async {
-    final out = <(String, int)>[];
+    final out = <(String, int, int)>[]; // (ruta relativa, tamaño, fecha de modificación)
     Future<bool> walk(String rel) async {
-      final entries = await browse(p, share, rel.isEmpty ? folder : '$folder/$rel');
+      final base = folder.isEmpty ? rel : (rel.isEmpty ? folder : '$folder/$rel');
+      final entries = await browse(p, share, base);
       if (entries == null) return false;
       for (final e in entries) {
         final name = '${e['name']}';
@@ -1036,7 +1045,7 @@ class TransferClient {
         if (e['dir'] == true) {
           if (!await walk(sub)) return false;
         } else {
-          out.add((sub, (e['size'] as num).toInt()));
+          out.add((sub, (e['size'] as num).toInt(), (e['mtime'] as num?)?.toInt() ?? 0));
           onFound?.call(out.length);
         }
       }
@@ -1078,12 +1087,13 @@ class TransferClient {
       state.transfers.add(real);
       real.onCancel = t.onCancel;
       var before = 0;
-      for (final (rel, size) in tree) {
+      for (final (rel, size, _) in tree) {
         if (stop || real.cancelled) return false;
         final parts = rel.split('/').map(_sanitize).toList();
         final out = File([root.path, ...parts].join(sep));
         await out.parent.create(recursive: true);
-        await _fetchTo(p, share, '$folder/$rel', out, size, real, (g) => state.updateTransfer(real, before + g),
+        await _fetchTo(p, share, folder.isEmpty ? rel : '$folder/$rel', out, size, real,
+            (g) => state.updateTransfer(real, before + g),
             () => stop || real.cancelled, (r) => current = r);
         before += size;
       }

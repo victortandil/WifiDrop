@@ -7,6 +7,7 @@ import 'android_bg.dart';
 import 'main.dart';
 import 'net_util.dart';
 import 'security.dart';
+import 'sync_page.dart';
 import 'screenshot.dart';
 import 'version.dart';
 import 'widgets.dart';
@@ -254,6 +255,23 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(color: kMuted, fontSize: 12)),
                     ),
                 ]),
+
+                // Sincronizar carpetas
+                Material(
+                  color: kCard.withValues(alpha: .72),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kGlassBorder)),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    leading: const GradientIcon(Icons.sync_rounded, size: 30),
+                    title: const Text('Sincronizar carpetas', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                        appState.syncs.isEmpty ? 'Mantener carpetas iguales entre equipos' : '${appState.syncs.length} configuradas',
+                        style: TextStyle(color: kMuted)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage())),
+                  ),
+                ),
+                const SizedBox(height: 14),
 
                 // Seguridad: emparejados y modo estricto
                 _section(Icons.verified_user_rounded, 'Seguridad y emparejamiento', [

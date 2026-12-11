@@ -39,6 +39,8 @@ jobs:
         continue-on-error: true
       - name: Prueba de miniaturas del servidor
         run: dart run tool/thumb_check.dart
+      - name: Prueba de la lógica de sincronización
+        run: dart run tool/sync_check.dart
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Clave de firma fija (si está cargada como secreto)
         env:

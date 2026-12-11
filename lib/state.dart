@@ -513,6 +513,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Sincronizar carpetas ----------
+  /// [{id, peerId, peerName, share, shareName, remote, local, mode (up|down|both), auto, last, result}]
+  List<Map<String, dynamic>> syncs = [];
+
+  /// Avisar a la pantalla que algo cambió (lo usan módulos externos como la sincronización).
+  void refresh() => notifyListeners();
+
+  Future<void> saveSyncs() async {
+    await _prefs.setString('syncs', jsonEncode(syncs));
+    notifyListeners();
+  }
+
+  Future<void> addSync(Map<String, dynamic> job) async {
+    syncs = [...syncs, {...job, 'id': _token().substring(0, 10)}];
+    await saveSyncs();
+  }
+
+  Future<void> removeSync(String id) async {
+    syncs = syncs.where((j) => j['id'] != id).toList();
+    await saveSyncs();
+  }
+
   // ---------- Emparejamiento (dispositivos verificados) ----------
   /// id → {fp, key, name}. fp: huella del certificado del otro; key: clave compartida.
   Map<String, Map<String, String>> paired = {};
@@ -681,6 +703,10 @@ class AppState extends ChangeNotifier {
     captureHotkey = _prefs.getBool('captureHotkey') ?? true;
     captureTarget = _prefs.getString('captureTarget');
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
+    try {
+      final sy = _prefs.getString('syncs');
+      if (sy != null) syncs = [for (final m in jsonDecode(sy) as List) Map<String, dynamic>.from(m as Map)];
+    } catch (_) {}
     try {
       final sh = _prefs.getString('shares');
       if (sh != null) shares = [for (final m in jsonDecode(sh) as List) Map<String, String>.from(m as Map)];

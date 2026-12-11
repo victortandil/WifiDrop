@@ -10,6 +10,7 @@ import 'screenshot.dart';
 import 'security.dart';
 import 'share_intent.dart';
 import 'single_instance.dart';
+import 'sync.dart';
 import 'state.dart';
 import 'transfer.dart';
 import 'update_check.dart';
@@ -68,6 +69,7 @@ Future<void> main(List<String> args) async {
     if (path != null) appState.emitCapture(path);
   });
   runApp(const WiFiDropApp());
+  SyncRunner.startAuto();
   Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }
 
