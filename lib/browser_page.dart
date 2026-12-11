@@ -205,7 +205,11 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
     final dir = e['dir'] == true;
     final sel = _selected.contains(name);
     Widget preview;
-    if (!dir && _imgExt.hasMatch(name)) {
+    final cached = !dir && _imgExt.hasMatch(name) ? client.cachedThumb(peer, _share!, _join(name)) : null;
+    if (cached != null) {
+      // ya está: se muestra directo, sin parpadeos al redibujar
+      preview = Image.memory(cached, fit: BoxFit.cover, gaplessPlayback: true);
+    } else if (!dir && _imgExt.hasMatch(name)) {
       preview = FutureBuilder<Uint8List?>(
         future: client.remoteThumb(peer, _share!, _join(name)),
         builder: (_, snap) => snap.data != null

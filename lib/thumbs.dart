@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'transfer.dart';
 
+export 'server_thumbs.dart';
+
 final _imgExt = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif)$', caseSensitive: false);
 
 /// Miniaturas (PNG en base64) de las primeras fotos, para la vista previa del receptor.
@@ -30,3 +32,4 @@ Future<Map<int, String>> makeThumbs(List<OutFile> files, {int max = 6, int width
 
 /// true si vale la pena generar miniaturas (hay fotos y algún destino las entiende).
 bool wantsThumbs(List<OutFile> files) => files.any((f) => _imgExt.hasMatch(f.name) && File(f.path).existsSync());
+

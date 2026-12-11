@@ -335,13 +335,13 @@ class TransferServer {
         final file = File(target);
         if (!await file.exists()) return await _json(req, 404, {'error': 'archivo'});
         if (path == '/api/thumb') {
-          final t = await makeThumbs([await OutFile.fromPath(target)], max: 1, width: 240);
-          if (t.isEmpty) return await _json(req, 404, {'error': 'sin miniatura'});
-          final png = base64Decode(t.values.first);
+          final jpg = await serverThumb(target);
+          if (jpg == null) return await _json(req, 404, {'error': 'sin miniatura'});
           req.response.headers
-            ..set('Content-Type', 'image/png')
+            ..set('Content-Type', 'image/jpeg')
+            ..set('Content-Length', '${jpg.length}')
             ..set('Cache-Control', 'max-age=600');
-          req.response.add(png);
+          req.response.add(jpg);
           return await req.response.close();
         }
         // /api/fetch: descarga del archivo (admite seguir desde un punto con "Range")
@@ -727,11 +727,14 @@ class TransferClient {
   final Map<String, Future<Uint8List?>> _thumbInflight = {};
 
   bool hasThumb(Peer p, String share, String path) => _thumbCache.containsKey('${p.id}|$share|$path');
+  Uint8List? cachedThumb(Peer p, String share, String path) => _thumbCache['${p.id}|$share|$path'];
 
   Future<Uint8List?> remoteThumb(Peer p, String share, String path) {
     final k = '${p.id}|$share|$path';
     if (_thumbCache.containsKey(k)) return Future.value(_thumbCache[k]);
-    return _thumbInflight[k] ??= _loadThumb(p, share, path, k).whenComplete(() => _thumbInflight.remove(k));
+    return _thumbInflight[k] ??= _loadThumb(p, share, path, k)
+        .timeout(const Duration(seconds: 30), onTimeout: () => null)
+        .whenComplete(() => _thumbInflight.remove(k));
   }
 
   Future<Uint8List?> _loadThumb(Peer p, String share, String path, String k) async {

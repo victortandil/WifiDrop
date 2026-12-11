@@ -37,6 +37,8 @@ jobs:
           echo "===== compilado AOT (como la app publicada) ====="
           dart compile exe tool/tls_check.dart -o /tmp/tls_check && /tmp/tls_check
         continue-on-error: true
+      - name: Prueba de miniaturas del servidor
+        run: dart run tool/thumb_check.dart
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Clave de firma fija (si está cargada como secreto)
         env:
