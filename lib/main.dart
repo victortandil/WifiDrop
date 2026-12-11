@@ -89,7 +89,12 @@ Future<void> main(List<String> args) async {
     if (path != null) appState.emitCapture(path);
   });
   runApp(const WiFiDropApp());
-  final selfTest = Platform.environment['WIFIDROP_SELFTEST'];
+  var selfTest = Platform.environment['WIFIDROP_SELFTEST'];
+  if (Platform.isAndroid) {
+    try {
+      selfTest = await const MethodChannel('wifidrop/net').invokeMethod<String>('selftestMode');
+    } catch (_) {}
+  }
   if (selfTest != null) {
     setFrameInfo(() => SlideShow.frame.value == null ? 'ninguno' : '${SlideShow.frame.value!.length} bytes');
     SlideShow.debug = (m) => File('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_selftest.log')

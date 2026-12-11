@@ -15,6 +15,7 @@ import 'net_util.dart';
 import 'device_status.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
+import 'stats.dart';
 import 'win_input.dart';
 import 'win_print.dart';
 import 'pcm_out.dart';
@@ -1721,7 +1722,14 @@ class TransferClient {
     }
   }
 
+  /// Manda archivos. Todo envío pasa por acá: también se registra en las estadísticas.
   Future<SendResult> sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs, int? voiceMs}) async {
+    final r = await _sendFiles(p, files, thumbs: thumbs, voiceMs: voiceMs);
+    if (r == SendResult.ok) UsageStats.recordSent(p, files.fold(0, (a, f) => a + f.size), files.length);
+    return r;
+  }
+
+  Future<SendResult> _sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs, int? voiceMs}) async {
     if (p.web) {
       for (final f in files) {
         state.offerWebFile(p, f.path, f.name, f.size);

@@ -654,7 +654,6 @@ class AppState extends ChangeNotifier {
         result: result,
       ),
     );
-    if (result == 'ok') UsageStats.recordSent(to, files.fold(0, (a, f) => a + f.size), files.length);
     if (sent.length > 300) sent.removeRange(300, sent.length);
     _saveSent();
     notifyListeners();

@@ -218,7 +218,7 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return null;
   });
 
-  await check('control remoto: mover el puntero', () async {
+  if (Platform.isWindows) await check('control remoto: mover el puntero', () async {
     final (ws, err) = await client.remoteControl(self);
     if (ws == null) return err;
     ws.add(jsonEncode({'t': 'at', 'x': 0.25, 'y': 0.5}));
@@ -262,7 +262,7 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return null;
   });
 
-  await check('espejo del celular (recibir en la PC)', () async {
+  if (Platform.isWindows) await check('espejo del celular (recibir en la PC)', () async {
     final ws = await client.mirror(self);
     if (ws == null) return 'no conectó';
     final im = img.Image(width: 360, height: 780);
@@ -278,7 +278,7 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return f != null && f.isNotEmpty ? null : 'la PC no guardó la imagen';
   });
 
-  await check('abrir en la PC: un programa NO se ejecuta', () async {
+  if (Platform.isWindows) await check('abrir en la PC: un programa NO se ejecuta', () async {
     final bat = File('${dir.path}${Platform.pathSeparator}peligro.bat')..writeAsStringSync('echo hola > "%TEMP%\\wd_ejecutado.txt"');
     final r = await client.openFileOn(self, bat.path, 'peligro.bat');
     await Future<void>.delayed(const Duration(seconds: 2));
@@ -286,7 +286,7 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return r != null && r.contains('no se abrió') ? null : 'respuesta inesperada: $r';
   });
 
-  await check('impresoras de la PC', () async {
+  if (Platform.isWindows) await check('impresoras de la PC', () async {
     final l = await client.printers(self);
     if (l == null) return 'no respondió';
     w('       impresoras: ${l.$1.join(', ')}');
@@ -297,6 +297,37 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     final t = UsageStats.totals(null);
     return t['sb']! > 0 && t['rb']! > 0 ? null : 'enviado ${t['sb']} recibido ${t['rb']}';
   });
+
+  if (Platform.isAndroid) {
+    const ch = MethodChannel('wifidrop/net');
+    await check('Android: batería y espacio', () async {
+      final m = await ch.invokeMethod<Map>('deviceStatus');
+      w('       ${m?['level']}% · ${((m?['free'] as num?) ?? 0) ~/ 1048576} MB libres');
+      return m != null && (m['total'] as num) > 0 ? null : 'sin datos';
+    });
+    await check('Android: miniatura con el decodificador del sistema', () async {
+      final f = File('${dir.path}/grande.jpg')..writeAsBytesSync(img.encodeJpg(img.Image(width: 3000, height: 2000)));
+      final t = await ch.invokeMethod<Uint8List>('thumb', {'path': f.path, 'size': 240});
+      if (t == null) return 'sin miniatura';
+      final d = img.decodeJpg(t);
+      return d != null && d.width == 240 && d.height == 160 ? null : 'tamaño ${d?.width}x${d?.height}';
+    });
+    await check('Android: PDF a páginas para imprimir', () async {
+      final pdf = File('${dir.path}/doc.pdf')..writeAsStringSync(_miniPdf);
+      final pages = await ch.invokeMethod<List>('printPages', {'paths': [pdf.path]});
+      return pages != null && pages.length == 2 ? null : 'páginas: ${pages?.length}';
+    });
+    await check('Android: estado de limpieza', () async {
+      final m = await ch.invokeMethod<Map>('cleanerStatus');
+      w('       acceso a archivos: ${m?['allFiles']} · acceso a uso: ${m?['usage']} · SDK ${m?['sdk']}');
+      return m == null ? 'sin datos' : null;
+    });
+    await check('Android: alarma para programados', () async {
+      await ch.invokeMethod('scheduleAlarm', {'at': DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch});
+      await ch.invokeMethod('scheduleAlarm', {'at': 0});
+      return null;
+    });
+  }
 
   w('RESUMEN: $ok bien, $bad con fallas');
   appState.me = realMe;
@@ -315,3 +346,13 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     calloc.free(p);
   }
 }
+
+// PDF mínimo de 2 páginas (para probar la conversión a imágenes)
+const _miniPdf = """%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+""";
