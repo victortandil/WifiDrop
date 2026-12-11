@@ -1781,7 +1781,7 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
-              if (onGallery != null) BigAction(icon: Icons.photo_library_rounded, label: 'Galería', onTap: onGallery!),
+              if (onGallery != null) BigAction(icon: Icons.collections_rounded, label: 'Galería', onTap: onGallery!),
               if (onMirror != null) BigAction(icon: Icons.cast_rounded, label: 'Mi pantalla', onTap: onMirror!),
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),
