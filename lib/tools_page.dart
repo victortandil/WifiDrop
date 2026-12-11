@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'clip_history.dart';
+import 'diagnostics_page.dart';
 import 'duplicates_page.dart';
 import 'groups.dart';
 import 'main.dart';
@@ -24,6 +25,7 @@ class ToolsPage extends StatelessWidget {
       (Icons.groups_rounded, 'Grupos', 'Mandar a varios con un toque', () => const GroupsPage()),
       (Icons.content_copy_rounded, 'Repetidos', 'Buscar y borrar copias', () => const DuplicatesPage()),
       (Icons.bar_chart_rounded, 'Estadísticas', 'Cuánto enviaste y recibiste', () => const StatsPage()),
+      (Icons.health_and_safety_rounded, 'Diagnóstico', 'Revisar por qué no conecta', () => const DiagnosticsPage()),
       ...extra,
     ];
     return Scaffold(

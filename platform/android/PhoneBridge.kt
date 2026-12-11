@@ -128,7 +128,8 @@ object NativeThumbs {
             while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= size) s *= 2
             val opts = android.graphics.BitmapFactory.Options().apply {
                 inSampleSize = s
-                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                // miniaturas chicas: 565 alcanza; para mostrar en pantalla grande, color completo
+                inPreferredConfig = if (size > 600) android.graphics.Bitmap.Config.ARGB_8888 else android.graphics.Bitmap.Config.RGB_565
             }
             android.graphics.BitmapFactory.decodeFile(path, opts)
         }
@@ -154,7 +155,7 @@ object NativeThumbs {
             bm = r
         }
         val os = java.io.ByteArrayOutputStream()
-        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, os)
+        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, if (size > 600) 88 else 78, os)
         bm.recycle()
         return os.toByteArray()
     }

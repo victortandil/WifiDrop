@@ -18,6 +18,8 @@ import 'package:wifidrop/sync_page.dart';
 import 'package:wifidrop/transfer.dart';
 import 'package:wifidrop/walkie_page.dart';
 import 'package:wifidrop/tools_page.dart';
+import 'package:wifidrop/diagnostics_page.dart';
+import 'package:wifidrop/slideshow.dart';
 import 'package:wifidrop/duplicates_page.dart';
 import 'package:wifidrop/clip_history.dart';
 import 'package:wifidrop/groups.dart';
@@ -148,6 +150,13 @@ void main() {
           ClipHistory.add('https://www.ejemplo.com/una/direccion/bastante/larga/para/ver/como/corta');
           ClipHistory.add('Dirección: Av. Siempre Viva 742', from: 'Victor PC');
           nav.push(MaterialPageRoute(builder: (_) => const ClipHistoryPage()));
+        }));
+    testWidgets('diagnostico $k', (t) => shot(t, '${k}_13_diagnostico', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const DiagnosticsPage()));
+        }));
+    testWidgets('presentacion $k', (t) => shot(t, '${k}_14_presentacion_pc', s, (nav) async {
+          SlideShow.begin('Celular de Ana');
+          nav.push(MaterialPageRoute(builder: (_) => const SlideShowPage()));
         }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));

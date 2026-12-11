@@ -14,6 +14,9 @@ class Discovery {
 
   final AppState state;
   RawDatagramSocket? _sock;
+
+  /// Si está escuchando anuncios de otros equipos.
+  bool get running => _sock != null;
   Timer? _timer;
   List<InternetAddress> _broadcasts = [InternetAddress('255.255.255.255')];
   int _tick = 0;

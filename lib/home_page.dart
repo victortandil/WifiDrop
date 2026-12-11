@@ -18,7 +18,9 @@ import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
 import 'device_status.dart';
+import 'gallery_page.dart';
 import 'groups.dart';
+import 'slideshow.dart';
 import 'pending.dart';
 import 'schedule.dart';
 import 'tools_page.dart';
@@ -73,6 +75,7 @@ class _HomePageState extends State<HomePage> {
     _subs.add(appState.pairingRequests.listen(_showPairing));
     _subs.add(appState.ringRequests.listen(_onRing));
     _subs.add(appState.talkEvents.listen(_onTalk));
+    SlideShow.active.addListener(_onSlideShow);
     if (Platform.isAndroid) WidgetsBinding.instance.addPostFrameCallback((_) => _askBattery());
     if (startupError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toast(Icons.error_outline_rounded, 'Error de red: $startupError', error: true));
@@ -84,6 +87,7 @@ class _HomePageState extends State<HomePage> {
     for (final s in _subs) {
       s.cancel();
     }
+    SlideShow.active.removeListener(_onSlideShow);
     super.dispose();
   }
 
@@ -142,6 +146,16 @@ class _HomePageState extends State<HomePage> {
     results.isNotEmpty && results.every((r) => r)
         ? _toast(Icons.content_paste_go_rounded, 'Portapapeles enviado')
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+  }
+
+  // ---------- Presentación de fotos que manda un celular ----------
+  bool _showing = false;
+  Future<void> _onSlideShow() async {
+    if (!SlideShow.active.value || _showing || !mounted) return;
+    _showing = true;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SlideShowPage()));
+    _showing = false;
+    SlideShow.end();
   }
 
   // ---------- Walkie-talkie entrante ----------
@@ -754,6 +768,27 @@ class _HomePageState extends State<HomePage> {
             ? () {
                 Navigator.pop(ctx);
                 _ringPeer(peer);
+              }
+            : null,
+        onGallery: !isAll && peer!.has('browse') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => GalleryPage(peer: peer)));
+              }
+            : null,
+        onShow: !isAll &&
+                !isDesktopPlatform &&
+                peer!.has('show') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () async {
+                Navigator.pop(ctx);
+                final picked = await FilePicker.pickFiles(type: FileType.image);
+                final paths = [for (final f in picked) if (f.path != null) f.path!];
+                if (paths.isEmpty || !mounted) return;
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => SlideShowSenderPage(peer: peer, photos: paths)));
               }
             : null,
         onBrowse: !isAll && peer!.has('browse') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
@@ -1615,6 +1650,8 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onTalk;
   final VoidCallback? onSchedule;
   final VoidCallback? onOpenOnPc;
+  final VoidCallback? onGallery;
+  final VoidCallback? onShow;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1631,6 +1668,8 @@ class _SendSheet extends StatelessWidget {
     this.onTalk,
     this.onSchedule,
     this.onOpenOnPc,
+    this.onGallery,
+    this.onShow,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1688,7 +1727,9 @@ class _SendSheet extends StatelessWidget {
                   (onPrint == null ? 0 : 1) +
                   (onTalk == null ? 0 : 1) +
                   (onSchedule == null ? 0 : 1) +
-                  (onOpenOnPc == null ? 0 : 1);
+                  (onOpenOnPc == null ? 0 : 1) +
+                  (onGallery == null ? 0 : 1) +
+                  (onShow == null ? 0 : 1);
               return n > 6 ? 4 : n;
             }(),
             shrinkWrap: true,
@@ -1708,6 +1749,8 @@ class _SendSheet extends StatelessWidget {
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
+              if (onGallery != null) BigAction(icon: Icons.photo_library_rounded, label: 'Galería', onTap: onGallery!),
+              if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),
               if (onSchedule != null) BigAction(icon: Icons.schedule_send_rounded, label: 'Programar', onTap: onSchedule!),
               if (onTalk != null) BigAction(icon: Icons.record_voice_over_rounded, label: 'Hablar', onTap: onTalk!),

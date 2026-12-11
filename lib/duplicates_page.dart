@@ -4,7 +4,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import 'main.dart';
-import 'state.dart';
 import 'widgets.dart';
 
 /// Busca archivos repetidos (mismo contenido) en la carpeta de recibidos y deja borrar las copias.

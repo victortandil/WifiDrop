@@ -18,6 +18,7 @@ import 'phone_link.dart';
 import 'win_input.dart';
 import 'win_print.dart';
 import 'pcm_out.dart';
+import 'slideshow.dart';
 import 'win_screen.dart';
 import 'security.dart';
 import 'state.dart';
@@ -480,6 +481,29 @@ class TransferServer {
         final r = await OpenFilex.open(file.path);
         Notifier.showAlways('📂 ${from.name} abrió $name', 'También quedó en Recibidos');
         return await _json(req, 200, {'ok': true, 'opened': r.type == ResultType.done});
+      }
+
+      // ----- Presentación de fotos en esta PC (WebSocket cifrado, solo emparejados) -----
+      if (path == '/api/show') {
+        if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return await _json(req, 400, {"error": "Solo en computadoras"});
+        if (!WebSocketTransformer.isUpgradeRequest(req)) return await _json(req, 400, {'error': 'ws'});
+        final from = state.peers[verifiedId];
+        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        final ws = await WebSocketTransformer.upgrade(req);
+        ws.pingInterval = const Duration(seconds: 5);
+        SlideShow.begin(from.name);
+        ws.listen((data) {
+          if (data is List<int>) {
+            SlideShow.frame.value = data is Uint8List ? data : Uint8List.fromList(data);
+            try {
+              ws.add('{"t":"ok"}'); // listo para la siguiente
+            } catch (_) {}
+          } else if (data is String && data.contains('"end"')) {
+            ws.close();
+          }
+        }, onDone: SlideShow.end);
+        return;
       }
 
       // ----- Walkie-talkie: voz en vivo (WebSocket cifrado, solo emparejados) -----
@@ -953,6 +977,19 @@ class TransferServer {
       }
 
       if (path == '/api/ping') return await _json(req, 200, state.me.toJson());
+      if (path == '/api/speed') {
+        // prueba de velocidad: manda N MB de relleno (máx. 50)
+        final mb = (int.tryParse(req.uri.queryParameters['mb'] ?? '') ?? 10).clamp(1, 50);
+        req.response.headers.contentType = ContentType.binary;
+        req.response.contentLength = mb * 1024 * 1024;
+        final chunk = Uint8List(64 * 1024);
+        for (var i = 0; i < mb * 16; i++) {
+          req.response.add(chunk);
+          if (i % 8 == 7) await req.response.flush();
+        }
+        await req.response.close();
+        return;
+      }
       return await _json(req, 404, {'error': 'no encontrado'});
     } catch (e) {
       try {
@@ -1447,6 +1484,40 @@ class TransferClient {
     }
   }
 
+  /// Tiempo de respuesta (ms) o null si no contesta.
+  Future<int?> pingMs(Peer p) async {
+    final sw = Stopwatch()..start();
+    try {
+      final req = await _open(p, 'GET', '/api/ping');
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      await res.drain<void>();
+      return res.statusCode == 200 ? sw.elapsedMilliseconds : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Velocidad de bajada desde ese equipo, en Mbit/s (o null si falló).
+  Future<double?> speedTest(Peer p, {int mb = 20}) async {
+    try {
+      final req = await _open(p, 'GET', '/api/speed', {'mb': '$mb'});
+      final sw = Stopwatch()..start();
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      var got = 0;
+      await for (final c in res.timeout(const Duration(seconds: 20))) {
+        got += c.length;
+      }
+      final secs = sw.elapsedMicroseconds / 1e6;
+      return secs <= 0 ? null : got * 8 / secs / 1e6;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Abrir un link en la PC. Devuelve null si salió bien, o el error.
   Future<String?> openUrlOn(Peer p, String url) async {
     try {
@@ -1485,13 +1556,18 @@ class TransferClient {
   }
 
   /// Conexión de walkie-talkie con un emparejado.
-  Future<WebSocket?> talk(Peer p) async {
+  Future<WebSocket?> talk(Peer p) => _wsConnect(p, '/api/talk');
+
+  /// Conexión para mostrar fotos en pantalla completa en una PC emparejada.
+  Future<WebSocket?> slideshow(Peer p) => _wsConnect(p, '/api/show');
+
+  Future<WebSocket?> _wsConnect(Peer p, String path) async {
     final key = state.pairedKey(p.id);
     if (!p.secure || key.isEmpty) return null;
     try {
       final ws = await WebSocket.connect(
-        'wss://${p.ip}:${p.tlsPort}/api/talk',
-        headers: {'x-wd-auth': Security.authHeader(state.me.id, key, 'GET', '/api/talk')},
+        'wss://${p.ip}:${p.tlsPort}$path',
+        headers: {'x-wd-auth': Security.authHeader(state.me.id, key, 'GET', path)},
         customClient: _https,
       ).timeout(const Duration(seconds: 8));
       ws.pingInterval = const Duration(seconds: 5);
