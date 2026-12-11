@@ -19,6 +19,10 @@ Future<Uint8List?> Function(String path)? nativeThumb;
 /// Carpeta para guardar miniaturas ya hechas (sobreviven a reinicios). La pone main.dart.
 String? serverThumbDir;
 
+/// Solo para las pruebas: muestra cada paso.
+void Function(String)? thumbTrace;
+void _t(String m) => thumbTrace?.call(m);
+
 // Pocas a la vez: decodificar fotos grandes en paralelo agota memoria y todo se traba.
 int _running = 0;
 final List<Completer<void>> _waiting = [];
@@ -51,7 +55,9 @@ Future<Uint8List?> serverThumb(String path) async {
   // Sin decodificador para este tipo: responder enseguida (nunca leer un video entero en memoria)
   if (!(nativeThumb != null ? _nativeDecodable : _dartDecodable).hasMatch(path)) return null;
   try {
+    _t('stat');
     final st = await File(path).stat();
+    _t('stat ok');
     final key = '$path|${st.modified.millisecondsSinceEpoch}|${st.size}';
     final hit = _serverThumbs[key];
     if (hit != null) return hit;
@@ -79,15 +85,20 @@ Future<Uint8List?> _make(String path, String key) async {
     _remember(key, b);
     return b;
   }
+  _t('acquire');
   await _acquire();
+  _t('acquired');
   Uint8List? bytes;
   try {
     final nat = nativeThumb;
     if (nat != null) bytes = await nat(path).timeout(const Duration(seconds: 20), onTimeout: () => null);
+    _t('isolate');
     if (bytes == null && _dartDecodable.hasMatch(path)) bytes = await Isolate.run(() => _thumbJob(path)).timeout(const Duration(seconds: 25), onTimeout: () => null);
-  } catch (_) {
+  } catch (e) {
+    _t('error $e');
     bytes = null;
   } finally {
+    _t('release');
     _release();
   }
   if (bytes != null) {

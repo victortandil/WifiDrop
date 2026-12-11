@@ -6,6 +6,7 @@ import 'package:wifidrop/server_thumbs.dart';
 
 Future<void> main() async {
   stderr.writeln('inicio');
+  thumbTrace = (m) => stderr.writeln('  · $m');
   for (final f in ['tool/testdata/con_exif.jpg', 'tool/testdata/sin_exif.jpg']) {
     final sw = Stopwatch()..start();
     stderr.writeln('pidiendo $f');
