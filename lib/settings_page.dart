@@ -7,6 +7,7 @@ import 'android_bg.dart';
 import 'main.dart';
 import 'net_util.dart';
 import 'phone_link.dart';
+import 'stats_page.dart';
 import 'security.dart';
 import 'sync_page.dart';
 import 'screenshot.dart';
@@ -344,6 +345,20 @@ class _SettingsPageState extends State<SettingsPage> {
                         style: TextStyle(color: kMuted)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage())),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                Material(
+                  color: kCard.withValues(alpha: .72),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kGlassBorder)),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    leading: const GradientIcon(Icons.bar_chart_rounded, size: 30),
+                    title: const Text('Estadísticas de uso', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text('Cuánto enviaste y recibiste; limpiar recibidos viejos', style: TextStyle(color: kMuted)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatsPage())),
                   ),
                 ),
                 const SizedBox(height: 14),

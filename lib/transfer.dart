@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'thumbs.dart';
 
 import 'net_util.dart';
+import 'device_status.dart';
 import 'notifier.dart';
 import 'phone_link.dart';
 import 'win_input.dart';
@@ -442,6 +443,14 @@ class TransferServer {
       }
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
+      if (req.method == 'POST' && path == '/api/status') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (verifiedId == null || verifiedId != from.id) return await _json(req, 403, {'error': 'pairing'});
+        DeviceStatus.received(from, Map<String, dynamic>.from(body['status'] as Map));
+        return await _json(req, 200, {'ok': true});
+      }
+
       if (req.method == 'POST' && (path == '/api/notif' || path == '/api/ring')) {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final from = _peerFrom(body['from'], req);
@@ -1352,6 +1361,8 @@ class TransferClient {
 
   Future<bool> sendNotification(Peer p, String app, String title, String text) =>
       _postJson(p, '/api/notif', {'app': app, 'title': title, 'text': text});
+
+  Future<bool> sendStatus(Peer p, Map<String, dynamic> st) => _postJson(p, '/api/status', {'status': st});
 
   Future<bool> ring(Peer p, bool on) => _postJson(p, '/api/ring', {'on': on});
 

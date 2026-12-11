@@ -1,9 +1,9 @@
 /// Versión de WiFiDrop. Debe coincidir con `version:` de pubspec.yaml (la compilación lo verifica).
-const appVersion = '2.6.1';
+const appVersion = '2.7.0';
 
 /// Funciones que este dispositivo entiende. Se anuncian a los demás para no usar
 /// algo que el otro no tiene (por ejemplo, si quedó con una versión vieja).
-const appCaps = <String>['text', 'files', 'cancel', 'clip', 'folders', 'hello', 'preview', 'resume', 'voice', 'tls', 'pair', 'browse', 'ring', 'notif', 'autoclip', 'remote', 'screen'];
+const appCaps = <String>['text', 'files', 'cancel', 'clip', 'folders', 'hello', 'preview', 'resume', 'voice', 'tls', 'pair', 'browse', 'ring', 'notif', 'autoclip', 'remote', 'screen', 'status', 'print', 'talk'];
 
 /// Lo que entiende cualquier versión anterior a 1.3 (que todavía no anunciaba nada).
 const legacyCaps = <String>['text', 'files'];
@@ -39,4 +39,7 @@ const capNames = {
   'autoclip': 'portapapeles automático',
   'remote': 'control desde el celular',
   'screen': 'ver la pantalla de la PC',
+  'status': 'batería del celular en la PC',
+  'print': 'imprimir desde el celular',
+  'talk': 'walkie-talkie',
 };

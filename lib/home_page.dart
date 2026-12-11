@@ -17,6 +17,8 @@ import 'inbox_page.dart';
 import 'main.dart';
 import 'android_bg.dart';
 import 'notifier.dart';
+import 'device_status.dart';
+import 'pending.dart';
 import 'phone_link.dart';
 import 'remote_page.dart';
 import 'settings_page.dart';
@@ -546,7 +548,15 @@ class _HomePageState extends State<HomePage> {
     }
     if (ok > 0) _toast(Icons.check_circle_rounded, '${files.length} ${files.length == 1 ? 'archivo enviado' : 'archivos enviados'}');
     if (rejected > 0) _toast(Icons.block_rounded, 'Rechazado', error: true);
-    if (ok + rejected + cancelled + needPair < results.length) _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
+    final failed = [for (var i = 0; i < targets.length; i++) if (results[i] == SendResult.failed && !targets[i].web) targets[i]];
+    if (failed.isNotEmpty) {
+      _toast(Icons.error_outline_rounded, 'No se pudo enviar · Tocá acá para enviarlo cuando vuelva', error: true, onTap: () {
+        for (final p in failed) {
+          Pending.addFiles(p, originals);
+        }
+        _toast(Icons.schedule_send_rounded, 'Quedó pendiente: se envía solo cuando vuelva');
+      });
+    }
   }
 
   Future<void> _sendText(String targetId, String text) async {
@@ -906,6 +916,134 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
+  // ---------- Equipos sin conexión y envíos pendientes ----------
+  Widget _offlineBar() {
+    final off = Pending.offline;
+    return SizedBox(
+      height: 54,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        children: [
+          Center(child: Text('Sin conexión:', style: TextStyle(color: kMuted, fontSize: 13))),
+          const SizedBox(width: 8),
+          for (final p in off)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                avatar: Icon(p.type == DeviceType.desktop ? Icons.computer_rounded : Icons.smartphone_rounded,
+                    size: 18, color: kMuted),
+                label: Text(
+                  Pending.forPeer(p.id).isEmpty ? p.name : '${p.name} · ${Pending.forPeer(p.id).length} pendiente(s)',
+                ),
+                onPressed: () => _offlineSheet(p),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _offlineSheet(Peer p) {
+    showGlassSheet(
+      context,
+      (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final list = Pending.forPeer(p.id);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${p.name} no está en la red', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('Lo que elijas se envía solo cuando vuelva a aparecer (con las dos apps abiertas en la misma WiFi).',
+                  style: TextStyle(color: kMuted)),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: BigAction(icon: Icons.insert_drive_file_rounded, label: 'Archivos', onTap: () async {
+                    Navigator.pop(ctx);
+                    await _queuePick(p, FileType.any);
+                  }),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: BigAction(icon: Icons.photo_library_rounded, label: 'Fotos', onTap: () async {
+                    Navigator.pop(ctx);
+                    await _queuePick(p, FileType.media);
+                  }),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: BigAction(icon: Icons.chat_rounded, label: 'Mensaje', onTap: () async {
+                    Navigator.pop(ctx);
+                    await _queueText(p);
+                  }),
+                ),
+              ]),
+              if (list.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Pendientes', style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
+                for (final it in list)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(Pending.describe(it), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: IconButton(
+                      tooltip: 'Quitar',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => setSheet(() => Pending.remove(it)),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Pending.forget(p.id);
+                },
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Olvidar este equipo'),
+              ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _queuePick(Peer p, FileType type) async {
+    final picked = await FilePicker.pickFiles(type: type);
+    final files = <OutFile>[];
+    for (final f in picked) {
+      final path = f.path;
+      if (path == null) continue;
+      try {
+        files.add(await OutFile.fromPath(path, name: f.name));
+      } catch (_) {}
+    }
+    if (files.isEmpty) return;
+    Pending.addFiles(p, files);
+    _toast(Icons.schedule_send_rounded, 'Se enviará cuando ${p.name} aparezca');
+  }
+
+  Future<void> _queueText(Peer p) async {
+    final ctrl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        title: Text('Mensaje para ${p.name}'),
+        content: TextField(controller: ctrl, autofocus: true, minLines: 2, maxLines: 6),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Dejar pendiente')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty) return;
+    Pending.addText(p, text.trim());
+    _toast(Icons.schedule_send_rounded, 'Se enviará cuando ${p.name} aparezca');
+  }
+
   Widget _peerTile(String id, String name, DeviceType? type) {
     final selected = _selected.contains(id);
     final tile = GestureDetector(
@@ -962,6 +1100,12 @@ class _HomePageState extends State<HomePage> {
                 fontSize: 15,
                 shadows: isDarkPalette ? const [Shadow(color: Color(0xAA000000), blurRadius: 8)] : null,
               )),
+          if (DeviceStatus.of(id) case final st?)
+            Text(
+              '${st['charging'] == true ? '⚡' : (((st['level'] as num?) ?? 100) <= 15 ? '🪫' : '🔋')}${st['level']}%'
+              '${st['free'] != null ? ' · ${fmtSize((st['free'] as num).toInt())} libres' : ''}',
+              style: TextStyle(fontSize: 12, color: kMuted),
+            ),
         ]),
       ),
     );
@@ -1094,6 +1238,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
               ),
+              if (Pending.offline.isNotEmpty && !_selecting) _offlineBar(),
               if (appState.transfers.isNotEmpty)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .4, maxWidth: 640),

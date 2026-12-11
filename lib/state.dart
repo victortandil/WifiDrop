@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'transfer.dart';
+import 'stats.dart';
 import 'version.dart';
 
 enum DeviceType { phone, tablet, desktop }
@@ -646,6 +647,7 @@ class AppState extends ChangeNotifier {
         result: result,
       ),
     );
+    if (result == 'ok') UsageStats.recordSent(to, files.fold(0, (a, f) => a + f.size), files.length);
     if (sent.length > 300) sent.removeRange(300, sent.length);
     _saveSent();
     notifyListeners();
@@ -790,6 +792,7 @@ class AppState extends ChangeNotifier {
     await voiceDir.create(recursive: true);
     await _loadChats();
     await _loadSent();
+    await UsageStats.load(this);
   }
 
   // ---------- Ajustes ----------
@@ -1127,6 +1130,7 @@ class AppState extends ChangeNotifier {
   }
 
   void addInbox(InboxItem item) {
+    if (item.path != null) UsageStats.recordReceived(item.from, item.size, 1);
     inbox.insert(0, item);
     if (inbox.length > _maxHistory) inbox.removeRange(_maxHistory, inbox.length);
     unread++;

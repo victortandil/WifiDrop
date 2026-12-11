@@ -199,6 +199,23 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "deviceStatus" -> {
+                    try {
+                        val b = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                        val level = b?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                        val scale = b?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                        val plugged = b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+                        val st = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path)
+                        result.success(mapOf(
+                            "level" to if (level >= 0 && scale > 0) level * 100 / scale else -1,
+                            "charging" to (plugged != 0),
+                            "free" to st.availableBytes,
+                            "total" to st.totalBytes
+                        ))
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                }
                 "thumb" -> {
                     val path = call.argument<String>("path") ?: ""
                     NativeThumbs.make(path, call.argument<Int>("size") ?: 240) { result.success(it) }

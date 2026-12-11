@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'android_bg.dart';
+import 'device_status.dart';
 import 'discovery.dart';
 import 'home_page.dart';
 import 'notifier.dart';
+import 'pending.dart';
 import 'phone_link.dart';
 import 'screenshot.dart';
 import 'security.dart';
@@ -85,6 +87,9 @@ Future<void> main(List<String> args) async {
   runApp(const WiFiDropApp());
   SyncRunner.startAuto();
   PhoneLink.start();
+  DeviceStatus.start();
+  await Pending.init();
+  appState.refresh();
   Future.delayed(const Duration(seconds: 3), () => UpdateCheck.run(appState));
 }
 

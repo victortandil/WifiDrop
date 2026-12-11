@@ -101,8 +101,12 @@ class Discovery {
       }
       final isNew = state.upsertPeer(Peer.fromJson(m, ip: d.address.address));
       if (m['ask'] == true || isNew) announce(to: d.address);
+      if (isNew) onNewPeer?.call(state.peers[m['id']]);
     } catch (_) {}
   }
+
+  /// Avisa cuando aparece un equipo (para entregar envíos pendientes, informar batería, etc.).
+  static void Function(Peer?)? onNewPeer;
 
   void stop() {
     announce(bye: true);
