@@ -250,6 +250,11 @@ class MainActivity : FlutterActivity() {
                     PhoneBridge.mirrorBusy = false
                     result.success(true)
                 }
+                "keepScreenOn" -> {
+                    if (call.argument<Boolean>("on") == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    result.success(true)
+                }
                 "scheduleAlarm" -> {
                     try { ScheduleAlarm.set(applicationContext, (call.argument<Number>("at") ?: 0).toLong()) } catch (e: Exception) { }
                     result.success(true)

@@ -43,6 +43,7 @@ class Mirror {
       return 'No diste permiso para compartir la pantalla';
     }
     sending.value = true;
+    keepScreenOn(true); // con la pantalla apagada no hay nada que mostrar y Android corta
     // si un aviso de recibido se pierde, destrabar a los 2 segundos
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _ch.invokeMethod('mirrorReady'));
     return null;
@@ -55,6 +56,7 @@ class Mirror {
     _ws = null;
     sending.value = false;
     fps.value = 0;
+    keepScreenOn(false);
     try {
       await _ch.invokeMethod('mirrorStop');
     } catch (_) {}

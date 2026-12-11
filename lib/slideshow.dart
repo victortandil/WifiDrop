@@ -51,7 +51,7 @@ class _SlideShowPageState extends State<SlideShowPage> {
   /// Modo de pantalla completa (prueba de compilación: WIFIDROP_FULLMODE=a|b|c).
   Future<void> _enterFull() async {
     await Notifier.bringToFront();
-    final mode = Platform.environment['WIFIDROP_FULLMODE'] ?? 'b';
+    final mode = Platform.environment['WIFIDROP_FULLMODE'] ?? 'a';
     SlideShow.debug?.call('modo pantalla completa: $mode');
     if (mode == 'a') {
       await windowManager.setFullScreen(true);
@@ -80,11 +80,21 @@ class _SlideShowPageState extends State<SlideShowPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(children: [
-        Positioned.fill(
-          child: ValueListenableBuilder<Uint8List?>(
+    // Esc cierra. (Antes el detector de teclas estaba dentro del Stack y lo dejaba de tamaño cero:
+    // por eso la PC mostraba todo negro.)
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) {
+        if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+          Navigator.of(context).maybePop();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(fit: StackFit.expand, children: [
+          ValueListenableBuilder<Uint8List?>(
             valueListenable: SlideShow.frame,
             builder: (_, f, __) => f == null
                 ? Center(
@@ -92,42 +102,33 @@ class _SlideShowPageState extends State<SlideShowPage> {
                         style: const TextStyle(color: Colors.white70, fontSize: 22)))
                 : AnimatedSwitcher(
                     duration: const Duration(milliseconds: 350),
-                    child: Image.memory(f, key: ValueKey(f.hashCode), fit: BoxFit.contain, gaplessPlayback: true,
-                        frameBuilder: (_, child, frame, __) {
-                      if (frame != null) SlideShow.debug?.call('imagen dibujada (${f.length} bytes)');
-                      return child;
-                    }, errorBuilder: (_, e, __) {
-                      SlideShow.debug?.call('ERROR al dibujar: $e');
-                      return const Center(child: Icon(Icons.broken_image_rounded, color: Colors.white54, size: 64));
-                    }),
+                    child: SizedBox.expand(
+                      key: ValueKey(f.hashCode),
+                      child: Image.memory(f, fit: BoxFit.contain, gaplessPlayback: true,
+                          frameBuilder: (_, child, frame, __) {
+                        if (frame != null) SlideShow.debug?.call('imagen dibujada (${f.length} bytes)');
+                        return child;
+                      }, errorBuilder: (_, e, __) {
+                        SlideShow.debug?.call('ERROR al dibujar: $e');
+                        return const Center(child: Icon(Icons.broken_image_rounded, color: Colors.white54, size: 64));
+                      }),
+                    ),
                   ),
           ),
-        ),
-        Positioned(
-          top: 12,
-          right: 12,
-          child: Opacity(
-            opacity: .6,
-            child: IconButton(
-              tooltip: 'Cerrar (Esc)',
-              icon: const Icon(Icons.close_rounded, color: Colors.white, size: 30),
-              onPressed: () => Navigator.of(context).maybePop(),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Opacity(
+              opacity: .6,
+              child: IconButton(
+                tooltip: 'Cerrar (Esc)',
+                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 30),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
             ),
           ),
-        ),
-        // Esc cierra
-        Focus(
-          autofocus: true,
-          onKeyEvent: (_, e) {
-            if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
-              Navigator.of(context).maybePop();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: const SizedBox.shrink(),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
 }
@@ -154,10 +155,15 @@ class _SlideShowSenderPageState extends State<SlideShowSenderPage> {
   @override
   void initState() {
     super.initState();
+    keepScreenOn(true);
     _connect();
   }
 
   Future<void> _connect() async {
+    setState(() {
+      _connecting = true;
+      _error = null;
+    });
     final ws = await client.slideshow(widget.peer);
     if (!mounted) {
       await ws?.close();
@@ -171,7 +177,7 @@ class _SlideShowSenderPageState extends State<SlideShowSenderPage> {
     ws?.listen((_) {}, onDone: () {
       if (mounted && _ws == ws) setState(() => _error = 'Se cortó la conexión con ${widget.peer.name}');
     });
-    if (ws != null) _show(0);
+    if (ws != null) _show(_i); // al reconectar sigue desde la misma foto
   }
 
   /// Foto lista para mandar: reducida a pantalla grande (para que viaje rápido).
@@ -214,6 +220,7 @@ class _SlideShowSenderPageState extends State<SlideShowSenderPage> {
 
   @override
   void dispose() {
+    keepScreenOn(false);
     _timer?.cancel();
     try {
       _ws?.add('{"t":"end"}');
@@ -232,7 +239,15 @@ class _SlideShowSenderPageState extends State<SlideShowSenderPage> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(28),
-                    child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kDanger, fontSize: 16)),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kDanger, fontSize: 16)),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _connect,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Reconectar'),
+                      ),
+                    ]),
                   ),
                 )
               : Column(children: [

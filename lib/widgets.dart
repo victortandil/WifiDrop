@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'state.dart';
 
@@ -478,3 +479,10 @@ Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) => sho
         child: SafeArea(top: false, child: builder(ctx)),
       ),
     );
+
+
+/// Android: no apagar la pantalla mientras se usa (presentación, espejo, walkie-talkie, control).
+void keepScreenOn(bool on) {
+  if (!Platform.isAndroid) return;
+  const MethodChannel('wifidrop/net').invokeMethod('keepScreenOn', {'on': on}).catchError((_) => null);
+}

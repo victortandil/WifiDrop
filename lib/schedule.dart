@@ -22,7 +22,7 @@ class Scheduled {
   static Future<void> init() async {
     final j = await _store.load();
     if (j is List) items.addAll([for (final x in j) Map<String, dynamic>.from(x as Map)]);
-    _timer ??= Timer.periodic(const Duration(seconds: 20), (_) => _tick());
+    _timer ??= Timer.periodic(const Duration(seconds: 10), (_) => _tick());
     Future<void>.delayed(const Duration(seconds: 8), _tick); // los que vencieron con la app cerrada
     _armAlarm();
   }

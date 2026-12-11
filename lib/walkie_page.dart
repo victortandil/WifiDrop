@@ -36,6 +36,7 @@ class _WalkiePageState extends State<WalkiePage> {
   @override
   void initState() {
     super.initState();
+    keepScreenOn(true);
     _connect();
     _incoming = appState.talkEvents.listen((e) {
       if (e.$1.id == widget.peer.id && mounted) setState(() => _otherTalking = e.$2);
@@ -123,6 +124,7 @@ class _WalkiePageState extends State<WalkiePage> {
 
   @override
   void dispose() {
+    keepScreenOn(false);
     _stop();
     _incoming?.cancel();
     _ws?.close();

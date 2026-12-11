@@ -113,7 +113,7 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Start-Sleep 3
           $env:WIFIDROP_SELFTEST = "show"
-          foreach ($m in @("a","c")) {
+          foreach ($m in @("a")) {
             Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
             $env:WIFIDROP_FULLMODE = $m
             $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru

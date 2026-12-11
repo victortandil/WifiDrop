@@ -74,6 +74,7 @@ class _RemotePageState extends State<RemotePage> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    keepScreenOn(true);
     _connect();
   }
 
@@ -150,6 +151,7 @@ class _RemotePageState extends State<RemotePage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    keepScreenOn(false);
     _holdTimer?.cancel();
     if (_dragging) _send({'t': 'c', 'b': 'l', 'd': false});
     _flush?.cancel();
