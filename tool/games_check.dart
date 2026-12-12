@@ -53,7 +53,10 @@ void main() {
   var d = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '');
   expect('damas: 12 fichas por lado', d.board.where((x) => x == 'a').length == 12 && d.board.where((x) => x == 'b').length == 12);
   expect('damas: empieza A con 7 jugadas', d.turn == 'A' && d.damMoves('A').length == 7);
-  expect('damas: no se puede mover hacia atrás', !d.play('A', 40 * 64 + 33));
+  final back = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '', board: List.filled(64, ''))
+    ..board[37] = 'a'
+    ..board[1] = 'b';
+  expect('damas: el peón no va hacia atrás', !back.play('A', 37 * 64 + 46) && back.play('A', 37 * 64 + 28));
   // tablero armado a mano (casillas oscuras): A en 37 y B en 28 y 12 → come dos y corona
   d = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '', board: List.filled(64, ''));
   d.board[37] = 'a';
