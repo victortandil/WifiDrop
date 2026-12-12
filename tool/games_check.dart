@@ -5,6 +5,7 @@ import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
+import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
 
@@ -329,6 +330,58 @@ void main() {
   }
   expect('pac-man: sin vidas termina (${guard ~/ 30} s)', pm.over && pm.lives == 0);
   expect('pac-man: foto para el otro', (pm.snapshot()['f'] as String).length == Pacman.w * Pacman.h);
+
+  // ---------- ajedrez ----------
+  int sq(String s) => (8 - int.parse(s[1])) * 8 + s.codeUnitAt(0) - 97;
+  final ch = Chess(2);
+  expect('ajedrez: 20 jugadas al empezar', ch.legal(0).length == 20);
+  // mate del loco: f3 e5 g4 Dh4#
+  for (final (f, t) in [('f2', 'f3'), ('e7', 'e5'), ('g2', 'g4'), ('d8', 'h4')]) {
+    ch.play(ch.turn, sq(f), sq(t));
+  }
+  expect('ajedrez: mate del loco (gana negro)', ch.over && ch.winner == 1);
+  final ca = Chess(2);
+  for (final (f, t) in [('e2', 'e4'), ('e7', 'e5'), ('g1', 'f3'), ('b8', 'c6'), ('f1', 'c4'), ('g8', 'f6')]) {
+    ca.play(ca.turn, sq(f), sq(t));
+  }
+  expect('ajedrez: enroque corto posible', ca.targets(sq('e1')).contains(sq('g1')));
+  ca.play(0, sq('e1'), sq('g1'));
+  expect('ajedrez: la torre salta al enrocar', Chess.typeOf(ca.board[sq('f1')]) == Chess.rook && ca.board[sq('h1')] == 0);
+  final ep = Chess(2);
+  for (final (f, t) in [('e2', 'e4'), ('a7', 'a6'), ('e4', 'e5'), ('d7', 'd5')]) {
+    ep.play(ep.turn, sq(f), sq(t));
+  }
+  expect('ajedrez: captura al paso', ep.targets(sq('e5')).contains(sq('d6')));
+  ep.play(0, sq('e5'), sq('d6'));
+  expect('ajedrez: al paso se lleva el peón', ep.board[sq('d5')] == 0);
+  final pr = Chess(2);
+  pr.board.fillRange(0, 64, 0);
+  pr.board[sq('e1')] = 16;
+  pr.board[sq('e8')] = 26;
+  pr.board[sq('a7')] = 11;
+  pr.board[sq('h2')] = 21;
+  expect('ajedrez: el peón llega y corona en caballo', pr.play(0, sq('a7'), sq('a8'), promo: Chess.knight) && Chess.typeOf(pr.board[sq('a8')]) == Chess.knight);
+  final c4 = Chess(4);
+  expect('ajedrez de 4: cada uno empieza con 20 jugadas', [for (var s = 0; s < 4; s++) c4.legal(s).length].every((n) => n == 20));
+  expect('ajedrez de 4: 320 casillas en la cruz', c4.board.where((p) => p >= 0).length == 320);
+  // partidas al azar y con la compu: nunca se rompe y termina con un ganador
+  var finished = 0;
+  for (var k = 0; k < 6; k++) {
+    final g = Chess(k.isEven ? 4 : 2);
+    final r = Random(k);
+    for (var t = 0; t < 700 && !g.over; t++) {
+      final ms = g.legal(g.turn);
+      if (ms.isEmpty) break;
+      final m = t % (g.players == 2 ? 7 : 2) == 0 ? g.bestMove(g.turn, r)! : ms[r.nextInt(ms.length)];
+      if (!g.play(g.turn, m.$1, m.$2)) break;
+    }
+    if (g.over) finished++;
+    final again = Chess.replay(g.players, g.history);
+    expect('ajedrez: rearmar la partida desde las jugadas da lo mismo ($k)', again.board.join() == g.board.join() && again.turn == g.turn);
+  }
+  expect('ajedrez: varias partidas terminan ($finished de 6)', finished >= 2);
+  final pw = Chess(4);
+  expect('ajedrez de 4: el peón del sur corona en la base del norte', pw.isPromotion(22 * 24 + 8, 0 * 24 + 8) && !pw.isPromotion(22 * 24 + 8, 5 * 24 + 8));
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

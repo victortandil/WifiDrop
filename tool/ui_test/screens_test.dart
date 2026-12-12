@@ -30,6 +30,7 @@ import 'package:wifidrop/games_page.dart';
 import 'package:wifidrop/arcade.dart';
 import 'package:wifidrop/arcade_games.dart';
 import 'package:wifidrop/arcade_page.dart';
+import 'package:wifidrop/chess_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
@@ -316,6 +317,12 @@ void main() {
       testWidgets('tutti $mode $k', (t) => shot(t, '${k}_26_tutti_$mode', s, (nav) async {
             TuttiPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
+    for (final mode in ['', '2', '4']) {
+      testWidgets('ajedrez $mode $k', (t) => shot(t, '${k}_28_chess${mode.isEmpty ? '_setup' : mode}', s, (nav) async {
+            ChessPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
     for (final mode in ['setup', 'spin', 'question', 'reveal', 'end', 'sudden']) {

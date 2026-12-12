@@ -182,4 +182,80 @@ const otqaData = r'''
 3|¿Qué matemático es famoso por la teoría de conjuntos y el método de la diagonal?|Georg Cantor|Euler|Gauss|Gödel
 ## deportes
 2|¿Qué país organizó y ganó el primer Mundial de fútbol, en 1930?|Uruguay|Brasil|Italia|Argentina
+## inventos
+2|¿Qué inventó el médico francés René Laennec en 1816?|El estetoscopio|El torno dental|El termómetro clínico|La jeringa
+3|¿Qué se le agrega al acero para hacerlo inoxidable?|Cromo|Cobre|Cinc|Estaño
+3|¿Qué matemático inglés diseñó la primera computadora mecánica?|Charles Babbage|Isaac Newton|Alan Turing|James Clerk Maxwell
+## animales
+3|¿Qué marsupial tiene la bolsa abierta hacia atrás?|El wombat|El canguro|El koala|El ualabí
+3|¿Cuántos dedos tenía el tiranosaurio en cada brazo?|2|3|4|5
+3|¿Cuál es el lobo más amenazado del mundo?|El lobo rojo|El lobo etíope|El lobo gris|El lobo ártico
+2|¿En qué país se originó la raza de perro dálmata?|Croacia|Italia|Dinamarca|Países Bajos
+2|¿Cuál es el animal nacional de Australia?|El canguro|El koala|El emú|El wombat
+2|¿En qué era geológica vivieron los dinosaurios?|Mesozoica|Paleozoica|Cenozoica|Precámbrica
+3|¿Cuántas crías tiene un wombat por parto?|Una|Dos|Tres|Cuatro
+## historia
+2|¿Qué reina inglesa era hija de Enrique VIII y Ana Bolena?|Isabel I|María I|Ana|Victoria
+3|¿En qué año se independizó Bolivia?|1825|1810|1816|1852
+3|¿A qué guerras pertenecen las batallas del Nilo y de Aspern-Essling?|Las guerras napoleónicas|La guerra de los Treinta Años|La guerra de los Cien Años|La guerra de Crimea
+2|¿Cuántas de las siete maravillas del mundo antiguo siguen en pie?|Una|Tres|Ninguna|Cinco
+2|¿Qué historiador griego es llamado "el padre de la historia"?|Heródoto|Tucídides|Platón|Jenofonte
+3|¿Qué símbolos usaban los mayas para escribir números?|Punto, barra y caracol|Triángulo, círculo y cuadrado|Círculo lleno y vacío|Cruz, punto y raya
+3|¿Qué región sufrió en 1770 una de las peores hambrunas de la historia?|Bengala|Irlanda|Etiopía|Ucrania
+2|¿Qué general israelí era famoso por su parche en el ojo?|Moshé Dayán|Isaac Rabin|Ariel Sharón|David Ben Gurión
+3|¿Qué fue la primera colonia de ultramar de Inglaterra?|Terranova|Jamaica|Bermudas|Virginia
+3|¿En qué año se fundó la ciudad de El Cairo?|969|1245 a. C.|145|1517
+## curiosos
+2|¿Por qué el inventor del chicle globo lo hizo rosa?|Era el único colorante que tenía a mano|Por su hija|Era su color favorito|Para venderlo a chicas
+3|¿Qué edad alcanzó la persona más longeva documentada?|122 años|134 años|112 años|150 años
+3|¿En qué país la decoración navideña tradicional incluye telas de araña artificiales?|Ucrania|Rumania|Portugal|Estonia
+3|¿Qué temor tiene alguien con fagofobia?|Miedo a tragar|Miedo a los líquidos|Miedo al fuego|Miedo a los gatos
+3|¿Qué estudia la oología?|Los huevos de las aves|Los oídos|Las plumas|Las anguilas
+3|¿Qué color es el coquelicot?|Un tono de rojo|Un tono de azul|Un tono de verde|Un tono de amarillo
+3|¿Qué castillo inspiró el castillo de La bella durmiente de Disneylandia?|Neuschwanstein|Hohenzollern|Chambord|Edimburgo
+3|¿Qué país tiene un edificio en su bandera?|Camboya|Guatemala|Egipto|Nepal
+2|¿Qué personaje de las leyendas aparece en el espejo al llamarla?|Bloody Mary|La Llorona|La Dama Blanca|La Telesita
+3|¿Qué fiesta china equivale al Día de San Valentín?|La noche de los sietes (Qixi)|El festival de los faroles|El festival del bote dragón|Qingming
+3|¿Qué es un "abactor" en un diccionario antiguo?|Un ladrón de ganado|Un médico de espalda|Un editor de libros|Un juez
+## geografia
+1|¿Cuál es la capital de Escocia?|Edimburgo|Glasgow|Aberdeen|Dundee
+2|¿Qué país de la Unión Europea dice ser hogar de Papá Noel?|Finlandia|Suecia|Dinamarca|Noruega
+2|¿Cuántos emiratos forman los Emiratos Árabes Unidos?|Siete|Cinco|Seis|Diez
+2|¿En qué año se inauguró el puente de la bahía de Sídney?|1932|1962|1900|1988
+2|¿Cuál es la cordillera más alta de Jamaica?|Las Montañas Azules|Las Montañas Verdes|La Sierra Grande|Los Altos de Kingston
+3|¿Qué volcán colombiano entró en erupción en 1993 durante una expedición científica?|Galeras|Nevado del Ruiz|Puracé|Cumbal
+## cultura
+2|¿Cómo se dice "Navidad" en neerlandés?|Kerstmis|Weihnachten|Noël|Natale
+2|¿Qué se conmemora en Francia el 14 de julio?|La toma de la Bastilla|La victoria en Waterloo|El fin de la guerra|El nacimiento de Napoleón
+2|¿En qué país nació el baile chachachá?|Cuba|Colombia|Brasil|República Dominicana
+2|¿En qué país es típico el aperitivo pastis?|Francia|Italia|Suiza|Grecia
+2|¿Qué diseñadora popularizó el "pequeño vestido negro"?|Coco Chanel|Vivienne Westwood|Carolina Herrera|Donatella Versace
+2|¿Qué fiesta cristiana se celebra el 6 de enero?|La Epifanía (Reyes)|Pentecostés|La Ascensión|Todos los Santos
+3|¿Qué significa «Roma locuta, causa finita»?|Roma habló, el asunto terminó|Roma no se hizo en un día|Todos los caminos llevan a Roma|En Roma, haz como los romanos
+3|¿Qué significa el lema latino «Dum spiro, spero»?|Mientras respiro, espero|Vivo para luchar|Nada sin esfuerzo|El tiempo cura
+2|¿Cuál es la flor nacional de Gales?|El narciso|El clavel|El lirio|La violeta
+3|¿En qué momento del día se dice "goedenavond" en neerlandés?|A la noche|A la mañana|Al mediodía|Todo el día
+## comida
+2|¿En qué país se toma la caipiriña con cachaza?|Brasil|Cuba|México|Colombia
+2|¿Qué postre de chocolate lleva el nombre de un hongo que buscan los cerdos?|Las trufas|Los bombones|Los éclairs|Los alfajores
+3|¿De dónde es originario el ananá?|De Sudamérica, entre Brasil y Paraguay|De Hawái|De Filipinas|De Tailandia
+3|¿En qué vitamina convierte el cuerpo el betacaroteno?|Vitamina A|Vitamina C|Vitamina B12|Vitamina E
+2|¿Qué mineral contiene el alga musgo irlandés, útil contra el bocio?|Yodo|Potasio|Calcio|Azufre
+## ciencia
+2|¿En qué parte de los huesos se producen las células de la sangre?|La médula ósea roja|La médula amarilla|El periostio|El cartílago
+2|¿Cómo se llama la raíz cuadrada de menos uno?|i (unidad imaginaria)|e|Pi|Phi
+2|¿En qué unidad se mide la fuerza electromotriz?|Voltio|Amperio|Vatio|Ohmio
+3|¿En qué año publicó Einstein sus tres trabajos revolucionarios, su "año milagroso"?|1905|1915|1921|1899
+2|¿Qué nombre griego corresponde al dios romano Saturno?|Cronos|Urano|Hades|Pan
+## literatura
+2|¿Quién escribió Lo que el viento se llevó?|Margaret Mitchell|Harper Lee|Pearl S. Buck|Louisa May Alcott
+2|¿Cómo muere Julieta en la obra de Shakespeare?|Se clava una daga|Toma veneno|Se ahoga|La mata Tebaldo
+2|¿Cómo se llama el protagonista enamorado de Estella en Grandes esperanzas?|Pip|David Copperfield|Oliver Twist|Nicholas Nickleby
+3|¿Qué novela de Hemingway sigue a Jake Barnes y Brett Ashley en Pamplona?|Fiesta (The Sun Also Rises)|Adiós a las armas|Tener y no tener|París era una fiesta
+3|¿Qué escritor escribió Contrapunto y Ciego en Gaza?|Aldous Huxley|J. D. Salinger|George Orwell|Evelyn Waugh
+## cine
+3|¿Cuál fue el primer film de suspenso de Hitchcock, de 1927?|El inquilino|Los 39 escalones|Chantaje|La dama desaparece
+## espacio
+3|¿Qué es lo más lejano que se puede ver a simple vista en condiciones ideales?|La galaxia del Triángulo|La galaxia de Andrómeda|La Gran Nube de Magallanes|La nebulosa de Orión
+2|¿Cómo se llaman las auroras que se ven cerca del polo norte?|Auroras boreales|Auroras australes|Auroras ecuatoriales|Auroras solares
 ''';

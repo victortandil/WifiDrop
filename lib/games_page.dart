@@ -10,6 +10,7 @@ import 'live_room.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
+import 'chess_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
 
@@ -18,6 +19,7 @@ class GamesPage extends StatelessWidget {
   const GamesPage({super.key});
 
   static const _info = [
+    ('chess', 'Hasta 4 · clásico o cuatro tableros en cruz'),
     ('quiz', 'Hasta 8 · miles de preguntas, 38 categorías'),
     ('pac', 'Hasta 4 en el mismo laberinto'),
     ('bomb', 'Hasta 4 · el último en pie gana'),
@@ -40,6 +42,7 @@ class GamesPage extends StatelessWidget {
         'pac' => 'pacman',
         'tut' => 'tutti',
         'quiz' => 'quiz',
+        'chess' => 'chess',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -52,6 +55,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tut':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'chess':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
       case 'quiz':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto':
@@ -64,6 +69,7 @@ class GamesPage extends StatelessWidget {
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
+        'chess' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };
