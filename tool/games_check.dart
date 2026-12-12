@@ -409,9 +409,9 @@ void main() {
   expect('sabelotodo: no hay categorías sin nombre ($unknown)', unknown.isEmpty);
   final dupes = <String>{}, seenQ = <String>{};
   for (final q in bank) {
-    if (!seenQ.add(q.q)) dupes.add(q.q);
+    if (!seenQ.add('${q.q}|${q.o[q.c]}'.toLowerCase())) dupes.add(q.q);
   }
-  expect('sabelotodo: preguntas repetidas (${dupes.length}: ${dupes.take(5).join(' / ')})', dupes.length < bank.length ~/ 50);
+  expect('sabelotodo: preguntas repetidas (${dupes.length}: ${dupes.take(5).join(' / ')})', dupes.length <= 3);
   final qr = Random(5);
   final round = TriviaBank.pick({'capitales', 'ciencia'}, 20, qr);
   expect('sabelotodo: elige de las categorías pedidas', round.length == 20 && round.every((q) => q.cat == 'capitales' || q.cat == 'ciencia') && round.every((q) => q.c >= 0 && q.c < 4));
