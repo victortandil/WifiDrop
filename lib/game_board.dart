@@ -689,23 +689,26 @@ class _GameBoardState extends State<GameBoard> {
             builder: (_, p, child) => CustomPaint(size: const Size(170, 150), painter: _Gallows(g.errors, p, lost: lost)),
           ),
           const SizedBox(height: 10),
-          Wrap(alignment: WrapAlignment.center, spacing: 5, runSpacing: 10, children: [
-            for (var k = 0; k < g.board.length; k++)
-              g.board[k] == ' '
-                  ? const SizedBox(width: 14)
-                  : Container(
-                      width: 24,
-                      padding: const EdgeInsets.only(bottom: 3),
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: .85), width: 2.5))),
-                      child: g.board[k].isEmpty
-                          ? const SizedBox(height: 26)
-                          : PopIn(
-                              k: '$k${g.board[k]}',
-                              child: Text(g.board[k],
-                                  textAlign: TextAlign.center,
-                                  style: _chalk(22).copyWith(color: lost && !used.contains(g.board[k]) ? const Color(0xFFFCA5A5) : Colors.white)),
-                            ),
-                    ),
+          // cada palabra junta (no se corta entre renglones)
+          Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 12, children: [
+            for (final word in _words(g.board))
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final k in word)
+                  Container(
+                    width: 24,
+                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                    padding: const EdgeInsets.only(bottom: 3),
+                    decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: .85), width: 2.5))),
+                    child: g.board[k].isEmpty
+                        ? const SizedBox(height: 26)
+                        : PopIn(
+                            k: '$k${g.board[k]}',
+                            child: Text(g.board[k],
+                                textAlign: TextAlign.center,
+                                style: _chalk(22).copyWith(color: lost && !used.contains(g.board[k]) ? const Color(0xFFFCA5A5) : Colors.white)),
+                          ),
+                  ),
+              ]),
           ]),
           const SizedBox(height: 10),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -737,6 +740,19 @@ class _GameBoardState extends State<GameBoard> {
         ),
       ],
     ]);
+  }
+
+  /// Posiciones de cada palabra (separadas por espacios).
+  static List<List<int>> _words(List<String> board) {
+    final out = <List<int>>[[]];
+    for (var k = 0; k < board.length; k++) {
+      if (board[k] == ' ') {
+        out.add([]);
+      } else {
+        out.last.add(k);
+      }
+    }
+    return out.where((w) => w.isNotEmpty).toList();
   }
 
   BoxDecoration _chalkboard() => BoxDecoration(

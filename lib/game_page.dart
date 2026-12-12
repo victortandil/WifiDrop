@@ -304,11 +304,14 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                     const SizedBox(height: 10),
                     PopIn(
                       k: 'end${g.seq}',
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
                         _bigButton(Icons.replay_rounded, 'Revancha', () => _rematch(g), primary: true),
                         const SizedBox(width: 12),
                         _bigButton(Icons.chat_bubble_rounded, 'Al chat', () => Navigator.pop(context)),
                       ]),
+                      ),
                     ),
                   ],
                 ]),
