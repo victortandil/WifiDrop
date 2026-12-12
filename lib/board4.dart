@@ -286,6 +286,32 @@ class Damas4 extends TurnGame {
     return worst;
   }
 
+  /// Fichas de [seat] que algún rival podría comer (sin mirar a quién le toca).
+  Set<int> _exposed(int seat) {
+    final keep = lock;
+    lock = -1;
+    final res = <int>{};
+    for (var o = 0; o < players; o++) {
+      if (o == seat || !alive[o]) continue;
+      for (final m in moves(o)) {
+        if (m.$3 >= 0 && ownerOf(board[m.$3]) == seat) res.add(m.$3);
+      }
+    }
+    lock = keep;
+    return res;
+  }
+
+  /// Modo ayuda: fichas propias que quedarían para que se las coman si se juega
+  /// [from]→[to] y antes no lo estaban. Si después de esta jugada sigo comiendo, no avisa.
+  List<int> newlyHanging(int from, int to) {
+    final seat = ownerOf(board[from]);
+    if (seat < 0) return const [];
+    final before = _exposed(seat);
+    final t = copy();
+    if (!t.apply(seat, [from, to]) || t.over || t.turn == seat) return const [];
+    return [for (final sq in t._exposed(seat)) if (!before.contains(sq == to ? from : sq)) sq];
+  }
+
   int _nextAlive(int seat) {
     var t = seat;
     do {

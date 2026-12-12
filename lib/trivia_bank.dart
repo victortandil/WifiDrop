@@ -3742,6 +3742,146 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 3|¿Es cierto que hay un país sin aeropuerto propio, como Mónaco?|Sí, Mónaco no tiene aeropuerto|No, todos tienen|Mónaco tiene diez|Solo Andorra lo tiene
 3|¿Es verdad que en Japón hay una isla habitada sobre todo por conejos?|Sí, Ōkunoshima|No, es un mito|Es en Chile|Es de gatos solamente
 3|¿Es cierto que existe un pueblo en Noruega llamado Hell, que significa "suerte" en noruego?|Sí, es verdad|No, no existe|Está en Suecia|Significa infierno
+3|¿Es verdad que en Gales hay un pueblo con un nombre de 58 letras?|Sí, Llanfairpwllgwyngyll... y sigue|No, no existe|Está en Escocia|Tiene 10 letras
+2|¿Es cierto que las bananas son bayas y las frutillas no?|Sí, según la botánica|No, es al revés|Las dos son bayas|Ninguna es una fruta
+1|¿Es verdad que el tomate es una fruta?|Sí, para la botánica|No, es una raíz|Es una semilla|Es un hongo
+2|¿Es cierto que el maní no es un fruto seco sino una legumbre?|Sí, es pariente de los porotos|No, es una nuez|Es un cereal|Es una raíz
+1|¿Es verdad que existen mamíferos que ponen huevos?|Sí, el ornitorrinco y los equidnas|No, ninguno|Solo el murciélago|Solo la ballena
+2|¿Es cierto que los wombats hacen caca en forma de cubo?|Sí, de verdad es cúbica|No, es un mito|Es esférica|No tienen intestino
+3|¿Es verdad que el ojo humano no crece desde que nacemos?|No, crece bastante hasta la adultez|Sí, nunca crece|Se achica con los años|Crece solo en la vejez
+2|¿Es cierto que el pelo y las uñas siguen creciendo después de morir?|No, la piel se retrae y lo parece|Sí, durante años|Solo el pelo|Solo las uñas
+1|¿Es verdad que usamos solo el 10 % del cerebro?|No, es un mito: usamos todo|Sí, el resto duerme|Usamos la mitad|Usamos el 1 %
+2|¿Es cierto que a los toros los enfurece el color rojo?|No, los irrita el movimiento de la capa|Sí, odian el rojo|Solo de noche|Solo el verde
+1|¿Es verdad que los murciélagos son ciegos?|No, ven y además usan ecolocación|Sí, todos|Solo de día|No tienen ojos
+2|¿Es cierto que los peces de colores tienen memoria de 3 segundos?|No, pueden recordar durante meses|Sí, solo 3 segundos|No tienen memoria|Solo recuerdan un minuto
+3|¿Es verdad que los camaleones cambian de color sobre todo para camuflarse?|No, cambian más por temperatura y estado de ánimo|Sí, copian cualquier fondo|No cambian de color|Solo cambian de noche
+2|¿Es cierto que Einstein reprobó matemática en la escuela?|No, era muy bueno en matemática|Sí, la reprobó|No sabía sumar|Solo aprobó dibujo
+2|¿Es verdad que Colón quería demostrar que la Tierra era redonda?|No, eso ya se sabía; discutían su tamaño|Sí, nadie lo creía|Creía que era plana|Quería probar que era cuadrada
+3|¿Es cierto que en la Edad Media se creía que la Tierra era plana?|No, la gente culta sabía que era esférica|Sí, todos lo creían|Creían que era un cubo|Nadie pensaba en eso
+2|¿Es verdad que la Antártida guarda cerca del 70 % del agua dulce del planeta?|Sí, en forma de hielo|No, apenas el 5 %|No tiene agua dulce|Tiene el 100 %
+2|¿Es cierto que el Polo Sur es más frío que el Polo Norte?|Sí, bastante más frío|No, son iguales|El norte es más frío|Ninguno es frío
+3|¿Es verdad que hay volcanes debajo del hielo de la Antártida?|Sí, decenas|No, ninguno|Solo en el Ártico|Son volcanes de hielo
+2|¿Es cierto que la orilla del mar Muerto está a más de 400 metros bajo el nivel del mar?|Sí, es lo más bajo en tierra firme|No, está a nivel del mar|Está a 4.000 m de altura|Está a 10 m bajo el mar
+2|¿Es verdad que hay países completamente rodeados por otro país?|Sí, como Lesoto dentro de Sudáfrica|No, no existe ninguno|Solo en islas|Solo en Asia
+1|¿Es cierto que el Vaticano es el país más chico del mundo?|Sí, mide menos de medio km²|No, es Mónaco|Es Luxemburgo|Es Andorra
+3|¿Es verdad que Australia es más ancha que la Luna?|Sí, Australia mide unos 4.000 km y la Luna unos 3.400|No, la Luna es mucho más ancha|Son iguales|La Luna es diez veces más ancha
+1|¿Es cierto que el Sol es una estrella común, una «enana amarilla»?|Sí, es una estrella mediana|No, es la más grande|Es la más chica|No es una estrella
+1|¿Es verdad que la luz del Sol tarda unos 8 minutos en llegar a la Tierra?|Sí, unos 8 minutos y 20 segundos|No, llega al instante|Tarda un día|Tarda un año
+3|¿Es cierto que los astronautas dicen que el espacio tiene olor?|Sí, a metal caliente o carne asada|No, no huele a nada|Huele a flores|Huele a mar
+3|¿Es verdad que en el espacio cuesta mucho eructar?|Sí, sin gravedad los gases no se separan de la comida|No, es igual|Se eructa más|Está prohibido
+2|¿Es cierto que Venus es más caliente que Mercurio aunque está más lejos del Sol?|Sí, por su enorme efecto invernadero|No, Mercurio es el más caliente|Marte es el más caliente|Venus es helado
+1|¿Es verdad que en Júpiter hay una tormenta más grande que la Tierra que dura siglos?|Sí, la Gran Mancha Roja|No, es un mito|Está en Marte|Dura una semana
+3|¿Es cierto que en Urano cada estación dura unos 21 años?|Sí, porque gira «acostado» y tarda 84 años en dar la vuelta al Sol|No, duran 3 meses|No tiene estaciones|Duran un día
+2|¿Es verdad que los gemelos idénticos tienen huellas digitales distintas?|Sí, siempre son distintas|No, son iguales|Solo cambian con la edad|No tienen huellas
+1|¿Es cierto que el hueso más chico del cuerpo está en el oído?|Sí, el estribo|No, está en el pie|Está en la mano|Está en la nariz
+3|¿Es verdad que tenemos casi tantos pelos por centímetro de piel como un chimpancé?|Sí, pero los nuestros son finos y cortos|No, tenemos cien veces menos|Tenemos el doble|No tenemos pelos en el cuerpo
+3|¿Es cierto que la capa interna del estómago se renueva cada pocos días?|Sí, así no se digiere a sí mismo|No, nunca se renueva|Cada diez años|No tiene capa interna
+2|¿Es verdad que un bebé nace con unos 300 huesos?|Sí, después se unen hasta quedar 206|No, nace con 206|Nace con 100|Nace con 500
+1|¿Es cierto que la sangre es azul dentro de las venas?|No, siempre es roja; se ve azulada por la piel|Sí, hasta que toca el aire|Es verde|Es transparente
+1|¿Es verdad que un chicle tragado queda 7 años en el estómago?|No, se elimina en pocos días|Sí, 7 años|Para siempre|Un mes exacto
+2|¿Es cierto que leer con poca luz arruina la vista para siempre?|No, cansa la vista pero no la daña|Sí, deja ciego|La mejora|Solo a los chicos
+3|¿Es verdad que el azúcar pone hiperactivos a los chicos?|No, los estudios no encontraron ese efecto|Sí, siempre|Solo el chocolate|Los hace dormir
+1|¿Es cierto que afeitarse hace crecer el pelo más grueso?|No, es un mito|Sí, el doble de grueso|Le cambia el color|Hace que deje de crecer
+2|¿Es verdad que los elefantes les tienen miedo a los ratones?|No hay pruebas: es un mito|Sí, les tienen pánico|Se los comen|Los adoran
+1|¿Es cierto que una tortuga puede salir de su caparazón?|No, el caparazón es parte de su esqueleto|Sí, como un caracol|Solo de noche|Lo cambia cada año
+2|¿Es verdad que las serpientes «huelen» con la lengua?|Sí, llevan olores a un órgano del paladar|No, la usan para comer|Oyen con la lengua|Ven con la lengua
+3|¿Es cierto que los cocodrilos lagrimean mientras comen?|Sí, de ahí las «lágrimas de cocodrilo»|No, nunca lloran|Lloran de tristeza|No tienen lagrimales
+2|¿Es verdad que los búhos no pueden mover los ojos?|Sí, por eso giran tanto la cabeza|No, los mueven mucho|Tienen cuatro ojos|Ven para atrás
+2|¿Es cierto que un búho puede girar la cabeza unos 270 grados?|Sí, unos 270 grados|No, solo 90|Gira 360 completos|No la puede girar
+1|¿Es verdad que los colibríes pueden volar hacia atrás?|Sí|No|Solo hacia abajo|Solo planeando
+2|¿Es cierto que una abeja obrera muere si pica a una persona?|Sí, el aguijón queda clavado|No, nunca|Mueren todas las abejas al picar|Solo la reina muere
+1|¿Es verdad que solo las hembras de mosquito pican?|Sí, necesitan sangre para los huevos|No, solo los machos|Pican los dos|Ninguno pica
+2|¿Es cierto que una cucaracha puede vivir un tiempo sin cabeza?|Sí, más de una semana|No, muere al instante|Un segundo|Para siempre
+3|¿Es verdad que el ajolote puede regenerar patas y hasta partes del corazón?|Sí, regenera muchos órganos|No, nada|Solo la cola|Solo la piel
+2|¿Es cierto que la orca es un delfín?|Sí, es el delfín más grande|No, es una ballena|Es un tiburón|Es una foca
+1|¿Es verdad que la ballena azul es el animal más grande que existió?|Sí, más que cualquier dinosaurio conocido|No, fue el T. rex|Fue el megalodón|Es el elefante
+3|¿Es cierto que los pandas tienen una especie de «sexto dedo»?|Sí, un hueso de la muñeca para agarrar bambú|No|Tienen tres dedos|Tienen diez dedos por pata
+2|¿Es verdad que los osos polares tienen la piel negra?|Sí, y el pelo es transparente|No, es blanca|Es rosada|Es verde
+3|¿Es cierto que los hipopótamos sueltan un «sudor» rojizo?|Sí, una secreción que los protege del sol|No|Sudan azul|No sudan nada
+3|¿Es verdad que las ovejas pueden reconocer caras?|Sí, recuerdan decenas de caras|No|Solo caras de ovejas|Solo colores
+2|¿Es cierto que los caballos no pueden vomitar?|Sí, por cómo es su estómago|No, vomitan seguido|Solo los potrillos|Solo de noche
+3|¿Es verdad que las ratas tampoco pueden vomitar?|Sí|No, vomitan mucho|Solo las blancas|Solo cuando duermen
+3|¿Es cierto que la lengua de una ballena azul pesa como un elefante?|Sí, unas 2,7 toneladas|No, pesa un kilo|Pesa 100 toneladas|No tiene lengua
+2|¿Es verdad que algunos tiburones viven más de 250 años?|Sí, el tiburón de Groenlandia|No, viven 30 años|El blanco vive mil años|Ninguno pasa los 10 años
+2|¿Es cierto que hay un pez que caza insectos escupiéndoles agua?|Sí, el pez arquero|No|Usa una red|Escupe fuego
+3|¿Es verdad que la «anguila eléctrica» no es una anguila?|Sí, es pariente de los peces cuchillo|No, es una anguila|Es una serpiente|Es un pulpo
+2|¿Es cierto que las medusas no tienen cerebro ni corazón?|Sí|No|Tienen tres corazones|Tienen dos cerebros
+2|¿Es verdad que algunos bambúes crecen casi un metro en un día?|Sí, cerca de 90 cm|No, 1 cm por año|Crecen 10 metros|No crecen
+1|¿Es cierto que hay plantas que comen insectos?|Sí, como la atrapamoscas|No|Solo en los cuentos|Comen pájaros
+3|¿Es verdad que la flor más grande del mundo huele a carne podrida?|Sí, la rafflesia|No, huele a rosas|No tiene olor|Huele a menta
+2|¿Es cierto que las manzanas flotan en el agua?|Sí, una cuarta parte es aire|No, se hunden|Solo las verdes|Se disuelven
+2|¿Es verdad que la vainilla sale de una orquídea?|Sí, de sus vainas|No, de un árbol|De una raíz|Siempre es artificial
+3|¿Es cierto que el ananá tiene una enzima que «ataca» proteínas?|Sí, la bromelina; por eso pica en la lengua|No|Tiene alcohol|Tiene ácido sulfúrico
+3|¿Es verdad que los pistachos amontonados pueden prenderse fuego solos?|Sí, en grandes cantidades pueden autoinflamarse|No|Solo con nafta|Explotan con agua
+2|¿Es cierto que antes las zanahorias eran violetas o amarillas?|Sí, las naranjas se popularizaron después|No, siempre fueron naranjas|Eran azules|Eran negras
+3|¿Es verdad que el kétchup se vendió como remedio en el siglo XIX?|Sí, en Estados Unidos|No, nunca|Era veneno|Era pintura
+2|¿Es cierto que la primera Coca-Cola tenía algo de hoja de coca?|Sí, al principio|No, nunca|Tenía solo alcohol|Tenía solo café
+1|¿Es verdad que la sandía es más del 90 % agua?|Sí, cerca del 92 %|No, el 20 %|La mitad|No tiene agua
+3|¿Es cierto que la guerra más corta de la historia duró menos de una hora?|Sí, la anglo-zanzibariana de 1896|No, la más corta duró un año|Duró un día|Duró una semana
+3|¿Es verdad que los antiguos egipcios usaban «almohadas» de piedra o madera?|Sí, reposacabezas duros|No|Eran de plumas|Eran de paja
+3|¿Es cierto que el francés fue el idioma de la corte inglesa durante siglos?|Sí, después de la conquista normanda de 1066|No|Era el alemán|Siempre fue el inglés
+2|¿Es verdad que los romanos usaban orina para lavar la ropa?|Sí, por el amoníaco|No|Usaban leche|Usaban vino
+3|¿Es cierto que todavía había mamuts cuando se construyeron las pirámides de Egipto?|Sí, en la isla de Wrangel|No, se extinguieron mucho antes|Siguen vivos|Nunca existieron
+2|¿Es verdad que Nintendo se fundó en el siglo XIX?|Sí, en 1889, haciendo naipes|No, en 1980|En el año 2000|En 1950, fabricando autos
+3|¿Es cierto que uno de los primeros despertadores solo sonaba a las 4 de la mañana?|Sí, el de Levi Hutchins en 1787|No|Sonaba a mediodía|Nunca sonaba
+2|¿Es verdad que la llama olímpica se enciende con la luz del Sol?|Sí, con un espejo curvo en Olimpia|No, con un fósforo|Con un rayo|Con un encendedor eléctrico
+2|¿Es cierto que en la antigua Roma el púrpura era el color de los emperadores?|Sí, el tinte era carísimo|No|Era de los esclavos|Estaba prohibido para todos
+2|¿Es verdad que los vikingos llegaron a América antes que Colón?|Sí, a Terranova hacia el año 1000|No|Llegaron en 1800|Nunca navegaron tan lejos
+2|¿Es cierto que a Shakespeare se le atribuyen cientos de palabras inglesas?|Sí, inventó o popularizó muchas|No, ninguna|Escribía en latín|Solo inventó nombres
+2|¿Es verdad que la Mona Lisa casi no tiene cejas?|Sí, casi no se ven|No, tiene cejas gruesas|Tiene bigote|Tiene anteojos
+2|¿Es cierto que robaron la Mona Lisa del Louvre en 1911?|Sí, y apareció dos años después|No, nunca|Fue en 2001|Fue en Italia en 1990
+1|¿Es verdad que Beethoven siguió componiendo estando sordo?|Sí, por ejemplo la Novena Sinfonía|No, dejó de componer|Era ciego|Nunca fue sordo
+2|¿Es cierto que el tango es Patrimonio Cultural Inmaterial de la Humanidad?|Sí, desde 2009, junto con Uruguay|No|Solo el folclore|Desde 1910
+2|¿Es verdad que la birome se patentó en Argentina?|Sí, Ladislao Biro la patentó en 1943|No, en Japón|En Francia|Nunca se patentó
+2|¿Es cierto que en Argentina hay un pueblo que estuvo 25 años bajo el agua?|Sí, Villa Epecuén|No|Está en Chile|Estuvo bajo arena
+3|¿Es verdad que Ushuaia es la ciudad más austral del mundo?|Se la llama así, aunque Puerto Williams (Chile) está más al sur|Sí, sin discusión|No, es Río Gallegos|No, es Punta Arenas
+2|¿Es cierto que Argentina fue pionera en identificar personas por sus huellas digitales?|Sí, gracias a Juan Vucetich en 1891|No, fue Inglaterra|Fue Estados Unidos|Fue Japón
+2|¿Es verdad que el primer largometraje animado del mundo fue argentino?|Sí, «El Apóstol» (1917) de Quirino Cristiani|No, fue Blancanieves|Fue japonés|Fue francés
+2|¿Es cierto que en 1920 unos jóvenes transmitieron una ópera por radio desde una azotea porteña?|Sí, «los locos de la azotea»|No|Fue por televisión|Fue en 1980
+1|¿Es verdad que hay un bosque petrificado en la Patagonia?|Sí, en Chubut y Santa Cruz|No|Solo en Brasil|Es de plástico
+2|¿Es cierto que en Mercurio un año dura solo 88 días terrestres?|Sí|No, 365 días|1.000 días|10 días
+3|¿Es verdad que el vidrio es un líquido que fluye muy despacio?|No, es un sólido; los vitrales viejos no «chorrearon»|Sí, fluye|Es un gas|Es un metal
+3|¿Es cierto que el agua puede hervir y congelarse a la vez?|Sí, en su «punto triple»|No, nunca|Solo en la Luna|Solo con sal
+2|¿Es verdad que el helio hace la voz más aguda porque el sonido viaja más rápido en él?|Sí|No, daña las cuerdas vocales|Es un mito|La vuelve más grave
+2|¿Es cierto que el oro se puede comer?|Sí, en láminas finas se usa en postres|No, es tóxico|Solo derretido|Solo el oro blanco
+2|¿Es verdad que un diamante y la mina de un lápiz son del mismo elemento?|Sí, carbono|No|El diamante es silicio|La mina es plomo
+1|¿Es cierto que los lápices «de plomo» tienen plomo?|No, tienen grafito|Sí|Tienen estaño|Tienen plomo y carbón
+2|¿Es verdad que hay más estrellas en el universo que granos de arena en todas las playas?|Sí, según las estimaciones|No|Hay muchas menos|Son exactamente iguales
+3|¿Es cierto que doblar un papel 42 veces daría un grosor mayor que la distancia a la Luna?|Sí, en teoría|No|Haría falta doblarlo mil veces|Llegaría a Marte
+3|¿Es verdad que entre 23 personas es más probable que no que dos cumplan años el mismo día?|Sí, la probabilidad supera el 50 %|No, es casi imposible|Hacen falta 365 personas|Hacen falta 100 personas
+3|¿Es cierto que 0,999… (con nueves infinitos) es igual a 1?|Sí, son el mismo número|No, es menor|Es mayor|Ese número no existe
+3|¿Es verdad que hay infinitos más grandes que otros?|Sí, lo demostró Georg Cantor|No, hay uno solo|El infinito no existe|Solo en filosofía
+2|¿Es cierto que Canadá es el país con la costa más larga del mundo?|Sí|No, es Chile|Es Australia|Es Rusia
+2|¿Es verdad que en algunas zonas del desierto de Atacama casi nunca llovió en la historia registrada?|Sí|No, llueve mucho|Está en Bolivia|Es un desierto de hielo
+1|¿Es cierto que Estambul está en dos continentes?|Sí, en Europa y en Asia|No|Solo en Asia|Solo en Europa
+2|¿Es verdad que la bandera de Nepal no es rectangular?|Sí, son dos triángulos|No|Es redonda|Nepal no tiene bandera
+2|¿Es cierto que la bandera de Paraguay es distinta de cada lado?|Sí, el escudo cambia de una cara a la otra|No, es igual|Es la de Uruguay|No tiene escudo
+1|¿Es verdad que el salar de Uyuni se vuelve un espejo gigante cuando llueve?|Sí|No|Está en Chile|Es un lago de agua dulce
+1|¿Es cierto que en el norte de Noruega hay días de verano en que el sol no se pone?|Sí, el «sol de medianoche»|No|Solo en invierno|Pasa en Brasil
+3|¿Es verdad que el lago Baikal tiene cerca de un quinto del agua dulce superficial del mundo?|Sí, alrededor del 20 %|No, el 1 %|El 90 %|No es de agua dulce
+2|¿Es cierto que el primer mouse de computadora era de madera?|Sí, el de Douglas Engelbart|No, de plástico|De metal|De vidrio
+3|¿Es verdad que el código QR se inventó para la industria automotriz?|Sí, en Japón, en 1994|No, para supermercados|Para bancos|Para museos
+3|¿Es cierto que el primer sitio web de la historia todavía se puede visitar?|Sí, el CERN lo restauró|No, se perdió|Era de la NASA|Nunca existió
+3|¿Es verdad que la primera foto de una persona fue casi por accidente?|Sí, un señor que se lustraba los zapatos en París en 1838|No, fue un retrato posado|Fue en 1950|Fue de un astronauta
+2|¿Es cierto que en la Luna hay «lunamotos»?|Sí, temblores lunares|No|Solo en Marte|Solo de noche
+3|¿Es verdad que en la Luna quedaron espejos que todavía se usan?|Sí, para medir la distancia con láser|No|Se rompieron|Están en Marte
+2|¿Es cierto que el corazón de un colibrí puede latir más de 1.000 veces por minuto?|Sí, hasta unas 1.200|No, 60 veces|10 veces|No tiene corazón
+3|¿Es verdad que un gato tiene más de 30 músculos en cada oreja?|Sí, unos 32|No, 2|Ninguno|300
+3|¿Es cierto que la nariz de un perro tiene cientos de millones de receptores de olor?|Sí, cerca de 300 millones|No, menos que la humana|Unos 100|No tiene receptores
+1|¿Es verdad que las arañas no son insectos?|Sí, son arácnidos|No, son insectos|Son crustáceos|Son reptiles
+2|¿Es cierto que los escorpiones brillan con luz ultravioleta?|Sí, se ven verde azulados|No|Se vuelven invisibles|Se ponen rojos
+2|¿Es verdad que la seda de araña es más resistente que el acero del mismo grosor?|Sí, en proporción|No, es más frágil que el papel|Es de metal|Es igual que el algodón
+2|¿Es cierto que algunos loros pueden vivir más de 60 años?|Sí, como guacamayos y cacatúas|No, viven 2 años|Viven 10 años|Viven 300 años
+2|¿Es verdad que algunos cuervos fabrican y usan herramientas?|Sí, ramitas para sacar insectos|No|Solo los loros|Usan martillos
+3|¿Es cierto que el guepardo no puede rugir?|Sí, maúlla y ronronea|No, ruge fuerte|Ladra|Es mudo
+2|¿Es verdad que en una manada de leones cazan sobre todo las leonas?|Sí|No, los machos|Los cachorros|Otros animales cazan para ellos
+3|¿Es cierto que reímos mucho más acompañados que solos?|Sí, hasta unas 30 veces más|No, igual|Solos reímos más|Nunca reímos solos
+1|¿Es verdad que el esmalte de los dientes es lo más duro del cuerpo?|Sí|No, el hueso|Las uñas|El pelo
+2|¿Es cierto que el esmalte de los dientes no se regenera?|Sí, por eso hay que cuidarlo|No, se regenera cada año|Crece como las uñas|Se cambia con los dientes de leche siempre
+3|¿Es verdad que la Gran Muralla China no es una sola muralla?|Sí, son muchos tramos de distintas épocas|No, es una sola pared continua|Es de madera|Es un solo muro de 100 km
+2|¿Es cierto que el Everest tiene conexión a internet en su campamento base?|Sí, hay señal de celular y wifi|No, nunca|Solo radio|Solo en la cima
+3|¿Es verdad que en la ciudad japonesa de Nara hay ciervos que hacen reverencias?|Sí, «se inclinan» para pedir galletas|No, es un mito|Son monos, no ciervos|Está en China
+3|¿Es verdad que el sonido de los dinosaurios en las películas no es real?|Sí, se inventa mezclando sonidos de animales actuales|No, se grabaron fósiles|Se sabe exactamente|Son voces humanas
 ## acertijos
 1|Blanco por dentro, verde por fuera; si quieres que te lo diga, espera.|La pera|La palta|La sandía|El limón
 1|Tiene dientes y no come, tiene cabeza y no es hombre. ¿Qué es?|El ajo|El peine|La sierra|El serrucho
@@ -4296,7 +4436,43 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 3|¿Qué club europeo tuvo a Maradona como ídolo absoluto en los 80?|Napoli|Barcelona|Sevilla|Juventus
 3|¿En qué club se formó Lionel Messi en Rosario?|Newell's Old Boys|Rosario Central|Argentino de Rosario|Tiro Federal
 3|¿En qué club debutó Maradona en primera?|Argentinos Juniors|Boca Juniors|River|Huracán
-3|¿Qué técnico ganó el Mundial 1978 con Argentina?|César Luis Menotti|Carlos Bilardo|Juan Carlos Lorenzo|Alfio Basile''';
+3|¿Qué técnico ganó el Mundial 1978 con Argentina?|César Luis Menotti|Carlos Bilardo|Juan Carlos Lorenzo|Alfio Basile
+## monedas
+2|¿Qué país fue el primero en usar billetes de papel?|China|Suecia|Italia|Inglaterra
+3|¿Cómo se llama la moneda común de varios países de África occidental y central?|Franco CFA|Rand|Naira|Cedi
+2|¿Qué moneda dejó de usar Ecuador en el año 2000 al adoptar el dólar?|El sucre|El bolívar|El colón|El inti
+3|¿Qué moneda tuvo Perú entre 1985 y 1991?|El inti|El sol|El austral|El sucre
+1|¿Qué criptomoneda creó alguien llamado Satoshi Nakamoto?|Bitcoin|Ethereum|Dogecoin|Litecoin
+2|¿En qué año empezaron a circular los billetes y monedas de euro?|2002|1999|1995|2005
+2|¿Qué país centroamericano hizo del bitcoin una moneda de curso legal en 2021?|El Salvador|Honduras|Panamá|Guatemala
+2|¿Qué ave da nombre a la moneda de Guatemala?|El quetzal|El cóndor|El colibrí|El tucán
+1|¿Qué libertador da nombre a la moneda de Venezuela?|Simón Bolívar|José de San Martín|Francisco de Miranda|Antonio José de Sucre
+2|¿A quién homenajea el nombre del colón de Costa Rica?|Cristóbal Colón|Simón Bolívar|Juan Santamaría|Vasco Núñez de Balboa
+2|¿A qué explorador homenajea el balboa de Panamá?|Vasco Núñez de Balboa|Hernán Cortés|Francisco Pizarro|Pedro de Alvarado
+3|¿A qué cacique indígena homenajea la moneda de Honduras?|Lempira|Caupolicán|Túpac Amaru|Atahualpa
+3|¿De qué antigua moneda deriva la palabra «dólar»?|Del tálero (thaler) de Bohemia|Del florín holandés|Del ducado veneciano|Del doblón español
+3|¿De qué metal era la «libra esterlina» en su origen?|Plata|Oro|Cobre|Bronce
+2|¿Cómo se llama el banco central de Estados Unidos?|La Reserva Federal|El Tesoro Nacional|El Banco Mundial|Wall Street
+1|¿Cuál es el banco central de Argentina?|El Banco Central de la República Argentina|El Banco de la Nación Argentina|El Banco Provincia|La Casa de Moneda
+2|¿Qué institución imprime los billetes en Argentina?|La Casa de Moneda|El Banco Nación|La AFIP|El Ministerio de Economía
+1|¿Qué significa la sigla FMI?|Fondo Monetario Internacional|Fondo Mundial de Inversiones|Foro Monetario Interamericano|Fondo Mutual Internacional
+2|¿Qué otro país usa el franco suizo como moneda propia?|Liechtenstein|Austria|Mónaco|Luxemburgo
+3|¿Cuál de estos países usa el euro sin ser parte de la Unión Europea?|Montenegro|Suiza|Noruega|Islandia
+2|¿Qué fue el «corralito» de 2001 en Argentina?|Un límite para sacar dinero de los bancos|Un impuesto a los dólares|Un plan de cuotas|Una moneda nueva
+2|¿Qué eran el Patacón y el Lecop?|Bonos que circulaban como si fueran dinero|Monedas de oro coloniales|Billetes uruguayos|Tarjetas de crédito
+3|¿Qué provincia emitió el Patacón en 2001?|Buenos Aires|Córdoba|Santa Fe|Mendoza
+2|¿En qué año empezó la Convertibilidad, «un peso, un dólar»?|1991|1985|1995|2001
+2|¿Qué ministro de Economía impulsó la Convertibilidad?|Domingo Cavallo|José Alfredo Martínez de Hoz|Roberto Lavagna|Juan Vital Sourrouille
+3|¿Quiénes aparecen en el billete argentino de 2000 pesos?|Ramón Carrillo y Cecilia Grierson|Manuel Belgrano y Remedios del Valle|Sarmiento y Juana Manso|San Martín y Remedios de Escalada
+3|¿Quién aparece en el billete argentino de 20.000 pesos?|Juan Bautista Alberdi|Manuel Belgrano|José de San Martín|Bernardino Rivadavia
+2|¿Cómo se le dice en Argentina a la cotización del dólar en el mercado ilegal?|Dólar blue|Dólar verde|Dólar tarjeta|Dólar oficial
+1|¿Qué significa «inflación»?|Que los precios suben de forma general|Que los precios bajan|Que no hay billetes|Que se cambia de moneda
+2|¿Cómo se llama la baja general y sostenida de los precios?|Deflación|Devaluación|Inflación|Recesión
+2|¿Qué es una «devaluación»?|Que la moneda propia pierde valor frente a otras|Que suben los sueldos|Que se imprime una moneda nueva|Que bajan los impuestos
+2|¿Cómo se llama la moneda de Brasil?|Real|Cruzeiro|Peso|Escudo
+3|¿Qué moneda tenía Brasil antes del real?|El cruzeiro real|El escudo|El peso brasileño|El austral
+2|¿Qué metal precioso respaldaba antes muchas monedas en el «patrón oro»?|El oro|La plata|El cobre|El platino
+3|¿En qué país circula el rand?|Sudáfrica|Australia|India|Indonesia''';
 
   // inglés | español | dificultad
   static const _englishData = r'''dog|perro|1

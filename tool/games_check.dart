@@ -446,6 +446,13 @@ void main() {
   dk.board[12 * 14 + 5] = Damas4.p(2, Damas4.man);
   dk.apply(0, [1 * 14 + 4, 0 * 14 + 5]);
   expect('damas de 4: la blanca corona en el borde de enfrente', Damas4.typeOf(dk.board[5]) == Damas4.king);
+  // modo ayuda: avanzar al lado de una ficha rival que puede comerla
+  final dh = Damas4(2)..board = List.filled(64, 0);
+  dh.board[5 * 8 + 2] = Damas4.p(0, Damas4.man);
+  dh.board[5 * 8 + 6] = Damas4.p(0, Damas4.man);
+  dh.board[3 * 8 + 4] = Damas4.p(1, Damas4.man);
+  expect('damas: aviso si la ficha queda para que la coman', dh.newlyHanging(5 * 8 + 6, 4 * 8 + 5).contains(4 * 8 + 5));
+  expect('damas: sin aviso si queda a salvo', dh.newlyHanging(5 * 8 + 2, 4 * 8 + 1).isEmpty);
   var dEnded = 0, dSame = true;
   for (var k = 0; k < 6; k++) {
     final g = Damas4(k.isEven ? 4 : 2);

@@ -4529,4 +4529,626 @@ handball masculino|Los Gladiadores
 handball femenino|La Garra
 básquet femenino|Las Gigantes
 fútbol para ciegos|Los Murciélagos
+## idiomas
+@¿Cómo se dice «gracias» en {k}?|¿En qué idioma «{v}» quiere decir «gracias»?|2
+inglés|Thank you|1
+francés|Merci|1
+italiano|Grazie|1
+portugués|Obrigado|1
+alemán|Danke|1
+neerlandés|Dank je
+sueco|Tack|3
+noruego|Takk|3
+danés|Tak|3
+finés|Kiitos|3
+ruso|Spasibo
+polaco|Dziękuję|3
+checo|Děkuji|3
+griego|Efcharistó|3
+turco|Teşekkürler|3
+árabe|Shukran
+hebreo|Todá|3
+hindi|Dhanyavaad|3
+chino mandarín|Xièxie
+japonés|Arigatō|1
+coreano|Kamsahamnida
+suajili|Asante|3
+húngaro|Köszönöm|3
+rumano|Mulțumesc|3
+hawaiano|Mahalo
+guaraní|Aguyje|3
+catalán|Gràcies
+euskera|Eskerrik asko|3
+indonesio|Terima kasih|3
+latín|Gratias|2
+@¿Cómo se saluda («hola») en {k}?|¿En qué idioma «{v}» es un saludo como «hola»?|2
+inglés|Hello|1
+francés|Bonjour|1
+italiano|Ciao|1
+portugués|Olá|1
+alemán|Hallo
+ruso|Privet|3
+japonés|Konnichiwa
+chino mandarín|Nǐ hǎo
+coreano|Annyeonghaseyo|3
+hebreo|Shalom
+hindi|Namasté
+suajili|Jambo
+hawaiano|Aloha|1
+finés|Hei|3
+sueco|Hej|3
+griego|Yassou|3
+turco|Merhaba|3
+polaco|Cześć|3
+húngaro|Szia|3
+@¿Cómo se dice «agua» en {k}?|¿En qué idioma «{v}» quiere decir «agua»?|2
+inglés|Water|1
+francés|Eau
+italiano|Acqua|1
+portugués|Água|1
+alemán|Wasser
+latín|Aqua
+japonés|Mizu|3
+ruso|Voda|3
+griego|Neró|3
+turco|Su|3
+suajili|Maji|3
+hawaiano|Wai|3
+guaraní|Y|3
+quechua|Yaku|3
+náhuatl|Atl|3
+hebreo|Mayim|3
+finés|Vesi|3
+@¿De qué idioma viene la palabra «{k}»?||2
+chocolate|Náhuatl
+tomate|Náhuatl
+almohada|Árabe
+aceite|Árabe
+ojalá|Árabe
+ajedrez|Árabe|3
+kiosco|Turco|3
+yogur|Turco|3
+robot|Checo|3
+tsunami|Japonés
+karaoke|Japonés
+cancha|Quechua|3
+choclo|Quechua
+palta|Quechua
+ananá|Guaraní
+yaguareté|Guaraní
+hamaca|Taíno|3
+canoa|Taíno|3
+huracán|Taíno|3
+champú|Hindi|3
+kindergarten|Alemán
+ballet|Francés
+pizza|Italiano|1
+## monedas
+@¿Qué moneda usaba {k} antes del euro?|¿Qué país usaba la moneda «{v}» antes del euro?|2
+Alemania|Marco alemán|1
+Francia|Franco francés|1
+Italia|Lira italiana|1
+España|Peseta|1
+Portugal|Escudo portugués
+Grecia|Dracma
+Países Bajos|Florín neerlandés
+Austria|Chelín austríaco|3
+Bélgica|Franco belga
+Finlandia|Marco finlandés|3
+Irlanda|Libra irlandesa|3
+Eslovenia|Tólar|3
+Eslovaquia|Corona eslovaca|3
+Estonia|Corona estonia|3
+Letonia|Lats|3
+Lituania|Litas|3
+Malta|Lira maltesa|3
+Chipre|Libra chipriota|3
+Croacia|Kuna|3
+@¿A qué moneda corresponde el símbolo {k}?|¿Cuál es el símbolo de {v}?|2
+€|el euro|1
+£|la libra esterlina|1
+₹|la rupia india
+₩|el won surcoreano|3
+₽|el rublo ruso
+₺|la lira turca|3
+₪|el nuevo séquel israelí|3
+₱|el peso filipino|3
+฿|el baht tailandés|3
+₴|la grivna ucraniana|3
+₫|el dong vietnamita|3
+₦|la naira nigeriana|3
+₡|el colón costarricense|3
+₲|el guaraní paraguayo
+₿|el bitcoin
+@¿Qué animal aparece en el billete argentino de {k} de la serie de animales autóctonos?|¿En qué billete argentino de la serie de animales autóctonos aparece {v}?|2
+20 pesos|el guanaco
+50 pesos|el cóndor andino
+100 pesos|la taruca|3
+200 pesos|la ballena franca austral
+500 pesos|el yaguareté
+1000 pesos|el hornero
+@¿Qué moneda tuvo Argentina {k}?||3
+entre 1881 y 1969|el peso moneda nacional
+entre 1970 y 1983|el peso ley 18.188
+entre 1983 y 1985|el peso argentino
+entre 1985 y 1991|el austral|2
+desde 1992|el peso (convertible al principio)|2
+@¿Cómo se llama la centésima parte del {k}?||3
+rublo ruso|el kopek
+zloty polaco|el grosz
+rupia india|el paisa
+lira turca|el kuruş
+libra esterlina|el penique|2
+corona checa|el haléř
+## tecnologia
+@¿Quién creó el lenguaje de programación {k}?|¿Qué lenguaje de programación creó {v}?|3
+Python|Guido van Rossum
+Java|James Gosling
+C|Dennis Ritchie
+C++|Bjarne Stroustrup
+PHP|Rasmus Lerdorf
+Ruby|Yukihiro Matsumoto
+C#|Anders Hejlsberg
+Swift|Chris Lattner
+Pascal|Niklaus Wirth
+Lisp|John McCarthy
+Perl|Larry Wall
+@¿Qué significa el código de error {k} de una página web?|¿Qué código de respuesta web significa «{v}»?|3
+404|Página no encontrada|2
+200|Todo bien (OK)
+500|Error interno del servidor
+403|Acceso prohibido
+301|Movida de forma permanente
+401|No autorizado (falta iniciar sesión)
+503|Servicio no disponible
+418|Soy una tetera (un chiste de programadores)
+@¿Qué empresa fabricó la consola {k}?|¿Qué consola de videojuegos fabricó {v}?|2
+PlayStation|Sony|1
+Xbox|Microsoft|1
+Switch|Nintendo|1
+Mega Drive|Sega
+Atari 2600|Atari
+Neo Geo|SNK|3
+TurboGrafx-16|NEC|3
+Steam Deck|Valve|3
+## inventos
+@¿Qué hizo el argentino {k}?|¿Qué argentino hizo esto: {v}?|2
+Ladislao Biro|Patentó el bolígrafo (la birome)
+Juan Vucetich|Creó un sistema de identificación por huellas digitales
+Luis Agote|Hizo transfusiones de sangre sin que se coagulara (con citrato)|3
+Quirino Cristiani|Hizo el primer largometraje animado del mundo|3
+René Favaloro|Desarrolló la cirugía de bypass coronario
+Julio Palmaz|Inventó un stent para destapar arterias|3
+@¿En qué siglo apareció {k}?||2
+la imprenta de tipos móviles de Gutenberg|XV
+el telescopio|XVII
+la máquina de vapor de Watt|XVIII
+el teléfono|XIX
+la lamparita eléctrica|XIX
+el avión|XX
+la pólvora (en China)|IX|3
+la brújula (en China)|XI|3
+el papel (en China)|II|3
+los anteojos|XIII|3
+el microscopio|XVI|3
+el automóvil a nafta|XIX
+la vacuna contra la viruela|XVIII|3
+el pararrayos|XVIII|3
+el globo aerostático|XVIII|3
+el cine|XIX
+la fotografía|XIX
+el teléfono celular|XX
+la World Wide Web|XX
+el transistor|XX|3
+@¿Qué invento o creación se asocia con los hermanos {k}?|¿Qué hermanos se asocian con {v}?|2
+Wright|el avión
+Lumière|el cinematógrafo
+Montgolfier|el globo aerostático|3
+Kellogg|los copos de maíz (corn flakes)|3
+Dassler|las marcas Adidas y Puma|3
+@¿Qué inventó o creó {k}?|¿Qué mujer inventó o creó {v}?|3
+Hedy Lamarr|el salto de frecuencia, base del wifi y el bluetooth
+Mary Anderson|el limpiaparabrisas
+Josephine Cochrane|el lavavajillas
+Stephanie Kwolek|el kevlar
+Grace Hopper|uno de los primeros compiladores
+Margaret Knight|la máquina de bolsas de papel de fondo plano
+Ruth Wakefield|las galletitas con chips de chocolate
+Melitta Bentz|el filtro de papel para café
+Ada Lovelace|el primer algoritmo pensado para una máquina
+## espacio
+@¿Qué país o agencia lanzó {k}?||3
+el Sputnik 1|Unión Soviética|2
+el Apolo 11|Estados Unidos|1
+la sonda Chang'e 4|China
+la misión Chandrayaan-3|India
+la sonda Hayabusa2|Japón
+la sonda Rosetta|Agencia Espacial Europea
+la nave Vostok 1|Unión Soviética
+la sonda Tianwen-1|China
+el satélite SAOCOM 1A|Argentina
+el satélite ARSAT-1|Argentina|2
+@¿Qué hito espacial logró {k}?|¿Quién logró esto: {v}?|2
+Yuri Gagarin|Fue el primer ser humano en el espacio (1961)|1
+Valentina Tereshkova|Fue la primera mujer en el espacio (1963)
+Alexei Leonov|Hizo la primera caminata espacial (1965)|3
+Neil Armstrong|Fue el primero en pisar la Luna (1969)|1
+Laika|Fue el primer animal en orbitar la Tierra (1957)
+Valeri Polyakov|Pasó 437 días seguidos en el espacio, el récord|3
+Dennis Tito|Fue el primer turista espacial (2001)|3
+Gene Cernan|Fue el último en caminar sobre la Luna (1972)|3
+Buzz Aldrin|Fue el segundo en pisar la Luna
+@¿A qué distancia aproximada está {k}?||3
+la Luna de la Tierra|384.000 km|2
+el Sol de la Tierra|150 millones de km|2
+la estrella Próxima Centauri del Sol|4,2 años luz
+la galaxia de Andrómeda|2,5 millones de años luz
+la Estación Espacial Internacional del suelo|400 km
+Neptuno del Sol|4.500 millones de km
+la órbita de los satélites geoestacionarios|36.000 km
+@¿Qué es {k}?||3
+el Hubble|Un telescopio espacial lanzado en 1990
+el James Webb|Un telescopio espacial infrarrojo lanzado en 2021
+ALMA|Un conjunto de radiotelescopios en el desierto de Atacama
+El Leoncito|Un complejo astronómico en San Juan
+Arecibo|Un radiotelescopio de Puerto Rico que colapsó en 2020
+Kepler|Un telescopio espacial que buscaba planetas en otras estrellas
+@¿Qué gas forma la mayor parte de la atmósfera de {k}?||3
+la Tierra|Nitrógeno|2
+Marte|Dióxido de carbono
+Venus|Dióxido de carbono
+Júpiter|Hidrógeno
+Saturno|Hidrógeno
+Titán (luna de Saturno)|Nitrógeno
+Ío (luna de Júpiter)|Dióxido de azufre
+## historietas
+@¿Quién es {k} en Mafalda?|¿Qué personaje de Mafalda es {v}?|1
+Manolito|el hijo del almacenero que piensa en plata
+Susanita|la que sueña con casarse y tener hijitos
+Felipe|el soñador tímido que odia ir a la escuela
+Miguelito|el más chico y despistado de la barra
+Libertad|la más bajita y rebelde del grupo|2
+Guille|el hermanito menor de Mafalda
+Burocracia|la tortuga de Mafalda|2
+@¿Quién es {k} en las historietas de Patoruzú?|¿Qué personaje de Patoruzú es {v}?|2
+Isidoro Cañones|el ahijado porteño, fiestero y vago
+Upa|el hermano menor, grandote e inocente
+la Chacha|la cocinera que lo crió
+Pampero|el caballo de Patoruzú
+el Coronel Cañones|el tío militar de Isidoro|3
+@¿Quién es {k} en Snoopy (Peanuts)?|¿Qué personaje de Peanuts es {v}?|2
+Snoopy|el perro de Charlie Brown|1
+Woodstock|el pajarito amarillo amigo de Snoopy
+Linus|el que nunca suelta su mantita
+Lucy|la mandona que atiende un consultorio por 5 centavos
+Schroeder|el que toca un pianito de juguete
+Peppermint Patty|la deportista que le dice «Chuck» a Charlie Brown|3
+Sally|la hermanita de Charlie Brown
+Pig-Pen|el que siempre anda envuelto en una nube de tierra|3
+@¿Quién es {k} en Astérix?|¿Qué personaje de Astérix es {v}?|2
+Obélix|el que se cayó de chico en la marmita de poción
+Panorámix|el druida que prepara la poción mágica
+Ideafix|el perrito de Obélix
+Abraracúrcix|el jefe de la aldea
+Asuranceturix|el bardo que canta tan mal que lo atan|3
+## refranes
+@¿Cómo sigue el refrán «{k}…»?||2
+A buen entendedor|pocas palabras bastan
+Arrieros somos|y en el camino andamos
+Con la vara que midas|serás medido
+Cuando las barbas de tu vecino veas pelar|pon las tuyas a remojar|3
+De grano en grano|llena la gallina el buche
+Despacio se va|lejos
+Dios le da pan|a quien no tiene dientes
+El que espera|desespera
+El que nace barrigón|es al ñudo que lo fajen|3
+El que no corre|vuela
+El que quiere celeste|que le cueste
+En la variedad|está el gusto
+Errar es|humano|1
+Hablando del rey de Roma|por la puerta asoma
+La avaricia|rompe el saco
+La cabra siempre|tira al monte
+La práctica|hace al maestro|1
+La unión|hace la fuerza|1
+Lo que mal empieza|mal termina
+Los niños y los borrachos|siempre dicen la verdad
+Más ven cuatro ojos|que dos
+No hay atajo|sin trabajo
+No se puede estar|en misa y en la procesión
+No se ganó Zamora|en una hora|3
+Para muestra|basta un botón
+Perro que no camina|no encuentra hueso
+Por la plata|baila el mono
+Quien da primero|da dos veces
+Quien guarda|halla
+Quien mal anda|mal acaba
+Sarna con gusto|no pica
+Se dice el pecado|pero no el pecador
+Después de la tormenta|siempre llega la calma
+Un clavo|saca otro clavo|1
+Vísteme despacio|que estoy apurado
+Gallina vieja|hace buen caldo
+El ojo del amo|engorda el ganado|3
+Las apariencias|engañan|1
+No hay que vender la piel del oso|antes de cazarlo
+No muerdas la mano|que te da de comer
+Cría fama|y échate a dormir
+Lo que se hereda|no se roba
+Al que le pica|que se rasque
+Barco grande|ande o no ande
+En martes|ni te cases ni te embarques
+Hoy por ti|mañana por mí
+Juntos pero no|revueltos
+Mientras hay vida|hay esperanza
+Mucho ruido|y pocas nueces
+Nobleza|obliga
+## cuerpo
+@¿Qué parte del cuerpo produce {k}?|¿Qué produce {v}?|2
+la bilis|el hígado
+la insulina|el páncreas
+la orina|los riñones|1
+los glóbulos rojos|la médula ósea
+la saliva|las glándulas salivales|1
+las lágrimas|las glándulas lagrimales|1
+la tiroxina|la tiroides|3
+la adrenalina|las glándulas suprarrenales|3
+la melatonina|la glándula pineal|3
+la leche materna|las glándulas mamarias
+la hormona del crecimiento|la hipófisis|3
+@¿Qué es, en palabras simples, {k}?|¿Cómo se llama en medicina {v}?|2
+la epistaxis|el sangrado de nariz
+la cefalea|el dolor de cabeza
+el singulto|el hipo|3
+la pirosis|la acidez de estómago|3
+el prurito|la picazón
+la halitosis|el mal aliento
+la otalgia|el dolor de oído|3
+la odontalgia|el dolor de muelas|3
+la alopecia|la caída del pelo
+la disfonía|la ronquera|3
+el bruxismo|apretar o rechinar los dientes
+la cinetosis|el mareo en los viajes|3
+## espectaculos
+@¿Qué programa de la televisión argentina condujo {k}?|¿Quién condujo el programa {v}?|2
+Mirtha Legrand|Almorzando con Mirtha Legrand|1
+Susana Giménez|Hola Susana|1
+Marcelo Tinelli|Videomatch
+Guido Kaczka|Los 8 escalones
+Silvio Soldán|Feliz Domingo
+Mario Pergolini|Caiga Quien Caiga
+Andy Kusnetzoff|Podemos hablar
+Gerardo Sofovich|La noche del domingo|3
+Roberto Galán|Yo me quiero casar, ¿y usted?|3
+Santiago del Moro|Gran Hermano (desde 2022)
+Jorge Rial|Intrusos
+Juan Alberto Badía|Badía y Compañía|3
+Pipo Mancera|Sábados Circulares|3
+@¿Qué hace un {k} en el circo?|¿Cómo se llama el artista de circo que hace esto: {v}?|1
+malabarista|Lanza y atrapa objetos sin que se le caigan
+equilibrista|Camina por una cuerda floja sin caerse
+contorsionista|Dobla el cuerpo en posiciones increíbles
+trapecista|Hace acrobacias colgado de un trapecio
+faquir|Se acuesta sobre clavos o camina sobre brasas
+mimo|Actúa sin hablar, solo con gestos
+ventrílocuo|Habla sin mover los labios y hace hablar a un muñeco|2
+escapista|Se libera de cadenas, esposas y encierros|2
+payaso|Hace reír con torpezas, maquillaje y nariz roja
+## naturaleza
+@¿En qué provincia está {k}?|¿Qué maravilla natural está en {v}?|2
+el cerro de los Siete Colores|Jujuy
+el Valle de la Luna|San Juan
+los Esteros del Iberá|Corrientes
+la Península Valdés|Chubut
+el glaciar Perito Moreno|Santa Cruz|1
+el Talampaya|La Rioja
+la Quebrada de las Conchas|Salta
+el cerro Champaquí|Córdoba|3
+el volcán Lanín|Neuquén
+los Saltos del Moconá|Misiones|3
+el cerro Aconcagua|Mendoza|1
+el Puente del Inca|Mendoza
+la Payunia|Mendoza|3
+las Termas de Río Hondo|Santiago del Estero
+el cerro Fitz Roy|Santa Cruz
+el Bosque Petrificado Sarmiento|Chubut|3
+@¿Qué tipo de nube es {k}?||2
+el cúmulo|Blanca y algodonosa, de buen tiempo
+el cumulonimbo|Enorme y alta, trae tormentas
+el cirro|Alta, fina, como plumas
+el estrato|Una capa gris pareja que tapa el cielo
+el nimboestrato|Una capa oscura que trae lluvia continua|3
+## futbol
+@¿Quién ganó el Balón de Oro {k}?||3
+1998|Zinedine Zidane
+1999|Rivaldo
+2000|Luís Figo
+2001|Michael Owen
+2002|Ronaldo Nazário
+2003|Pavel Nedvěd
+2004|Andriy Shevchenko
+2005|Ronaldinho
+2006|Fabio Cannavaro
+2007|Kaká
+2008|Cristiano Ronaldo
+2018|Luka Modrić
+2022|Karim Benzema
+2023|Lionel Messi|2
+2024|Rodri
+@¿En qué club debutó {k}?||2
+Diego Maradona|Argentinos Juniors|1
+Gabriel Batistuta|Newell's Old Boys
+Carlos Tevez|Boca Juniors
+Sergio Agüero|Independiente
+Ángel Di María|Rosario Central
+Javier Mascherano|River Plate
+Pablo Aimar|River Plate
+Lautaro Martínez|Racing Club
+Julián Álvarez|River Plate
+Mario Kempes|Instituto de Córdoba|3
+Juan Sebastián Verón|Estudiantes de La Plata
+Daniel Passarella|Sarmiento de Junín|3
+@¿Quién fue el técnico de Argentina en el Mundial {k}?||2
+1978|César Luis Menotti|1
+1986|Carlos Bilardo|1
+1994|Alfio Basile
+1998|Daniel Passarella
+2002|Marcelo Bielsa
+2006|José Pékerman
+2010|Diego Maradona
+2014|Alejandro Sabella
+2018|Jorge Sampaoli
+## curiosos
+@¿Qué significa la sigla {k}?|¿Cuál es la sigla de «{v}»?|2
+ONU|Organización de las Naciones Unidas|1
+OMS|Organización Mundial de la Salud
+UNICEF|Fondo de las Naciones Unidas para la Infancia
+FIFA|Federación Internacional de Fútbol Asociación
+NASA|Administración Nacional de Aeronáutica y del Espacio
+OTAN|Organización del Tratado del Atlántico Norte
+OVNI|Objeto volador no identificado|1
+DNI|Documento Nacional de Identidad|1
+AFA|Asociación del Fútbol Argentino|1
+INTA|Instituto Nacional de Tecnología Agropecuaria|3
+CONICET|Consejo Nacional de Investigaciones Científicas y Técnicas|3
+UBA|Universidad de Buenos Aires|1
+ONG|Organización no gubernamental
+IVA|Impuesto al Valor Agregado
+PBI|Producto Bruto Interno
+IA|Inteligencia artificial|1
+UNESCO|Organización de las Naciones Unidas para la Educación, la Ciencia y la Cultura|3
+INDEC|Instituto Nacional de Estadística y Censos|3
+## animales
+@¿Cuántas patas tiene {k}?||1
+una araña|8
+un insecto|6
+un cangrejo|10
+un escorpión|8
+una hormiga|6
+una mariposa|6
+un camarón|10|2
+una garrapata (adulta)|8|2
+una serpiente|0
+un avestruz|2
+un caballo|4
+@¿En qué es el animal más rápido {k}?|¿Cuál es el animal más rápido {v}?|2
+el guepardo|en tierra
+el halcón peregrino|en el aire, en picada
+el pez vela|en el agua|3
+el galgo|entre los perros|3
+el avestruz|entre las aves que corren
+@¿Qué animal es símbolo nacional de {k}?|¿De qué país es símbolo nacional {v}?|2
+Nueva Zelanda|el kiwi
+China|el panda gigante
+India|el tigre de Bengala
+Estados Unidos|el águila calva
+Francia|el gallo galo
+Guatemala|el quetzal
+Sudáfrica|el springbok (una gacela)|3
+Canadá|el castor
+Tailandia|el elefante
+México|el águila real
+Argentina|el hornero
+## comida
+@¿Qué bebida es típica de {k}?|¿En qué país es típico tomar {v}?|2
+Japón|el sake
+México|el tequila|1
+Francia|el champán
+Brasil|la caipiriña
+Cuba|el mojito
+Grecia|el ouzo|3
+Corea del Sur|el soju|3
+Italia|el limoncello
+Puerto Rico|la piña colada
+India|el lassi|3
+Bolivia|el singani|3
+Portugal|el vino de Oporto
+Argentina|el fernet con cola|1
+Turquía|el ayran|3
+## historia
+@¿Qué civilización construyó {k}?|¿Qué construyó la civilización {v}?|2
+Machu Picchu|inca|1
+Chichén Itzá|maya
+Tenochtitlan|azteca (mexica)
+el Partenón|griega|1
+el Coliseo|romana|1
+las pirámides de Giza|egipcia|1
+Petra|nabatea|3
+Angkor Wat|jemer|3
+la Gran Muralla|china|1
+Persépolis|persa|3
+Cartago|fenicia|3
+la Alhambra|andalusí (nazarí)|3
+el Taj Mahal|mogol|3
+## ciencia
+@¿Qué descubrió o estudió la científica {k}?|¿Qué científica se asocia con {v}?|3
+Marie Curie|el radio y el polonio|1
+Rosalind Franklin|la «Fotografía 51», clave para ver la forma del ADN
+Lise Meitner|la explicación de la fisión nuclear
+Cecilia Payne|que las estrellas están hechas sobre todo de hidrógeno y helio
+Jocelyn Bell Burnell|los púlsares
+Barbara McClintock|los genes saltarines (transposones)
+Vera Rubin|pruebas de la materia oscura en las galaxias
+Emmy Noether|el teorema que une simetrías y leyes de conservación
+Henrietta Leavitt|la relación entre brillo y período de las estrellas cefeidas
+Dorothy Hodgkin|la estructura de la penicilina y la vitamina B12
+Chien-Shiung Wu|la violación de la paridad en física de partículas
+Katalin Karikó|las bases de las vacunas de ARN mensajero
+## deportes
+@¿En qué deporte se usa la palabra «{k}»?||2
+deuce|Tenis
+birdie|Golf
+try|Rugby
+home run|Béisbol|1
+touchdown|Fútbol americano|1
+ippon|Judo|3
+touché|Esgrima
+chukker|Polo|3
+spare|Bowling|3
+crawl|Natación
+knockout|Boxeo|1
+volcada|Básquet
+scrum|Rugby
+eagle|Golf|3
+pole position|Automovilismo
+kata|Karate|3
+bullseye|Dardos
+## argentina
+@¿Qué producción es típica de {k}?|¿Qué zona argentina es famosa por su producción de {v}?|2
+Mendoza|vino|1
+el Alto Valle de Río Negro|manzanas y peras
+Misiones|yerba mate|1
+Tucumán|caña de azúcar y limones
+Chaco|algodón
+la Pampa húmeda|soja, trigo y maíz
+Corrientes|arroz|3
+Tierra del Fuego|electrónica (celulares, televisores)|3
+Vaca Muerta (Neuquén)|petróleo y gas
+## mitologia
+@¿Quién es {k} en la mitología nórdica?|¿Cómo se llama en la mitología nórdica {v}?|2
+Odín|el padre de los dioses|1
+Thor|el dios del trueno, con su martillo|1
+Loki|el dios del engaño
+Freyja|la diosa del amor y la fertilidad
+Heimdall|el guardián del puente del arcoíris|3
+Baldur|el dios de la luz y la belleza|3
+Hel|la diosa del reino de los muertos|3
+Tyr|el dios de la guerra que perdió una mano|3
+## arte
+@¿Qué artista argentino hizo «{k}»?|¿Qué obra es de {v}?|2
+Manifestación|Antonio Berni
+Sin pan y sin trabajo|Ernesto de la Cárcova
+La vuelta del malón|Ángel Della Valle|3
+Un alto en el campo|Prilidiano Pueyrredón|3
+El Partenón de libros|Marta Minujín
+La civilización occidental y cristiana|León Ferrari|3
+## palabras
+@¿Qué es «{k}», con tilde?||2
+té|una bebida
+sé|del verbo saber (o ser)
+más|una cantidad (adverbio)
+tú|un pronombre personal
+sí|una afirmación
+dé|del verbo dar
+mí|un pronombre (como en «a mí»)
 ''';

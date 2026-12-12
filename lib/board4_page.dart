@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'board4.dart';
 import 'game_fx.dart';
@@ -48,6 +49,9 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
   int _confetti = 0;
   bool _endShown = false;
   _Fx? _fx;
+  bool _help = true; // modo ayuda (damas): avisa si una jugada deja fichas para que las coman
+  List<int> _danger = [];
+  int _dangerTo = -1;
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
     ..addListener(() {
       if (mounted) setState(() {});
@@ -111,6 +115,9 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         if (_room!.players.length > 2) _mode = 4;
       }
     }
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _help = p.getBool('dam_help') ?? true);
+    });
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
   }
 
@@ -164,7 +171,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         _thinking = false;
       });
     }
-    if (_targets.isNotEmpty || (g is Linea4 && g.over)) setState(() {});
+    if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && g.over)) setState(() {});
     if (_room != null && _host && _tick % 8 == 0) _send();
   }
 
@@ -267,7 +274,24 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       return;
     }
     if (_sel != null && _targets.contains(sq)) {
-      _play([_sel!, sq]);
+      final from = _sel!;
+      final risky = _help ? d.newlyHanging(from, sq) : const <int>[];
+      if (risky.isNotEmpty) {
+        setState(() {
+          _danger = [for (final i in risky) i == sq ? from : i];
+          _dangerTo = sq;
+        });
+        _askRisky(risky.length).then((ok) {
+          if (!mounted) return;
+          setState(() {
+            _danger = [];
+            _dangerTo = -1;
+          });
+          if (ok == true && _g == d && d.turn == _mySeat) _play([from, sq]);
+        });
+        return;
+      }
+      _play([from, sq]);
       return;
     }
     if (mine && (d.lock < 0 || d.lock == sq)) {
@@ -285,6 +309,34 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         _targets = d.lock >= 0 ? d.targets(d.lock) : [];
       });
     }
+  }
+
+  Future<bool?> _askRisky(int n) {
+    HapticFeedback.mediumImpact();
+    _audio.play('shake', volume: .5);
+    return showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (ctx) => AlertDialog(
+        alignment: Alignment.bottomCenter,
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 40),
+        title: const Text('¡Cuidado!', style: TextStyle(fontWeight: FontWeight.w900)),
+        content: Text(
+            'Si movés ahí, te pueden comer ${n == 1 ? 'una ficha' : '$n fichas'} en la próxima jugada. ${n == 1 ? 'Está marcada' : 'Están marcadas'} en rojo.\n\n¿Querés mover igual?',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16)),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, false), icon: const Icon(Icons.close_rounded), label: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w800))),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Mover igual', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
   }
 
   void _drop(int col) {
@@ -394,6 +446,19 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         elevation: 0,
         title: Text(_dam ? 'DAMAS' : 'CUATRO EN LÍNEA', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 3)),
         actions: [
+          if (_dam && g != null)
+            IconButton(
+              iconSize: 30,
+              tooltip: _help ? 'Modo ayuda activado: te aviso si dejás fichas para que te las coman' : 'Modo ayuda desactivado',
+              onPressed: () async {
+                setState(() => _help = !_help);
+                _hint(_help ? '🛟 Modo ayuda activado: te aviso si una jugada deja fichas en peligro' : 'Modo ayuda desactivado');
+                try {
+                  (await SharedPreferences.getInstance()).setBool('dam_help', _help);
+                } catch (_) {}
+              },
+              icon: Icon(_help ? Icons.health_and_safety_rounded : Icons.health_and_safety_outlined, color: _help ? const Color(0xFF4ADE80) : Colors.white54),
+            ),
           IconButton(
             iconSize: 28,
             onPressed: () async {
@@ -547,7 +612,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
                   final (r, c) = _fromDisplay((d.localPosition.dy / cell).floor(), (d.localPosition.dx / cell).floor(), g.size);
                   if (g.valid(r, c)) _tapCell(r * g.size + c);
                 },
-                child: CustomPaint(size: Size(side, side), painter: _DamPainter(g, g.players, _quarter, _sel, _targets, _tick, animOn ? _fx : null, _anim.value, mustEat: mustEat)),
+                child: CustomPaint(size: Size(side, side), painter: _DamPainter(g, g.players, _quarter, _sel, _targets, _tick, animOn ? _fx : null, _anim.value, mustEat: mustEat, danger: _danger, dangerTo: _dangerTo)),
               );
             }),
           ),
@@ -791,7 +856,9 @@ class _DamPainter extends CustomPainter {
   final _Fx? fx;
   final double t;
   final Set<int> mustEat;
-  _DamPainter(this.g, this.players, this.quarter, this.sel, this.targets, this.tick, this.fx, this.t, {this.mustEat = const {}});
+  final List<int> danger;
+  final int dangerTo;
+  _DamPainter(this.g, this.players, this.quarter, this.sel, this.targets, this.tick, this.fx, this.t, {this.mustEat = const {}, this.danger = const [], this.dangerTo = -1});
 
   Color col(int s) => players == 4 ? _colors4[s] : _colors2[s];
 
@@ -820,6 +887,7 @@ class _DamPainter extends CustomPainter {
       var color = (r + c).isOdd ? dark : light;
       if (fx == null && (i == g.lastFrom || i == g.lastTo)) color = Color.lerp(color, const Color(0xFFF6F669), .45)!;
       if (i == sel) color = Color.lerp(color, const Color(0xFF7FC97F), .7)!;
+      if (danger.contains(i)) color = Color.lerp(color, const Color(0xFFEF4444), .75)!;
       canvas.drawRect(rectOf(i), Paint()..color = color);
     }
     // franja de color en el borde de salida de cada jugador (de 4)
@@ -884,6 +952,20 @@ class _DamPainter extends CustomPainter {
         final shown = t >= .75 && g.board[to] > 0 ? g.board[to] : piece;
         _drawDisc(canvas, c, rad * (1 + .14 * lift), col(Damas4.ownerOf(shown)), king: Damas4.typeOf(shown) == Damas4.king);
       }
+    }
+    for (final d in danger) {
+      canvas.drawRect(rectOf(d).deflate(cell * .04), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * (.07 + .04 * pulse)
+        ..color = const Color(0xFFDC2626));
+    }
+    if (dangerTo >= 0) {
+      final c = rectOf(dangerTo).center;
+      canvas.drawCircle(c, cell * .3, Paint()..color = const Color(0x55DC2626));
+      canvas.drawCircle(c, cell * .3, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .06
+        ..color = const Color(0xFFDC2626));
     }
     for (final tq in targets) {
       canvas.drawCircle(rectOf(tq).center, cell * .16 * (.85 + .15 * pulse), Paint()..color = const Color(0xAA166534));

@@ -19,9 +19,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
       children: [
         for (final (t, desc) in [
           ('ttt', 'Tres en línea en una grilla de 3×3'),
-          ('c4', 'Las fichas caen: cuatro seguidas gana'),
           ('ppt', 'Eligen a la vez; se ve al final'),
-          ('dam', 'Comer es obligatorio; la dama vuela'),
           ('bn', 'Barcos escondidos en un mar de 8×8'),
           ('ahg', 'Vos elegís la palabra, el otro adivina'),
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
