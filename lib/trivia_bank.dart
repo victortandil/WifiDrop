@@ -3692,6 +3692,56 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 3|¿Es cierto que hay árboles que se comunican a través de hongos en sus raíces?|Sí, las redes de micorrizas|No, nunca|Solo con el viento|Solo con pájaros
 3|¿Es verdad que el sonido de la erupción del Krakatoa en 1883 se oyó a 4.800 km?|Sí, es el sonido más fuerte registrado|No, nadie lo escuchó|Se oyó a 1 km|Fue silenciosa
 3|¿Es cierto que una persona puede tener células de su madre de por vida?|Sí, se llama microquimerismo|No, imposible|Solo los gemelos|Solo hasta los 2 años
+1|¿Es verdad que las jirafas tienen la lengua de color violeta oscuro?|Sí, y la protege del sol|No, es rosada|Es verde|No tienen lengua
+1|¿Es cierto que los colibríes baten las alas más de 50 veces por segundo?|Sí, algunas especies incluso más|No, 2 veces|No baten las alas|Una vez por minuto
+1|¿Es verdad que el ornitorrinco brilla bajo luz ultravioleta?|Sí, su pelaje es fluorescente|No, es oscuro siempre|Solo de día|Es un mito de internet
+1|¿Es cierto que los murciélagos son los únicos mamíferos que vuelan de verdad?|Sí, las ardillas "voladoras" solo planean|No, los gatos también|Las ballenas vuelan|Ninguno vuela
+1|¿Es verdad que los perros tienen huellas únicas en la nariz?|Sí, como nuestras huellas digitales|No, todas iguales|Solo en las patas|Solo los cachorros
+1|¿Es cierto que algunas tortugas respiran por la cola?|Sí, absorben oxígeno por la cloaca|No, nunca|Por las patas|Por el caparazón
+1|¿Es verdad que las hormigas pueden cargar muchas veces su propio peso?|Sí, decenas de veces|No, menos que su peso|Lo mismo que pesan|Nada
+1|¿Es cierto que los caracoles pueden dormir durante meses?|Sí, en épocas secas|No, nunca duermen|Solo una hora|Solo en invierno un minuto
+1|¿Es verdad que el pez espada calienta sus ojos para ver mejor?|Sí, tiene un órgano que los calienta|No, es un mito|Usa anteojos|No tiene ojos
+1|¿Es cierto que las cabras tienen pupilas rectangulares?|Sí, les da visión amplia|No, redondas|Triangulares|No tienen pupilas
+2|¿Es verdad que la Torre Eiffel fue considerada fea por muchos artistas al construirse?|Sí, hubo protestas de artistas|No, todos la amaron|Nadie opinó|La hicieron en secreto
+2|¿Es cierto que Albert Einstein rechazó la presidencia de Israel?|Sí, en 1952|No, fue presidente|Nunca se lo ofrecieron|Fue rey
+2|¿Es verdad que Mozart compuso sus primeras obras a los 5 años?|Sí, de muy chico|No, a los 40|A los 20|No componía
+2|¿Es cierto que Leonardo da Vinci escribía al revés, en espejo?|Sí, en muchos de sus cuadernos|No, nunca|Escribía en chino|No sabía escribir
+2|¿Es verdad que Abraham Lincoln era luchador y está en el salón de la fama de lucha?|Sí, es verdad|No, era boxeador|No hizo deportes|Era jinete
+2|¿Es cierto que la primera fotografía tardó horas en exponerse?|Sí, unas ocho horas o más|No, un segundo|Un minuto|Un día entero de 24 h exactas
+2|¿Es verdad que la primera computadora electrónica pesaba unas 27 toneladas?|Sí, la ENIAC|No, un kilo|Lo que un celular|Nada, era de papel
+2|¿Es cierto que el primer mensaje de texto decía "Merry Christmas"?|Sí, en 1992|No, decía "Hola"|Era un emoji|No tenía texto
+2|¿Es verdad que el primer video subido a YouTube fue en un zoológico?|Sí, "Me at the zoo" de 2005|No, era un gato|Era un tráiler|Era una canción
+2|¿Es cierto que la palabra "robot" se usó por primera vez en una obra de teatro?|Sí, R.U.R. de Karel Čapek, 1920|No, en una película de 1980|En un videojuego|En la NASA
+2|¿Es verdad que Argentina tiene el río más ancho del mundo, el de la Plata?|Sí, se lo suele considerar así|No, es el más angosto|No es un río|Está en Chile
+2|¿Es cierto que en la Antártida argentina nacieron personas?|Sí, en la base Esperanza|No, nunca|Solo pingüinos|Solo en barcos
+2|¿Es verdad que Buenos Aires tuvo el primer subte de Latinoamérica?|Sí, en 1913|No, fue México|Fue Santiago|No tiene subte
+2|¿Es cierto que la avenida 9 de Julio tiene unos 140 metros de ancho?|Sí, es de las más anchas del mundo|No, 10 metros|1 kilómetro|30 metros
+2|¿Es verdad que el dulce de leche tiene un "día nacional" en Argentina?|Sí, el 11 de octubre|No, nunca|Es el 25 de mayo|Es el 1 de enero
+2|¿Es cierto que en Ushuaia hay días de invierno con menos de 8 horas de luz?|Sí, en junio|No, siempre hay 12 horas|Hay sol las 24 horas|No hay noche
+2|¿Es verdad que el Aconcagua es la montaña más alta fuera de Asia?|Sí, es verdad|No, es el Kilimanjaro|Es el Mont Blanc|Es el Denali
+2|¿Es cierto que en Argentina se encontraron algunos de los dinosaurios más grandes?|Sí, como el Argentinosaurus|No, ninguno|Solo de juguete|Solo pequeños
+2|¿Es verdad que las Cataratas del Iguazú tienen unos 275 saltos?|Sí, aproximadamente|No, una sola cascada|Dos saltos|Mil saltos
+2|¿Es cierto que el Glaciar Perito Moreno tiene paredes de unos 60 metros sobre el agua?|Sí, en promedio|No, un metro|Un kilómetro|No tiene paredes
+3|¿Es verdad que una persona respira unas 20.000 veces por día?|Sí, aproximadamente|No, 100|Dos millones|Mil
+3|¿Es cierto que el intestino tiene más neuronas que la médula espinal?|Sí, se lo llama "segundo cerebro"|No, no tiene ninguna|Tiene una sola|Tiene más que el cerebro
+3|¿Es verdad que un estornudo puede salir a más de 100 km/h?|Sí, según algunas mediciones|No, a 1 km/h|A la velocidad de la luz|No sale aire
+3|¿Es cierto que los huesos son más fuertes que el acero en proporción a su peso?|Sí, en ciertas cargas|No, son como papel|Igual que el vidrio|No tienen fuerza
+3|¿Es verdad que el ADN de una célula estirado mediría unos 2 metros?|Sí, aproximadamente|No, un milímetro|Un kilómetro|Nada
+3|¿Es cierto que en el cuerpo hay más células de bacterias que propias, o casi la misma cantidad?|Sí, el número es parecido|No, ninguna bacteria|Mil veces más propias|Solo hay bacterias
+3|¿Es verdad que el cerebro no siente dolor por sí mismo?|Sí, no tiene receptores de dolor|No, duele mucho|Solo de noche|Duele al pensar
+3|¿Es cierto que los ojos de un bebé al nacer casi no ven colores?|Sí, la visión de colores se desarrolla después|No, ven todo perfecto|Ven solo rojo|No ven nada nunca
+3|¿Es verdad que el Sol tarda unos 230 millones de años en dar una vuelta a la galaxia?|Sí, el "año galáctico"|No, un año|Mil años|No se mueve
+3|¿Es cierto que hay estrellas tan grandes que el Sol entraría millones de veces en ellas?|Sí, como UY Scuti o Betelgeuse|No, el Sol es la más grande|Todas son iguales|Las estrellas son chicas
+3|¿Es verdad que la luz del Sol que vemos salió de su núcleo hace miles de años?|Sí, tarda mucho en salir del interior|No, sale al instante|Sale ayer|No sale nunca
+3|¿Es cierto que el Everest no es el punto más lejano del centro de la Tierra?|Sí, lo es el Chimborazo|No, es el Everest|Es el Aconcagua|Es el Polo Norte
+3|¿Es verdad que en Marte el atardecer se ve azul?|Sí, por el polvo marciano|No, rojo intenso|Verde|No hay atardecer
+3|¿Es cierto que hay un lago en Tanzania que puede "petrificar" animales?|Sí, el lago Natron, muy alcalino|No, es un mito|Es en Brasil|Es de agua dulce
+3|¿Es verdad que la isla de Pascua tiene casi mil estatuas moái?|Sí, alrededor de 900|No, una sola|Diez|Ninguna
+3|¿Es cierto que Rusia y Estados Unidos están a menos de 4 km en el estrecho de Bering?|Sí, entre las islas Diómedes|No, a mil km|Están pegados|A 400 km
+3|¿Es verdad que Francia tiene más husos horarios que ningún otro país?|Sí, por sus territorios de ultramar|No, Rusia tiene más|China tiene más|Todos tienen uno
+3|¿Es cierto que hay un país sin aeropuerto propio, como Mónaco?|Sí, Mónaco no tiene aeropuerto|No, todos tienen|Mónaco tiene diez|Solo Andorra lo tiene
+3|¿Es verdad que en Japón hay una isla habitada sobre todo por conejos?|Sí, Ōkunoshima|No, es un mito|Es en Chile|Es de gatos solamente
+3|¿Es cierto que existe un pueblo en Noruega llamado Hell, que significa "suerte" en noruego?|Sí, es verdad|No, no existe|Está en Suecia|Significa infierno
 ## acertijos
 1|Blanco por dentro, verde por fuera; si quieres que te lo diga, espera.|La pera|La palta|La sandía|El limón
 1|Tiene dientes y no come, tiene cabeza y no es hombre. ¿Qué es?|El ajo|El peine|La sierra|El serrucho
