@@ -389,6 +389,31 @@ void main() {
   expect('ajedrez: sin tiempo en el de 2 gana el otro', to2.over && to2.winner == 1);
   final easy = Chess(2);
   expect('ajedrez: la compu fácil y la difícil juegan', easy.bestMove(0, Random(1), level: 0) != null && easy.bestMove(0, Random(1), level: 2) != null);
+  // deshacer: volver a antes de mi última jugada (las de la compu también se van)
+  final ud = Chess(4);
+  final ur = Random(5);
+  for (var k = 0; k < 9; k++) {
+    final m = ud.bestMove(ud.turn, ur)!;
+    ud.play(ud.turn, m.$1, m.$2);
+  }
+  final cut = ud.movers.lastIndexOf(0);
+  final back2 = Chess.replay(4, ud.history.sublist(0, cut));
+  expect('ajedrez: deshacer vuelve a mi turno (jugada $cut)', back2.turn == 0 && back2.history.length == cut && ud.movers.length == ud.history.length);
+  // la compu difícil contra tres fáciles en el de 4 (medición; no corta la prueba)
+  var hardWins = 0, hardAlive = 0;
+  const games4 = 6;
+  for (var k = 0; k < games4; k++) {
+    final cg = Chess(4);
+    final rr = Random(100 + k);
+    final hard = k % 4;
+    for (var ply = 0; ply < 700 && !cg.over; ply++) {
+      final m = cg.bestMove(cg.turn, rr, level: cg.turn == hard ? 2 : 0)!;
+      cg.play(cg.turn, m.$1, m.$2);
+    }
+    if (cg.winner == hard) hardWins++;
+    if (cg.alive[hard]) hardAlive++;
+  }
+  expect('ajedrez de 4: difícil contra 3 fáciles · ganó $hardWins de $games4, siguió en pie en $hardAlive', hardAlive >= games4 ~/ 2);
   final pw = Chess(4);
   expect('ajedrez de 4: el peón rojo corona en el borde amarillo', pw.isPromotion(12 * 14 + 4, 0 * 14 + 4) && !pw.isPromotion(12 * 14 + 4, 5 * 14 + 4));
 

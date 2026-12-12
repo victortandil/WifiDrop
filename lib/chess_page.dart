@@ -31,7 +31,7 @@ class ChessPage extends StatefulWidget {
   State<ChessPage> createState() => _ChessPageState();
 }
 
-class _ChessPageState extends State<ChessPage> {
+class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMixin {
   final _audio = GameAudio.instance;
   final _rnd = Random();
   LiveRoom? _room;
@@ -52,6 +52,11 @@ class _ChessPageState extends State<ChessPage> {
   List<double> _left = []; // segundos que le quedan a cada asiento
   DateTime _turnStart = DateTime.now();
   Map<String, dynamic>? _saved; // partida guardada para seguir
+  _MoveFx? _fx; // animación de la última jugada
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 560))
+    ..addListener(() {
+      if (mounted) setState(() {});
+    });
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || ChessPage.demo.isNotEmpty || (_room?.isHost ?? true);
@@ -73,7 +78,7 @@ class _ChessPageState extends State<ChessPage> {
     });
     _audio.startMusic();
     if (ChessPage.demo.isNotEmpty) {
-      _mode = int.parse(ChessPage.demo);
+      _mode = int.parse(ChessPage.demo[0]);
       _seats = _mode == 4 ? [_me, _cpu, 'pc2', _cpu] : [_me, 'pc1'];
       final g = Chess(_mode);
       final r = Random(3);
@@ -87,6 +92,15 @@ class _ChessPageState extends State<ChessPage> {
         g.play(g.turn, m.$1, m.$2);
       }
       _g = g;
+      if (ChessPage.demo.endsWith('a')) {
+        // captura a mitad de animación
+        final caps = [for (final m in g.legal(g.turn)) if (g.board[m.$2] > 0) m];
+        final m = caps.isNotEmpty ? caps.first : g.legal(g.turn).first;
+        final prev = List.of(g.board);
+        g.play(g.turn, m.$1, m.$2);
+        _fx = _MoveFx.diff(prev, g.board, m.$1, m.$2);
+        _anim.value = caps.isNotEmpty ? .8 : .5;
+      }
       _clockMin = 5;
       _left = List.filled(_mode, 287.0);
       _turnStart = DateTime.now();
@@ -112,6 +126,7 @@ class _ChessPageState extends State<ChessPage> {
   @override
   void dispose() {
     _save();
+    _anim.dispose();
     _timer?.cancel();
     _sub?.cancel();
     _room?.dispose();
@@ -237,7 +252,9 @@ class _ChessPageState extends State<ChessPage> {
       final outBefore = g.out.length;
       final s = g.turn;
       _left[s] = 0;
+      final prev = List.of(g.board);
       if (g.timeout(s)) {
+        _animate(prev);
         _turnStart = DateTime.now();
         _afterMove(false, outBefore);
         _send();
@@ -254,7 +271,9 @@ class _ChessPageState extends State<ChessPage> {
     final outBefore = g.out.length;
     final turnBefore = g.turn;
     final keep = _remaining(turnBefore);
+    final prev = List.of(g.board);
     if (!g.play(seat, from, to, promo: promo)) return;
+    _animate(prev, from: from, to: to);
     if (_clockMin > 0) _left[turnBefore] = keep;
     _turnStart = DateTime.now();
     _afterMove(capture, outBefore);
@@ -277,6 +296,36 @@ class _ChessPageState extends State<ChessPage> {
       _audio.play(capture ? 'capture' : 'place', volume: .8);
     }
     setState(() {});
+  }
+
+  /// Anima el paso de [prev] al tablero actual (la pieza que se mueve viaja; lo comido estalla).
+  void _animate(List<int> prev, {int? from, int? to}) {
+    final g = _g;
+    if (g == null) return;
+    _fx = _MoveFx.diff(prev, g.board, from, to);
+    _anim.forward(from: 0);
+  }
+
+  /// Solo contra la compu: vuelve atrás hasta antes de mi última jugada.
+  bool get _canUndo => _room == null && (_g?.movers.contains(_mySeat) ?? false);
+
+  void _undoMove() {
+    final g = _g;
+    if (g == null || !_canUndo) return;
+    final k = g.movers.lastIndexOf(_mySeat);
+    final prev = List.of(g.board);
+    final ng = Chess.replay(g.players, g.history.sublist(0, k));
+    setState(() {
+      _g = ng;
+      _sel = null;
+      _targets = [];
+      _endShown = false;
+      _turnStart = DateTime.now();
+    });
+    HapticFeedback.selectionClick();
+    _audio.play('tap', volume: .6);
+    _animate(prev);
+    _save();
   }
 
   bool _anyCheck() {
@@ -328,7 +377,9 @@ class _ChessPageState extends State<ChessPage> {
         // se juega ya en pantalla y se le avisa al anfitrión (que manda la verdad)
         final capture = g.board[sq] > 0;
         final outBefore = g.out.length;
+        final prev = List.of(g.board);
         if (g.play(_mySeat, from, sq, promo: promo)) {
+          _animate(prev, from: from, to: sq);
           _afterMove(capture, outBefore);
           for (final ms in const [0, 600, 1800]) {
             Future.delayed(Duration(milliseconds: ms), () {
@@ -425,7 +476,9 @@ class _ChessPageState extends State<ChessPage> {
       final outBefore = g?.out.length ?? 0;
       _seats = seats;
       _mode = mode;
+      final prev = g == null ? null : List.of(g.board);
       _g = Chess.replay(mode, moves);
+      if (prev != null && g!.players == mode && _g!.history.length == before + 1) _animate(prev, from: _g!.lastFrom, to: _g!.lastTo);
       if (g == null) _audio.play('start');
       if (_g!.history.length > before && g != null) {
         _afterMove(false, outBefore);
@@ -560,7 +613,7 @@ class _ChessPageState extends State<ChessPage> {
         const SizedBox(height: 12),
       ],
       _lbl('RELOJ POR JUGADOR'),
-      _choices([(0, 'Sin reloj'), (3, '⏱ 3 min'), (5, '⏱ 5 min'), (10, '⏱ 10 min')], _clockMin, (v) => _clockMin = v),
+      _choices([(0, 'Sin reloj'), (1, '⏱ 1 min'), (3, '⏱ 3 min'), (5, '⏱ 5 min'), (10, '⏱ 10 min')], _clockMin, (v) => _clockMin = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
         SizedBox(
@@ -656,7 +709,7 @@ class _ChessPageState extends State<ChessPage> {
                     },
                     child: CustomPaint(
                       size: Size(side, side),
-                      painter: _BoardPainter(g, _quarter, _sel, _targets, _col, _tick),
+                      painter: _BoardPainter(g, _quarter, _sel, _targets, _col, _tick, _anim.isAnimating || _anim.value > 0 && _anim.value < 1 ? _fx : null, _anim.value),
                     ),
                   );
                 }),
@@ -665,15 +718,21 @@ class _ChessPageState extends State<ChessPage> {
           ),
         ),
       ),
-      if (g.players == 4)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 4),
-          child: Text('Pellizcá para acercar el tablero', style: TextStyle(color: Colors.white54, fontSize: 12)),
+      if (!g.over && (g.players == 4 || _canUndo))
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Row(children: [
+            Expanded(
+              child: g.players == 4 ? const Text('Pellizcá para acercar el tablero', style: TextStyle(color: Colors.white54, fontSize: 12)) : const SizedBox(),
+            ),
+            if (_canUndo) _undoBtn(),
+          ]),
         ),
       if (g.over)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
           child: Row(children: [
+            if (_canUndo) ...[_undoBtn(), const SizedBox(width: 10)],
             if (_host)
               Expanded(
                 child: FilledButton.icon(
@@ -696,6 +755,16 @@ class _ChessPageState extends State<ChessPage> {
         ),
     ]);
   }
+
+  Widget _undoBtn() => Tooltip(
+        message: 'Deshacer mi última jugada',
+        child: IconButton.filled(
+          iconSize: 30,
+          style: IconButton.styleFrom(minimumSize: const Size(56, 56), backgroundColor: Colors.white.withValues(alpha: .16), foregroundColor: Colors.white),
+          onPressed: _undoMove,
+          icon: const Icon(Icons.undo_rounded),
+        ),
+      );
 
   (int, int) _fromDisplay(int r, int c, int n) {
     var rr = r, cc = c;
@@ -756,7 +825,9 @@ class _BoardPainter extends CustomPainter {
   final List<int> targets;
   final Color Function(int) col;
   final int tick;
-  _BoardPainter(this.g, this.quarter, this.sel, this.targets, this.col, this.tick);
+  final _MoveFx? fx;
+  final double t;
+  _BoardPainter(this.g, this.quarter, this.sel, this.targets, this.col, this.tick, this.fx, this.t);
 
   (int, int) _disp(int r, int c) {
     var rr = r, cc = c;
@@ -800,13 +871,16 @@ class _BoardPainter extends CustomPainter {
         canvas.drawRect(rect, Paint()..shader = RadialGradient(colors: [const Color(0xEEFF2222), const Color(0x00FF2222)]).createShader(rect));
       }
     }
-    // piezas
+    // piezas (las que se están moviendo o apareciendo se dibujan aparte)
+    final fx = this.fx;
+    final hidden = <int>{if (fx != null) ...[for (final m in fx.moves) m.$2, ...fx.come]};
     for (var i = 0; i < n * n; i++) {
       final p = g.board[i];
-      if (p <= 0) continue;
+      if (p <= 0 || hidden.contains(i)) continue;
       final rect = rectOf(i).deflate(cell * .06);
       _drawPiece(canvas, rect, Chess.typeOf(p), col(Chess.ownerOf(p)));
     }
+    if (fx != null) _paintFx(canvas, fx, rectOf, cell);
     // movimientos posibles: puntos y anillos (que laten)
     final pulse = .85 + .15 * sin(tick * .6);
     for (final t in targets) {
@@ -823,104 +897,247 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  void _paintFx(Canvas canvas, _MoveFx fx, Rect Function(int) rectOf, double cell) {
+    final p = Curves.easeInOutCubic.transform(min(1, t / .7));
+    const hitAt = .62;
+    // lo que se va: lo comido aguanta hasta que llega la pieza y estalla; lo demás se desvanece
+    for (final (sq, piece) in fx.gone) {
+      final rect = rectOf(sq).deflate(cell * .06);
+      final type = Chess.typeOf(piece), color = col(Chess.ownerOf(piece));
+      final hit = fx.moves.any((m) => m.$2 == sq);
+      if (!hit) {
+        _drawPiece(canvas, rect, type, color, alpha: 1 - t);
+      } else if (t < hitAt) {
+        _drawPiece(canvas, rect, type, color);
+      } else {
+        final k = (t - hitAt) / (1 - hitAt);
+        _drawPiece(canvas, rect, type, color, alpha: 1 - k, scale: 1 + .5 * k, turn: .5 * k);
+        final c = rect.center;
+        canvas.drawCircle(c, cell * (.3 + .5 * k), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * .08 * (1 - k)
+          ..color = Colors.white.withValues(alpha: 1 - k));
+        for (var j = 0; j < 10; j++) {
+          final a = j * pi / 5 + .3;
+          final d = cell * (.25 + .6 * k);
+          canvas.drawCircle(c + Offset(cos(a) * d, sin(a) * d), cell * .07 * (1 - k) + .5, Paint()..color = (j.isEven ? color : const Color(0xFFFFE08A)).withValues(alpha: 1 - k));
+        }
+      }
+    }
+    for (final sq in fx.come) {
+      final piece = g.board[sq];
+      if (piece > 0) _drawPiece(canvas, rectOf(sq).deflate(cell * .06), Chess.typeOf(piece), col(Chess.ownerOf(piece)), alpha: t);
+    }
+    // las que viajan: se levantan un poco en el medio del recorrido
+    for (final (from, to, piece) in fx.moves) {
+      final a = rectOf(from), b = rectOf(to);
+      final lift = sin(pi * p);
+      final r = Rect.lerp(a, b, p)!.deflate(cell * .06);
+      canvas.drawOval(Rect.fromCenter(center: r.center + Offset(cell * .08 * lift, cell * .36), width: cell * (.7 - .15 * lift), height: cell * .2), Paint()..color = Colors.black.withValues(alpha: .18 + .15 * lift));
+      final shown = t >= .7 && g.board[to] > 0 ? g.board[to] : piece; // al coronar cambia al llegar
+      _drawPiece(canvas, r.shift(Offset(0, -cell * .18 * lift)), Chess.typeOf(shown), col(Chess.ownerOf(shown)), scale: 1 + .16 * lift);
+    }
+  }
+
   @override
   bool shouldRepaint(_BoardPainter old) => true;
 }
 
-/// Dibuja una pieza dentro de [rect] con su color (borde contrastado).
-void _drawPiece(Canvas canvas, Rect rect, int type, Color color) {
+/// Lo que cambió en el tablero con una jugada (o al deshacer): piezas que viajan,
+/// piezas que se van (comidas o de un jugador eliminado) y piezas que vuelven a aparecer.
+class _MoveFx {
+  final List<(int, int, int)> moves; // desde, hasta, pieza
+  final List<(int, int)> gone; // casilla, pieza
+  final Set<int> come;
+  _MoveFx(this.moves, this.gone, this.come);
+
+  factory _MoveFx.diff(List<int> prev, List<int> now, int? from, int? to) {
+    final v = <int>{}, a = <int>{};
+    for (var i = 0; i < now.length; i++) {
+      if (prev[i] > 0 && prev[i] != now[i]) v.add(i);
+      if (now[i] > 0 && now[i] != prev[i]) a.add(i);
+    }
+    final moves = <(int, int, int)>[];
+    if (from != null && to != null && v.contains(from) && a.contains(to)) {
+      moves.add((from, to, prev[from]));
+      v.remove(from);
+      a.remove(to);
+    }
+    // el resto se empareja por pieza igual (la torre del enroque, varias jugadas deshechas)
+    final n = sqrt(now.length).round();
+    for (final dest in a.toList()) {
+      int? bestSq;
+      var bestD = 1 << 30;
+      for (final src in v) {
+        if (prev[src] != now[dest]) continue;
+        final d = (src ~/ n - dest ~/ n).abs() + (src % n - dest % n).abs();
+        if (d < bestD) {
+          bestD = d;
+          bestSq = src;
+        }
+      }
+      if (bestSq != null) {
+        moves.add((bestSq, dest, prev[bestSq]));
+        v.remove(bestSq);
+        a.remove(dest);
+      }
+    }
+    return _MoveFx(moves, [for (final i in v) (i, prev[i])], a);
+  }
+}
+
+/// Dibuja una pieza estilo Staunton dentro de [rect], con volumen (degradé) y borde.
+void _drawPiece(Canvas canvas, Rect rect, int type, Color color, {double alpha = 1, double scale = 1, double turn = 0}) {
+  if (alpha <= 0) return;
   canvas.save();
-  canvas.translate(rect.left, rect.top);
-  canvas.scale(rect.width / 100, rect.height / 100);
-  final fill = Paint()..color = color;
+  if (alpha < 1) canvas.saveLayer(rect.inflate(rect.width), Paint()..color = Colors.white.withValues(alpha: alpha.clamp(0, 1)));
+  final c = rect.center;
+  canvas.translate(c.dx, c.dy);
+  if (turn != 0) canvas.rotate(turn);
+  canvas.scale(rect.width / 100 * scale, rect.height / 100 * scale);
+  canvas.translate(-50, -50);
+  final dark = color.computeLuminance() < .05;
+  final line = dark ? const Color(0xFF0B0F19) : Color.lerp(color, Colors.black, .68)!;
+  final detail = dark ? const Color(0xFFCBD5E1) : line;
+  final fill = Paint()
+    ..shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color.lerp(color, Colors.white, dark ? .28 : .42)!, color, Color.lerp(color, Colors.black, dark ? .2 : .22)!],
+      stops: const [0, .55, 1],
+    ).createShader(const Rect.fromLTWH(10, 5, 80, 90));
   final stroke = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 5
+    ..strokeWidth = 3.6
     ..strokeJoin = StrokeJoin.round
-    ..color = color.computeLuminance() < .06 ? const Color(0xFFE5E5E5) : (color.computeLuminance() > .8 ? const Color(0xFF2A2A2A) : Color.lerp(color, Colors.black, .6)!);
-  final shadow = Paint()..color = Colors.black.withValues(alpha: .25);
-  canvas.drawOval(const Rect.fromLTWH(18, 86, 64, 10), shadow);
-  final base = RRect.fromRectAndRadius(const Rect.fromLTWH(20, 76, 60, 14), const Radius.circular(5));
+    ..strokeCap = StrokeCap.round
+    ..color = line;
+  final shine = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round
+    ..color = Colors.white.withValues(alpha: dark ? .22 : .45);
   void both(Path p) {
     canvas.drawPath(p, fill);
     canvas.drawPath(p, stroke);
   }
 
+  void rr(double x, double y, double w, double h, [double r = 4]) => both(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r))));
+  void base() {
+    rr(28, 70, 44, 9, 3.5);
+    rr(20, 78, 60, 13, 5);
+    canvas.drawLine(const Offset(27, 82), const Offset(45, 82), shine);
+  }
+
+  canvas.drawOval(const Rect.fromLTWH(18, 88, 64, 9), Paint()..color = Colors.black.withValues(alpha: .22));
   switch (type) {
     case Chess.pawn:
       both(Path()
-        ..moveTo(34, 78)
-        ..quadraticBezierTo(38, 56, 44, 50)
+        ..moveTo(35, 74)
+        ..cubicTo(38, 64, 44, 60, 44, 50)
         ..lineTo(56, 50)
-        ..quadraticBezierTo(62, 56, 66, 78)
+        ..cubicTo(56, 60, 62, 64, 65, 74)
         ..close());
-      both(Path()..addOval(Rect.fromCircle(center: const Offset(50, 38), radius: 14)));
+      rr(35, 46, 30, 7, 3.5);
+      both(Path()..addOval(Rect.fromCircle(center: const Offset(50, 33), radius: 13.5)));
+      canvas.drawArc(Rect.fromCircle(center: const Offset(50, 33), radius: 8.5), pi * 1.05, pi * .45, false, shine);
+      rr(24, 74, 52, 16, 5);
+      canvas.drawLine(const Offset(31, 79), const Offset(46, 79), shine);
     case Chess.rook:
       both(Path()
-        ..moveTo(28, 78)
-        ..lineTo(32, 36)
-        ..lineTo(68, 36)
-        ..lineTo(72, 78)
+        ..moveTo(33, 72)
+        ..lineTo(36, 40)
+        ..lineTo(64, 40)
+        ..lineTo(67, 72)
         ..close());
       both(Path()
-        ..moveTo(26, 38)
-        ..lineTo(26, 18)
-        ..lineTo(36, 18)
-        ..lineTo(36, 26)
-        ..lineTo(45, 26)
-        ..lineTo(45, 18)
-        ..lineTo(55, 18)
-        ..lineTo(55, 26)
-        ..lineTo(64, 26)
-        ..lineTo(64, 18)
-        ..lineTo(74, 18)
-        ..lineTo(74, 38)
+        ..moveTo(28, 42)
+        ..lineTo(28, 15)
+        ..lineTo(38, 15)
+        ..lineTo(38, 22)
+        ..lineTo(45, 22)
+        ..lineTo(45, 15)
+        ..lineTo(55, 15)
+        ..lineTo(55, 22)
+        ..lineTo(62, 22)
+        ..lineTo(62, 15)
+        ..lineTo(72, 15)
+        ..lineTo(72, 42)
         ..close());
+      canvas.drawLine(const Offset(31, 34), const Offset(69, 34), stroke);
+      canvas.drawLine(const Offset(41, 46), const Offset(40, 66), shine);
+      base();
     case Chess.knight:
       both(Path()
-        ..moveTo(30, 78)
-        ..quadraticBezierTo(30, 52, 46, 42)
-        ..lineTo(26, 50)
-        ..lineTo(22, 40)
-        ..quadraticBezierTo(34, 16, 56, 14)
-        ..lineTo(60, 6)
-        ..lineTo(64, 16)
-        ..quadraticBezierTo(78, 26, 74, 78)
+        ..moveTo(31, 72)
+        ..cubicTo(31, 60, 40, 54, 46, 47)
+        ..lineTo(40, 49)
+        ..cubicTo(32, 54, 23, 56, 19, 49)
+        ..cubicTo(15, 43, 21, 37, 28, 33)
+        ..cubicTo(34, 27, 37, 19, 45, 15)
+        ..lineTo(45, 6)
+        ..lineTo(54, 13)
+        ..cubicTo(72, 16, 82, 34, 80, 52)
+        ..cubicTo(79, 61, 73, 66, 72, 72)
         ..close());
-      canvas.drawCircle(const Offset(50, 26), 3.5, stroke..style = PaintingStyle.fill);
-      stroke.style = PaintingStyle.stroke;
+      // crin
+      canvas.drawPath(
+          Path()
+            ..moveTo(56, 17)
+            ..cubicTo(68, 24, 74, 38, 73, 58),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round
+            ..color = detail.withValues(alpha: .75));
+      canvas.drawOval(Rect.fromCenter(center: const Offset(40, 27), width: 7, height: 5), Paint()..color = detail);
+      canvas.drawCircle(const Offset(24, 45), 2.2, Paint()..color = detail);
+      canvas.drawLine(const Offset(33, 32), const Offset(43, 19), shine);
+      base();
     case Chess.bishop:
       both(Path()
-        ..moveTo(34, 78)
-        ..quadraticBezierTo(30, 50, 50, 20)
-        ..quadraticBezierTo(70, 50, 66, 78)
+        ..moveTo(38, 72)
+        ..cubicTo(40, 64, 37, 60, 39, 54)
+        ..lineTo(61, 54)
+        ..cubicTo(63, 60, 60, 64, 62, 72)
         ..close());
-      both(Path()..addOval(Rect.fromCircle(center: const Offset(50, 14), radius: 6)));
-      canvas.drawLine(const Offset(46, 38), const Offset(56, 50), stroke);
+      both(Path()
+        ..moveTo(50, 15)
+        ..cubicTo(65, 27, 69, 42, 62, 54)
+        ..lineTo(38, 54)
+        ..cubicTo(31, 42, 35, 27, 50, 15)
+        ..close());
+      rr(34, 51, 32, 7, 3.5);
+      both(Path()..addOval(Rect.fromCircle(center: const Offset(50, 11), radius: 5.5)));
+      canvas.drawLine(const Offset(56, 27), const Offset(46, 40), Paint()
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round
+        ..color = detail);
+      canvas.drawLine(const Offset(41, 30), const Offset(39, 44), shine);
+      base();
     case Chess.queen:
       both(Path()
-        ..moveTo(28, 78)
-        ..lineTo(18, 30)
-        ..lineTo(34, 50)
-        ..lineTo(40, 22)
-        ..lineTo(50, 46)
-        ..lineTo(60, 22)
-        ..lineTo(66, 50)
-        ..lineTo(82, 30)
-        ..lineTo(72, 78)
+        ..moveTo(31, 70)
+        ..lineTo(19, 31)
+        ..lineTo(34, 49)
+        ..lineTo(36, 25)
+        ..lineTo(46, 47)
+        ..lineTo(50, 21)
+        ..lineTo(54, 47)
+        ..lineTo(64, 25)
+        ..lineTo(66, 49)
+        ..lineTo(81, 31)
+        ..lineTo(69, 70)
         ..close());
-      for (final x in [18.0, 40.0, 60.0, 82.0]) {
-        both(Path()..addOval(Rect.fromCircle(center: Offset(x, x == 18 || x == 82 ? 26 : 18), radius: 5)));
+      for (final (x, y) in const [(19.0, 28.0), (36.0, 22.0), (50.0, 17.0), (64.0, 22.0), (81.0, 28.0)]) {
+        both(Path()..addOval(Rect.fromCircle(center: Offset(x, y), radius: 5)));
       }
+      canvas.drawLine(const Offset(34, 62), const Offset(66, 62), stroke);
+      canvas.drawLine(const Offset(33, 54), const Offset(37, 66), shine);
+      base();
     default: // rey
       both(Path()
-        ..moveTo(28, 78)
-        ..quadraticBezierTo(18, 44, 36, 40)
-        ..quadraticBezierTo(50, 36, 64, 40)
-        ..quadraticBezierTo(82, 44, 72, 78)
-        ..close());
-      both(Path()
-        ..moveTo(46, 40)
+        ..moveTo(46, 36)
         ..lineTo(46, 24)
         ..lineTo(38, 24)
         ..lineTo(38, 16)
@@ -931,11 +1148,21 @@ void _drawPiece(Canvas canvas, Rect rect, int type, Color color) {
         ..lineTo(62, 16)
         ..lineTo(62, 24)
         ..lineTo(54, 24)
-        ..lineTo(54, 40)
+        ..lineTo(54, 36)
         ..close());
+      both(Path()
+        ..moveTo(31, 70)
+        ..cubicTo(20, 54, 26, 38, 42, 40)
+        ..cubicTo(46, 40, 48, 42, 50, 46)
+        ..cubicTo(52, 42, 54, 40, 58, 40)
+        ..cubicTo(74, 38, 80, 54, 69, 70)
+        ..close());
+      rr(42, 33, 16, 7, 3);
+      canvas.drawLine(const Offset(50, 47), const Offset(50, 66), stroke);
+      canvas.drawLine(const Offset(30, 54), const Offset(35, 64), shine);
+      base();
   }
-  canvas.drawRRect(base, fill);
-  canvas.drawRRect(base, stroke);
+  if (alpha < 1) canvas.restore();
   canvas.restore();
 }
 

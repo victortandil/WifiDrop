@@ -20,6 +20,7 @@ class Chess {
   int ep = -1, epOwner = -1; // casilla de captura al paso disponible (solo en la jugada siguiente)
   final Set<int> moved = {}; // casillas de origen de reyes y torres que ya se movieron
   final List<List<int>> history = []; // [desde, hasta, coronación]
+  final List<int> movers = []; // quién hizo cada jugada del historial
   int quiet = 0; // medias jugadas sin captura ni peón (regla de 50)
   int lastFrom = -1, lastTo = -1;
 
@@ -310,6 +311,7 @@ class Chess {
     moved.add(from);
     moved.add(to);
     history.add([from, to, promo]);
+    movers.add(seat);
     lastFrom = from;
     lastTo = to;
     quiet = wasCapture || wasPawn ? 0 : quiet + 1;
@@ -323,6 +325,7 @@ class Chess {
   bool timeout(int seat) {
     if (over || !alive[seat]) return false;
     history.add([-1, seat, 0]);
+    movers.add(seat);
     if (players == 2) {
       alive[seat] = false;
       out.add(seat);
@@ -403,32 +406,48 @@ class Chess {
       }
       return best;
     }
+    // de 4: mira lo que gana, lo que arriesga (con quién defiende y quién ataca),
+    // jaques, mates y el desarrollo de las piezas
+    final early = history.length < players * 8;
     var best = moves.first;
     var bestScore = -1 << 30;
     for (final m in moves) {
-      var s = r.nextInt(12);
       final victim = board[m.$2];
+      final mover = typeOf(board[m.$1]);
+      final fr = m.$1 ~/ size, fc = m.$1 % size;
+      var s = r.nextInt(level == 0 ? 250 : 10);
       if (typeOf(victim) == king) s += 100000;
       s += values[typeOf(victim)];
-      final mover = typeOf(board[m.$1]);
+      final riskBefore = level == 2 ? _exposure(seat) : 0;
       final u = _apply(m.$1, m.$2, queen);
-      if (_attacked(m.$2, seat)) s -= values[mover] * 9 ~/ 10;
-      if (level == 2) {
-        // difícil: también cuida las otras piezas que quedan atacadas
-        var worst = 0;
-        for (var i = 0; i < board.length; i++) {
-          final q = board[i];
-          if (ownerOf(q) == seat && i != m.$2 && typeOf(q) != king && _attacked(i, seat)) worst = max(worst, values[typeOf(q)]);
-        }
-        s -= worst * 7 ~/ 10;
+      final tr = m.$2 ~/ size, tc = m.$2 % size;
+      // lo que puede perder la pieza que se mueve
+      s -= _risk(m.$2, seat);
+      if (level >= 1) {
+        // lo que queda colgado del resto (en difícil, contra lo que ya estaba colgado)
+        final after = _exposure(seat, skip: m.$2);
+        s -= level == 2 ? max(0, after - riskBefore ~/ 2) : after ~/ 2;
       }
-      if (level == 0) s += r.nextInt(250);
-      // dar jaque a alguien suma un poco
+      // jaques y mates a los demás
       for (var o = 0; o < players; o++) {
-        if (o != seat && alive[o] && inCheck(o)) s += 40;
+        if (o == seat || !alive[o] || !inCheck(o)) continue;
+        s += 30;
+        if (level == 2 && legal(o).isEmpty) s += 3000;
       }
-      if (mover == pawn) s += 6;
-      if (mover == king) s -= 15;
+      // posición: centro, desarrollo, peones que avanzan
+      final mid = (size - 1) / 2;
+      double dist(int rr, int cc) => (rr - mid).abs() + (cc - mid).abs();
+      if (mover == knight || mover == bishop) {
+        s += ((dist(fr, fc) - dist(tr, tc)) * 4).round();
+        if (early && _onBack(seat, fr, fc)) s += 25;
+      }
+      if (mover == pawn) {
+        s += 8;
+        if (_promotes(seat, m.$2)) s += 800;
+      }
+      if (mover == queen && early) s -= 20;
+      if (mover == king) s += (fr - tr).abs() + (fc - tc).abs() == 2 ? 40 : -25;
+      if (mover == rook && early) s -= 10;
       _undo(u);
       if (s > bestScore) {
         bestScore = s;
@@ -436,6 +455,72 @@ class Chess {
       }
     }
     return best;
+  }
+
+  bool _onBack(int seat, int r, int c) {
+    if (players == 2) return r == (seat == 0 ? 7 : 0);
+    return switch (seat) { 0 => r == 13, 1 => c == 0, 2 => r == 0, _ => c == 13 };
+  }
+
+  /// Valor de la pieza atacante más barata de [who] que llega a [sq] (0 si ninguna).
+  int _cheapest(int sq, bool Function(int owner) who) {
+    final r = sq ~/ size, c = sq % size;
+    var best = 0;
+    void take(int v) {
+      if (best == 0 || v < best) best = v;
+    }
+
+    for (final (dr, dc) in _kn) {
+      final rr = r + dr, cc = c + dc;
+      if (!valid(rr, cc)) continue;
+      final q = board[rr * size + cc];
+      if (q > 0 && typeOf(q) == knight && who(ownerOf(q))) take(values[knight]);
+    }
+    for (final (dr, dc) in [..._diag, ..._orto]) {
+      final diag = dr != 0 && dc != 0;
+      var rr = r + dr, cc = c + dc, d = 1;
+      while (valid(rr, cc)) {
+        final q = board[rr * size + cc];
+        if (q != 0) {
+          if (q > 0 && who(ownerOf(q))) {
+            final t = typeOf(q);
+            if (t == queen || (diag && t == bishop) || (!diag && t == rook)) take(values[t]);
+            if (d == 1 && t == king) take(2000);
+            if (d == 1 && t == pawn && diag) {
+              final (fr, fc) = forward(ownerOf(q));
+              if ((fr != 0 && -dr == fr) || (fc != 0 && -dc == fc)) take(values[pawn]);
+            }
+          }
+          break;
+        }
+        rr += dr;
+        cc += dc;
+        d++;
+      }
+    }
+    return best;
+  }
+
+  /// Cuánto puede perder la pieza de [seat] en [sq] si la atacan.
+  int _risk(int sq, int seat) {
+    final p = board[sq];
+    final t = typeOf(p);
+    if (t == 0 || t == king) return 0;
+    final att = _cheapest(sq, (o) => o != seat && alive[o]);
+    if (att == 0) return 0;
+    final def = _cheapest(sq, (o) => o == seat);
+    if (def == 0) return values[t];
+    return max(0, values[t] - att);
+  }
+
+  /// Lo peor que tiene colgado [seat] (sin contar [skip]).
+  int _exposure(int seat, {int skip = -1}) {
+    var worst = 0;
+    for (var i = 0; i < board.length; i++) {
+      if (i == skip || ownerOf(board[i]) != seat) continue;
+      worst = max(worst, _risk(i, seat));
+    }
+    return worst;
   }
 
   int _search(int seat, int depth, int alpha, int beta) {
