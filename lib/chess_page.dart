@@ -15,7 +15,6 @@ import 'main.dart';
 
 const _bg = [Color(0xFF2E2E2C), Color(0xFF4A4A47), Color(0xFF3A3A38)];
 const _cpu = 'cpu';
-const _seatNames4 = ['Rojo', 'Azul', 'Amarillo', 'Verde'];
 const _colors4 = [Color(0xFFC8303C), Color(0xFF3F7FC6), Color(0xFFD4A52A), Color(0xFF4A9A5C)];
 const _colors2 = [Color(0xFFF8FAFC), Color(0xFF1F2937)];
 
@@ -712,7 +711,7 @@ class _ChessPageState extends State<ChessPage> {
   Widget _playerChip(Chess g, int s) {
     final turn = !g.over && g.turn == s;
     final dead = !g.alive[s];
-    final label = '${g.players == 4 ? '${_seatNames4[s]} · ' : ''}${_name(_seats.length > s ? _seats[s] : _cpu)}';
+    final label = _name(_seats.length > s ? _seats[s] : _cpu);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

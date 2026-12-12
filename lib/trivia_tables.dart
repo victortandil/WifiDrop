@@ -3555,4 +3555,594 @@ la navaja de Ockham|La explicación más simple suele ser la mejor
 el síndrome de Estocolmo|Simpatía de un rehén por su captor
 el número de Dunbar|Cuántas relaciones estables puede tener una persona (unas 150)
 el efecto Mandela|Un recuerdo falso compartido por mucha gente
+## inventos
+@¿De qué país era {k}, el inventor?||3
+Thomas Edison|Estados Unidos
+Alexander Graham Bell|Escocia
+Guglielmo Marconi|Italia
+Nikola Tesla|Imperio austrohúngaro (actual Croacia)
+Alessandro Volta|Italia
+Alfred Nobel|Suecia
+Johannes Gutenberg|Alemania
+Karl Benz|Alemania
+Rudolf Diesel|Alemania
+James Watt|Escocia
+Samuel Morse|Estados Unidos
+Louis Braille|Francia
+Ladislao Biro|Hungría
+Juan Vucetich|Croacia (entonces Austria-Hungría)
+Isaac Peral|España
+Juan de la Cierva|España
+Blaise Pascal|Francia
+Christiaan Huygens|Países Bajos
+Evangelista Torricelli|Italia
+Anders Celsius|Suecia
+Daniel Fahrenheit|Polonia (Danzig)
+John Logie Baird|Escocia
+Tim Berners-Lee|Inglaterra
+Masahiro Hara|Japón
+@¿Qué invento se usó primero, {k}?||3
+el papel o la imprenta|El papel
+la rueda o la escritura|La rueda
+la brújula o el telescopio|La brújula
+el telégrafo o el teléfono|El telégrafo
+la radio o la televisión|La radio
+el avión o el helicóptero práctico|El avión
+el fonógrafo o el disco compacto|El fonógrafo
+el automóvil a nafta o la bicicleta con pedales|La bicicleta con pedales
+el globo aerostático o el avión|El globo aerostático
+la pila eléctrica o la lámpara incandescente|La pila eléctrica
+el reloj de péndulo o el reloj pulsera|El reloj de péndulo
+el microscopio o los rayos X|El microscopio
+@¿Para qué sirve {k}?||2
+un sextante|Para medir la altura de los astros y orientarse en el mar
+un astrolabio|Para ubicar astros y saber la hora y la latitud
+un periscopio|Para ver por encima de un obstáculo, como en un submarino
+un sismógrafo|Para registrar terremotos
+un estetoscopio|Para escuchar el corazón y los pulmones
+un tensiómetro|Para medir la presión arterial
+un desfibrilador|Para devolver el ritmo normal al corazón con una descarga
+un marcapasos|Para regular los latidos del corazón
+un pararrayos|Para desviar los rayos a tierra
+una brújula|Para orientarse con el campo magnético
+un caleidoscopio|Para ver figuras de colores con espejos
+un metrónomo|Para marcar el tempo en música
+un catalejo|Para ver objetos lejanos
+un ábaco|Para hacer cuentas con cuentas que se deslizan
+una clepsidra|Para medir el tiempo con agua
+un reloj de arena|Para medir un tiempo fijo con arena
+un velocímetro|Para indicar la velocidad
+un termo|Para conservar la temperatura de un líquido
+una olla a presión|Para cocinar más rápido con vapor a presión
+un nivel de burbuja|Para comprobar que algo esté horizontal
+## naturaleza
+@¿Qué tipo de roca o mineral es {k}?||3
+el granito|Una roca ígnea de grano grueso
+el basalto|Una roca volcánica oscura
+la piedra pómez|Una roca volcánica tan liviana que flota
+la obsidiana|Un vidrio volcánico negro
+el mármol|Una roca metamórfica que viene de la caliza
+la pizarra|Una roca metamórfica que se separa en láminas
+la caliza|Una roca sedimentaria de carbonato de calcio
+la arenisca|Una roca sedimentaria de granos de arena
+el cuarzo|Un mineral muy común y duro de sílice
+la rodocrosita|La piedra nacional argentina, rosada
+la mica|Un mineral que se separa en hojas finas
+el talco|El mineral más blando de la escala de Mohs
+el yeso|Un mineral blando usado en construcción
+la turquesa|Un mineral azul verdoso usado en joyería
+el carbón|Una roca formada por restos vegetales
+@¿Qué parte de la planta es {k}?|¿Cómo se llama {v}?|2
+la raíz|La parte que absorbe agua y sujeta la planta
+el tallo|La parte que sostiene y lleva la savia
+la hoja|La parte donde ocurre la mayor parte de la fotosíntesis
+la flor|La parte que sirve para la reproducción
+el fruto|La parte que protege las semillas
+la semilla|La parte que da origen a una nueva planta
+el pétalo|Cada pieza de color de la flor
+el estambre|La parte masculina de la flor, con polen
+el pistilo|La parte femenina de la flor
+el polen|El polvo que fecunda las flores
+la savia|El líquido que circula por la planta
+la corteza|La capa externa del tronco
+el estoma|Un poro de la hoja para el intercambio de gases
+la clorofila|El pigmento verde que capta la luz
+el bulbo|Un tallo subterráneo con reservas, como la cebolla
+el tubérculo|Un tallo subterráneo engrosado, como la papa
+@¿En qué época del año ocurre en Argentina {k}?||2
+la floración de los jacarandás porteños|Primavera (noviembre)
+la caída de las hojas de los plátanos|Otoño
+la temporada de nieve en Bariloche|Invierno
+la llegada de las ballenas a Península Valdés|Invierno y primavera
+el pico de calor en el Chaco|Verano
+las heladas en la pampa|Invierno
+## espectaculos
+@¿Qué instrumento o recurso se asocia con {k}?||3
+un mimo|El silencio y los gestos
+un ventrílocuo|Un muñeco que parece hablar
+un malabarista|Pelotas, clavas o aros en el aire
+un equilibrista|La cuerda floja
+un faquir|La cama de clavos
+un escapista|Cadenas y candados
+un domador|Un látigo y una jaula, en el circo antiguo
+un trapecista|Las barras colgantes y la red
+un titiritero|Los títeres
+un tragafuegos|Antorchas encendidas
+un contorsionista|El cuerpo flexible que se dobla de formas imposibles
+un mago de cartas|La baraja y el truco de manos
+un clown|La nariz roja
+un DJ|Las bandejas y la música mezclada
+un stand-upero|El micrófono y el humor contado
+@¿En qué ciudad nació el famoso festival o espectáculo {k}?||3
+el Festival de Cannes|Cannes
+la Berlinale|Berlín
+el Festival de Venecia|Venecia
+el Festival de Viña del Mar|Viña del Mar
+el Festival de Cosquín|Cosquín
+la Fiesta de la Vendimia|Mendoza
+el Carnaval de Río|Río de Janeiro
+el Oktoberfest|Múnich
+Woodstock (1969)|Bethel, Nueva York
+el Festival de Glastonbury|Pilton, Inglaterra
+Rock al Parque|Bogotá
+el Festival de Eurovisión (primera edición)|Lugano
+el Festival de Sanremo|Sanremo
+## autos
+@¿A qué categoría o competencia pertenece {k}?||3
+el Turismo Carretera|Automovilismo argentino de autos de producción modificados
+el TC2000|Turismo argentino con autos de calle modernos
+la Fórmula 1|Monoplazas del campeonato mundial
+el Rally Dakar|Raid en desierto y montaña
+el MotoGP|Motociclismo de velocidad mundial
+las 24 Horas de Le Mans|Carrera de resistencia en Francia
+la Indy 500|Carrera en óvalo en Estados Unidos
+la NASCAR|Autos de turismo en óvalos de EE. UU.
+el WRC|Campeonato Mundial de Rally
+la Fórmula E|Monoplazas eléctricos
+el Top Race|Categoría argentina de autos con carrocería de turismo
+@¿Qué piloto ganó el campeonato de Fórmula 1 de {k}?||3
+1951|Juan Manuel Fangio
+1957|Juan Manuel Fangio
+1988|Ayrton Senna
+1994|Michael Schumacher
+2005|Fernando Alonso
+2007|Kimi Räikkönen
+2008|Lewis Hamilton
+2009|Jenson Button
+2010|Sebastian Vettel
+2016|Nico Rosberg
+2021|Max Verstappen
+1976|James Hunt
+1985|Alain Prost
+1992|Nigel Mansell
+1981|Nelson Piquet
+## provincias
+@¿Qué apodo tiene la ciudad de {k}?||2
+Mar del Plata|La Feliz
+La Plata|La ciudad de las diagonales
+Córdoba|La Docta
+Rosario|La Chicago argentina
+Salta|La Linda
+San Miguel de Tucumán|El Jardín de la República
+Santiago del Estero|La Madre de Ciudades
+Mendoza|La tierra del sol y del buen vino
+Ushuaia|El fin del mundo
+Corrientes|La ciudad de las siete puntas
+Bariloche|La capital del chocolate
+Bahía Blanca|La puerta de la Patagonia
+@¿Cuál es el punto más alto de la provincia de {k}?||3
+Mendoza|El Aconcagua
+Córdoba|El cerro Champaquí
+Buenos Aires|El cerro Tres Picos
+Neuquén|El volcán Domuyo
+Tucumán|El cerro del Bolsón
+Catamarca|El Ojos del Salado
+## mitologia
+@¿Qué hijo o descendiente tuvo {k} según el mito?||3
+Zeus y Leto|Apolo y Artemisa
+Zeus y Maya|Hermes
+Zeus y Sémele|Dionisio
+Zeus y Alcmena|Hércules
+Zeus y Dánae|Perseo
+Cronos y Rea|Zeus y sus hermanos olímpicos
+Urano y Gea|Los titanes
+Odín y Frigg|Balder
+Osiris e Isis|Horus
+Zeus y Hera|Ares
+Poseidón y Medusa|Pegaso
+Ares y Afrodita|Eros, en algunas versiones
+@¿Qué símbolo o atributo identifica a {k}?|¿Qué dios o héroe se identifica con {v}?|2
+Zeus|El rayo
+Poseidón|El tridente
+Hades|El casco de invisibilidad y el perro Cerbero
+Atenea|La lechuza y la égida
+Hermes|Las sandalias aladas y el caduceo
+Apolo|La lira y el laurel
+Artemisa|El arco y la cierva
+Ares|La lanza y el yelmo
+Afrodita|La paloma y la concha marina
+Dionisio|La vid y el tirso
+Hefesto|El martillo y el yunque
+Deméter|La espiga de trigo
+Hércules|La piel del león de Nemea y la maza
+Thor|El martillo Mjolnir
+Odín|Los dos cuervos y la lanza Gungnir
+Anubis|La cabeza de chacal
+Horus|El ojo y la cabeza de halcón
+Cupido|El arco y las flechas del amor
+Neptuno|El tridente romano y los caballos marinos
+Jano|Las dos caras
+@¿Qué hay en {k}?||3
+el Olimpo|El hogar de los dioses griegos
+el Tártaro|El abismo más profundo del inframundo griego
+los Campos Elíseos|El paraíso de los héroes griegos
+el Valhalla|El salón de Odín para los guerreros caídos
+Asgard|El reino de los dioses nórdicos
+Midgard|La tierra de los humanos en la mitología nórdica
+Yggdrasil|El árbol que une los nueve mundos nórdicos
+el río Estigia|El río que separa el mundo de los vivos y los muertos
+el laberinto de Creta|El Minotauro
+la Atlántida|Una isla legendaria hundida en el mar
+Avalon|La isla legendaria del rey Arturo
+El Dorado|Una ciudad legendaria de oro en América
+el Mictlán|El inframundo azteca
+el Hanan Pacha|El mundo de arriba para los incas
+## espacio
+@¿Qué es {k} y dónde está?||3
+el monte Olimpo de Marte|El volcán más grande del sistema solar
+el Valle Marineris|Un cañón gigantesco en Marte
+la Gran Mancha Roja|Una tormenta gigante en Júpiter
+la Gran Mancha Oscura|Una tormenta en Neptuno
+el hexágono de Saturno|Una corriente de nubes con seis lados en el polo norte de Saturno
+el mar de la Tranquilidad|La llanura lunar donde bajó el Apolo 11
+Tombaugh Regio|La zona con forma de corazón en Plutón
+la cara oculta de la Luna|El lado que nunca vemos desde la Tierra
+los géiseres de Encélado|Chorros de agua helada de una luna de Saturno
+los lagos de metano de Titán|Lagos de hidrocarburos en una luna de Saturno
+el cráter Tycho|Un cráter brillante con rayos en la Luna
+@¿De qué color se ve {k}?||2
+Marte|Rojizo
+Neptuno|Azul intenso
+Urano|Celeste verdoso
+Venus|Blanco amarillento brillante
+Júpiter|Franjas marrones, blancas y anaranjadas
+Saturno|Amarillo pálido
+el Sol desde el espacio|Blanco
+Betelgeuse|Rojo anaranjado
+Rigel|Azul blanquecino
+la Luna|Gris
+## cuerpo
+@¿Cuántos {k} tiene el cuerpo humano adulto, aproximadamente?||3
+huesos|206
+dientes definitivos|32
+músculos|Más de 600
+litros de sangre|5
+vértebras|33
+pares de costillas|12
+pares de nervios craneales|12
+pares de cromosomas|23
+cámaras del corazón|4
+pulmones|2
+riñones|2
+metros de intestino delgado|Unos 6
+@¿Qué sentido se asocia con {k}?||2
+la retina|La vista
+la cóclea|El oído
+las papilas gustativas|El gusto
+el bulbo olfatorio|El olfato
+los corpúsculos de la piel|El tacto
+el oído interno vestibular|El equilibrio
+el tímpano|El oído
+el cristalino|La vista
+@¿Qué hueso es conocido como {k}?||3
+el más largo del cuerpo|El fémur
+el más chico del cuerpo|El estribo
+el que forma la mandíbula|El maxilar inferior
+el del talón|El calcáneo
+el de la rodilla|La rótula
+el de la frente|El frontal
+el de la nuca|El occipital
+el que sostiene la lengua sin tocar otro hueso|El hioides
+la última parte de la columna|El cóccix
+## comida
+@¿De qué fruta o planta se hace {k}?||2
+el dulce de membrillo|Del membrillo
+el aceite de oliva|De la aceituna
+el café|Del grano de un cafeto
+el té|De la hoja de la planta del té
+el chocolate|Del cacao
+la tapioca|De la mandioca
+el azúcar común|De la caña o la remolacha
+el vino|De la uva
+la sidra|De la manzana
+el tequila|Del agave azul
+el maní tostado|De una legumbre que crece bajo tierra
+la vainilla|Del fruto de una orquídea
+la canela|De la corteza de un árbol
+el arroz con leche|Del arroz
+el pochoclo|Del maíz pisingallo
+@¿Qué vitamina o nutriente abunda en {k}?||3
+la naranja|Vitamina C
+la zanahoria|Betacaroteno (vitamina A)
+la leche|Calcio
+las lentejas|Hierro
+el pescado azul|Omega 3
+la banana|Potasio
+el pan integral|Fibra
+la carne|Proteínas
+el aceite de oliva|Grasas saludables
+las espinacas|Hierro y vitamina K
+el huevo|Proteínas de alta calidad
+la sal yodada|Yodo
+## tecnologia
+@¿Qué hace la tecla o atajo {k}?||2
+Ctrl + C|Copiar
+Ctrl + V|Pegar
+Ctrl + X|Cortar
+Ctrl + Z|Deshacer
+Ctrl + Y|Rehacer
+Ctrl + S|Guardar
+Ctrl + P|Imprimir
+Ctrl + F|Buscar
+Ctrl + A|Seleccionar todo
+Alt + F4|Cerrar la ventana
+Windows + L|Bloquear la computadora
+Windows + D|Mostrar el escritorio
+Alt + Tab|Cambiar de ventana
+Ctrl + Shift + Esc|Abrir el Administrador de tareas
+F5|Actualizar la página
+Impr Pant|Capturar la pantalla
+Ctrl + T|Abrir una pestaña nueva en el navegador
+Ctrl + W|Cerrar la pestaña
+## refranes
+@¿Qué quiere decir el refrán «{k}»?|¿Qué refrán significa «{v}»?|3
+Al que madruga, Dios lo ayuda|El esfuerzo temprano trae recompensa
+Más vale pájaro en mano que cien volando|Mejor algo seguro que mucho incierto
+No por mucho madrugar amanece más temprano|Apurarse no acelera lo que lleva su tiempo
+En boca cerrada no entran moscas|A veces conviene callar
+Perro que ladra no muerde|Quien amenaza mucho rara vez actúa
+Ojos que no ven, corazón que no siente|Lo que no sabemos no nos duele
+Camarón que se duerme se lo lleva la corriente|El que se descuida pierde oportunidades
+Cría cuervos y te sacarán los ojos|Quien ayuda a malos puede salir perjudicado
+Del dicho al hecho hay mucho trecho|Decir es fácil, hacer es lo difícil
+Dime con quién andas y te diré quién eres|Las compañías muestran cómo es uno
+El hábito no hace al monje|Las apariencias no definen a la persona
+En casa de herrero, cuchillo de palo|Falta algo justo donde más debería haber
+Más vale tarde que nunca|Es mejor hacer algo tarde que no hacerlo
+No hay mal que dure cien años|Los problemas terminan pasando
+Quien mucho abarca poco aprieta|El que quiere hacer todo no hace nada bien
+A caballo regalado no se le miran los dientes|Lo regalado se acepta sin criticar
+Agua que no has de beber, déjala correr|No te metas en lo que no te interesa
+Cuando el río suena, agua trae|Si se rumorea algo, algo de cierto tiene
+De tal palo, tal astilla|Los hijos se parecen a los padres
+La curiosidad mató al gato|Meterse en todo puede traer problemas
+Lo barato sale caro|Lo de mala calidad termina costando más
+Mal de muchos, consuelo de tontos|Que otros sufran lo mismo no arregla nada
+No hay que buscarle la quinta pata al gato|No hay que complicar lo simple
+Ojo por ojo, diente por diente|Devolver el daño con el mismo daño
+Quien ríe último ríe mejor|No hay que festejar antes de tiempo
+Una golondrina no hace verano|Un solo caso no prueba una regla
+A río revuelto, ganancia de pescadores|Del desorden sacan provecho los aprovechados
+Cada loco con su tema|Cada uno tiene sus manías
+Al mal tiempo, buena cara|Hay que tomar las dificultades con optimismo
+El que no llora no mama|Hay que pedir para conseguir
+Zapatero, a tus zapatos|Cada uno a lo que sabe hacer
+No hay peor ciego que el que no quiere ver|Negar la evidencia es la peor ceguera
+Tanto va el cántaro a la fuente que al final se rompe|Si se arriesga mucho, termina saliendo mal
+Lo cortés no quita lo valiente|Ser amable no es ser débil
+El que avisa no traiciona|Quien advierte antes no engaña
+Del árbol caído todos hacen leña|Cuando alguien cae, todos se aprovechan
+Muerto el perro, se acabó la rabia|Quitada la causa, se termina el problema
+A falta de pan, buenas son tortas|Si no hay lo mejor, se acepta lo que hay
+Nadie es profeta en su tierra|Cuesta ser valorado en el propio lugar
+Las paredes oyen|Hay que cuidar lo que se dice
+Sobre gustos no hay nada escrito|Cada uno tiene sus preferencias
+Más vale prevenir que curar|Es mejor anticiparse a los problemas
+Hecha la ley, hecha la trampa|Siempre hay quien busca evadir las normas
+El tiempo es oro|No hay que perder el tiempo
+## argentina
+@¿Qué significa la expresión argentina «{k}»?|¿Qué expresión argentina significa «{v}»?|2
+estar al horno|Estar en problemas
+hacer la vista gorda|Fingir no ver algo
+tirar la toalla|Rendirse
+ponerse las pilas|Ponerse activo, esforzarse
+ser un chanta|Ser un mentiroso o fanfarrón
+hacer una vaquita|Juntar plata entre varios
+pegar onda|Caerse bien, entenderse
+tomar el pelo|Burlarse de alguien
+hacerse el sota|Hacerse el desentendido
+tirar la chancleta|Liberarse y divertirse sin culpas
+ser un hueso duro de roer|Ser difícil de vencer o convencer
+estar hecho pelota|Estar muy cansado o destruido
+ser de madera|Ser muy torpe en algo
+estar re manija|Estar muy entusiasmado o ansioso
+hacer fiaca|No tener ganas de hacer nada
+mandarse una macana|Cometer un error
+tener mala leche|Tener mala intención o mala suerte
+ser un capo|Ser muy bueno en algo
+ponerse la camiseta|Comprometerse con algo
+buscar la quinta pata al gato|Complicar lo simple
+@¿Qué significa la palabra lunfarda «{k}»?|¿Cuál es la palabra lunfarda para «{v}»?|3
+bondi|Colectivo
+guita|Dinero
+mango|Peso (moneda)
+mina|Mujer
+pibe|Chico
+laburo|Trabajo
+morfar|Comer
+cana|Policía
+bulín|Departamento o pieza
+fiaca|Pereza
+chamuyo|Charla para convencer
+mufa|Mala suerte
+quilombo|Lío, desorden
+birra|Cerveza
+trucho|Falso
+groso|Muy bueno
+bancar|Aguantar o apoyar
+chabón|Tipo, muchacho
+## historietas
+@¿En qué ciudad vive {k}?||2
+Batman|Ciudad Gótica
+Superman|Metrópolis
+Spider-Man|Nueva York
+Los Simpson|Springfield
+Los Picapiedra|Piedradura
+Bob Esponja|Fondo de Bikini
+Los Pitufos|La aldea de los Pitufos
+Astérix|Una aldea gala de Armórica
+Mafalda|Buenos Aires
+Flash|Central City
+@¿Qué poder tiene {k}?||2
+Superman|Superfuerza, vuelo y visión de calor
+Flash|Supervelocidad
+Spider-Man|Trepar paredes y sentido arácnido
+Hulk|Fuerza que crece con su enojo
+el Hombre Invisible o la Mujer Invisible|Hacerse invisible
+Aquaman|Respirar bajo el agua y hablar con los peces
+Wolverine|Curarse rápido y garras de metal
+Magneto|Controlar el metal con magnetismo
+Tormenta (X-Men)|Controlar el clima
+Ant-Man|Achicarse al tamaño de una hormiga
+Linterna Verde|Crear objetos con la luz de su anillo
+Iron Man|Una armadura tecnológica
+la Mujer Maravilla|Fuerza divina y el lazo de la verdad
+Thor|Controlar el trueno con su martillo
+Doctor Strange|La magia
+Súper Hijitus|Volar y superfuerza con su sombrero mágico
+## palabras
+@¿Cuál es el femenino de «{k}»?||2
+actor|actriz
+emperador|emperatriz
+gallo|gallina
+caballo|yegua
+toro|vaca
+carnero|oveja
+yerno|nuera
+padrino|madrina
+rey|reina
+príncipe|princesa
+duque|duquesa
+héroe|heroína
+poeta|poetisa o poeta
+alcalde|alcaldesa
+barón|baronesa
+zar|zarina
+jabalí|jabalina
+@¿Qué significa el prefijo «{k}» en palabras como las del ejemplo?|¿Qué prefijo significa «{v}»?|3
+anti- (antivirus)|Contra
+pre- (prehistoria)|Antes
+post- (posguerra)|Después
+sub- (submarino)|Debajo
+super- (superhéroe)|Por encima, más
+multi- (multicolor)|Muchos
+mono- (monociclo)|Uno solo
+bi- (bicicleta)|Dos
+tri- (triángulo)|Tres
+tele- (teléfono)|Lejos
+auto- (autobiografía)|Por sí mismo
+hiper- (hipermercado)|Exceso, muy grande
+hipo- (hipotermia)|Por debajo, escaso
+inter- (internacional)|Entre
+extra- (extraterrestre)|Fuera de
+re- (rehacer)|Otra vez
+des- (deshacer)|Negación o inversión
+micro- (microscopio)|Muy pequeño
+macro- (macroeconomía)|Muy grande
+poli- (polígono)|Varios
+@¿Cómo se llama el sonido que hace {k}?||2
+el perro|Ladrido
+el gato|Maullido
+el caballo|Relincho
+la vaca|Mugido
+la oveja|Balido
+el cerdo|Gruñido
+el león|Rugido
+el burro|Rebuzno
+la serpiente|Siseo
+el pato|Graznido
+el pájaro|Trino o gorjeo
+la abeja|Zumbido
+el lobo|Aullido
+la rana|Croar
+el gallo|Canto o quiquiriquí
+el elefante|Barrito
+el ciervo|Bramido
+## animales
+@¿Cómo se llama la hembra del {k}?||2
+el caballo|Yegua
+toro|Vaca
+gallo|Gallina
+carnero|Oveja
+el león|Leona
+tigre|Tigresa
+el jabalí|Jabalina
+el cerdo|Cerda o chancha
+el perro|Perra
+el ciervo|Cierva
+el pato|Pata
+@¿Qué animal es el macho de la {k}?||2
+yegua|Caballo
+la vaca|Toro
+la gallina|Gallo
+la oveja|Carnero
+la cabra|Macho cabrío o chivo
+abeja (reina)|Zángano
+@¿En qué tipo de lugar hace su nido o casa {k}?||3
+el hornero|Un nido de barro con forma de horno
+el castor|Una madriguera con diques en el río
+la abeja|Una colmena de cera
+la hormiga|Un hormiguero bajo tierra
+el topo|Galerías bajo tierra
+la araña|Una tela de seda
+el termes o termita|Un termitero de barro
+la cotorra|Grandes nidos comunitarios de ramas
+el pájaro carpintero|Un hueco en el tronco
+la golondrina|Un nido de barro bajo los techos
+la vizcacha|Una vizcachera, cuevas comunitarias
+el conejo|Una madriguera
+## deportes
+@¿Qué selección ganó la Copa América {k}?||3
+2021|Argentina
+2024|Argentina
+1993|Argentina
+1991|Argentina
+2019|Brasil
+2015|Chile
+2016 (Centenario)|Chile
+2011|Uruguay
+2007|Brasil
+2001|Colombia
+@¿Qué campeonato de Grand Slam de tenis se juega en {k}?||2
+París|Roland Garros
+Londres|Wimbledon
+Nueva York|US Open
+Melbourne|Abierto de Australia
+## musica
+@¿De qué país es la banda o artista {k}?||2
+The Beatles|Reino Unido
+Queen|Reino Unido
+ABBA|Suecia
+U2|Irlanda
+AC/DC|Australia
+Rammstein|Alemania
+Maná|México
+Soda Stereo|Argentina
+Los Prisioneros|Chile
+Café Tacvba|México
+Shakira|Colombia
+Juanes|Colombia
+Bad Bunny|Puerto Rico
+Rosalía|España
+Andrea Bocelli|Italia
+Édith Piaf|Francia
+Bob Marley|Jamaica
+Caetano Veloso|Brasil
+Jorge Drexler|Uruguay
+Mercedes Sosa|Argentina
+Violeta Parra|Chile
+Celia Cruz|Cuba
+Chabuca Granda|Perú
+Daddy Yankee|Puerto Rico
+Björk|Islandia
 ''';
