@@ -7,6 +7,8 @@ import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
 import 'package:wifidrop/board4.dart';
 import 'package:wifidrop/chess.dart';
+import 'package:wifidrop/mines.dart';
+import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
 
@@ -515,6 +517,75 @@ void main() {
   }
   final cutL = lu.lastTurnStart(0);
   expect('cuatro en línea: deshacer vuelve a mi turno', TurnGame.replay('lin4', 4, lu.history.sublist(0, cutL)).turn == 0);
+
+  // ---------- buscaminas ----------
+  final mn = Mines.create(4, 99);
+  mn.apply(0, [8 * 16 + 8]);
+  expect('buscaminas: la primera casilla nunca es mina y abre algo', !mn.mine[8 * 16 + 8] && mn.score[0] > 0 && mn.mine.where((x) => x).length == 45);
+  expect('buscaminas: los números cuentan bien las minas', [for (var i = 0; i < 256; i++) mn.adj[i] == mn.around(i).where((j) => mn.mine[j]).length].every((x) => x));
+  var mEnded = 0, mSame = true, mScore = true;
+  for (var k = 0; k < 6; k++) {
+    final g = Mines.create(k % 3 + 2, 500 + k);
+    final r = Random(k);
+    for (var ply = 0; ply < 400 && !g.over; ply++) {
+      g.apply(g.turn, g.cpu(g.turn, r, level: k % 3)!);
+    }
+    if (g.over) mEnded++;
+    final re = Mines.replay(g.players, g.seed, 1, g.history);
+    if (re.opened.join(',') != g.opened.join(',') || re.winner != g.winner) mSame = false;
+    final safe = g.mine.where((x) => !x).length;
+    if (g.score.fold(0, (a, b) => a + b) != safe - Mines.penalty * g.booms.length) mScore = false;
+  }
+  expect('buscaminas: partidas de la compu terminan ($mEnded de 6), se rearman igual y los puntos cierran', mEnded == 6 && mSame && mScore);
+  // la compu difícil casi nunca pisa minas que se podían deducir
+  var cWins = 0;
+  for (var k = 0; k < 10; k++) {
+    final g = Mines.create(1, 900 + k, level: 0);
+    final r = Random(k);
+    while (!g.over) {
+      g.apply(0, g.cpu(0, r, level: 2)!);
+    }
+    if (g.winner == 0) cWins++;
+  }
+  expect('buscaminas clásico fácil: la compu difícil gana $cWins de 10 (medición)', cWins >= 3);
+  final mc = Mines.create(1, 5, level: 0);
+  mc.apply(0, [40]);
+  final boom = [for (var i = 0; i < 81; i++) if (mc.mine[i]) i].first;
+  mc.apply(0, [boom]);
+  expect('buscaminas clásico: pisar una mina termina la partida', mc.over && mc.winner == -1);
+
+  // ---------- solitario ----------
+  final sk = Klondike(3);
+  expect('solitario: 28 cartas en la mesa, 24 en el mazo, 7 boca arriba',
+      sk.tab.fold<int>(0, (a, c) => a + c.length) == 28 && sk.stock.length == 24 && [for (var c = 0; c < 7; c++) sk.tab[c].length - sk.down[c]].every((x) => x == 1));
+  final all = {...sk.stock, for (final c in sk.tab) ...c};
+  expect('solitario: las 52 cartas, sin repetir', all.length == 52);
+  var sWon = 0, sSame = true, sValid = true;
+  for (var k = 0; k < 40; k++) {
+    final g = Klondike(1000 + k);
+    final r = Random(k);
+    for (var ply = 0; ply < 2000; ply++) {
+      final m = g.cpu(r, level: 2);
+      if (m == null) break;
+      if (!g.apply(m)) {
+        sValid = false;
+        break;
+      }
+    }
+    if (g.won) sWon++;
+    final re = Klondike.replay(g.seed, g.history);
+    if (re.progress != g.progress) sSame = false;
+    final cards = [...re.stock, ...re.discard, for (final c in re.tab) ...c, for (final f in re.found) ...f];
+    if (cards.toSet().length != 52) sValid = false;
+  }
+  expect('solitario: la compu juega bien las reglas y gana $sWon de 40 (medición)', sValid && sSame);
+  final sm = Klondike(7);
+  expect('solitario: no se puede poner nada salvo un rey en una columna vacía', () {
+    final t = Klondike(7);
+    t.tab[0].clear();
+    t.down[0] = 0;
+    return t.canTab(12, 0) && !t.canTab(11, 0);
+  }() && sm.valid([0]));
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

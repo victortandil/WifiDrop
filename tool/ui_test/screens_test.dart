@@ -32,6 +32,8 @@ import 'package:wifidrop/arcade_games.dart';
 import 'package:wifidrop/arcade_page.dart';
 import 'package:wifidrop/board4_page.dart';
 import 'package:wifidrop/chess_page.dart';
+import 'package:wifidrop/mines_page.dart';
+import 'package:wifidrop/solitaire_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
@@ -324,6 +326,18 @@ void main() {
       testWidgets('ajedrez $mode $k', (t) => shot(t, '${k}_28_chess${mode.isEmpty ? '_setup' : mode}', s, (nav) async {
             ChessPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
+    for (final mode in ['', '2', '4', 'c', 'x']) {
+      testWidgets('mines $mode $k', (t) => shot(t, '${k}_30_mines_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+            MinesPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
+    for (final mode in ['', '1', '4']) {
+      testWidgets('soli $mode $k', (t) => shot(t, '${k}_31_soli_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+            SolitairePage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const SolitairePage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
     for (final type in ['dam4', 'lin4']) {
