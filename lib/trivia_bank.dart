@@ -159,6 +159,10 @@ class TriviaBank {
     _math(out, Random(7));
     _roman(out, Random(11));
     _units(out, Random(13));
+    // sin preguntas repetidas (la primera gana: lo escrito a mano va antes que lo generado)
+    const generic = {'¿Cuál está bien escrita?', '¿Qué palabra lleva tilde?', '¿Qué palabra NO lleva tilde?'};
+    final texts = <String>{};
+    out.retainWhere((q) => generic.contains(q.q) || texts.add(q.q.toLowerCase()));
     // que ninguna categoría generada tape a las demás: tope por categoría
     final byCat = <String, List<TQ>>{};
     for (final q in out) {

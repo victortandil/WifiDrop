@@ -916,27 +916,37 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(q.o[o],
+          child: LayoutBuilder(builder: (context, box) {
+            final text = Text(q.o[o],
                 maxLines: pickers.isEmpty ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: dim ? .5 : 1),
                   fontWeight: FontWeight.w900,
-                  fontSize: 18,
+                  fontSize: pickers.isEmpty || box.maxHeight >= 64 ? 18 : 16,
                   decoration: hidden ? TextDecoration.lineThrough : null,
                   decorationThickness: 2,
-                )),
+                ));
             // quién eligió esta opción, con nombre completo y su color
-            if (pickers.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: [for (final p in pickers) Padding(padding: const EdgeInsets.only(right: 4), child: _nameTag(p, isRight))]),
-                ),
-              ),
-          ]),
+            final tags = SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [for (final p in pickers) Padding(padding: const EdgeInsets.only(right: 4), child: _nameTag(p, isRight))]),
+            );
+            if (pickers.isEmpty) return Align(alignment: Alignment.centerLeft, child: text);
+            if (box.maxHeight >= 64) {
+              return Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                text,
+                const SizedBox(height: 4),
+                tags,
+              ]);
+            }
+            // poco alto: nombre al lado de la respuesta
+            return Row(children: [
+              Flexible(child: text),
+              const SizedBox(width: 6),
+              ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * .55), child: tags),
+            ]);
+          }),
         ),
         if (isRight) PopIn(k: 'okb$_i', child: _badge('✓ CORRECTA', const Color(0xFF14532D))),
       ]),
