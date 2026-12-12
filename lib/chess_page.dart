@@ -776,19 +776,14 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
           for (var s = 0; s < g.players; s++) _playerChip(g, s),
         ]),
       ),
-      AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
+      Container(
         margin: const EdgeInsets.symmetric(horizontal: 14),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: myTurn ? const Color(0xFFF5DEB3) : Colors.white.withValues(alpha: .1),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 250),
-          style: DefaultTextStyle.of(context).style.merge(TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-          child: Text(status, textAlign: TextAlign.center),
-        ),
+        child: Text(status, textAlign: TextAlign.center, style: TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
       ),
       const SizedBox(height: 8),
       Expanded(
@@ -882,8 +877,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
     final turn = !g.over && g.turn == s;
     final dead = !g.alive[s];
     final label = _name(_seats.length > s ? _seats[s] : _cpu);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: turn ? Colors.white : Colors.white.withValues(alpha: .1),
@@ -894,15 +888,12 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(width: 20, height: 20, child: CustomPaint(painter: _PiecePainter(Chess.king, _col(s)))),
         const SizedBox(width: 6),
-        AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 250),
-          style: DefaultTextStyle.of(context).style.merge(TextStyle(
-            color: turn ? Colors.black : Colors.white,
-            fontWeight: FontWeight.w800,
-            decoration: dead ? TextDecoration.lineThrough : null,
-          )),
-          child: Text(label),
-        ),
+        Text(label,
+            style: TextStyle(
+              color: turn ? Colors.black : Colors.white,
+              fontWeight: FontWeight.w800,
+              decoration: dead ? TextDecoration.lineThrough : null,
+            )),
         if (dead) const Text(' ✖', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
         if (_clockSec > 0 && turn) ...[
           const SizedBox(width: 6),
