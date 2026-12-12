@@ -401,9 +401,9 @@ class _GameCardState extends State<GameCard> {
   Widget _bn(BuildContext context, Game g, String me) {
     final rival = g.other(me);
     final myTurn = !g.over && g.turn == me && !g.board.contains('?');
-    int sunk(String owner) {
+    int hits(String owner) {
       final base = g.seaBase(owner);
-      return g.board.sublist(base, base + 64).where((c) => c == 's').length;
+      return g.board.sublist(base, base + 64).where((c) => c == 's' || c == 'x').length;
     }
 
     final total = Game.fleetSizes.fold<int>(0, (a, b) => a + b);
@@ -417,8 +417,8 @@ class _GameCardState extends State<GameCard> {
         const SizedBox(width: 12),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Tu flota', style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text('Hundiste: ${sunk(rival)}/$total', style: TextStyle(color: kMuted, fontSize: 12)),
-          Text('Te hundieron: ${sunk(me)}/$total', style: TextStyle(color: kMuted, fontSize: 12)),
+          Text('Le pegaste: ${hits(rival)} de $total', style: TextStyle(color: kMuted, fontSize: 12)),
+          Text('Te pegaron: ${hits(me)} de $total', style: TextStyle(color: kMuted, fontSize: 12)),
           if (g.canShuffle(me))
             TextButton.icon(
               onPressed: () {

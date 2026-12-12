@@ -216,6 +216,16 @@ void main() {
           ];
           nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
         }));
+    testWidgets('damas $k', (t) => shot(t, '${k}_20_damas', s, (nav) async {
+          final me = appState.me.id;
+          final dam = Game(type: 'dam', a: me, b: 'pc1', aName: 'Yo', bName: 'Victor PC');
+          dam.play(me, 42 * 64 + 33);
+          dam.play('pc1', 21 * 64 + 28);
+          dam.play(me, 44 * 64 + 35);
+          dam.play('pc1', 17 * 64 + 26);
+          appState.chats['pc1'] = [ChatMessage('🎮 Damas', mine: true, game: dam.toJson())];
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+        }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));
