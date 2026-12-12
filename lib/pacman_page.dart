@@ -11,9 +11,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
+import 'joystick.dart';
+import 'live_room.dart';
 import 'main.dart';
 import 'pacman.dart';
-import 'state.dart';
 
 const _cyan = Color(0xFF22D3EE), _pink = Color(0xFFF472B6), _yellow = Color(0xFFFDE047);
 const ghostColors = {
@@ -23,15 +24,18 @@ const ghostColors = {
   'clyde': Color(0xFFFFB347),
 };
 
-/// Pac-Man solo (con récord) o de a dos en vivo: los dos juegan el mismo laberinto,
-/// gana el que hace más puntos. Comerse un fantasma acelera los fantasmas del otro.
+/// Color de cada jugador (1º amarillo, después verde, violeta y blanco).
+const pacColors = [_yellow, Color(0xFFA3E635), Color(0xFFC084FC), Color(0xFFF8FAFC)];
+
+/// Pac-Man solo (con récord) o de 2 a 4 en el mismo laberinto.
+/// El anfitrión hace andar el juego y manda cómo está; los demás mandan sus movimientos.
 class PacmanPage extends StatefulWidget {
   final String peerId, mid;
   final bool solo;
   const PacmanPage({super.key, required this.peerId, required this.mid, this.solo = false});
 
-  /// Pruebas: arranca jugando, sin red.
-  static bool demo = false;
+  /// Pruebas: arranca jugando, sin red ('' no, '1' solo, '3' tres jugadores).
+  static String demo = '';
 
   @override
   State<PacmanPage> createState() => _PacmanPageState();
@@ -39,33 +43,35 @@ class PacmanPage extends StatefulWidget {
 
 class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _audio = GameAudio.instance;
-  Pacman p = Pacman();
+  Pacman? _eng; // solo o anfitrión
+  LiveRoom? _room;
   late final Ticker _ticker;
   Duration _prev = Duration.zero;
   final _focus = FocusNode();
+  final _rnd = Random();
 
-  String _phase = 'wait'; // wait · play · done (yo terminé, falta el otro) · end
+  String _phase = 'wait'; // wait · play · end
   Timer? _net;
-  StreamSubscription? _sub;
-  double _lastPellet = 0;
+  double _time = 0, _lastPellet = 0, _sendAcc = 0;
   Offset _drag = Offset.zero;
 
-  // el otro
-  Map<String, dynamic>? _rival;
-  int _rivalScore = 0, _rivalLives = 3, _rivalGe = 0;
-  bool _rivalDone = false;
-  DateTime _heard = DateTime(2000), _doneAt = DateTime(2000);
+  // lo que manda el anfitrión (invitado)
+  Map<String, dynamic>? _snap;
+  int _snapN = -1;
+  final Map<String, Offset> _shown = {}; // posiciones suavizadas
+  final List<List<dynamic>> _pendingEv = [], _pendingPop = [];
 
-  // efectos
-  final List<(double, double, int, double)> _popups = []; // x, y, puntos, cuándo
+  final List<(double, double, int, double)> _popups = [];
   String _banner = '';
-  int _bannerN = 0, _confetti = 0;
-  bool _won = false;
-  int _best = 0;
-  bool _newBest = false;
+  int _bannerN = 0, _confetti = 0, _best = 0;
+  bool _newBest = false, _recorded = false;
 
-  ChatMessage? get _m => appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
   String get _me => appState.me.id;
+  bool get _host => _room == null || _room!.isHost;
+  Game? get _game {
+    final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
+    return m?.game == null ? null : Game.fromJson(m!.game!);
+  }
 
   @override
   void initState() {
@@ -76,39 +82,42 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       if (mounted) setState(() {});
     });
     _audio.startMusic();
-    if (PacmanPage.demo) {
-      _phase = 'play';
-      p = Pacman(seed: 2);
-      for (var i = 0; i < 60; i++) {
-        p.update(1 / 30);
+    if (PacmanPage.demo.isNotEmpty) {
+      final n = int.tryParse(PacmanPage.demo) ?? 1;
+      _eng = Pacman(seed: 2, ids: [_me, 'pc1', 'pc2', 'pc3'].take(n).toList(), maze: n == 1 ? 0 : 3);
+      for (var i = 0; i < 70; i++) {
+        _eng!.update(1 / 30);
       }
-      p.readyT = 0;
+      _eng!.readyT = 0;
+      if (n > 1) _eng!.players[1].powerT = 3;
+      _phase = 'play';
       return;
     }
-    final g = _m?.game == null ? null : Game.fromJson(_m!.game!);
     if (widget.solo) {
       _loadBest();
-      _start();
-    } else if (g != null && g.over) {
+      _startEngine([_me]);
+      return;
+    }
+    final g = _game;
+    if (g == null) return;
+    _room = LiveRoom.of(g, widget.mid, _me)..start();
+    _room!.stream.listen(_onLive);
+    if (g.over) {
       _phase = 'end';
-      _won = g.winner == _me;
     } else {
-      _sub = appState.tetrisLive.listen(_onLive);
-      _send('ready');
-      _net = Timer.periodic(const Duration(milliseconds: 900), (_) => _send(_phase == 'wait' ? 'ready' : 'play'));
+      _net = Timer.periodic(const Duration(milliseconds: 800), (_) {
+        if (_phase == 'wait') _room?.send({'ev': 'hello'});
+        if (_phase == 'wait' && _host && _room!.others.every((o) => _room!.silence(o) < 3)) _hostStart();
+      });
+      _room!.send({'ev': 'hello'});
     }
   }
 
   @override
   void dispose() {
-    if (!widget.solo && _phase == 'play') {
-      // irse es terminar con lo que hiciste
-      p.over = true;
-      _send('done');
-    }
     _ticker.dispose();
     _net?.cancel();
-    _sub?.cancel();
+    _room?.dispose();
     _focus.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _audio.stopMusic();
@@ -131,82 +140,103 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
     } catch (_) {}
   }
 
-  void _start() {
-    p = Pacman(seed: widget.solo ? null : widget.mid.hashCode);
+  void _startEngine(List<String> ids) {
+    _eng = Pacman(seed: _rnd.nextInt(1 << 30), ids: ids, maze: _rnd.nextInt(Pacman.mazeNames.length));
     _phase = 'play';
     _audio.play('start');
     _focus.requestFocus();
-    if (!widget.solo) {
-      _net?.cancel();
-      _net = Timer.periodic(const Duration(milliseconds: 220), (_) => _send(p.over ? 'done' : 'play'));
-    }
+  }
+
+  /// El anfitrión arranca con los que están (los que no contestan quedan afuera).
+  void _hostStart() {
+    if (_phase != 'wait' || _room == null) return;
+    final ids = [_me, ..._room!.others.where((o) => _room!.silence(o) < 3)];
+    if (ids.length < 2) return;
+    _startEngine(ids);
   }
 
   // ---------------- red ----------------
-  Future<void> _send(String ev) async {
-    if (widget.solo || PacmanPage.demo) return;
-    final peer = appState.peers[widget.peerId];
-    if (peer == null) return;
-    await client.sendTetris(peer, {
-      'mid': widget.mid,
-      'ev': ev,
-      'pac': p.snapshot(),
-      'sc': p.score,
-      'li': p.lives,
-      'ge': p.ghostsEaten,
-      'done': p.over,
-    });
-  }
-
   void _onLive((String, Map<String, dynamic>) e) {
-    final (peer, d) = e;
-    if (peer != widget.peerId || d['mid'] != widget.mid || !mounted) return;
-    _heard = DateTime.now();
-    if (d['pac'] is Map) _rival = Map<String, dynamic>.from(d['pac'] as Map);
-    _rivalScore = (d['sc'] as num?)?.toInt() ?? _rivalScore;
-    _rivalLives = (d['li'] as num?)?.toInt() ?? _rivalLives;
-    final ge = (d['ge'] as num?)?.toInt() ?? 0;
-    if (_phase == 'wait' && (d['ev'] == 'ready' || d['ev'] == 'play')) {
-      _send('ready');
-      _start();
+    final (src, d) = e;
+    if (!mounted) return;
+    if (_host) {
+      if (d['ev'] == 'in' && _eng != null && d['d'] is List) {
+        final v = d['d'] as List;
+        _eng!.steer(((v[0] as num).toInt(), (v[1] as num).toInt()), src);
+      }
+      return;
     }
-    if (_phase == 'play' && ge > _rivalGe) {
-      p.attack();
-      _say('⚡ ¡Te aceleraron los fantasmas!');
-      _audio.play('bad', volume: .8);
-      HapticFeedback.mediumImpact();
+    // invitado: estado del anfitrión
+    if (src != _room!.host || d['ev'] != 'st') return;
+    final n = (d['n'] as num?)?.toInt() ?? 0;
+    if (n <= _snapN) return; // llegó uno viejo
+    _snapN = n;
+    _snap = d;
+    if (_phase == 'wait') {
+      _phase = 'play';
+      _audio.play('start');
+      _focus.requestFocus();
     }
-    _rivalGe = max(_rivalGe, ge);
-    if (d['done'] == true && !_rivalDone) {
-      _rivalDone = true;
-      if (_phase == 'play') _say('${appState.chatName(widget.peerId)} terminó: $_rivalScore');
+    for (final ev in (d['E'] as List? ?? const [])) {
+      _sound('${(ev as List)[0]}', '${ev[1]}');
     }
-    _maybeDecide();
+    for (final pp in (d['pp'] as List? ?? const [])) {
+      final l = pp as List;
+      _popups.add(((l[0] as num).toDouble(), (l[1] as num).toDouble(), (l[2] as num).toInt(), _time));
+    }
+    if (d['over'] == true && _phase != 'end') _end();
   }
 
-  void _maybeDecide() {
-    if (_phase != 'done') return;
-    final silent = DateTime.now().difference(_heard).inSeconds > 12 && DateTime.now().difference(_doneAt).inSeconds > 12;
-    if (!_rivalDone && !silent) return;
-    _phase = 'end';
-    _net?.cancel();
-    final rival = widget.peerId;
-    final win = p.score > _rivalScore ? _me : (p.score < _rivalScore ? rival : 'empate');
-    _won = win == _me;
-    final m = _m;
-    if (m?.game != null) {
-      final g = Game.fromJson(m!.game!)..finishLive(win, {_me: p.score, rival: _rivalScore});
-      appState.updateGame(m, g.toJson());
-    }
-    _audio.play(_won ? 'win' : (win == 'empate' ? 'draw' : 'lose'));
-    if (_won) {
-      _confetti++;
-      HapticFeedback.heavyImpact();
-    }
-    Future.delayed(const Duration(milliseconds: 500), () => _send('done'));
+  void _broadcast() {
+    if (_room == null || _eng == null) return;
+    _room!.send({
+      'ev': 'st',
+      'n': ++_snapN,
+      ..._eng!.snapshot(),
+      'E': List.of(_pendingEv),
+      'pp': List.of(_pendingPop),
+    });
+    _pendingEv.clear();
+    _pendingPop.clear();
   }
 
   // ---------------- juego ----------------
+  void _sound(String ev, String id) {
+    final mine = id == _me || id.isEmpty;
+    switch (ev) {
+      case 'pellet':
+        if (mine && _time - _lastPellet > .11) {
+          _lastPellet = _time;
+          _audio.play('tap', volume: .14);
+        }
+      case 'power':
+        _audio.play('crown', volume: mine ? .7 : .35);
+        if (!mine) _say('⚠️ ¡${_room?.name(id) ?? ''} tiene la pastilla!');
+      case 'ghost':
+        if (mine) _audio.play('capture');
+      case 'fruit':
+        if (mine) _audio.play('good');
+      case 'die':
+        if (mine) {
+          _audio.play('sunk', volume: .8);
+          HapticFeedback.heavyImpact();
+        }
+      case 'eatplayer':
+        _audio.play('boom', volume: .7);
+        _say(mine ? '😋 ¡Te comiste a un rival! +500' : '😱 ¡${_room?.name(id) ?? ''} se comió a alguien!');
+      case 'bump':
+        if (mine) {
+          _audio.play('place', volume: .5);
+          HapticFeedback.lightImpact();
+        }
+      case 'level':
+        _audio.play('win', volume: .7);
+        _say('✨ NIVEL NUEVO · otro laberinto');
+      case 'out':
+        if (mine) _say('Te quedaste sin vidas');
+    }
+  }
+
   void _say(String s) {
     _banner = s;
     _bannerN++;
@@ -215,50 +245,42 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
   void _tick(Duration now) {
     final dt = ((now - _prev).inMicroseconds / 1e6).clamp(0.0, .05);
     _prev = now;
-    if (_phase == 'play' || PacmanPage.demo) {
-      final wasOver = p.over;
-      p.update(dt);
-      for (final e in p.events) {
-        switch (e) {
-          case 'pellet':
-            if (p.time - _lastPellet > .11) {
-              _lastPellet = p.time;
-              _audio.play('tap', volume: .14);
-            }
-          case 'power':
-            _audio.play('crown', volume: .7);
-            HapticFeedback.lightImpact();
-          case 'ghost':
-            _audio.play('capture');
-            HapticFeedback.mediumImpact();
-            _send('play'); // el ataque sale ya
-          case 'fruit':
-            _audio.play('good');
-          case 'die':
-            _audio.play('sunk', volume: .8);
-            HapticFeedback.heavyImpact();
-          case 'level':
-            _audio.play('win', volume: .7);
-            _say('✨ NIVEL ${p.level}');
+    _time += dt;
+    final e = _eng;
+    if (e != null && (_phase == 'play' || PacmanPage.demo.isNotEmpty)) {
+      final wasOver = e.over;
+      e.update(dt);
+      for (final (ev, id) in e.events) {
+        _sound(ev, id);
+        if (_room != null) _pendingEv.add([ev, id]);
+      }
+      for (final (x, y, pts) in e.popups) {
+        _popups.add((x, y, pts, _time));
+        if (_room != null) _pendingPop.add([x, y, pts]);
+      }
+      e.popups.clear();
+      if (_room != null) {
+        _sendAcc += dt;
+        if (_sendAcc >= .07 || (!wasOver && e.over)) {
+          _sendAcc = 0;
+          _broadcast();
         }
       }
-      for (final (x, y, pts) in p.popups) {
-        _popups.add((x, y, pts, p.time));
-      }
-      p.popups.clear();
-      _popups.removeWhere((e) => p.time - e.$4 > 1.1);
-      if (!wasOver && p.over && !PacmanPage.demo) _finishMine();
-    } else if (_phase == 'done') {
-      _maybeDecide();
+      if (!wasOver && e.over && PacmanPage.demo.isEmpty) _end();
     }
+    _popups.removeWhere((p) => _time - p.$4 > 1.1);
     if (mounted) setState(() {});
   }
 
-  Future<void> _finishMine() async {
+  /// Fin: récord (solo) o tabla de posiciones (de a varios).
+  Future<void> _end() async {
+    if (_phase == 'end') return;
+    _phase = 'end';
+    final ranking = _ranking();
     if (widget.solo) {
-      _phase = 'end';
-      if (p.score > _best) {
-        _best = p.score;
+      final sc = ranking.first.$2;
+      if (sc > _best) {
+        _best = sc;
         _newBest = true;
         try {
           final sp = await SharedPreferences.getInstance();
@@ -269,20 +291,44 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       if (_newBest) _confetti++;
       return;
     }
-    _phase = 'done';
-    _doneAt = DateTime.now();
-    _send('done');
-    _maybeDecide();
+    final top = ranking.first;
+    final tie = ranking.length > 1 && ranking[1].$2 == top.$2;
+    final won = !tie && top.$1 == _me;
+    _audio.play(won ? 'win' : (tie ? 'draw' : 'lose'));
+    if (won) _confetti++;
+    if (!_recorded) {
+      _recorded = true;
+      _room?.record(tie ? 'empate' : top.$1, {for (final (id, sc) in ranking) id: sc});
+    }
+  }
+
+  /// (id, puntos) de mayor a menor.
+  List<(String, int)> _ranking() {
+    final list = <(String, int)>[];
+    if (_eng != null) {
+      for (final p in _eng!.players) {
+        list.add((p.id, p.score));
+      }
+    } else if (_snap != null) {
+      for (final p in (_snap!['P'] as List)) {
+        list.add(('${(p as List)[0]}', (p[6] as num).toInt()));
+      }
+    }
+    list.sort((a, b) => b.$2.compareTo(a.$2));
+    return list;
   }
 
   void _steer((int, int) d) {
     if (_phase != 'play') return;
-    p.steer(d);
+    if (_eng != null) {
+      _eng!.steer(d, _me);
+    } else {
+      _room?.sendHost({'ev': 'in', 'd': [d.$1, d.$2]});
+    }
   }
 
   KeyEventResult _key(FocusNode n, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.handled;
-    final k = e.logicalKey;
     final d = {
       LogicalKeyboardKey.arrowUp: (0, -1),
       LogicalKeyboardKey.keyW: (0, -1),
@@ -292,7 +338,7 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       LogicalKeyboardKey.keyA: (-1, 0),
       LogicalKeyboardKey.arrowRight: (1, 0),
       LogicalKeyboardKey.keyD: (1, 0),
-    }[k];
+    }[e.logicalKey];
     if (d == null) return KeyEventResult.ignored;
     _steer(d);
     return KeyEventResult.handled;
@@ -303,24 +349,85 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       setState(() {
         _newBest = false;
         _popups.clear();
-        _start();
+        _startEngine([_me]);
       });
       return;
     }
-    final m = _m;
-    if (m?.game == null) return;
-    final r = Game.fromJson(m!.game!).rematch();
-    final nm = appState.addOutgoingGame(widget.peerId, r.toJson());
-    final peer = appState.peers[widget.peerId];
-    if (peer == null || !await client.sendGame(peer, nm.id, r.toJson())) appState.setMsgStatus(nm, MsgStatus.failed);
-    if (mounted) openGame(context, widget.peerId, nm.id, replace: true);
+    final g = _game;
+    if (g == null || _room == null) return;
+    final res = await createRoom('pac', _room!.others);
+    if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 
-  // ---------------- pantalla ----------------
+  // ---------------- vista ----------------
+  /// Lo que hay que dibujar ahora (del motor propio o del último estado recibido).
+  _View? _view(double dt) {
+    final e = _eng;
+    if (e != null) {
+      return _View(
+        maze: e.maze,
+        food: e.food,
+        fright: e.frightT,
+        ready: e.readyT,
+        fruit: e.fruit,
+        level: e.level,
+        pacs: [
+          for (final p in e.players)
+            _PacV(p.id, p.slot, p.a.pos.$1, p.a.pos.$2, p.a.dir, p.a.moving && e.readyT <= 0, p.deadT > 0 ? 1 - p.deadT / 1.5 : 0, p.powerT, p.shieldT > 0,
+                p.out, p.score, p.lives)
+        ],
+        ghosts: [
+          for (final g in e.ghosts)
+            _GhostV(g.name, g.state == 'house' ? g.x.toDouble() : g.pos.$1, g.state == 'house' ? g.y + sin(g.bob * 6) * .18 : g.pos.$2,
+                g.state == 'eaten' ? 2 : (g.scared ? 1 : 0), g.dir)
+        ],
+      );
+    }
+    final s = _snap;
+    if (s == null) return null;
+    final f = '${s['f']}';
+    // suavizado: se acerca a la posición recibida sin saltos
+    Offset smooth(String key, double x, double y) {
+      final target = Offset(x, y);
+      final cur = _shown[key];
+      if (cur == null || (cur - target).distance > 2.5) return _shown[key] = target;
+      final k = 1 - exp(-dt * 16);
+      return _shown[key] = Offset.lerp(cur, target, k)!;
+    }
+
+    var slot = 0;
+    return _View(
+      maze: Pacman.mazes[Pacman.mazeNames[((s['mi'] as num?)?.toInt() ?? 0) % Pacman.mazeNames.length]]!,
+      food: [for (final c in f.split('')) int.tryParse(c) ?? 0],
+      fright: (s['fr'] as num?)?.toDouble() ?? 0,
+      ready: (s['rd'] as num?)?.toDouble() ?? 0,
+      fruit: s['fu'] is List ? (((s['fu'] as List)[0] as num).toInt(), ((s['fu'] as List)[1] as num).toInt()) : null,
+      level: (s['lv'] as num?)?.toInt() ?? 1,
+      pacs: [
+        for (final p in (s['P'] as List))
+          () {
+            final l = p as List;
+            final o = smooth('p${l[0]}', (l[1] as num).toDouble(), (l[2] as num).toDouble());
+            return _PacV('${l[0]}', slot++, o.dx, o.dy, ((l[3] as num).toInt(), (l[4] as num).toInt()), l[5] == 1, (l[9] as num).toDouble(),
+                (l[8] as num).toDouble(), l[11] == 1, l[10] == 1, (l[6] as num).toInt(), (l[7] as num).toInt());
+          }()
+      ],
+      ghosts: [
+        for (final g in (s['G'] as List))
+          () {
+            final l = g as List;
+            final o = smooth('g${l[0]}', (l[1] as num).toDouble(), (l[2] as num).toDouble());
+            return _GhostV('${l[0]}', o.dx, o.dy, (l[3] as num).toInt(), ((l[4] as num).toInt(), (l[5] as num).toInt()));
+          }()
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rivalName = appState.chatName(widget.peerId);
-    final touch = !(Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    final touch = !(Platform.isWindows || Platform.isLinux || Platform.isMacOS) || PacmanPage.demo == '3';
+    final view = _view(1 / 60);
+    final mine = view?.pacs.where((p) => p.id == _me).firstOrNull;
     return Scaffold(
       backgroundColor: const Color(0xFF03040F),
       extendBodyBehindAppBar: true,
@@ -335,7 +442,6 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
         actions: [
           IconButton(
             iconSize: 28,
-            tooltip: _audio.music ? 'Apagar música' : 'Prender música',
             onPressed: () async {
               await _audio.setMusic(!_audio.music);
               setState(() {});
@@ -344,7 +450,6 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
           ),
           IconButton(
             iconSize: 28,
-            tooltip: _audio.sounds ? 'Apagar sonidos' : 'Prender sonidos',
             onPressed: () async {
               await _audio.setSounds(!_audio.sounds);
               setState(() {});
@@ -363,10 +468,10 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
           child: Stack(children: [
             SafeArea(
               child: LayoutBuilder(builder: (context, box) {
-                final controlsH = touch ? 150.0 : 30.0;
+                final controlsH = touch ? 190.0 : 30.0;
                 final portrait = box.maxWidth < box.maxHeight * .9;
                 final hudH = portrait ? 96.0 : 0.0;
-                final sideW = portrait ? 0.0 : min(150.0, box.maxWidth * .2);
+                final sideW = portrait ? 0.0 : min(160.0, box.maxWidth * .2);
                 final cell = max(8.0, min((box.maxWidth - sideW * 2 - 40) / Pacman.w, (box.maxHeight - controlsH - hudH - 30) / Pacman.h).floorToDouble());
                 final board = GestureDetector(
                   onPanStart: (_) => _drag = Offset.zero,
@@ -377,10 +482,10 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
                       _drag = Offset.zero;
                     }
                   },
-                  child: _boardPanel(cell),
+                  child: _boardPanel(view, cell),
                 );
                 final hud = [
-                  _glass(title: 'PUNTOS', child: _neon('${p.score}', 20, _yellow)),
+                  _glass(title: 'PUNTOS', child: _neon('${mine?.score ?? 0}', 20, pacColors[mine?.slot ?? 0])),
                   _glass(
                     title: 'VIDAS',
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -388,30 +493,32 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 2),
                           child: Opacity(
-                            opacity: k < p.lives ? 1 : .2,
-                            child: CustomPaint(size: const Size(18, 18), painter: _PacIcon()),
+                            opacity: k < (mine?.lives ?? 3) ? 1 : .2,
+                            child: CustomPaint(size: const Size(18, 18), painter: _PacIcon(pacColors[mine?.slot ?? 0])),
                           ),
                         ),
                     ]),
                   ),
-                  _glass(title: 'NIVEL', child: _neon('${p.level}', 20, _cyan)),
-                  if (widget.solo)
-                    _glass(title: 'RÉCORD', glow: _pink, child: _neon('${max(_best, p.score)}', 18, _pink))
+                  _glass(title: 'NIVEL', child: _neon('${view?.level ?? 1}', 20, _cyan)),
+                  if (widget.solo || (view?.pacs.length ?? 1) < 2)
+                    _glass(title: 'RÉCORD', glow: _pink, child: _neon('${max(_best, mine?.score ?? 0)}', 18, _pink))
                   else
                     _glass(
-                      title: rivalName.toUpperCase().split(' ').first,
+                      title: 'TABLA',
                       glow: _pink,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        SizedBox(
-                          width: portrait ? 46 : 95,
-                          height: (portrait ? 46 : 95) * Pacman.h / Pacman.w,
-                          child: CustomPaint(painter: _MazePainter.remote(_rival, p.time)),
-                        ),
-                        const SizedBox(width: 6),
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          _neon('$_rivalScore', 15, _pink),
-                          Text(_rivalDone ? 'terminó' : '♥ $_rivalLives', style: TextStyle(color: Colors.white.withValues(alpha: .7), fontSize: 11)),
-                        ]),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        for (final p in [...view!.pacs]..sort((a, b) => b.score.compareTo(a.score)))
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            CustomPaint(size: const Size(12, 12), painter: _PacIcon(pacColors[p.slot % 4])),
+                            const SizedBox(width: 4),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 74),
+                              child: Text(_room?.name(p.id) ?? (p.id == _me ? 'Vos' : 'Jugador'),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: p.out ? .4 : .9), fontSize: 11)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text('${p.score}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+                          ]),
                       ]),
                     ),
                 ];
@@ -442,7 +549,12 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
                             SizedBox(width: sideW, child: Center(child: hud.last)),
                           ]),
                   ),
-                  SizedBox(height: controlsH, child: touch ? _dpad() : _hints()),
+                  SizedBox(
+                    height: controlsH,
+                    child: touch
+                        ? Center(child: Joystick(size: 170, color: pacColors[mine?.slot ?? 0], onDir: _steer))
+                        : _hints(),
+                  ),
                 ]);
               }),
             ),
@@ -462,7 +574,7 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
                   ),
                 ),
               ),
-            if (_phase != 'play' && !PacmanPage.demo) _overlay(rivalName),
+            if (_phase != 'play' && PacmanPage.demo.isEmpty) _overlay(),
             Positioned.fill(child: Confetti(shot: _confetti)),
           ]),
         ),
@@ -470,9 +582,10 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
     );
   }
 
-  Widget _boardPanel(double cell) {
-    final danger = p.attackT > 0;
-    final glow = danger ? Color.lerp(_pink, const Color(0xFFEF4444), (sin(p.time * 10) + 1) / 2)! : _cyan;
+  Widget _boardPanel(_View? view, double cell) {
+    final mine = view?.pacs.where((p) => p.id == _me).firstOrNull;
+    final powered = (mine?.power ?? 0) > 0;
+    final glow = powered ? Color.lerp(Colors.white, _cyan, (sin(_time * 10) + 1) / 2)! : _cyan;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -499,27 +612,43 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
             child: SizedBox(
               width: cell * Pacman.w,
               height: cell * Pacman.h,
-              child: Stack(clipBehavior: Clip.none, children: [
-                Positioned.fill(child: CustomPaint(painter: _MazePainter.local(p))),
-                // puntos flotantes al comer fantasmas o frutas
-                for (final (x, y, pts, t0) in _popups)
-                  Positioned(
-                    left: (x + .5) * cell - 30,
-                    top: (y + .5) * cell - 10 - (p.time - t0) * cell * 1.2,
-                    width: 60,
-                    child: Opacity(
-                      opacity: (1 - (p.time - t0) / 1.1).clamp(0, 1),
-                      child: Text('$pts', textAlign: TextAlign.center, style: const TextStyle(color: _cyan, fontWeight: FontWeight.w900, fontSize: 14, shadows: [Shadow(color: _cyan, blurRadius: 8)])),
-                    ),
-                  ),
-                if (p.readyT > 0 && _phase == 'play')
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 11 * cell - 4,
-                    child: Center(child: Beat(child: _neon('¡LISTO!', cell * 1.1, _yellow))),
-                  ),
-              ]),
+              child: view == null
+                  ? null
+                  : Stack(clipBehavior: Clip.none, children: [
+                      Positioned.fill(child: CustomPaint(painter: _MazePainter(view, _time, _me))),
+                      // nombre arriba de cada rival
+                      if (view.pacs.length > 1)
+                        for (final p in view.pacs.where((p) => p.id != _me && !p.out))
+                          Positioned(
+                            left: (p.x + .5) * cell - 40,
+                            top: p.y * cell - cell * .95,
+                            width: 80,
+                            child: Text(_room?.name(p.id) ?? '',
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: pacColors[p.slot % 4], fontSize: max(9, cell * .45), fontWeight: FontWeight.w800, shadows: const [Shadow(blurRadius: 4)])),
+                          ),
+                      for (final (x, y, pts, t0) in _popups)
+                        Positioned(
+                          left: (x + .5) * cell - 30,
+                          top: (y + .5) * cell - 10 - (_time - t0) * cell * 1.2,
+                          width: 60,
+                          child: Opacity(
+                            opacity: (1 - (_time - t0) / 1.1).clamp(0, 1),
+                            child: Text('$pts',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: _cyan, fontWeight: FontWeight.w900, fontSize: 14, shadows: [Shadow(color: _cyan, blurRadius: 8)])),
+                          ),
+                        ),
+                      if (view.ready > 0 && _phase == 'play')
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 11 * cell - 4,
+                          child: Center(child: Beat(child: _neon('¡LISTO!', cell * 1.1, _yellow))),
+                        ),
+                    ]),
             ),
           ),
         ),
@@ -527,51 +656,68 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
     );
   }
 
-  Widget _overlay(String rivalName) {
+  Widget _overlay() {
     Widget content;
     if (_phase == 'wait') {
+      final others = _room?.others ?? const [];
       content = Column(mainAxisSize: MainAxisSize.min, children: [
         const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: _yellow, strokeWidth: 4)),
         const SizedBox(height: 16),
-        Text('Esperando a $rivalName', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+        Text(_host ? 'Esperando jugadores' : 'Esperando que arranque ${_room?.name(_room!.host) ?? ''}',
+            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        for (final o in others)
+          Text('${(_room!.silence(o) < 3) ? '✅' : '⏳'} ${_room!.name(o)}', style: const TextStyle(color: Colors.white, fontSize: 16)),
         const SizedBox(height: 6),
-        Text('Tiene que abrir la partida en el chat.', style: TextStyle(color: Colors.white.withValues(alpha: .7))),
-      ]);
-    } else if (_phase == 'done') {
-      content = Column(mainAxisSize: MainAxisSize.min, children: [
-        _neon('Hiciste ${p.score}', 28, _yellow),
-        const SizedBox(height: 10),
-        Text('$rivalName sigue jugando: va $_rivalScore', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 12),
-        const SizedBox(width: 36, height: 36, child: CircularProgressIndicator(color: _pink, strokeWidth: 3)),
+        Text('Cada uno tiene que abrir la partida en el chat.', style: TextStyle(color: Colors.white.withValues(alpha: .7))),
+        if (_host && others.any((o) => _room!.silence(o) < 3)) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _yellow, foregroundColor: const Color(0xFF231A00)),
+            onPressed: _hostStart,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Empezar con los que están'),
+          ),
+        ],
       ]);
     } else {
-      final solo = widget.solo;
+      final ranking = _ranking();
+      final solo = widget.solo || ranking.length < 2;
+      final top = ranking.isEmpty ? ('', 0) : ranking.first;
+      final tie = ranking.length > 1 && ranking[1].$2 == top.$2;
+      final won = solo ? _newBest : (!tie && top.$1 == _me);
       content = Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(solo ? (_newBest ? '🏆' : '👻') : (_won ? '🏆' : '👻'), style: const TextStyle(fontSize: 60)),
-        _neon(solo ? (_newBest ? '¡NUEVO RÉCORD!' : 'FIN DEL JUEGO') : (_won ? '¡GANASTE!' : (p.score == _rivalScore ? 'EMPATE' : 'PERDISTE')), 34, _yellow),
+        Text(won ? '🏆' : '👻', style: const TextStyle(fontSize: 60)),
+        _neon(solo ? (_newBest ? '¡NUEVO RÉCORD!' : 'FIN DEL JUEGO') : (won ? '¡GANASTE!' : (tie ? 'EMPATE' : 'GANÓ ${(_room?.name(top.$1) ?? '').toUpperCase()}')), 32, _yellow),
         const SizedBox(height: 12),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          _result(solo ? 'Puntos' : 'Vos', '${p.score}'),
-          const SizedBox(width: 26),
-          if (solo) _result('Récord', '$_best') else _result(rivalName, '$_rivalScore'),
-          const SizedBox(width: 26),
-          _result('Nivel', '${p.level}'),
-        ]),
+        if (solo)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            _result('Puntos', '${top.$2}'),
+            const SizedBox(width: 26),
+            _result('Récord', '$_best'),
+          ])
+        else
+          for (var i = 0; i < ranking.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text('${['🥇', '🥈', '🥉', '4º'][min(i, 3)]}  ${_room?.name(ranking[i].$1) ?? ''}  ${ranking[i].$2}',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: ranking[i].$1 == _me ? FontWeight.w900 : FontWeight.w600)),
+            ),
         const SizedBox(height: 16),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: _yellow, foregroundColor: const Color(0xFF231A00), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
-            onPressed: _again,
-            icon: const Icon(Icons.replay_rounded, size: 26),
-            label: Text(solo ? 'Otra vez' : 'Revancha', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-          ),
+          if (_host)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _yellow, foregroundColor: const Color(0xFF231A00), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
+              onPressed: _again,
+              icon: const Icon(Icons.replay_rounded, size: 26),
+              label: Text(solo ? 'Otra vez' : 'Revancha', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            ),
           const SizedBox(width: 12),
           FilledButton.tonalIcon(
             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
             onPressed: () => Navigator.pop(context),
-            icon: Icon(solo ? Icons.grid_view_rounded : Icons.chat_bubble_rounded),
-            label: Text(solo ? 'Salir' : 'Al chat'),
+            icon: Icon(widget.solo ? Icons.grid_view_rounded : Icons.chat_bubble_rounded),
+            label: Text(widget.solo ? 'Salir' : 'Al chat'),
           ),
         ]),
       ]);
@@ -591,30 +737,9 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
         _neon(v, 24, _cyan),
       ]);
 
-  Widget _dpad() {
-    Widget b(IconData icon, (int, int) d) => GestureDetector(
-          onTapDown: (_) => _steer(d),
-          child: _glass(pad: 10, child: Icon(icon, color: Colors.white, size: 36)),
-        );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        b(Icons.keyboard_arrow_up_rounded, (0, -1)),
-        const SizedBox(height: 6),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          b(Icons.keyboard_arrow_left_rounded, (-1, 0)),
-          const SizedBox(width: 70),
-          b(Icons.keyboard_arrow_right_rounded, (1, 0)),
-        ]),
-        const SizedBox(height: 6),
-        b(Icons.keyboard_arrow_down_rounded, (0, 1)),
-      ]),
-    );
-  }
-
   Widget _hints() => FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text('Flechas o W A S D para moverte · comé las pastillas grandes para cazar fantasmas',
+        child: Text('Flechas o W A S D para moverte · con la pastilla grande te podés comer fantasmas (y a los otros jugadores)',
             style: TextStyle(color: Colors.white.withValues(alpha: .6), fontWeight: FontWeight.w600)),
       );
 
@@ -653,80 +778,55 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       ));
 }
 
-/// Vista para dibujar: la partida propia o lo que manda el otro.
-class _MazePainter extends CustomPainter {
+class _PacV {
+  final String id;
+  final int slot;
+  final double x, y, dying, power;
+  final (int, int) dir;
+  final bool moving, shield, out;
+  final int score, lives;
+  _PacV(this.id, this.slot, this.x, this.y, this.dir, this.moving, this.dying, this.power, this.shield, this.out, this.score, this.lives);
+}
+
+class _GhostV {
+  final String name;
+  final double x, y;
+  final int st; // 0 normal, 1 asustado, 2 ojos
+  final (int, int) dir;
+  _GhostV(this.name, this.x, this.y, this.st, this.dir);
+}
+
+class _View {
+  final List<String> maze;
   final List<int> food;
-  final (double, double)? pac;
-  final (int, int) pacDir;
-  final bool pacMoving;
-  final double dying; // 0 vivo, 0..1 animación de muerte
-  final List<(double, double, String, int, (int, int), double)> ghosts; // x, y, nombre, 0 normal/1 asustado/2 ojos, dir, bob
-  final double time, fright;
+  final double fright, ready;
   final (int, int)? fruit;
-  final bool mini;
+  final int level;
+  final List<_PacV> pacs;
+  final List<_GhostV> ghosts;
+  _View({required this.maze, required this.food, required this.fright, required this.ready, this.fruit, required this.level, required this.pacs, required this.ghosts});
+}
 
-  _MazePainter._(this.food, this.pac, this.pacDir, this.pacMoving, this.dying, this.ghosts, this.time, this.fright, this.fruit, this.mini);
+class _MazePainter extends CustomPainter {
+  final _View v;
+  final double time;
+  final String me;
+  _MazePainter(this.v, this.time, this.me);
 
-  factory _MazePainter.local(Pacman p) => _MazePainter._(
-        p.food,
-        p.pac.pos,
-        p.pac.dir,
-        p.pac.moving && p.readyT <= 0,
-        p.dying ? 1 - p.deathT / 1.5 : 0,
-        [
-          for (final g in p.ghosts)
-            (
-              g.state == 'house' ? g.x.toDouble() : g.pos.$1,
-              g.state == 'house' ? g.y + sin(g.bob * 6) * .18 : g.pos.$2,
-              g.name,
-              g.state == 'eaten' ? 2 : (g.scared ? 1 : 0),
-              g.dir,
-              0.0,
-            )
-        ],
-        p.time,
-        p.frightT,
-        p.fruit,
-        false,
-      );
+  static final _wallCache = <String, Path>{};
 
-  factory _MazePainter.remote(Map<String, dynamic>? r, double time) {
-    final f = '${r?['f'] ?? ''}';
-    final food = f.length == Pacman.w * Pacman.h ? [for (final c in f.split('')) int.tryParse(c) ?? 0] : List.filled(Pacman.w * Pacman.h, 0);
-    final pp = r?['p'] as List?;
-    final gs = (r?['g'] as List?) ?? const [];
-    const names = ['blinky', 'pinky', 'inky', 'clyde'];
-    return _MazePainter._(
-      food,
-      pp == null ? null : ((pp[0] as num).toDouble(), (pp[1] as num).toDouble()),
-      (-1, 0),
-      true,
-      0,
-      [
-        for (var k = 0; k < gs.length && k < 4; k++)
-          (((gs[k] as List)[0] as num).toDouble(), ((gs[k] as List)[1] as num).toDouble(), names[k], ((gs[k] as List)[2] as num).toInt(), (0, 1), 0.0)
-      ],
-      time,
-      0,
-      null,
-      true,
-    );
-  }
-
-  static final _wallCache = <double, Path>{};
-
-  static Path _walls(double c) => _wallCache.putIfAbsent(c, () {
+  static Path _walls(List<String> maze, double c) => _wallCache.putIfAbsent('${maze.join()}@$c', () {
         final path = Path();
         bool open(int x, int y) {
           if (y < 0 || y >= Pacman.h || x < 0 || x >= Pacman.w) return false;
-          final ch = Pacman.maze[y][x];
+          final ch = maze[y][x];
           return ch != '#' && ch != '_';
         }
 
         final i = c * .32;
         for (var y = 0; y < Pacman.h; y++) {
           for (var x = 0; x < Pacman.w; x++) {
-            if (Pacman.maze[y][x] != '#') continue;
+            if (maze[y][x] != '#') continue;
             final l = x * c, r = (x + 1) * c, t = y * c, b = (y + 1) * c;
             final oL = open(x - 1, y), oR = open(x + 1, y), oT = open(x, y - 1), oB = open(x, y + 1);
             final ll = oL ? l + i : l, rr = oR ? r - i : r, tt = oT ? t + i : t, bb = oB ? b - i : b;
@@ -742,19 +842,15 @@ class _MazePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.width / Pacman.w;
-    if (mini) canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(4)), Paint()..color = Colors.black.withValues(alpha: .3));
-    // paredes de neón
-    final walls = _walls(c);
-    if (!mini) {
-      canvas.drawPath(
-          walls,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = c * .32
-            ..strokeCap = StrokeCap.round
-            ..color = const Color(0xFF2563EB).withValues(alpha: .5)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .35));
-    }
+    final walls = _walls(v.maze, c);
+    canvas.drawPath(
+        walls,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = c * .32
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF2563EB).withValues(alpha: .5)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .35));
     canvas.drawPath(
         walls,
         Paint()
@@ -762,109 +858,110 @@ class _MazePainter extends CustomPainter {
           ..strokeWidth = max(1, c * .1)
           ..strokeCap = StrokeCap.round
           ..color = const Color(0xFF60A5FA));
-    // puerta de la casa
     canvas.drawLine(Offset(Pacman.door.$1 * c, (Pacman.door.$2 + .5) * c), Offset((Pacman.door.$1 + 1) * c, (Pacman.door.$2 + .5) * c),
         Paint()
           ..color = _pink
           ..strokeWidth = max(1, c * .15));
-    // comida
     final pulse = (sin(time * 7) + 1) / 2;
-    for (var k = 0; k < food.length; k++) {
-      if (food[k] == 0) continue;
+    for (var k = 0; k < v.food.length; k++) {
+      if (v.food[k] == 0) continue;
       final o = Offset((k % Pacman.w + .5) * c, (k ~/ Pacman.w + .5) * c);
-      if (food[k] == 1) {
+      if (v.food[k] == 1) {
         canvas.drawCircle(o, max(.8, c * .1), Paint()..color = const Color(0xFFFFE4C4));
       } else {
         final r = c * (.24 + .08 * pulse);
-        if (!mini) {
-          canvas.drawCircle(o, r * 1.8, Paint()
-            ..color = const Color(0xFFFFE4C4).withValues(alpha: .35)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .3));
-        }
-        canvas.drawCircle(o, r, Paint()..color = const Color(0xFFFFF1D6));
+        canvas.drawCircle(
+            o,
+            r * 1.8,
+            Paint()
+              ..color = const Color(0xFFFFFFFF).withValues(alpha: .35)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .3));
+        canvas.drawCircle(o, r, Paint()..color = const Color(0xFFFFFFFF));
       }
     }
-    // frutita (cereza)
-    if (fruit != null) {
-      final o = Offset((fruit!.$1 + .5) * c, (fruit!.$2 + .55) * c);
+    if (v.fruit != null) {
+      final o = Offset((v.fruit!.$1 + .5) * c, (v.fruit!.$2 + .55) * c);
       final bob = sin(time * 5) * c * .06;
-      canvas.drawLine(o + Offset(-c * .15, bob), o + Offset(c * .1, -c * .4 + bob), Paint()
+      final stem = Paint()
         ..color = const Color(0xFF4ADE80)
-        ..strokeWidth = c * .08);
-      canvas.drawLine(o + Offset(c * .17, bob), o + Offset(c * .1, -c * .4 + bob), Paint()
-        ..color = const Color(0xFF4ADE80)
-        ..strokeWidth = c * .08);
+        ..strokeWidth = c * .08;
+      canvas.drawLine(o + Offset(-c * .15, bob), o + Offset(c * .1, -c * .4 + bob), stem);
+      canvas.drawLine(o + Offset(c * .17, bob), o + Offset(c * .1, -c * .4 + bob), stem);
       for (final dx in [-.17, .17]) {
         canvas.drawCircle(o + Offset(c * dx, c * .08 + bob), c * .2, Paint()..color = const Color(0xFFEF4444));
         canvas.drawCircle(o + Offset(c * dx - c * .06, c * .02 + bob), c * .06, Paint()..color = Colors.white70);
       }
     }
-    // fantasmas
-    for (final (gx, gy, name, st, dir, _) in ghosts) {
-      _ghost(canvas, Offset((gx + .5) * c, (gy + .5) * c), c, name, st, dir);
+    for (final g in v.ghosts) {
+      _ghost(canvas, Offset((g.x + .5) * c, (g.y + .5) * c), c, g);
     }
-    // pac
-    if (pac != null) _pac(canvas, Offset((pac!.$1 + .5) * c, (pac!.$2 + .5) * c), c);
+    for (final p in v.pacs) {
+      if (p.out) continue;
+      _pac(canvas, Offset((p.x + .5) * c, (p.y + .5) * c), c, p);
+    }
   }
 
-  void _pac(Canvas canvas, Offset o, double c) {
+  void _pac(Canvas canvas, Offset o, double c, _PacV p) {
+    if (p.shield && (time * 10).floor().isEven) return; // parpadea al reaparecer
     final r = c * .46;
-    final ang = switch (pacDir) { (1, 0) => 0.0, (0, 1) => pi / 2, (-1, 0) => pi, _ => -pi / 2 };
-    var mouth = pacMoving ? (sin(time * 16).abs() * .75 + .04) : .35;
-    if (dying > 0) mouth = min(pi, .2 + dying * pi * 1.15);
-    if (dying >= .98) return;
+    final color = pacColors[p.slot % 4];
+    final ang = switch (p.dir) { (1, 0) => 0.0, (0, 1) => pi / 2, (-1, 0) => pi, _ => -pi / 2 };
+    var mouth = p.moving ? (sin(time * 16).abs() * .75 + .04) : .35;
+    if (p.dying > 0) mouth = min(pi, .2 + p.dying * pi * 1.15);
+    if (p.dying >= .98) return;
     final rect = Rect.fromCircle(center: o, radius: r);
-    if (!mini) {
-      canvas.drawCircle(o, r * 1.3, Paint()
-        ..color = _yellow.withValues(alpha: .35)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .4));
+    if (p.power > 0) {
+      // con la pastilla: aura blanca que late
+      canvas.drawCircle(
+          o,
+          r * (1.5 + .25 * sin(time * 12)),
+          Paint()
+            ..color = Colors.white.withValues(alpha: p.power < 2 && (time * 6).floor().isEven ? .15 : .45)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .5));
     }
+    canvas.drawCircle(o, r * 1.3, Paint()
+      ..color = color.withValues(alpha: .35)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .4));
     canvas.drawArc(
         rect,
         ang + mouth,
         2 * pi - 2 * mouth,
         true,
         Paint()
-          ..shader = const RadialGradient(center: Alignment(-.3, -.4), colors: [Color(0xFFFFF7B0), _yellow, Color(0xFFEAB308)]).createShader(rect));
-    if (!mini && dying == 0) {
-      // ojito
+          ..shader = RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .7)!, color, Color.lerp(color, Colors.black, .2)!])
+              .createShader(rect));
+    if (p.dying == 0) {
       final eye = o + Offset.fromDirection(ang - pi / 2, r * .5) + Offset.fromDirection(ang, r * .1);
       canvas.drawCircle(eye, r * .11, Paint()..color = const Color(0xFF1F1300));
     }
   }
 
-  void _ghost(Canvas canvas, Offset o, double c, String name, int st, (int, int) dir) {
+  void _ghost(Canvas canvas, Offset o, double c, _GhostV g) {
     final r = c * .44;
-    final flashing = st == 1 && fright < 2 && (time * 6).floor().isEven;
-    final color = st == 1 ? (flashing ? Colors.white : const Color(0xFF3B4BFF)) : (ghostColors[name] ?? Colors.red);
-    if (st != 2) {
+    final flashing = g.st == 1 && v.fright < 2 && (time * 6).floor().isEven;
+    final color = g.st == 1 ? (flashing ? Colors.white : const Color(0xFF3B4BFF)) : (ghostColors[g.name] ?? Colors.red);
+    if (g.st != 2) {
       final body = Path()..moveTo(o.dx - r, o.dy + r);
       body.lineTo(o.dx - r, o.dy - r * .1);
       body.arcTo(Rect.fromCircle(center: o + Offset(0, -r * .1), radius: r), pi, pi, false);
       body.lineTo(o.dx + r, o.dy + r);
-      // falda ondulada que se mueve
-      const bumps = 3;
       final phase = (time * 8).floor().isEven ? 0.0 : .5;
-      for (var k = bumps * 2; k > 0; k--) {
-        final x = o.dx - r + (k - 1 + phase) * (2 * r / (bumps * 2));
+      for (var k = 6; k > 0; k--) {
+        final x = o.dx - r + (k - 1 + phase) * (2 * r / 6);
         final y = o.dy + r - (k.isEven ? r * .28 : 0);
         body.lineTo(x.clamp(o.dx - r, o.dx + r), y);
       }
       body.close();
-      if (!mini) {
-        canvas.drawPath(body, Paint()
-          ..color = color.withValues(alpha: .45)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .35));
-      }
+      canvas.drawPath(body, Paint()
+        ..color = color.withValues(alpha: .45)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .35));
       canvas.drawPath(
           body,
           Paint()
             ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .35)!, color])
                 .createShader(Rect.fromCircle(center: o, radius: r)));
     }
-    if (mini) return;
-    if (st == 1) {
-      // asustado: ojitos y boca en zigzag
+    if (g.st == 1) {
       final ec = flashing ? const Color(0xFFEF4444) : const Color(0xFFFFE4C4);
       canvas.drawCircle(o + Offset(-r * .32, -r * .2), r * .12, Paint()..color = ec);
       canvas.drawCircle(o + Offset(r * .32, -r * .2), r * .12, Paint()..color = ec);
@@ -878,11 +975,10 @@ class _MazePainter extends CustomPainter {
         ..color = ec);
       return;
     }
-    // ojos que miran para donde va
     for (final s in [-1, 1]) {
       final e = o + Offset(s * r * .36, -r * .2);
       canvas.drawOval(Rect.fromCenter(center: e, width: r * .5, height: r * .62), Paint()..color = Colors.white);
-      canvas.drawCircle(e + Offset(dir.$1 * r * .13, dir.$2 * r * .16), r * .14, Paint()..color = const Color(0xFF1E3A8A));
+      canvas.drawCircle(e + Offset(g.dir.$1 * r * .13, g.dir.$2 * r * .16), r * .14, Paint()..color = const Color(0xFF1E3A8A));
     }
   }
 
@@ -891,12 +987,13 @@ class _MazePainter extends CustomPainter {
 }
 
 class _PacIcon extends CustomPainter {
+  final Color color;
+  _PacIcon(this.color);
   @override
   void paint(Canvas canvas, Size size) {
-    final r = Rect.fromLTWH(0, 0, size.width, size.height);
-    canvas.drawArc(r, .6, 2 * pi - 1.2, true, Paint()..color = _yellow);
+    canvas.drawArc(Offset.zero & size, .6, 2 * pi - 1.2, true, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_PacIcon old) => false;
+  bool shouldRepaint(_PacIcon old) => old.color != color;
 }

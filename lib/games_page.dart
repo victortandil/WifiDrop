@@ -5,6 +5,7 @@ import 'game_card.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
+import 'live_room.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
@@ -15,9 +16,9 @@ class GamesPage extends StatelessWidget {
   const GamesPage({super.key});
 
   static const _info = [
-    ('pac', 'Comé todo y escapá de los fantasmas'),
-    ('tet', 'Las líneas que hacés le llegan al otro'),
-    ('tut', 'Letra al azar y categorías que cambian'),
+    ('pac', 'Hasta 4 en el mismo laberinto'),
+    ('tet', 'Hasta 4: tus líneas le caen a otro'),
+    ('tut', 'Hasta 8 · letra al azar, 49 categorías'),
     ('ttt', 'Tres en línea, rapidito'),
     ('c4', 'Las fichas caen: cuatro seguidas'),
     ('dam', 'Comer es obligatorio; la dama vuela'),
@@ -41,6 +42,9 @@ class GamesPage extends StatelessWidget {
     }
   }
 
+  /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
+  static int _maxOthers(String type) => switch (type) { 'tut' => 7, 'tet' || 'pac' => 3, _ => 1 };
+
   Future<void> _withSomeone(BuildContext context, String type) async {
     final peers = appState.peerList.where((p) => p.has(_cap(type))).toList();
     if (peers.isEmpty) {
@@ -50,27 +54,64 @@ class GamesPage extends StatelessWidget {
       ));
       return;
     }
-    final id = peers.length == 1
-        ? peers.first.id
-        : await showModalBottomSheet<String>(
-            context: context,
-            showDragHandle: true,
-            builder: (ctx) => SafeArea(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('¿Con quién?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                for (final p in peers)
-                  ListTile(
-                    leading: const Icon(Icons.devices_rounded, size: 30),
-                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    trailing: const Icon(Icons.play_arrow_rounded, size: 30),
-                    onTap: () => Navigator.pop(ctx, p.id),
+    final maxOthers = _maxOthers(type);
+    List<String>? ids;
+    if (peers.length == 1) {
+      ids = [peers.first.id];
+    } else {
+      final chosen = <String>{};
+      ids = await showModalBottomSheet<List<String>>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, set) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(maxOthers == 1 ? '¿Con quién?' : '¿Con quiénes? (hasta $maxOthers)',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              for (final p in peers)
+                maxOthers == 1
+                    ? ListTile(
+                        leading: const Icon(Icons.devices_rounded, size: 30),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        trailing: const Icon(Icons.play_arrow_rounded, size: 30),
+                        onTap: () => Navigator.pop(ctx, [p.id]),
+                      )
+                    : CheckboxListTile(
+                        value: chosen.contains(p.id),
+                        secondary: const Icon(Icons.devices_rounded, size: 30),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        onChanged: (v) => set(() {
+                          if (v == true && chosen.length < maxOthers) {
+                            chosen.add(p.id);
+                          } else {
+                            chosen.remove(p.id);
+                          }
+                        }),
+                      ),
+              if (maxOthers > 1)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+                    onPressed: chosen.isEmpty ? null : () => Navigator.pop(ctx, chosen.toList()),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                    label: Text(chosen.isEmpty ? 'Elegí al menos uno' : 'Jugar (${chosen.length + 1} jugadores)', style: const TextStyle(fontSize: 17)),
                   ),
-                const SizedBox(height: 8),
-              ]),
-            ),
-          );
-    if (id == null || !context.mounted) return;
-    await startGame(context, id, type: type);
+                ),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        ),
+      );
+    }
+    if (ids == null || ids.isEmpty || !context.mounted) return;
+    if (maxOthers == 1) {
+      await startGame(context, ids.first, type: type);
+      return;
+    }
+    final res = await createRoom(type, ids);
+    if (res != null && context.mounted) openGame(context, res.$2, res.$1);
   }
 
   @override

@@ -1073,12 +1073,12 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------- Juegos en el chat ----------
-  ChatMessage addOutgoingGame(String id, Map<String, dynamic> game) {
+  ChatMessage addOutgoingGame(String id, Map<String, dynamic> game, {String? mid}) {
     _remember(id);
     final g = Game.fromJson(game);
     if (g.ensureSecret()) game = g.toJson();
     final m = ChatMessage('🎮 ${Game.names[game['type']] ?? 'Juego'}',
-        mine: true, game: game);
+        mine: true, game: game, id: mid);
     _push(id, m);
     _saveChats();
     notifyListeners();

@@ -229,7 +229,7 @@ void main() {
   pm = Pacman(seed: 3)..readyT = 0;
   pm.steer((0, 1)); // abajo de la salida hay pared
   pm.update(.2);
-  expect('pac-man: las paredes frenan', !Pacman.isWall(pm.pac.x, pm.pac.y));
+  expect('pac-man: las paredes frenan', !pm.wall(pm.pac.x, pm.pac.y));
   pm = Pacman(seed: 4)..readyT = 0;
   pm.food[1 * Pacman.w + 1] = 2;
   pm.pac
@@ -269,10 +269,58 @@ void main() {
   for (var k = 0; k < 30; k++) {
     pm.update(1 / 30);
   }
-  expect('pac-man: sin puntitos pasa de nivel', pm.level == 2 && pm.pelletsLeft == 150);
-  pm = Pacman(seed: 7)..readyT = 0;
-  pm.attack();
-  expect('pac-man: el ataque acelera los fantasmas', pm.attackT > 0);
+  expect('pac-man: sin puntitos pasa de nivel y cambia el laberinto', pm.level == 2 && pm.pelletsLeft > 100 && pm.mazeIndex != 0);
+  // laberintos: todos alcanzables y sin callejones
+  var mazesOk = true;
+  for (final name in Pacman.mazeNames) {
+    final mz = Pacman.mazes[name]!;
+    bool walk(int x, int y) => y >= 0 && y < Pacman.h && !Pacman.wallIn(mz, x, y);
+    final seen = <int>{15 * Pacman.w + 9};
+    final st = [(9, 15)];
+    while (st.isNotEmpty) {
+      final (x, y) = st.removeLast();
+      for (final (dx, dy) in Pacman.dirs) {
+        final nx = (x + dx) % Pacman.w, ny = y + dy;
+        if (walk(nx, ny) && seen.add(ny * Pacman.w + nx)) st.add((nx, ny));
+      }
+    }
+    for (var y = 0; y < Pacman.h; y++) {
+      for (var x = 0; x < Pacman.w; x++) {
+        if ('.o'.contains(mz[y][x]) && !seen.contains(y * Pacman.w + x)) mazesOk = false;
+      }
+    }
+    for (final (sx, sy) in Pacman.spawns) {
+      if (!seen.contains(sy * Pacman.w + sx)) mazesOk = false;
+    }
+  }
+  expect('pac-man: ${Pacman.mazeNames.length} laberintos, todo alcanzable', mazesOk && Pacman.mazeNames.length >= 5);
+  // de a dos en el mismo laberinto
+  Pacman duo() {
+    final m = Pacman(seed: 9, ids: ['a', 'b'])..readyT = 0;
+    for (final g in m.ghosts) {
+      g
+        ..state = 'house'
+        ..wait = 999;
+    }
+    final a = m.byId('a')!, b = m.byId('b')!;
+    a.a = Actor(5, 3, (1, 0));
+    b.a = Actor(8, 3, (-1, 0));
+    a.shieldT = b.shieldT = 0;
+    return m;
+  }
+
+  var du = duo();
+  for (var k = 0; k < 12; k++) {
+    du.update(1 / 30);
+  }
+  expect('pac-man de a dos: al chocar rebotan', du.byId('a')!.a.dir == (-1, 0) && du.byId('b')!.a.dir == (1, 0) && du.byId('a')!.lives == 3);
+  du = duo();
+  du.byId('a')!.powerT = 4;
+  for (var k = 0; k < 12; k++) {
+    du.update(1 / 30);
+  }
+  expect('pac-man de a dos: con la pastilla te comés al otro', du.byId('b')!.lives == 2 && du.byId('a')!.score >= 500);
+  expect('pac-man de a dos: foto con los dos', (du.snapshot()['P'] as List).length == 2);
   pm = Pacman(seed: 8);
   var guard = 0;
   while (!pm.over && guard++ < 30 * 600) {
@@ -295,13 +343,22 @@ void main() {
   expect('tutti: 5 iguales · 10 distintas · 20 solo · 0 vacía ($pts)', pts.join(',') == '5,10,20,0,20');
   final an = Tutti.score(['Mono'], ['Mula'], 'M', annulTheirs: {0});
   expect('tutti: si anulan la del otro, la mía vale 20', an.first == 20);
-  var cpuOk = true;
+  var cpuOk = true, withWords = 0;
   for (final cat in Tutti.cats) {
     final a = Tutti.cpuAnswer(cat.id, 'M', Random(1), skill: 1);
     if (a.isNotEmpty && !Tutti.valid(a, 'M')) cpuOk = false;
-    if (Tutti.words(cat.id).length < 30) cpuOk = false;
+    if (Tutti.words(cat.id).length >= 25) withWords++;
   }
-  expect('tutti: la Compu contesta con la letra y tiene vocabulario', cpuOk);
+  expect('tutti: la Compu contesta con la letra', cpuOk);
+  expect('tutti: muchas categorías (${Tutti.cats.length}, $withWords con vocabulario)', Tutti.cats.length >= 45 && withWords >= 40);
+  final all = Tutti.scoreAll({
+    'a': ['Mono', 'Mesa', 'Mar'],
+    'b': ['mono', 'Mate', ''],
+    'c': ['Mula', 'Mesa', 'X'],
+  }, 'M', annulled: {'c': {0}});
+  expect('tutti de a 3: iguales 5, distintas 10, único 20, anulada 0 (${all['a']} ${all['b']} ${all['c']})',
+      all['a']!.join(',') == '5,5,20' && all['b']!.join(',') == '5,10,0' && all['c']!.join(',') == '0,5,0');
+  expect('tutti: una palabra con Ü/Ñ se reconoce', Tutti.known('ave', 'cigüeña') && Tutti.known('ave', 'Ñandú'));
 
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');

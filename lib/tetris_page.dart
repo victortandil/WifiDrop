@@ -13,6 +13,8 @@ import 'game_page.dart';
 import 'games.dart';
 import 'main.dart';
 import 'state.dart';
+import 'joystick.dart';
+import 'live_room.dart';
 import 'tetris.dart';
 
 /// Colores neón de cada pieza.
@@ -58,10 +60,12 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
   StreamSubscription? _sub;
 
   // el otro
-  String _rivalBoard = '';
-  int _rivalScore = 0, _rivalLines = 0, _received = 0;
-  DateTime _heard = DateTime(2000);
-  bool _rivalLeft = false;
+  LiveRoom? _room;
+  final Map<String, _Rival> _rivals = {};
+  final Map<String, int> _sentTo = {}; // basura mandada a cada uno (total)
+  final List<String> _deaths = []; // orden en que fueron perdiendo
+  bool _go = false, _dead = false;
+  final _rnd = Random();
 
   // controles
   int _dasDir = 0;
@@ -88,8 +92,11 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_tick)..start();
-    _sub = appState.tetrisLive.listen(_onLive);
     final g = _m?.game == null ? null : Game.fromJson(_m!.game!);
+    if (!widget.solo && !TetrisPage.demo && g != null) {
+      _room = LiveRoom.of(g, widget.mid, _me)..start();
+      _sub = _room!.stream.listen(_onLive);
+    }
     if (TetrisPage.demo) {
       _phase = 'play';
       t = Tetris(seed: 4);
@@ -102,18 +109,27 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       t.hold = 'I';
       t.score = 12840;
       t.lines = 23;
-      _rivalBoard = '${'.' * 140}....T.....${'...TTT....'}SS..JJJ..IZSS.OOJ..IZZ.OOOJ.LIGGGGGGG.GG';
-      _rivalScore = 9720;
-      _rivalLines = 17;
+      _rivals['pc1'] = _Rival()
+        ..board = '${'.' * 140}....T.....${'...TTT....'}SS..JJJ..IZSS.OOJ..IZZ.OOOJ.LIGGGGGGG.GG'
+        ..score = 9720
+        ..lines = 17;
+      _rivals['pc2'] = _Rival()
+        ..board = '${'.' * 160}..O.......IOO.....LLIJJ.ZZ..LIJ..ZZSSLIJJJGGGG.GGGG'
+        ..score = 5410
+        ..lines = 9;
     } else if (widget.solo) {
       _loadBest();
       _startCount();
     } else if (g != null && g.over) {
       _phase = 'end';
       _won = g.winner == _me;
-    } else {
+    } else if (_room != null) {
       _ping();
-      _net = Timer.periodic(const Duration(milliseconds: 900), (_) => _ping());
+      _net = Timer.periodic(const Duration(milliseconds: 900), (_) {
+        _ping();
+        // el anfitrión arranca cuando están todos
+        if (_phase == 'wait' && _room!.isHost && _room!.others.every((o) => _room!.silence(o) < 3)) _hostGo();
+      });
     }
     _audio.load().then((_) {
       if (mounted) setState(() {});
@@ -123,11 +139,12 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
-    if (!widget.solo && (_phase == 'play' || _phase == 'count')) {
-      // irse en medio de la partida es rendirse
-      _send('over');
-      scheduleMicrotask(() => _finish(lost: true, notify: false));
+    if (!widget.solo && (_phase == 'play' || _phase == 'count') && !_dead) {
+      // irse en medio de la partida es perder
+      _dead = true;
+      _send('play');
     }
+    _room?.dispose();
     _ticker.dispose();
     _net?.cancel();
     _countT?.cancel();
@@ -173,47 +190,69 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
   }
 
   Future<void> _send(String ev) async {
-    if (widget.solo || TetrisPage.demo) return;
-    final p = appState.peers[widget.peerId];
-    if (p == null) return;
-    await client.sendTetris(p, {
-      'mid': widget.mid,
+    if (widget.solo || TetrisPage.demo || _room == null) return;
+    await _room!.send({
       'ev': ev,
       'b': t.snapshot(),
       'sc': t.score,
       'ln': t.lines,
-      'gs': t.garbageSent,
+      'gt': _sentTo,
+      'dead': _dead,
+      if (_go && _room!.isHost) 'go': true,
     });
   }
 
+  /// El anfitrión da la largada (con los que estén).
+  void _hostGo() {
+    if (_phase != 'wait') return;
+    _go = true;
+    _send('play');
+    _startCount();
+  }
+
   void _onLive((String, Map<String, dynamic>) e) {
-    final (peer, d) = e;
-    if (peer != widget.peerId || d['mid'] != widget.mid || !mounted) return;
-    _heard = DateTime.now();
-    _rivalBoard = '${d['b'] ?? ''}';
-    _rivalScore = (d['sc'] as num?)?.toInt() ?? 0;
-    _rivalLines = (d['ln'] as num?)?.toInt() ?? 0;
-    final gs = (d['gs'] as num?)?.toInt() ?? 0;
-    final ev = '${d['ev']}';
-    if (_phase == 'wait' && (ev == 'ready' || ev == 'play')) {
-      _send('ready'); // que el otro también arranque
-      _startCount();
-    }
-    if (_phase == 'play' && gs > _received) {
-      final n = gs - _received;
+    final (src, d) = e;
+    if (!mounted) return;
+    final r = _rivals.putIfAbsent(src, () => _Rival());
+    r.board = '${d['b'] ?? r.board}';
+    r.score = (d['sc'] as num?)?.toInt() ?? r.score;
+    r.lines = (d['ln'] as num?)?.toInt() ?? r.lines;
+    if (_phase == 'wait' && d['go'] == true && src == _room!.host) _startCount();
+    // basura que me mandó
+    final gt = d['gt'];
+    final got = gt is Map ? ((gt[_me] as num?)?.toInt() ?? 0) : 0;
+    if (_phase == 'play' && got > r.recv) {
+      final n = got - r.recv;
       t.pendingGarbage += n;
       _shakeT = 0;
       _audio.play('bad', volume: .8);
       HapticFeedback.mediumImpact();
-      _showPopup('⚠️ +$n de basura');
+      _showPopup('⚠️ +$n de ${_room!.name(src)}');
     }
-    _received = max(_received, gs);
-    if (ev == 'over' && _phase == 'play') {
-      _rivalLeft = true;
-      _finish(lost: false);
+    r.recv = max(r.recv, got);
+    if (d['dead'] == true && !r.dead) {
+      r.dead = true;
+      _deaths.add(src);
+      if (_phase == 'play' || _phase == 'out') _showPopup('💥 ${_room!.name(src)} quedó afuera');
     }
+    _checkEnd();
     setState(() {});
   }
+
+  /// Rivales que siguen jugando (los que no dan señales hace rato cuentan como afuera).
+  List<String> get _aliveRivals => [
+        for (final e in _rivals.entries)
+          if (!e.value.dead && (_room == null || _room!.silence(e.key) < 10)) e.key
+      ];
+
+  void _checkEnd() {
+    if (_phase != 'play' && _phase != 'out') return;
+    final alive = [if (!_dead) _me, ..._aliveRivals];
+    if (alive.length > 1) return;
+    _finish(lost: alive.isEmpty ? _bestRival() > t.score : alive.first != _me);
+  }
+
+  int _bestRival() => _rivals.values.fold(0, (m, r) => max(m, r.score));
 
   void _startCount() {
     if (_phase != 'wait') return;
@@ -231,18 +270,34 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         setState(() => _phase = 'play');
         _focus.requestFocus();
         _net?.cancel();
-        if (!widget.solo) _net = Timer.periodic(const Duration(milliseconds: 250), (_) => _ping());
+        if (!widget.solo) {
+          _net = Timer.periodic(const Duration(milliseconds: 250), (_) {
+            _ping();
+            _checkEnd();
+          });
+        }
       }
     });
     setState(() {});
+  }
+
+  /// Quedé afuera: sigo mirando hasta que quede uno solo.
+  void _iLost() {
+    if (widget.solo) return _finish(lost: true);
+    _dead = true;
+    _deaths.add(_me);
+    _phase = 'out';
+    _audio.play('lose');
+    _send('play');
+    _checkEnd();
   }
 
   void _finish({required bool lost, bool notify = true}) {
     if (_phase == 'end') return;
     _phase = 'end';
     _won = !lost;
-    _net?.cancel();
     if (widget.solo) {
+      _net?.cancel();
       _saveBest().then((_) {
         if (!mounted) return;
         _audio.play(_newBest ? 'win' : 'lose');
@@ -250,16 +305,10 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       });
       return;
     }
-    if (notify) {
-      _send(lost ? 'over' : 'end');
-      Future.delayed(const Duration(milliseconds: 400), () => _send('end'));
-    }
-    final m = _m;
-    if (m?.game != null) {
-      final g = Game.fromJson(m!.game!);
-      g.finishTetris(lost ? _me : g.other(_me), {_me: t.score, g.other(_me): _rivalScore});
-      appState.updateGame(m, g.toJson());
-    }
+    // seguimos avisando un rato para que todos se enteren
+    Future.delayed(const Duration(seconds: 3), () => _net?.cancel());
+    final ranking = _ranking();
+    _room?.record(ranking.first.$1, {for (final (id, sc) in ranking) id: sc});
     if (notify && mounted) {
       _audio.play(lost ? 'lose' : 'win');
       if (!lost) {
@@ -267,6 +316,14 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         HapticFeedback.heavyImpact();
       }
     }
+  }
+
+  /// Posiciones: el último que quedó en pie primero, después por orden inverso de caída.
+  List<(String, int)> _ranking() {
+    final ids = [_me, ..._rivals.keys];
+    int score(String id) => id == _me ? t.score : (_rivals[id]?.score ?? 0);
+    final alive = ids.where((i) => !_deaths.contains(i)).toList()..sort((a, b) => score(b).compareTo(score(a)));
+    return [for (final i in [...alive, ..._deaths.reversed]) (i, score(i))];
   }
 
   // ---------------- juego ----------------
@@ -300,7 +357,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         dirty = true;
         _afterAction();
       }
-      if (_heard.year > 2000 && DateTime.now().difference(_heard).inSeconds > 8) dirty = true;
+
     }
     if (dirty && mounted) setState(() {});
   }
@@ -321,7 +378,16 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           2 => '¡Doble!',
           _ => t.combo >= 1 ? 'Combo ×${t.combo + 1}' : '',
         });
-        if (t.lastSent > 0) _send('play'); // la basura sale ya
+        if (t.lastSent > 0 && _room != null) {
+          // la basura va a un rival al azar de los que siguen
+          final alive = _aliveRivals;
+          if (alive.isNotEmpty) {
+            final to = alive[_rnd.nextInt(alive.length)];
+            _sentTo[to] = (_sentTo[to] ?? 0) + t.lastSent;
+            _showPopup('🎯 ${t.lastSent} para ${_room!.name(to)}');
+          }
+          _send('play');
+        }
       } else if (!hard) {
         _audio.play('place', volume: .45);
       }
@@ -330,7 +396,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         _showPopup('⚡ NIVEL ${t.level}');
       }
     }
-    if (t.over && _phase == 'play') _finish(lost: true);
+    if (t.over && _phase == 'play') _iLost();
   }
 
   void _showPopup(String s) {
@@ -432,20 +498,16 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       _startCount();
       return;
     }
-    final m = _m;
-    if (m?.game == null) return;
-    final r = Game.fromJson(m!.game!).rematch();
-    final nm = appState.addOutgoingGame(widget.peerId, r.toJson());
-    final p = appState.peers[widget.peerId];
-    if (p == null || !await client.sendGame(p, nm.id, r.toJson())) appState.setMsgStatus(nm, MsgStatus.failed);
-    if (mounted) openGame(context, widget.peerId, nm.id, replace: true);
+    if (_room == null) return;
+    final res = await createRoom('tet', _room!.others);
+    if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 
   // ---------------- pantalla ----------------
   @override
   Widget build(BuildContext context) {
-    final rivalName = appState.chatName(widget.peerId);
-    final touch = !(Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    final rivalName = _room == null ? appState.chatName(widget.peerId) : _room!.others.map(_room!.name).join(', ');
+    final touch = !(Platform.isWindows || Platform.isLinux || Platform.isMacOS) || TetrisPage.demo;
     final danger = _phase == 'play' && t.stackHeight >= 15;
     return Scaffold(
       backgroundColor: const Color(0xFF050816),
@@ -488,7 +550,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _SynthBackground(_clock)))),
           SafeArea(
             child: LayoutBuilder(builder: (context, box) {
-              final controlsH = touch ? 96.0 : 34.0;
+              final controlsH = touch ? 170.0 : 34.0;
               final sideW = min(110.0, box.maxWidth * .24);
               final shake = _shakeT < 1 ? sin(_shakeT * 40) * 7 * (1 - _shakeT) : 0.0;
               final bump = _bumpT < 1 ? sin(_bumpT * pi) * 5 : 0.0;
@@ -534,18 +596,22 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
                         if (widget.solo)
                           _glass(title: 'RÉCORD', glow: _neonB, child: SizedBox(width: 74, child: _neonNumber('${max(_best, t.score)}', 18)))
                         else
-                        _glass(
-                          title: rivalName.toUpperCase().split(' ').first,
-                          glow: _neonB,
-                          child: Row(children: [
-                            SizedBox(width: 34, height: 68, child: CustomPaint(painter: _BoardPainter(_rivalBoard, mini: true))),
-                            const SizedBox(width: 6),
-                            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              _neonNumber('$_rivalScore', 14),
-                              Text('$_rivalLines lín.', style: TextStyle(color: Colors.white.withValues(alpha: .7), fontSize: 11)),
-                            ]),
-                          ]),
-                        ),
+                          for (final id in _rivalIds())
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _glass(
+                                title: _shortName(id),
+                                glow: _rivals[id]!.dead ? Colors.white24 : _neonB,
+                                child: Row(children: [
+                                  SizedBox(width: 34, height: 68, child: Opacity(opacity: _rivals[id]!.dead ? .35 : 1, child: CustomPaint(painter: _BoardPainter(_rivals[id]!.board, mini: true)))),
+                                  const SizedBox(width: 6),
+                                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    _neonNumber('${_rivals[id]!.score}', 14),
+                                    Text(_rivals[id]!.dead ? 'afuera' : '${_rivals[id]!.lines} lín.', style: TextStyle(color: Colors.white.withValues(alpha: .7), fontSize: 11)),
+                                  ]),
+                                ]),
+                              ),
+                            ),
                       ]),
                     ),
                   ),
@@ -609,19 +675,25 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
                         if (widget.solo)
                           _glass(title: 'RÉCORD', glow: _neonB, child: _neonNumber('${max(_best, t.score)}', 18))
                         else
-                        _glass(
-                          title: rivalName.toUpperCase(),
-                          glow: _neonB,
-                          child: Column(children: [
-                            AspectRatio(
-                              aspectRatio: Tetris.w / Tetris.h,
-                              child: CustomPaint(painter: _BoardPainter(_rivalBoard, mini: true)),
-                            ),
-                            const SizedBox(height: 6),
-                            _neonNumber('$_rivalScore', 15),
-                            _stat('Líneas', '$_rivalLines'),
+                          Wrap(spacing: 6, runSpacing: 6, children: [
+                            for (final id in _rivalIds())
+                              SizedBox(
+                                width: _rivals.length > 1 ? (sideW - 6) / 2 : sideW,
+                                child: _glass(
+                                  title: _shortName(id),
+                                  glow: _rivals[id]!.dead ? Colors.white24 : _neonB,
+                                  pad: 6,
+                                  child: Column(children: [
+                                    AspectRatio(
+                                      aspectRatio: Tetris.w / Tetris.h,
+                                      child: Opacity(opacity: _rivals[id]!.dead ? .35 : 1, child: CustomPaint(painter: _BoardPainter(_rivals[id]!.board, mini: true))),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    _neonNumber('${_rivals[id]!.score}', 13),
+                                  ]),
+                                ),
+                              ),
                           ]),
-                        ),
                       ]),
                     ),
                   ]),
@@ -649,16 +721,16 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
                 ),
               ),
             ),
-          if (_phase != 'play') _overlay(rivalName),
-          if (_phase == 'play' && _heard.year > 2000 && DateTime.now().difference(_heard).inSeconds > 8)
+          if (_phase != 'play' && _phase != 'out') _overlay(rivalName),
+          if (_phase == 'out')
             Positioned(
               top: 100,
               left: 0,
               right: 0,
               child: Center(
                 child: _glass(
-                  glow: const Color(0xFFF59E0B),
-                  child: Text('📡 Sin señal de $rivalName…', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  glow: const Color(0xFFEF4444),
+                  child: Text('💥 Quedaste afuera · mirando a los que siguen', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                 ),
               ),
             ),
@@ -724,10 +796,23 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       content = Column(mainAxisSize: MainAxisSize.min, children: [
         const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: _neonA, strokeWidth: 4)),
         const SizedBox(height: 18),
-        Text('Esperando a $rivalName', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+        Text(_room?.isHost == false ? 'Esperando la largada' : 'Esperando jugadores',
+            textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
-        Text('Tiene que abrir la partida en el chat.\nArranca sola cuando estén los dos.',
+        for (final o in _room?.others ?? const <String>[])
+          Text('${_room!.silence(o) < 3 ? '✅' : '⏳'} ${_room!.name(o)}', style: const TextStyle(color: Colors.white, fontSize: 16)),
+        const SizedBox(height: 6),
+        Text('Cada uno tiene que abrir la partida en el chat.\nArranca sola cuando están todos.',
             textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: .7))),
+        if (_room?.isHost == true && _room!.others.any((o) => _room!.silence(o) < 3)) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _neonA, foregroundColor: const Color(0xFF041014)),
+            onPressed: _hostGo,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Empezar con los que están'),
+          ),
+        ],
       ]);
     } else if (_phase == 'count') {
       content = PopIn(k: _count, child: _neonText(_count > 0 ? '$_count' : '¡YA!', 96));
@@ -767,13 +852,10 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       content = Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_won ? '🏆' : '💥', style: const TextStyle(fontSize: 64)),
         _neonText(_won ? '¡GANASTE!' : 'PERDISTE', 40),
-        if (_won && _rivalLeft) Text('$rivalName llegó arriba', style: TextStyle(color: Colors.white.withValues(alpha: .7))),
-        const SizedBox(height: 14),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          _resultCol('Vos', '${pts[_me] ?? t.score}'),
-          const SizedBox(width: 28),
-          _resultCol(rivalName, '${pts[g?.other(_me)] ?? _rivalScore}'),
-        ]),
+        const SizedBox(height: 6),
+        for (final (i, (id, sc)) in _ranking().indexed)
+          Text('${['🥇', '🥈', '🥉', '4º', '5º'][min(i, 4)]}  ${id == _me ? 'Vos' : (_room?.name(id) ?? '')}  $sc',
+              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: id == _me ? FontWeight.w900 : FontWeight.w600)),
         const SizedBox(height: 18),
         Row(mainAxisSize: MainAxisSize.min, children: [
           FilledButton.icon(
@@ -812,33 +894,58 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         _neonNumber(pts, 26),
       ]);
 
+  /// Celular: pad a la izquierda (mover y bajar) y botones grandes a la derecha (girar, tirar, guardar).
   Widget _touchControls() {
-    Widget b(IconData icon, {VoidCallback? tap, void Function()? down, void Function()? up, Color? color, double size = 34}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: GestureDetector(
-            onTapDown: down == null ? null : (_) => down(),
-            onTapUp: up == null ? null : (_) => up(),
-            onTapCancel: up,
-            onTap: tap,
-            child: _glass(
-              pad: 12,
-              glow: color ?? _neonA,
-              child: Icon(icon, color: Colors.white, size: size),
-            ),
-          ),
+    Widget b(IconData icon, VoidCallback tap, {Color? color, double size = 34, double pad = 12}) => GestureDetector(
+          onTapDown: (_) => tap(),
+          child: _glass(pad: pad, glow: color ?? _neonA, child: Icon(icon, color: Colors.white, size: size)),
         );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        b(Icons.swap_vert_rounded, tap: _hold, color: _neonB, size: 30),
-        b(Icons.arrow_back_rounded, down: () => _startDas(-1), up: () => _dasDir = 0),
-        b(Icons.rotate_right_rounded, tap: () => _rot(1), color: _neonB, size: 38),
-        b(Icons.arrow_forward_rounded, down: () => _startDas(1), up: () => _dasDir = 0),
-        b(Icons.keyboard_arrow_down_rounded, down: () => _soft = true, up: () => _soft = false),
-        b(Icons.vertical_align_bottom_rounded, tap: _hard, color: const Color(0xFFF472B6), size: 36),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(children: [
+        Joystick(
+          size: 160,
+          color: _neonA,
+          onMove: (v) {
+            final dir = v.dx > .45 ? 1 : (v.dx < -.45 ? -1 : 0);
+            if (dir != _dasDir) {
+              if (dir == 0) {
+                _dasDir = 0;
+              } else {
+                _startDas(dir);
+              }
+            }
+            _soft = v.dy > .55 && v.dx.abs() < .6;
+          },
+        ),
+        const Spacer(),
+        Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          b(Icons.swap_vert_rounded, _hold, color: _neonB, size: 26, pad: 10),
+          const SizedBox(height: 10),
+          b(Icons.vertical_align_bottom_rounded, _hard, color: const Color(0xFFF472B6), size: 30, pad: 10),
+        ]),
+        const SizedBox(width: 12),
+        // girar: botón grande y redondo
+        GestureDetector(
+          onTapDown: (_) => _rot(1),
+          child: Container(
+            width: 104,
+            height: 104,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(center: Alignment(-.3, -.4), colors: [Color(0xFFF5D0FE), _neonB, Color(0xFF86198F)]),
+              boxShadow: [BoxShadow(color: _neonB.withValues(alpha: .6), blurRadius: 24)],
+              border: Border.all(color: Colors.white.withValues(alpha: .7), width: 2),
+            ),
+            child: const Icon(Icons.rotate_right_rounded, color: Colors.white, size: 54),
+          ),
+        ),
       ]),
     );
   }
+
+  List<String> _rivalIds() => _rivals.keys.take(3).toList();
+  String _shortName(String id) => (_room?.name(id) ?? (id == 'pc1' ? 'Victor' : 'Ana')).toUpperCase().split(' ').first;
 
   Widget _keyHints() => FittedBox(
         fit: BoxFit.scaleDown,
@@ -1112,4 +1219,10 @@ class _SynthBackground extends CustomPainter {
 
   @override
   bool shouldRepaint(_SynthBackground old) => false;
+}
+
+class _Rival {
+  String board = '';
+  int score = 0, lines = 0, recv = 0;
+  bool dead = false;
 }

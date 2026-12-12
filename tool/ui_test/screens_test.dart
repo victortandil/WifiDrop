@@ -47,7 +47,7 @@ void main() {
   setUpAll(() async {
     GameAudio.disabled = true;
     TetrisPage.demo = true;
-    PacmanPage.demo = true;
+    PacmanPage.demo = '1';
     TestWidgetsFlutterBinding.ensureInitialized();
     final tmp = Directory.systemTemp.createTempSync('wd_ui');
     PathProviderPlatform.instance = _FakePaths(tmp.path);
@@ -291,6 +291,11 @@ void main() {
           nav.push(MaterialPageRoute(builder: (_) => const GamesPage()));
         }));
     testWidgets('pacman $k', (t) => shot(t, '${k}_24_pacman', s, (nav) async {
+          PacmanPage.demo = '1';
+          nav.push(MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
+        }));
+    testWidgets('pacman de a tres $k', (t) => shot(t, '${k}_24b_pacman_grupo', s, (nav) async {
+          PacmanPage.demo = '3';
           nav.push(MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
         }));
     testWidgets('solo contra la compu $k', (t) => shot(t, '${k}_25_solo_damas', s, (nav) async {
