@@ -58,7 +58,7 @@ class ShipsGame extends Arcade {
     final rows = min(5, 3 + wave ~/ 2);
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < 8; c++) {
-        aliens.add(_Alien(2.2 + c * 1.6, 2.5 + r * 1.4, r == 0 ? 3 : (r < 3 ? 2 : 1))..x = W / 2..y = -2 - r);
+        aliens.add(_Alien(2.2 + c * 1.6, 2.5 + r * 1.4, r == 0 ? 3 : (r < 3 ? 2 : 1))..x = W / 2..y = -2.0 - r);
       }
     }
     _waveT = 2;
