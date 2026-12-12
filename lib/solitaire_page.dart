@@ -15,7 +15,6 @@ import 'solitaire.dart';
 
 const _cpu = 'cpu';
 const _ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const _suits = ['♠', '♥', '♦', '♣'];
 const _cols = [Color(0xFF38BDF8), Color(0xFFEF4444), Color(0xFFFACC15), Color(0xFFA78BFA)];
 
 /// Solitario: solo (clásico) o carrera de 2 a 4 con las mismas cartas para todos.
@@ -592,7 +591,7 @@ class _SolitairePageState extends State<SolitairePage> {
     final topY = gap, tabY = gap * 2 + ch + 6;
     final children = <Widget>[];
     // lugares vacíos
-    Widget slot(double l, double t, {String label = '', VoidCallback? onTap, IconData? icon}) => Positioned(
+    Widget slot(double l, double t, {int suit = -1, VoidCallback? onTap, IconData? icon}) => Positioned(
           left: l,
           top: t,
           width: cw,
@@ -602,14 +601,18 @@ class _SolitairePageState extends State<SolitairePage> {
             child: Container(
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(cw * .12), border: Border.all(color: Colors.white30, width: 2), color: Colors.black12),
               alignment: Alignment.center,
-              child: icon != null ? Icon(icon, color: Colors.white54, size: cw * .5) : Text(label, style: TextStyle(color: Colors.white38, fontSize: cw * .42, fontWeight: FontWeight.w900)),
+              child: icon != null
+                  ? Icon(icon, color: Colors.white54, size: cw * .5)
+                  : suit >= 0
+                      ? SizedBox(width: cw * .45, height: cw * .45, child: CustomPaint(painter: _SuitPainter(suit, Colors.white30)))
+                      : null,
             ),
           ),
         );
     children.add(slot(x(0), topY, icon: Icons.refresh_rounded, onTap: () => _play([0])));
     children.add(slot(x(1), topY));
     for (var f = 0; f < 4; f++) {
-      children.add(slot(x(3 + f), topY, label: _suits[f]));
+      children.add(slot(x(3 + f), topY, suit: f));
     }
     for (var c = 0; c < 7; c++) {
       children.add(slot(x(c), tabY));
@@ -689,7 +692,7 @@ class _Card extends StatelessWidget {
     }
     final red = Klondike.red(id);
     final color = red ? const Color(0xFFDC2626) : const Color(0xFF111827);
-    final rank = _ranks[Klondike.rank(id)], suit = _suits[Klondike.suit(id)];
+    final rank = _ranks[Klondike.rank(id)], suit = Klondike.suit(id);
     return Container(
       decoration: BoxDecoration(
         borderRadius: r,
@@ -702,10 +705,79 @@ class _Card extends StatelessWidget {
         Positioned(
           left: 0,
           top: 0,
-          child: Text('$rank$suit', style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .3, height: 1)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(rank, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .3, height: 1, letterSpacing: -1)),
+            SizedBox(width: w * .2, height: w * .2, child: CustomPaint(painter: _SuitPainter(suit, color))),
+          ]),
         ),
-        Align(alignment: const Alignment(0, .55), child: Text(suit, style: TextStyle(color: color, fontSize: w * .5, height: 1))),
+        Align(alignment: const Alignment(0, .6), child: SizedBox(width: w * .46, height: w * .46, child: CustomPaint(painter: _SuitPainter(suit, color)))),
       ]),
     );
   }
+}
+
+/// Palo dibujado (no depende de que la letra tenga ♠♥♦♣).
+class _SuitPainter extends CustomPainter {
+  final int suit;
+  final Color color;
+  _SuitPainter(this.suit, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width, size.height);
+    final p = Paint()..color = color;
+    switch (suit) {
+      case 1: // corazón
+        canvas.drawPath(
+            Path()
+              ..moveTo(.5, .92)
+              ..cubicTo(.2, .7, 0, .5, 0, .3)
+              ..cubicTo(0, .12, .14, 0, .28, 0)
+              ..cubicTo(.4, 0, .48, .08, .5, .18)
+              ..cubicTo(.52, .08, .6, 0, .72, 0)
+              ..cubicTo(.86, 0, 1, .12, 1, .3)
+              ..cubicTo(1, .5, .8, .7, .5, .92)
+              ..close(),
+            p);
+      case 2: // diamante
+        canvas.drawPath(
+            Path()
+              ..moveTo(.5, 0)
+              ..lineTo(.88, .5)
+              ..lineTo(.5, 1)
+              ..lineTo(.12, .5)
+              ..close(),
+            p);
+      case 3: // trébol
+        canvas.drawCircle(const Offset(.5, .27), .22, p);
+        canvas.drawCircle(const Offset(.26, .58), .22, p);
+        canvas.drawCircle(const Offset(.74, .58), .22, p);
+        canvas.drawPath(
+            Path()
+              ..moveTo(.45, .5)
+              ..lineTo(.36, 1)
+              ..lineTo(.64, 1)
+              ..lineTo(.55, .5)
+              ..close(),
+            p);
+      default: // pica
+        canvas.drawPath(
+            Path()
+              ..moveTo(.5, 0)
+              ..cubicTo(.8, .25, 1, .42, 1, .6)
+              ..cubicTo(1, .76, .88, .86, .74, .86)
+              ..cubicTo(.64, .86, .56, .8, .53, .74)
+              ..lineTo(.6, 1)
+              ..lineTo(.4, 1)
+              ..lineTo(.47, .74)
+              ..cubicTo(.44, .8, .36, .86, .26, .86)
+              ..cubicTo(.12, .86, 0, .76, 0, .6)
+              ..cubicTo(0, .42, .2, .25, .5, 0)
+              ..close(),
+            p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SuitPainter old) => old.suit != suit || old.color != color;
 }

@@ -670,7 +670,7 @@ class _MinesPainter extends CustomPainter {
       _mine(canvas, rect.center, cell * .28, Colors.black);
     } else if (g.adj[i] > 0) {
       final tp = TextPainter(
-        text: TextSpan(text: '${g.adj[i]}', style: TextStyle(color: _numCols[g.adj[i]], fontSize: cell * .62, fontWeight: FontWeight.w900)),
+        text: TextSpan(text: '${g.adj[i]}', style: TextStyle(fontFamily: 'Roboto', color: _numCols[g.adj[i]], fontSize: cell * .62, fontWeight: FontWeight.w900)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, rect.center - Offset(tp.width / 2, tp.height / 2));
