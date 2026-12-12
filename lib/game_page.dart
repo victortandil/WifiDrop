@@ -1,11 +1,15 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'game_ai.dart';
 import 'game_board.dart';
 import 'game_card.dart';
 import 'game_fx.dart';
 import 'games.dart';
 import 'main.dart';
+import 'pacman_page.dart';
 import 'state.dart';
 import 'tetris_page.dart';
 import 'widgets.dart';
@@ -15,7 +19,11 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
   final type = appState.chats[peerId]?.where((x) => x.id == mid).firstOrNull?.game?['type'];
   final route = PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (_, a, b) => type == 'tet' ? TetrisPage(peerId: peerId, mid: mid) : GamePage(peerId: peerId, mid: mid),
+    pageBuilder: (_, a, b) => switch (type) {
+      'tet' => TetrisPage(peerId: peerId, mid: mid),
+      'pac' => PacmanPage(peerId: peerId, mid: mid),
+      _ => GamePage(peerId: peerId, mid: mid),
+    },
     transitionsBuilder: (_, a, b, child) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
@@ -24,10 +32,28 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
   return replace ? Navigator.of(context).pushReplacement(route) : Navigator.of(context).push(route);
 }
 
+/// Juego por turnos contra la computadora.
+Future<void> openSolo(BuildContext context, String type) {
+  final me = appState.me.id;
+  final Game g;
+  if (type == 'ahg') {
+    g = Game(type: 'ahg', a: cpuId, b: me, aName: cpuName, bName: appState.me.name)
+      ..setWord(Game.randomWords[Random().nextInt(Game.randomWords.length)]);
+  } else {
+    g = Game(type: type, a: me, b: cpuId, aName: appState.me.name, bName: cpuName);
+    if (type == 'bn') g.sec = Game.randomFleet();
+  }
+  final m = ChatMessage('🎮 ${g.title}', mine: true, game: g.toJson());
+  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => GamePage(peerId: cpuId, mid: m.id, local: m)));
+}
+
 /// Pantalla del juego: fondo animado, jugadores, tablero grande, sonidos y música.
 class GamePage extends StatefulWidget {
   final String peerId, mid;
-  const GamePage({super.key, required this.peerId, required this.mid});
+
+  /// Partida contra la computadora (no se guarda en el chat).
+  final ChatMessage? local;
+  const GamePage({super.key, required this.peerId, required this.mid, this.local});
 
   @override
   State<GamePage> createState() => _GamePageState();
@@ -38,7 +64,12 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
   int _confetti = 0;
   final _audio = GameAudio.instance;
 
-  ChatMessage? get _m => appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
+  ChatMessage? _localM;
+  bool get _solo => widget.local != null;
+  List<List<int>>? _cpuFleet; // batalla naval solo: la flota de la compu
+  bool _thinking = false;
+
+  ChatMessage? get _m => _solo ? (_localM ??= widget.local) : appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
   String get _me => appState.me.id;
 
   @override
@@ -54,6 +85,58 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
     _audio.play('start', volume: .6);
     final g = _last == null ? null : Game.fromJson(_last!);
     if (g != null && g.over && g.winner == _me) _confetti = 1;
+    if (_solo) {
+      _cpuFleet = Game.randomFleet();
+      _cpuSoon();
+    }
+  }
+
+  // ---------------- la computadora ----------------
+  void _cpuSoon([int ms = 650]) {
+    if (_thinking) return;
+    _thinking = true;
+    Future.delayed(Duration(milliseconds: ms), () {
+      _thinking = false;
+      if (mounted) _cpuStep();
+    });
+  }
+
+  void _setLocal(Game g) {
+    _localM!.game = g.toJson();
+    _last = _localM!.game;
+    if (mounted) setState(() {});
+  }
+
+  /// Un paso de la computadora (contestar un disparo/letra, o jugar su turno).
+  void _cpuStep() {
+    final m = _m;
+    if (m?.game == null) return;
+    final before = Game.fromJson(m!.game!);
+    var g = Game.fromJson(m.game!);
+    if (g.over) return;
+    final mySec = g.sec;
+    var changed = false;
+    if (g.type == 'bn' && g.board.indexOf('?', g.seaBase(cpuId)) >= g.seaBase(cpuId) &&
+        g.board.indexOf('?', g.seaBase(cpuId)) < g.seaBase(cpuId) + 64) {
+      // contestar mi disparo con la flota de la compu
+      final t = Game.fromJson(g.toJson())..sec = _cpuFleet;
+      t.resolve(cpuId);
+      g = Game.fromJson(t.toJson())..sec = mySec;
+      changed = true;
+    } else if (g.type == 'ahg' && '${g.x['pend'] ?? ''}'.isNotEmpty) {
+      changed = g.resolve(cpuId);
+    } else if (g.type == 'ppt' && g.board[g.a == cpuId ? 0 : 1].isEmpty && g.board[g.a == cpuId ? 1 : 0].isNotEmpty) {
+      changed = g.play(cpuId, cpuMove(g)!);
+    } else if (g.type != 'ppt' && g.type != 'ahg' && g.turn == cpuId && !g.board.contains('?')) {
+      final mv = cpuMove(g);
+      if (mv != null) changed = g.play(cpuId, mv);
+      // su disparo lo contesta mi flota
+      if (changed && g.type == 'bn') g.resolve(_me);
+    }
+    if (!changed) return;
+    _fx(before, g);
+    _setLocal(g);
+    if (!g.over && (g.turn == cpuId || (g.type == 'bn' && g.board.contains('?')))) _cpuSoon(g.type == 'dam' ? 500 : 750);
   }
 
   @override
@@ -137,6 +220,11 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
   Future<void> _send(Game g) async {
     final m = _m;
     if (m == null) return;
+    if (_solo) {
+      _setLocal(g);
+      if (!g.over) _cpuSoon();
+      return;
+    }
     _last = g.toJson();
     appState.updateGame(m, g.toJson());
     final p = appState.peers[widget.peerId];
@@ -163,6 +251,25 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
   }
 
   Future<void> _rematch(Game g) async {
+    if (_solo) {
+      // otra partida contra la compu (la compu empieza si empezaste vos)
+      final Game r;
+      if (g.type == 'ahg') {
+        r = Game(type: 'ahg', a: cpuId, b: _me, aName: cpuName, bName: appState.me.name)
+          ..setWord(Game.randomWords[Random().nextInt(Game.randomWords.length)]);
+      } else {
+        r = g.rematch();
+        if (g.type == 'bn') {
+          r.sec = Game.randomFleet();
+          _cpuFleet = Game.randomFleet();
+        }
+      }
+      _audio.play('start', volume: .6);
+      _setLocal(r);
+      setState(() => _confetti = 0);
+      _cpuSoon(900);
+      return;
+    }
     final r = g.rematch();
     if (r.type == 'ahg' && r.a == _me) {
       final w = await askWord(context);
@@ -276,6 +383,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                             onMove: _move,
                             onShuffle: () {
                               g.sec = Game.randomFleet();
+                              if (_solo) return _setLocal(g);
                               appState.updateGame(m, g.toJson());
                               _audio.play('splash', volume: .6);
                             },
@@ -311,7 +419,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                         _bigButton(Icons.replay_rounded, 'Revancha', () => _rematch(g), primary: true),
                         const SizedBox(width: 12),
-                        _bigButton(Icons.chat_bubble_rounded, 'Al chat', () => Navigator.pop(context)),
+                        _bigButton(_solo ? Icons.grid_view_rounded : Icons.chat_bubble_rounded, _solo ? 'Salir' : 'Al chat', () => Navigator.pop(context)),
                       ]),
                       ),
                     ),

@@ -1,5 +1,9 @@
 // Prueba de los juegos: turnos, ganadores, empates y jugadas inválidas.
+import 'dart:math';
+
 import 'package:wifidrop/games.dart';
+import 'package:wifidrop/game_ai.dart';
+import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
 
 void main() {
@@ -180,6 +184,101 @@ void main() {
   expect('tetris: gira contra la pared corriéndose', tt.rotate() || tt.rotate());
   expect('tetris: guardar cambia la pieza una vez por turno', tt.holdPiece() && !tt.holdPiece());
   expect('tetris: foto de 200 casillas', tt.snapshot().length == 200);
+
+  // ---------- la computadora ----------
+  final rnd = Random(1);
+  var ai = Game(type: 'ttt', a: 'A', b: cpuId, aName: '', bName: '');
+  ai.play('A', 0);
+  ai.play(cpuId, 4);
+  ai.play('A', 1);
+  var tapa = 0;
+  for (var k = 0; k < 40; k++) {
+    if (cpuMove(ai, rnd: Random(k)) == 2) tapa++;
+  }
+  expect('compu ta-te-ti: casi siempre tapa la línea ($tapa/40)', tapa >= 25);
+  ai = Game(type: 'c4', a: cpuId, b: 'B', aName: '', bName: '');
+  for (final (pl, c) in [(cpuId, 0), ('B', 6), (cpuId, 0), ('B', 6), (cpuId, 0), ('B', 5)]) {
+    ai.play(pl, c);
+  }
+  expect('compu cuatro en línea: gana si puede', cpuMove(ai, rnd: rnd) == 0);
+  ai = Game(type: 'c4', a: 'A', b: cpuId, aName: '', bName: '');
+  for (final (pl, c) in [('A', 2), (cpuId, 6), ('A', 3), (cpuId, 6), ('A', 4)]) {
+    ai.play(pl, c);
+  }
+  final blk = cpuMove(ai, rnd: rnd);
+  expect('compu cuatro en línea: tapa (jugó $blk)', blk == 1 || blk == 5);
+  ai = Game(type: 'dam', a: 'A', b: cpuId, aName: '', bName: '');
+  ai.play('A', 42 * 64 + 33);
+  final dm = cpuMove(ai, rnd: rnd);
+  expect('compu damas: jugada válida', dm != null && ai.damMoves(cpuId).any((m) => m.$1 * 64 + m.$2 == dm));
+  ai = Game(type: 'bn', a: cpuId, b: 'B', aName: '', bName: '');
+  ai.board[64 + 27] = 'x';
+  final shot = cpuMove(ai, rnd: rnd)!;
+  expect('compu naval: remata al lado del tocado (tiró $shot)', [19, 26, 28, 35].contains(shot));
+
+  // ---------- pac-man ----------
+  var pm = Pacman(seed: 1)..readyT = 0;
+  final startScore = pm.score;
+  pm.steer((-1, 0));
+  for (var k = 0; k < 30; k++) {
+    pm.update(1 / 30);
+  }
+  expect('pac-man: come puntitos al moverse (${pm.score})', pm.score > startScore && !pm.over);
+  expect('pac-man: 150 puntitos y pastillas', Pacman(seed: 2).pelletsLeft == 150);
+  pm = Pacman(seed: 3)..readyT = 0;
+  pm.steer((0, 1)); // abajo de la salida hay pared
+  pm.update(.2);
+  expect('pac-man: las paredes frenan', !Pacman.isWall(pm.pac.x, pm.pac.y));
+  pm = Pacman(seed: 4)..readyT = 0;
+  pm.food[1 * Pacman.w + 1] = 2;
+  pm.pac
+    ..x = 2
+    ..y = 1
+    ..dir = (-1, 0)
+    ..prog = 0;
+  pm.ghosts[0]
+    ..x = 5
+    ..y = 1;
+  pm.wanted = (-1, 0);
+  for (var k = 0; k < 10; k++) {
+    pm.update(1 / 30);
+  }
+  expect('pac-man: la pastilla asusta a los fantasmas', pm.frightT > 0 && pm.ghosts[0].scared);
+  pm.ghosts[0]
+    ..x = pm.pac.x
+    ..y = pm.pac.y
+    ..prog = 0;
+  final before = pm.score;
+  pm.update(1 / 60);
+  expect('pac-man: comerse un fantasma da puntos', pm.score >= before + 200 && pm.ghostsEaten == 1);
+  pm = Pacman(seed: 5)..readyT = 0;
+  pm.ghosts[0]
+    ..x = pm.pac.x
+    ..y = pm.pac.y
+    ..prog = 0
+    ..state = 'out';
+  pm.update(1 / 60);
+  expect('pac-man: lo agarra un fantasma → pierde una vida', pm.lives == 2 && pm.dying);
+  pm = Pacman(seed: 6)..readyT = 0;
+  for (var i = 0; i < pm.food.length; i++) {
+    pm.food[i] = 0;
+  }
+  pm.food[15 * Pacman.w + 8] = 1;
+  pm.steer((-1, 0));
+  for (var k = 0; k < 30; k++) {
+    pm.update(1 / 30);
+  }
+  expect('pac-man: sin puntitos pasa de nivel', pm.level == 2 && pm.pelletsLeft == 150);
+  pm = Pacman(seed: 7)..readyT = 0;
+  pm.attack();
+  expect('pac-man: el ataque acelera los fantasmas', pm.attackT > 0);
+  pm = Pacman(seed: 8);
+  var guard = 0;
+  while (!pm.over && guard++ < 30 * 600) {
+    pm.update(1 / 30); // sin tocar nada: lo terminan agarrando
+  }
+  expect('pac-man: sin vidas termina (${guard ~/ 30} s)', pm.over && pm.lives == 0);
+  expect('pac-man: foto para el otro', (pm.snapshot()['f'] as String).length == Pacman.w * Pacman.h);
 
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');

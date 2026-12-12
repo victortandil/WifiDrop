@@ -9,8 +9,8 @@ import 'state.dart';
 import 'widgets.dart';
 
 /// Elegir juego y empezar una partida con [peerId].
-Future<void> startGame(BuildContext context, String peerId) async {
-  final type = await showDialog<String>(
+Future<void> startGame(BuildContext context, String peerId, {String? type}) async {
+  type ??= await showDialog<String>(
     context: context,
     builder: (ctx) => SimpleDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -25,6 +25,7 @@ Future<void> startGame(BuildContext context, String peerId) async {
           ('bn', 'Barcos escondidos en un mar de 8×8'),
           ('ahg', 'Vos elegís la palabra, el otro adivina'),
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
+          if (appState.peers[peerId]?.has('pacman') ?? false) ('pac', 'En vivo: gana el que hace más puntos'),
         ])
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

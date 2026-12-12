@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'game_fx.dart';
 import 'game_page.dart';
@@ -32,7 +33,10 @@ const _neonA = Color(0xFF22D3EE), _neonB = Color(0xFFE879F9);
 /// Hacer 2, 3 o 4 líneas le manda líneas de basura al otro. Pierde el que llega arriba.
 class TetrisPage extends StatefulWidget {
   final String peerId, mid;
-  const TetrisPage({super.key, required this.peerId, required this.mid});
+  const TetrisPage({super.key, required this.peerId, required this.mid, this.solo = false});
+
+  /// Jugar solo: sin rival, se guarda el mejor puntaje.
+  final bool solo;
 
   /// Pruebas: arranca jugando, sin red, con tableros de ejemplo.
   static bool demo = false;
@@ -101,6 +105,9 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       _rivalBoard = '${'.' * 140}....T.....${'...TTT....'}SS..JJJ..IZSS.OOJ..IZZ.OOOJ.LIGGGGGGG.GG';
       _rivalScore = 9720;
       _rivalLines = 17;
+    } else if (widget.solo) {
+      _loadBest();
+      _startCount();
     } else if (g != null && g.over) {
       _phase = 'end';
       _won = g.winner == _me;
@@ -116,7 +123,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
-    if (_phase == 'play' || _phase == 'count') {
+    if (!widget.solo && (_phase == 'play' || _phase == 'count')) {
       // irse en medio de la partida es rendirse
       _send('over');
       scheduleMicrotask(() => _finish(lost: true, notify: false));
@@ -144,7 +151,29 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
   // ---------------- red ----------------
   void _ping() => _send(_phase == 'wait' ? 'ready' : (_phase == 'end' ? 'end' : 'play'));
 
+  int _best = 0;
+  bool _newBest = false;
+
+  Future<void> _loadBest() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      _best = p.getInt('tetris_best') ?? 0;
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _saveBest() async {
+    if (t.score <= _best) return;
+    _best = t.score;
+    _newBest = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt('tetris_best', _best);
+    } catch (_) {}
+  }
+
   Future<void> _send(String ev) async {
+    if (widget.solo || TetrisPage.demo) return;
     final p = appState.peers[widget.peerId];
     if (p == null) return;
     await client.sendTetris(p, {
@@ -202,7 +231,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
         setState(() => _phase = 'play');
         _focus.requestFocus();
         _net?.cancel();
-        _net = Timer.periodic(const Duration(milliseconds: 250), (_) => _ping());
+        if (!widget.solo) _net = Timer.periodic(const Duration(milliseconds: 250), (_) => _ping());
       }
     });
     setState(() {});
@@ -213,6 +242,14 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
     _phase = 'end';
     _won = !lost;
     _net?.cancel();
+    if (widget.solo) {
+      _saveBest().then((_) {
+        if (!mounted) return;
+        _audio.play(_newBest ? 'win' : 'lose');
+        if (_newBest) setState(() => _confetti++);
+      });
+      return;
+    }
     if (notify) {
       _send(lost ? 'over' : 'end');
       Future.delayed(const Duration(milliseconds: 400), () => _send('end'));
@@ -384,6 +421,17 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
   }
 
   Future<void> _rematch() async {
+    if (widget.solo) {
+      setState(() {
+        t = Tetris();
+        _lastPieces = 0;
+        _lastLevel = 1;
+        _newBest = false;
+        _phase = 'wait';
+      });
+      _startCount();
+      return;
+    }
     final m = _m;
     if (m?.game == null) return;
     final r = Game.fromJson(m!.game!).rematch();
@@ -483,6 +531,9 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
                         const SizedBox(width: 8),
                         _glass(title: 'PRÓXIMA', child: _piecePreview(t.next[0], 64)),
                         const SizedBox(width: 8),
+                        if (widget.solo)
+                          _glass(title: 'RÉCORD', glow: _neonB, child: SizedBox(width: 74, child: _neonNumber('${max(_best, t.score)}', 18)))
+                        else
                         _glass(
                           title: rivalName.toUpperCase().split(' ').first,
                           glow: _neonB,
@@ -555,6 +606,9 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
                           ]),
                         ),
                         const SizedBox(height: 10),
+                        if (widget.solo)
+                          _glass(title: 'RÉCORD', glow: _neonB, child: _neonNumber('${max(_best, t.score)}', 18))
+                        else
                         _glass(
                           title: rivalName.toUpperCase(),
                           glow: _neonB,
@@ -680,6 +734,36 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
     } else {
       final g = _m?.game == null ? null : Game.fromJson(_m!.game!);
       final pts = (g?.x['pts'] as Map?) ?? const {};
+      if (widget.solo) {
+        content = Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(_newBest ? '🏆' : '💥', style: const TextStyle(fontSize: 64)),
+          _neonText(_newBest ? '¡NUEVO RÉCORD!' : 'FIN DEL JUEGO', 34),
+          const SizedBox(height: 12),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            _resultCol('Puntos', '${t.score}'),
+            const SizedBox(width: 28),
+            _resultCol('Récord', '$_best'),
+            const SizedBox(width: 28),
+            _resultCol('Líneas', '${t.lines}'),
+          ]),
+          const SizedBox(height: 18),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _neonA, foregroundColor: const Color(0xFF041014), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
+              onPressed: _rematch,
+              icon: const Icon(Icons.replay_rounded, size: 26),
+              label: const Text('Otra vez', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            ),
+            const SizedBox(width: 12),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.grid_view_rounded),
+              label: const Text('Salir'),
+            ),
+          ]),
+        ]);
+      } else {
       content = Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_won ? '🏆' : '💥', style: const TextStyle(fontSize: 64)),
         _neonText(_won ? '¡GANASTE!' : 'PERDISTE', 40),
@@ -711,6 +795,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           ),
         ]),
       ]);
+      }
     }
     return Positioned.fill(
       child: Container(

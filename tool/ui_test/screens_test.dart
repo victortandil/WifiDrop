@@ -22,6 +22,9 @@ import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_fx.dart';
 import 'package:wifidrop/game_page.dart';
 import 'package:wifidrop/tetris_page.dart';
+import 'package:wifidrop/pacman_page.dart';
+import 'package:wifidrop/games_page.dart';
+import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
 import 'package:wifidrop/cleaner_page.dart';
 import 'package:wifidrop/diagnostics_page.dart';
@@ -43,6 +46,7 @@ void main() {
   setUpAll(() async {
     GameAudio.disabled = true;
     TetrisPage.demo = true;
+    PacmanPage.demo = true;
     TestWidgetsFlutterBinding.ensureInitialized();
     final tmp = Directory.systemTemp.createTempSync('wd_ui');
     PathProviderPlatform.instance = _FakePaths(tmp.path);
@@ -281,6 +285,19 @@ void main() {
           final msg = ChatMessage('🎮 Tetris', mine: true, game: g.toJson());
           appState.chats['pc1'] = [msg];
           nav.push(MaterialPageRoute(builder: (_) => TetrisPage(peerId: 'pc1', mid: msg.id)));
+        }));
+    testWidgets('juegos lista $k', (t) => shot(t, '${k}_23_juegos_lista', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const GamesPage()));
+        }));
+    testWidgets('pacman $k', (t) => shot(t, '${k}_24_pacman', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
+        }));
+    testWidgets('solo contra la compu $k', (t) => shot(t, '${k}_25_solo_damas', s, (nav) async {
+          final g = Game(type: 'dam', a: appState.me.id, b: cpuId, aName: 'Yo', bName: cpuName);
+          g.play(appState.me.id, 42 * 64 + 33);
+          g.play(cpuId, 21 * 64 + 28);
+          final msg = ChatMessage('🎮 Damas', mine: true, game: g.toJson());
+          nav.push(MaterialPageRoute(builder: (_) => GamePage(peerId: cpuId, mid: msg.id, local: msg)));
         }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));

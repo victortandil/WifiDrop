@@ -16,9 +16,10 @@ const gameThemes = <String, List<Color>>{
   'bn': [Color(0xFF031E2B), Color(0xFF0E6488), Color(0xFF1E3A8A)],
   'ahg': [Color(0xFF052E1B), Color(0xFF166534), Color(0xFF0F766E)],
   'tet': [Color(0xFF050816), Color(0xFF312E81), Color(0xFF86198F)],
+  'pac': [Color(0xFF03040F), Color(0xFF1E3A8A), Color(0xFFCA8A04)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -35,7 +36,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (g.type == 'tet') return '⚡ En vivo · tocá para entrar';
+  if (g.type == 'tet' || g.type == 'pac') return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -43,7 +44,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (g.type == 'tet') return true;
+  if (g.type == 'tet' || g.type == 'pac') return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -126,6 +127,7 @@ class _GameBoardState extends State<GameBoard> {
       'bn' => _bn(),
       'ahg' => _ahg(),
       'tet' => _tet(),
+      'pac' => _pacPreview(),
       _ => _ppt(),
     };
   }
@@ -165,6 +167,33 @@ class _GameBoardState extends State<GameBoard> {
                       ),
               ),
           ]),
+        const SizedBox(height: 10),
+        Text(
+          g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : 'De a dos, en vivo',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ]),
+    );
+  }
+
+  Widget _pacPreview() {
+    final pts = (g.x['pts'] as Map?) ?? const {};
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: const Color(0xFF05061A).withValues(alpha: .7),
+        border: Border.all(color: const Color(0xFF60A5FA), width: 2),
+        boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withValues(alpha: .5), blurRadius: 22)],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Text('🟡', style: TextStyle(fontSize: 34)),
+          for (var k = 0; k < 4; k++)
+            Container(width: 8, height: 8, margin: const EdgeInsets.symmetric(horizontal: 7), decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFE4C4))),
+          const Text('👻', style: TextStyle(fontSize: 34)),
+        ]),
         const SizedBox(height: 10),
         Text(
           g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : 'De a dos, en vivo',

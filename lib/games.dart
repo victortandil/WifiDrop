@@ -52,7 +52,8 @@ class Game {
       case 'ahg':
         return []; // letras de la palabra a medida que se descubren
       case 'tet':
-        return []; // se juega en vivo (TetrisPage); acá queda sólo el resultado
+      case 'pac':
+        return []; // se juega en vivo; acá queda sólo el resultado
       default:
         return List.filled(2, '');
     }
@@ -66,6 +67,7 @@ class Game {
     'bn': 'Batalla naval',
     'ahg': 'Ahorcado',
     'tet': 'Tetris',
+    'pac': 'Pac-Man',
   };
   static const maxErrors = 6;
   static const fleetSizes = [4, 3, 3, 2, 2];
@@ -229,6 +231,14 @@ class Game {
   }
 
   String other(String id) => id == a ? b : a;
+
+  /// Juego en vivo terminado: [win] es el id del ganador o 'empate'.
+  void finishLive(String win, Map<String, int> scores) {
+    if (over) return;
+    winner = win;
+    x['pts'] = scores;
+    seq++;
+  }
 
   /// Tetris: terminó porque [loser] llegó arriba. Guarda los puntos de los dos.
   void finishTetris(String loser, Map<String, int> scores) {
