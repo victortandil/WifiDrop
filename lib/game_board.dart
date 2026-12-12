@@ -259,7 +259,7 @@ class _GameBoardState extends State<GameBoard> {
                               duration: Duration(milliseconds: 280 + r * 70),
                               curve: Curves.bounceOut,
                               builder: (_, dy, child) => Transform.translate(offset: Offset(0, dy), child: child),
-                              child: Pulse(
+                              child: Beat(
                                 on: g.line.contains(r * 7 + c),
                                 scale: 1.12,
                                 child: Container(
@@ -311,7 +311,7 @@ class _GameBoardState extends State<GameBoard> {
     } else if (g.board[theirs].isNotEmpty) {
       top = hand('✅');
     } else {
-      top = Pulse(scale: 1.1, child: hand('🤔'));
+      top = Beat(scale: 1.1, child: hand('🤔'));
     }
     final Widget bottom;
     if (g.over || g.board[mine].isNotEmpty) {
@@ -423,7 +423,7 @@ class _GameBoardState extends State<GameBoard> {
                               ),
                             ),
                           if (isTarget)
-                            Pulse(
+                            Beat(
                               scale: 1.3,
                               child: Container(
                                 width: 16,
@@ -445,7 +445,7 @@ class _GameBoardState extends State<GameBoard> {
       ),
       if (myTurn && mustEat) ...[
         const SizedBox(height: 10),
-        Pulse(
+        Beat(
           child: Text(lock >= 0 ? '⚡ ¡Seguí comiendo!' : '⚡ Tenés que comer',
               style: const TextStyle(color: _yellow, fontWeight: FontWeight.w800, fontSize: 16)),
         ),
@@ -606,7 +606,7 @@ class _GameBoardState extends State<GameBoard> {
           ),
         ]);
       case '?':
-        return Pulse(scale: 1.25, child: Icon(Icons.gps_fixed_rounded, size: cell * .8, color: _red));
+        return Beat(scale: 1.25, child: Icon(Icons.gps_fixed_rounded, size: cell * .8, color: _red));
       default:
         return null;
     }
@@ -668,7 +668,7 @@ class _GameBoardState extends State<GameBoard> {
               label: const Text('Elegir palabra', style: TextStyle(fontSize: 18)),
             )
           else
-            Pulse(child: Text('Esperando la palabra…', style: _chalk(18))),
+            Beat(child: Text('Esperando la palabra…', style: _chalk(18))),
         ]),
       );
     }
@@ -992,7 +992,7 @@ class PlayerBadge extends StatelessWidget {
     final active = gameActive(game, id);
     final won = game.winner == id;
     final name = me ? 'Vos' : game.nameOf(id);
-    return Pulse(
+    return Beat(
       on: active,
       scale: 1.05,
       child: AnimatedContainer(

@@ -172,7 +172,7 @@ class GameCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Pulse(
+          Beat(
             on: myTurn,
             scale: 1.05,
             child: Container(

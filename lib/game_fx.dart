@@ -283,18 +283,18 @@ class _ConfettiPainter extends CustomPainter {
 }
 
 /// Algo que late suave (para el turno activo, las casillas posibles, etc.).
-class Pulse extends StatefulWidget {
+class Beat extends StatefulWidget {
   final Widget child;
   final bool on;
   final double scale;
   final Duration period;
-  const Pulse({super.key, required this.child, this.on = true, this.scale = 1.08, this.period = const Duration(milliseconds: 900)});
+  const Beat({super.key, required this.child, this.on = true, this.scale = 1.08, this.period = const Duration(milliseconds: 900)});
 
   @override
-  State<Pulse> createState() => _PulseState();
+  State<Beat> createState() => _BeatState();
 }
 
-class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
+class _BeatState extends State<Beat> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: widget.period);
 
   @override
@@ -304,7 +304,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(Pulse old) {
+  void didUpdateWidget(Beat old) {
     super.didUpdateWidget(old);
     if (widget.on && !_c.isAnimating) _c.repeat(reverse: true);
     if (!widget.on && _c.isAnimating) {
