@@ -2480,4 +2480,141 @@ el escenógrafo|Quien diseña los decorados
 el boletero|Quien vende las entradas
 el acomodador|Quien guía al público hasta su butaca
 el bis|La repetición de un número pedida por el público
+## espacio
+@¿Qué es {k}?||2
+una galaxia|Un enorme conjunto de estrellas, gas y polvo
+una nebulosa|Una nube de gas y polvo en el espacio
+un cometa|Un cuerpo de hielo y polvo que forma una cola cerca del Sol
+un asteroide|Un cuerpo rocoso que orbita el Sol
+un meteoro|El brillo de una roca que arde en la atmósfera
+un meteorito|Una roca espacial que llega al suelo
+un planeta enano|Un cuerpo redondo que no limpió su órbita, como Plutón
+una estrella de neutrones|El núcleo ultradenso que queda tras una supernova
+un púlsar|Una estrella de neutrones que emite pulsos regulares
+un cuásar|El centro extremadamente brillante de una galaxia lejana
+un exoplaneta|Un planeta que orbita otra estrella
+un año luz|La distancia que recorre la luz en un año
+una unidad astronómica|La distancia media entre la Tierra y el Sol
+el cinturón de asteroides|Una zona con muchos asteroides entre Marte y Júpiter
+el cinturón de Kuiper|Una región de cuerpos helados más allá de Neptuno
+la nube de Oort|Una nube lejanísima de cometas que rodea al sistema solar
+un equinoccio|El momento en que el día y la noche duran casi lo mismo
+un solsticio|El día más largo o más corto del año
+el perihelio|El punto de la órbita más cercano al Sol
+el afelio|El punto de la órbita más lejano al Sol
+la órbita geoestacionaria|Una órbita donde un satélite gira al ritmo de la Tierra
+la Vía Láctea|La galaxia donde está el sistema solar
+una constelación|Un grupo de estrellas que forma una figura imaginaria
+la eclíptica|El camino aparente del Sol en el cielo durante el año
+@¿Cuántas lunas conocidas tiene aproximadamente {k}?||3
+la Tierra|1
+Marte|2
+Mercurio|0
+Venus|0
+Plutón|5
+@¿Cuál es el planeta {k}?|¿Qué característica tiene {v}?|2
+más grande|Júpiter
+más chico|Mercurio
+más caliente|Venus
+más frío en promedio|Urano
+con anillos más visibles|Saturno
+más denso|Tierra
+de color rojizo por el óxido de hierro|Marte
+que gira de costado|Urano
+con los vientos más fuertes|Neptuno
+más cercano a la Tierra en promedio|Mercurio
+## tecnologia
+@¿En qué año aproximadamente apareció {k}?||3
+la World Wide Web pública|1991
+el primer iPhone|2007
+Google|1998
+Facebook|2004
+YouTube|2005
+WhatsApp|2009
+Instagram|2010
+Wikipedia|2001
+el primer correo electrónico con @|1971
+el disco compacto (CD)|1982
+el primer mensaje de texto SMS|1992
+Android|2008
+Windows 95|1995
+la PlayStation original|1994
+el Game Boy|1989
+ChatGPT|2022
+la computadora personal IBM PC|1981
+el Macintosh|1984
+Twitter|2006
+TikTok (internacional)|2017
+Netflix como streaming|2007
+@¿Qué hace un {k}?||2
+procesador|Ejecuta las instrucciones de los programas
+disco rígido|Guarda datos de forma permanente
+módem|Convierte la señal para conectarse a internet
+router|Reparte la conexión entre dispositivos
+monitor|Muestra la imagen
+escáner|Digitaliza documentos e imágenes
+servidor|Ofrece servicios o datos a otras computadoras
+navegador|Permite ver páginas web
+antivirus|Detecta y elimina programas maliciosos
+firewall|Filtra conexiones de red
+compilador|Traduce código a lenguaje de máquina
+sistema operativo|Administra el hardware y los programas
+motor de búsqueda|Encuentra páginas en internet
+gestor de contraseñas|Guarda claves de forma segura
+## argentina
+@¿Quién fue o es {k}?||2
+René Favaloro|Cirujano que desarrolló el bypass coronario
+Bernardo Houssay|Primer Nobel de ciencias argentino, en Medicina
+Luis Federico Leloir|Premio Nobel de Química de 1970
+César Milstein|Nobel de Medicina por los anticuerpos monoclonales
+Adolfo Pérez Esquivel|Premio Nobel de la Paz en 1980
+Carlos Saavedra Lamas|Primer Nobel de la Paz latinoamericano, en 1936
+Cecilia Grierson|La primera médica argentina
+Alicia Moreau de Justo|Médica y luchadora por los derechos de la mujer
+Julieta Lanteri|Primera mujer que votó en Argentina, en 1911
+Juana Manso|Educadora y pionera del feminismo en el siglo XIX
+Francisco Pascasio Moreno|El Perito Moreno, explorador de la Patagonia
+Jorge Newbery|Pionero de la aviación argentina
+Luis Piedrabuena|Marino que defendió la soberanía en la Patagonia
+Guillermo Brown|Almirante y padre de la Armada argentina
+Juan Bautista Alberdi|Autor de las Bases para la Constitución
+Mariquita Sánchez de Thompson|Patriota en cuya casa se cantó el Himno
+Remedios de Escalada|Esposa de San Martín
+María Remedios del Valle|La "Madre de la Patria", soldado afroargentina
+Quino|Dibujante creador de Mafalda
+Astor Piazzolla|Revolucionó el tango con el nuevo tango
+Atahualpa Yupanqui|Gran referente del folklore argentino
+Mercedes Sosa|La voz más famosa del folklore argentino
+Jorge Luis Borges|Escritor de Ficciones y El Aleph
+Papa Francisco|Jorge Bergoglio, primer papa latinoamericano
+Lionel Messi|Capitán campeón del mundo en 2022
+Diego Maradona|Capitán campeón del mundo en 1986
+Manuel Belgrano|Creador de la bandera
+## curiosos
+@¿Cuál es el récord: {k}?||3
+el animal más grande que existió|La ballena azul
+el animal terrestre más rápido|El guepardo
+el ave más rápida en picada|El halcón peregrino
+el ave más grande|El avestruz
+el animal más venenoso del mar|La avispa de mar (medusa de caja)
+el árbol más alto del mundo|La secuoya roja de California
+el ser vivo más pesado|Un bosque clonal de álamos (Pando)
+el lugar más seco de la Tierra fuera de los polos|El desierto de Atacama
+el lugar habitado más frío|Oimiakón, en Siberia
+la montaña más alta desde el nivel del mar|El Everest
+la montaña más alta desde su base|El Mauna Kea
+el lago más profundo|El Baikal
+la cascada más alta|El Salto Ángel
+el país más chico|El Vaticano
+el país con más habitantes|La India
+el idioma con más hablantes nativos|El chino mandarín
+el libro más traducido|La Biblia
+el edificio más alto|El Burj Khalifa
+el océano más profundo|El Pacífico
+el punto más profundo del océano|La fosa de las Marianas
+la isla más grande|Groenlandia
+el río más caudaloso|El Amazonas
+la flor más grande|La Rafflesia arnoldii
+el pez más grande|El tiburón ballena
+el huevo más grande|El de avestruz
 ''';
