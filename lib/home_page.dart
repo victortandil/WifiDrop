@@ -30,6 +30,7 @@ import 'update_check.dart';
 import 'print_flow.dart';
 import 'walkie_page.dart';
 import 'phone_link.dart';
+import 'remote_desktop_page.dart';
 import 'remote_page.dart';
 import 'settings_page.dart';
 import 'state.dart';
@@ -766,14 +767,18 @@ class _HomePageState extends State<HomePage> {
               }
             : null,
         onRemote: !isAll &&
-                Platform.isAndroid &&
+                (Platform.isAndroid || Platform.isWindows) &&
                 peer!.has('remote') &&
                 peer.type == DeviceType.desktop &&
                 appState.isTrusted(peer.id) &&
                 !appState.identityChanged(peer)
             ? () {
                 Navigator.pop(ctx);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => RemotePage(peer: peer)));
+                // desde una PC: escritorio remoto con mouse y teclado reales; desde el celular: touchpad
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => Platform.isWindows ? RemoteDesktopPage(peer: peer) : RemotePage(peer: peer)));
               }
             : null,
         onRing: !isAll &&
@@ -1868,7 +1873,11 @@ class _SendSheet extends StatelessWidget {
               if (onSchedule != null) BigAction(icon: Icons.schedule_send_rounded, label: 'Programar', onTap: onSchedule!),
               if (onTalk != null) BigAction(icon: Icons.record_voice_over_rounded, label: 'Hablar', onTap: onTalk!),
               if (onPrint != null) BigAction(icon: Icons.print_rounded, label: 'Imprimir', onTap: onPrint!),
-              if (onRemote != null) BigAction(icon: Icons.mouse_rounded, label: 'Controlar', onTap: onRemote!),
+              if (onRemote != null)
+                BigAction(
+                    icon: Platform.isWindows ? Icons.desktop_windows_rounded : Icons.mouse_rounded,
+                    label: Platform.isWindows ? 'Escritorio' : 'Controlar',
+                    onTap: onRemote!),
               if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
             ],
           ),

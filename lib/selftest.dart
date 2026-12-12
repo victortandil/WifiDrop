@@ -12,6 +12,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
 import 'device_status.dart';
+import 'games.dart';
 import 'groups.dart';
 import 'update_check.dart';
 import 'main.dart';
@@ -379,6 +380,32 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     final msgs = appState.chatWith('g:grupo-prueba');
     if (!msgs.any((x) => x.text.contains('lista.txt'))) return 'no se avisó el archivo en el chat del grupo';
     return msgs.any((x) => x.isVoice && x.ms == 1500) ? null : 'la nota de voz no está en el chat del grupo';
+  });
+
+  await check('juegos: partida y jugadas por la red', () async {
+    final g = Game(type: 'ttt', a: 'prueba-celu', b: realMe.id, aName: 'Celular de prueba', bName: realMe.name);
+    if (!await client.sendGame(self, 'juego-1', g.toJson())) return 'no se envió la partida';
+    g.play('prueba-celu', 4);
+    await client.sendGame(self, 'juego-1', g.toJson());
+    g.board[0] = 'X'; // una jugada vieja repetida (seq menor) no debe pisar la buena
+    await client.sendGame(self, 'juego-1', (Game.fromJson(g.toJson())..seq = 0).toJson());
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final m = appState.chatWith('prueba-celu').where((x) => x.id == 'juego-1').firstOrNull;
+    if (m?.game == null) return 'no llegó la partida';
+    final got = Game.fromJson(m!.game!);
+    if (got.board[4] != 'X') return 'no llegó la jugada';
+    if (got.board[0].isNotEmpty) return 'una jugada vieja pisó a la nueva';
+    // piedra-papel-tijera: los dos eligen a la vez
+    final p1 = Game(type: 'ppt', a: 'prueba-celu', b: realMe.id, aName: 'A', bName: 'B');
+    await client.sendGame(self, 'ppt-1', p1.toJson());
+    final mine = Game.fromJson(p1.toJson())..play(realMe.id, 1); // yo: papel
+    final local = appState.chatWith('prueba-celu').where((x) => x.id == 'ppt-1').first;
+    appState.updateGame(local, mine.toJson());
+    p1.play('prueba-celu', 0); // el otro: piedra, al mismo tiempo
+    await client.sendGame(self, 'ppt-1', p1.toJson());
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final res = Game.fromJson(local.game!);
+    return res.winner == realMe.id ? null : 'piedra-papel-tijera: ganador ${res.winner} (${res.board})';
   });
 
   await check('estadísticas registradas', () async {

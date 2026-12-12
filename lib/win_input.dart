@@ -85,9 +85,11 @@ class WinInput {
     'enter': 0x0D, 'back': 0x08, 'tab': 0x09, 'esc': 0x1B, 'space': 0x20, 'del': 0x2E,
     'left': 0x25, 'up': 0x26, 'right': 0x27, 'down': 0x28, 'pgup': 0x21, 'pgdn': 0x22,
     'home': 0x24, 'end': 0x23, 'win': 0x5B, 'f5': 0x74, 'f11': 0x7A, 'alt': 0x12, 'ctrl': 0x11, 'shift': 0x10,
+    'ins': 0x2D, 'caps': 0x14, 'apps': 0x5D, 'prtsc': 0x2C,
+    'f1': 0x70, 'f2': 0x71, 'f3': 0x72, 'f4': 0x73, 'f6': 0x75, 'f7': 0x76, 'f8': 0x77, 'f9': 0x78, 'f10': 0x79, 'f12': 0x7B,
     'mute': 0xAD, 'voldown': 0xAE, 'volup': 0xAF, 'next': 0xB0, 'prev': 0xB1, 'play': 0xB3,
   };
-  static const _extended = {'left', 'up', 'right', 'down', 'pgup', 'pgdn', 'home', 'end', 'del', 'win'};
+  static const _extended = {'left', 'up', 'right', 'down', 'pgup', 'pgdn', 'home', 'end', 'del', 'win', 'ins', 'apps'};
 
   /// Tecla o combinación: "enter", "alt+tab", "ctrl+c", "shift+f5", "win+d".
   static void key(String combo) {

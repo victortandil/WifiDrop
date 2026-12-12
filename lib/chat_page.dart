@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'main.dart';
 import 'notifier.dart';
 import 'emoji_data.dart';
+import 'game_card.dart';
 import 'groups.dart';
 import 'pending.dart';
 import 'state.dart';
@@ -103,6 +104,12 @@ class _ChatPageState extends State<ChatPage> {
       id == 'all' ? appState.peerList : [if (appState.peers[id] != null) appState.peers[id]!];
 
   Future<void> _deliver(ChatMessage m) async {
+    if (m.game != null) {
+      final p = appState.peers[id];
+      final ok = p != null && await client.sendGame(p, m.id, m.game!);
+      appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
+      return;
+    }
     if (m.isVoice) return _deliverVoice(m);
     if (_isGroup) return _deliverGroup(m);
     appState.setMsgStatus(m, MsgStatus.sending);
@@ -418,6 +425,22 @@ class _ChatPageState extends State<ChatPage> {
 
   // ---------- UI ----------
   Widget _bubble(ChatMessage m) {
+    if (m.game != null) {
+      return Align(
+        alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: GestureDetector(
+          onLongPress: () => _messageMenu(m),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+              GameCard(m: m, peerId: id),
+              if (m.status == MsgStatus.failed)
+                Text('No se pudo mandar · mantené presionado para reintentar', style: TextStyle(color: kDanger, fontSize: 12)),
+            ]),
+          ),
+        ),
+      );
+    }
     final big = !m.isVoice && _onlyEmoji(m.text);
     final url = m.isVoice ? null : _urlRe.firstMatch(m.text)?.group(0);
     final fg = m.mine ? const Color(0xFF0B1220) : kText;
@@ -846,6 +869,13 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ]),
             actions: [
+              if (!_isGroup && id != 'all' && (appState.peers[id]?.has('games') ?? false))
+                IconButton(
+                  tooltip: 'Jugar',
+                  onPressed: () => startGame(context, id),
+                  icon: const Icon(Icons.sports_esports_rounded),
+                  iconSize: 28,
+                ),
               IconButton(
                 tooltip: _query == null ? 'Buscar' : 'Cerrar búsqueda',
                 onPressed: () => setState(() {

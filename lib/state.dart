@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'transfer.dart';
 import 'clip_history.dart';
+import 'games.dart';
 import 'groups.dart';
 import 'stats.dart';
 import 'version.dart';
@@ -211,6 +212,8 @@ class ChatMessage {
   /// Reacciones: quién → emoji ('me' = yo).
   final Map<String, String> reactions;
   bool pinned;
+  /// Juego (ta-te-ti, etc.): estado completo de la partida.
+  Map<String, dynamic>? game;
   ChatMessage(this.text,
       {required this.mine,
       DateTime? at,
@@ -221,7 +224,8 @@ class ChatMessage {
       String? id,
       this.replyTo,
       Map<String, String>? reactions,
-      this.pinned = false})
+      this.pinned = false,
+      this.game})
       : at = at ?? DateTime.now(),
         id = id ?? _newMsgId(),
         reactions = reactions ?? {};
@@ -244,6 +248,7 @@ class ChatMessage {
         if (replyTo != null) 'r': replyTo,
         if (reactions.isNotEmpty) 'x': reactions,
         if (pinned) 'p': true,
+        if (game != null) 'g': game,
       };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         '${j['t']}',
@@ -254,6 +259,7 @@ class ChatMessage {
         replyTo: j['r'] is Map ? Map<String, dynamic>.from(j['r'] as Map) : null,
         reactions: j['x'] is Map ? Map<String, String>.from(j['x'] as Map) : null,
         pinned: j['p'] == true,
+        game: j['g'] is Map ? Map<String, dynamic>.from(j['g'] as Map) : null,
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
         // un mensaje que quedó "enviando" al cerrar la app, se marca como fallido
@@ -1055,6 +1061,51 @@ class AppState extends ChangeNotifier {
     _saveChats();
     notifyListeners();
     return m;
+  }
+
+  // ---------- Juegos en el chat ----------
+  ChatMessage addOutgoingGame(String id, Map<String, dynamic> game) {
+    _remember(id);
+    final m = ChatMessage('🎮 ${game['type'] == 'ttt' ? 'Ta-te-ti' : (game['type'] == 'c4' ? 'Cuatro en línea' : 'Piedra, papel o tijera')}',
+        mine: true, game: game);
+    _push(id, m);
+    _saveChats();
+    notifyListeners();
+    return m;
+  }
+
+  void updateGame(ChatMessage m, Map<String, dynamic> game) {
+    m.game = game;
+    _saveChats();
+    notifyListeners();
+  }
+
+  /// Jugada (o partida nueva) que llega del otro equipo.
+  void receiveGame(Peer from, String mid, Map<String, dynamic> game) {
+    _remember(from.id);
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    final list = chats[from.id];
+    final existing = list?.where((x) => x.id == mid).firstOrNull;
+    if (existing != null) {
+      final seq = (game['seq'] as num?)?.toInt() ?? 0;
+      if (game['type'] == 'ppt' && existing.game != null) {
+        // los dos eligen a la vez: juntar las dos elecciones
+        final merged = Game.fromJson(existing.game!)..mergeFrom(Game.fromJson(game));
+        existing.game = merged.toJson();
+      } else {
+        if (seq <= ((existing.game?['seq'] as num?)?.toInt() ?? -1)) return; // jugada vieja repetida
+        existing.game = game;
+      }
+    } else {
+      _push(from.id, ChatMessage('🎮 ${game['type'] == 'ttt' ? 'Ta-te-ti' : (game['type'] == 'c4' ? 'Cuatro en línea' : 'Piedra, papel o tijera')}',
+          mine: false, id: mid, game: game));
+    }
+    if (openChat != from.id) {
+      chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;
+      _textIn.add(from);
+    }
+    _saveChats();
+    notifyListeners();
   }
 
   /// Reacción de otro equipo a un mensaje (vacío = la quitó).

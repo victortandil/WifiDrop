@@ -18,6 +18,8 @@ import 'package:wifidrop/sync_page.dart';
 import 'package:wifidrop/transfer.dart';
 import 'package:wifidrop/walkie_page.dart';
 import 'package:wifidrop/tools_page.dart';
+import 'package:wifidrop/games.dart';
+import 'package:wifidrop/remote_desktop_page.dart';
 import 'package:wifidrop/cleaner_page.dart';
 import 'package:wifidrop/diagnostics_page.dart';
 import 'package:wifidrop/slideshow.dart';
@@ -180,10 +182,45 @@ void main() {
           await t.pump(const Duration(milliseconds: 300));
         }));
     testWidgets('volver al tema $k', (t) async => appState.setColorTheme('oceano'));
+    testWidgets('juegos $k', (t) => shot(t, '${k}_18_juegos', s, (nav) async {
+          final ttt = Game(type: 'ttt', a: appState.me.id, b: 'pc1', aName: 'Yo', bName: 'Victor PC');
+          ttt.play(appState.me.id, 4);
+          ttt.play('pc1', 0);
+          final c4 = Game(type: 'c4', a: 'pc1', b: appState.me.id, aName: 'Victor PC', bName: 'Yo');
+          for (final (p, c) in [('pc1', 3), (appState.me.id, 3), ('pc1', 4)]) {
+            c4.play(p, c);
+          }
+          appState.chats['pc1'] = [
+            ChatMessage('🎮 Ta-te-ti', mine: true, game: ttt.toJson()),
+            ChatMessage('🎮 Cuatro en línea', mine: false, game: c4.toJson()),
+          ];
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+        }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));
   }
+
+  test('teclado del escritorio remoto', () {
+    String? k(LogicalKeyboardKey key, String? ch, {bool ctrl = false, bool alt = false, bool shift = false}) {
+      final m = RemoteDesktopPageTest.key(key, ch, ctrl: ctrl, alt: alt, shift: shift);
+      return m == null ? null : '${m['t']}:${m['k'] ?? m['s']}';
+    }
+    final checks = {
+      'ctrl+c': k(LogicalKeyboardKey.keyC, 'c', ctrl: true) == 'k:ctrl+c',
+      'letra': k(LogicalKeyboardKey.keyA, 'a') == 'txt:a',
+      'ñ': k(LogicalKeyboardKey.semicolon, 'ñ') == 'txt:ñ',
+      'AltGr+2 (@)': k(LogicalKeyboardKey.digit2, '@', ctrl: true, alt: true) == 'txt:@',
+      'enter': k(LogicalKeyboardKey.enter, '\r') == 'k:enter',
+      'flecha': k(LogicalKeyboardKey.arrowLeft, null) == 'k:left',
+      'shift solo': k(LogicalKeyboardKey.shiftLeft, null) == null,
+      'alt+f4': k(LogicalKeyboardKey.f4, null, alt: true) == 'k:alt+f4',
+      'espacio': k(LogicalKeyboardKey.space, ' ') == 'txt: ',
+    };
+    for (final e in checks.entries) {
+      if (!e.value) problems.add('[teclado] falla: ${e.key}');
+    }
+  });
 
   tearDownAll(() {
     final f = File('test/shots/problemas.txt')..createSync(recursive: true);

@@ -45,6 +45,8 @@ jobs:
         run: dart run tool/sync_check.dart
       - name: Prueba de limpieza
         run: dart run tool/cleaner_check.dart
+      - name: Prueba de los juegos
+        run: dart run tool/games_check.dart
       - name: Prueba del armado de eventos de mouse/teclado
         run: dart run tool/input_check.dart
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings

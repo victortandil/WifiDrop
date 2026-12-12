@@ -436,7 +436,9 @@ class TransferServer {
                 // El celular pide la próxima imagen de la pantalla (pide otra al recibirla)
                 if (capturing) break;
                 capturing = true;
-                WinScreen.frame(width: ((m['w'] as num?) ?? 1024).toInt().clamp(320, 1920), quality: 60)
+                WinScreen.frame(
+                        width: ((m['w'] as num?) ?? 1024).toInt().clamp(320, 1920),
+                        quality: ((m['q'] as num?) ?? 60).toInt().clamp(30, 90))
                     .then((jpg) {
                   if (jpg != null && ws.readyState == WebSocket.open) ws.add(jpg);
                 }).whenComplete(() {
@@ -773,6 +775,15 @@ class TransferServer {
           return await _json(req, 200, {'ok': true});
         }
         return await _json(req, 404, {'error': 'no encontrado'});
+      }
+
+      if (req.method == 'POST' && path == '/api/game') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (state.onlyPaired && (verifiedId == null || verifiedId != from.id)) return await _json(req, 403, {'error': 'pairing'});
+        if (body['game'] is! Map) return await _json(req, 400, {'error': 'game'});
+        state.receiveGame(from, '${body['mid']}', Map<String, dynamic>.from(body['game'] as Map));
+        return await _json(req, 200, {'ok': true});
       }
 
       if (req.method == 'POST' && path == '/api/react') {
@@ -1704,7 +1715,7 @@ class TransferClient {
       ws.pingInterval = const Duration(seconds: 5);
       return (ws, null);
     } catch (_) {
-      return (null, 'La PC no lo permite: en la PC abrí Configuración y activá "Permitir control desde el celular"');
+      return (null, 'La PC no lo permite: en esa PC abrí Configuración y activá "Permitir control a distancia"');
     }
   }
 
@@ -1751,6 +1762,10 @@ class TransferClient {
     }
     return null;
   }
+
+  /// Partida o jugada de un juego del chat.
+  Future<bool> sendGame(Peer p, String mid, Map<String, dynamic> game) =>
+      _postJson(p, '/api/game', {'mid': mid, 'game': game});
 
   /// Reacción a un mensaje (vacío = quitarla).
   Future<bool> sendReaction(Peer p, String mid, String emoji, {Map<String, dynamic>? group}) =>

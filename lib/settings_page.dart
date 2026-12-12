@@ -301,8 +301,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       secondary: const Icon(Icons.mouse_rounded, size: 30),
-                      title: const Text('Permitir control desde el celular'),
-                      subtitle: Text('Tus celulares emparejados pueden usarse como mouse, teclado y control de presentaciones',
+                      title: const Text('Permitir control a distancia'),
+                      subtitle: Text('Tus celulares y PCs emparejados pueden ver esta pantalla y manejar el mouse y el teclado',
                           style: TextStyle(color: kMuted)),
                       value: appState.allowRemote,
                       onChanged: appState.setAllowRemote,
