@@ -4433,4 +4433,100 @@ Roma no se hizo|en un día
 Ser como el perro del hortelano|que ni come ni deja comer
 Lo que natura no da|Salamanca no presta
 A otro perro|con ese hueso
+## espectaculos
+@¿Qué artista argentino es conocido como {k}?||2
+"la Diva de los teléfonos"|Susana Giménez
+"la Chiqui"|Mirtha Legrand
+"la Negra" del folklore|Mercedes Sosa
+"el Polaco" del tango|Roberto Goyeneche
+"el Flaco" del rock|Luis Alberto Spinetta
+"el Indio"|Carlos Alberto Solari
+"la Mona"|Carlos Jiménez
+"el Potro"|Rodrigo Bueno
+"la Sole"|Soledad Pastorutti
+"el Chaqueño"|Oscar Palavecino
+@¿Qué hacía o hace {k}?||2
+Les Luthiers|Humor musical con instrumentos inventados
+Tato Bores|Monólogos de humor político en TV
+Pepe Biondi|Humor de slapstick en TV
+Alberto Olmedo|Comedia en cine y televisión
+Niní Marshall|Humor con personajes como Catita
+Luis Sandrini|Comedia en el cine de la época de oro
+Tita Merello|Actuar y cantar tangos
+Libertad Lamarque|Cantar y actuar en cine, "la novia de América"
+Marcelo Tinelli|Conducir programas de entretenimiento
+Guillermo Francella|Actuar en comedia y drama
+Julio Bocca|Bailar ballet clásico
+Paloma Herrera|Bailar ballet clásico
+Antonio Gasalla|Humor con personajes en TV y teatro
+Enrique Pinti|Monólogos en "Salsa criolla"
+Diego Capusotto|Humor absurdo en TV
+Fuerza Bruta|Espectáculos de acrobacia y efectos
+Midachi|Humor en trío
+Tato Pavlovsky|Escribir y actuar teatro de vanguardia
+@¿En qué obra o espectáculo aparece la canción o número {k}?||3
+"No llores por mí, Argentina"|Evita (musical)
+"Memory"|Cats
+"El fantasma de la ópera" (tema)|El fantasma de la ópera
+"Nessun dorma"|Turandot
+"La donna è mobile"|Rigoletto
+"Habanera"|Carmen
+"Libiamo ne' lieti calici"|La traviata
+"Danza de los pequeños cisnes"|El lago de los cisnes
+"Vals de las flores"|El cascanueces
+"Hakuna Matata"|El rey león
+## naturaleza
+@¿Qué animal o planta es típico de la ecorregión {k}?||3
+la Puna|La vicuña
+la selva paranaense|El yaguareté
+las yungas|El tucán
+el Chaco seco|El quebracho colorado
+el espinal|El algarrobo
+la pampa|El ñandú
+el monte|La jarilla
+la estepa patagónica|El guanaco
+el bosque andino patagónico|El huemul
+los esteros del Iberá|El yacaré
+el mar argentino|La ballena franca austral
+la Antártida|El pingüino emperador
+los Andes centrales|El cóndor andino
+@¿Cómo se llama la cría o el estado joven de {k}?||2
+la rana|Renacuajo
+la mariposa|Oruga
+el mosquito|Larva acuática
+el escarabajo|Larva
+la libélula|Ninfa
+el pez|Alevín
+la gallina|Pollito
+el canguro|Cría en la bolsa
+la tortuga|Tortuguita recién nacida
+## futbol
+@¿En qué año ganó Argentina {k}?||2
+su primer Mundial|1978
+su segundo Mundial|1986
+su tercer Mundial|2022
+la Copa América en el Maracaná|2021
+el oro olímpico en Atenas|2004
+el oro olímpico en Pekín|2008
+el Mundial juvenil sub-20 con Messi|2005
+la Finalissima ante Italia|2022
+la Copa Confederaciones|1992
+la Copa América en Estados Unidos|2024
+@¿Contra qué selección jugó Argentina la final del Mundial {k}?||2
+1930|Uruguay
+1978|Países Bajos
+1986|Alemania Federal
+1990|Alemania Federal
+2014|Alemania
+2022|Francia
+@¿Qué apodo tiene la selección argentina de {k}?||2
+rugby|Los Pumas
+hockey femenino|Las Leonas
+hockey masculino|Los Leones
+básquet (la del oro 2004)|La Generación Dorada
+fútbol (con Scaloni)|La Scaloneta
+handball masculino|Los Gladiadores
+handball femenino|La Garra
+básquet femenino|Las Gigantes
+fútbol para ciegos|Los Murciélagos
 ''';
