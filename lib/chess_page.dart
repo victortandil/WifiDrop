@@ -213,6 +213,9 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   }
 
   // ---------------- reloj ----------------
+  /// Segundos que se le suman a una persona cuando se queda sin tiempo y la compu mueve por ella.
+  int get _bonus => _clockMin <= 1 ? 20 : 30;
+
   double get _elapsed => DateTime.now().difference(_turnStart).inMilliseconds / 1000;
 
   /// Segundos que le quedan al asiento [s] (el que juega va descontando).
@@ -269,6 +272,24 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       _save();
       setState(() {});
       return;
+    }
+    if (g != null && _host && _clockMin > 0 && !g.over && !_paused && _remaining(g.turn) <= 0 && _seats[g.turn] != _cpu) {
+      // a una persona se le terminó el tiempo: la compu juega por ella (una jugada válida)
+      // y le suma unos segundos, así no pierde la partida
+      final s = g.turn;
+      final m = g.bestMove(s, _rnd, level: 0);
+      if (m != null) {
+        _doMove(s, m.$1, m.$2, Chess.queen);
+        _left[s] = _bonus.toDouble();
+        if (_seats[s] == _me) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo: la compu movió por vos. Te sumo $_bonus segundos.')));
+        }
+        _send();
+        _save();
+        return;
+      }
     }
     if (g != null && _host && _clockMin > 0 && !g.over && !_paused && _remaining(g.turn) <= 0) {
       final outBefore = g.out.length;
@@ -714,6 +735,11 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         const SizedBox(height: 12),
       ],
       _lbl('RELOJ POR JUGADOR'),
+      if (_clockMin > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6, left: 4),
+          child: Text('Si se te acaba el tiempo, la compu mueve por vos y te suma $_bonus segundos.', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        ),
       _choices([(0, 'Sin reloj'), (1, '⏱ 1 min'), (3, '⏱ 3 min'), (5, '⏱ 5 min'), (10, '⏱ 10 min')], _clockMin, (v) => _clockMin = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
