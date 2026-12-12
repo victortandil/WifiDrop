@@ -107,6 +107,7 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
     } else {
       _net = Timer.periodic(const Duration(milliseconds: 800), (_) {
         if (_phase == 'wait') _room?.send({'ev': 'hello'});
+        if (_phase == 'play' && !_host) _room?.sendHost({'ev': 'hello'}); // sigo acá
         if (_phase == 'wait' && _host && _room!.others.every((o) => _room!.silence(o) < 3)) _hostStart();
       });
       _room!.send({'ev': 'hello'});
@@ -269,6 +270,17 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
       if (!wasOver && e.over && PacmanPage.demo.isEmpty) _end();
     }
     _popups.removeWhere((p) => _time - p.$4 > 1.1);
+    if (_room != null && _phase == 'play') {
+      if (_host && _eng != null) {
+        // invitado que se cortó: queda quieto
+        for (final o in _room!.others) {
+          if (_room!.silence(o) > 3) _eng!.byId(o)?.wanted = null;
+        }
+      } else if (!_host && _room!.silence(_room!.host) > 6) {
+        _say('📡 Se cortó ${_room!.name(_room!.host)}');
+        _end();
+      }
+    }
     if (mounted) setState(() {});
   }
 

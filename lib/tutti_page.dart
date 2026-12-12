@@ -234,6 +234,8 @@ class _TuttiPageState extends State<TuttiPage> with WidgetsBindingObserver {
     }
     if (ph == 'results' && _host && _r < Tutti.rounds - 1 && _next.values.any((s) => s.contains(_r))) _newRound();
     if (_room != null && _ticks % 8 == 0) _send();
+    // el anfitrión se fue: se muestra cómo quedó
+    if (_room != null && !_host && _letters.isNotEmpty && !_showFinal && _room!.silence(_room!.host) > 30) _toFinal();
     setState(() {});
   }
 

@@ -305,6 +305,8 @@ class TanksGame extends Arcade {
           } else if (t == 2) {
             if (b.strong) tiles[cy * n + cx] = 0;
             hit = true;
+          } else if (t == 5 && b.player) {
+            hit = true; // los disparos propios no rompen el núcleo
           } else if (t == 5) {
             tiles[cy * n + cx] = 6;
             burst(cx + .5, cy + .5, const Color(0xFF22D3EE), 40, 6);

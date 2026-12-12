@@ -45,7 +45,8 @@ class LiveRoom {
       final src = peer == host && d['src'] is String ? d['src'] as String : peer;
       if (!players.contains(src) || src == me) return;
       heard[src] = DateTime.now();
-      if (isHost && peer != host) {
+      // lo que sólo le sirve al anfitrión (palanca, teclas) no se reenvía
+      if (isHost && peer != host && d['ev'] != 'pad' && d['ev'] != 'in') {
         for (final o in others) {
           if (o != src) _post(o, {...d, 'src': src});
         }

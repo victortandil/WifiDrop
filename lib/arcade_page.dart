@@ -101,6 +101,8 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
       return;
     }
     _net = Timer.periodic(const Duration(milliseconds: 800), (_) {
+      // los invitados avisan que siguen (y mandan la palanca) aunque no la muevan
+      if (g.shared && !_host && (_phase == 'play' || _phase == 'count')) _sendPad();
       if (_phase == 'wait') {
         _room!.send({'ev': 'hello'});
         if (_host && _room!.others.every((o) => _room!.silence(o) < 3)) _hostGo();
@@ -223,8 +225,29 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
           _audio.play('start');
           _focus.requestFocus();
           _net?.cancel();
-          if (_room != null) _net = Timer.periodic(const Duration(seconds: 1), (_) => _checkRaceEnd());
+          if (_room != null) {
+            _net = Timer.periodic(const Duration(seconds: 1), (_) {
+              _checkRaceEnd();
+              if (g.shared && !_host) _sendPad(); // sigo acá
+            });
+          }
         }
+      }
+    }
+    if (_room != null && g.shared && (_phase == 'play' || _phase == 'done')) {
+      if (_host) {
+        // invitado que se cortó: se le suelta la palanca
+        for (final o in _room!.others) {
+          if (_room!.silence(o) > 3) {
+            final p = g.pad(o);
+            p.x = p.y = 0;
+            p.a = p.b = false;
+          }
+        }
+      } else if (_room!.silence(_room!.host) > 6) {
+        _banner = '📡 Se cortó ${_name(_room!.host)}';
+        _bannerN++;
+        _end();
       }
     }
     final simulate = ArcadePage.demo || (_phase == 'play' || _phase == 'done') && (!g.shared || _host);
