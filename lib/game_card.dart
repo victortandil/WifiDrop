@@ -26,6 +26,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
           ('ahg', 'Vos elegís la palabra, el otro adivina'),
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
           if (appState.peers[peerId]?.has('pacman') ?? false) ('pac', 'En vivo: gana el que hace más puntos'),
+          if (appState.peers[peerId]?.has('tutti') ?? false) ('tut', 'Letra al azar; el primero que completa canta ¡basta!'),
         ])
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

@@ -12,6 +12,7 @@ import 'main.dart';
 import 'pacman_page.dart';
 import 'state.dart';
 import 'tetris_page.dart';
+import 'tutti_page.dart';
 import 'widgets.dart';
 
 /// Abre la partida [mid] con [peerId] a pantalla completa.
@@ -22,6 +23,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
     pageBuilder: (_, a, b) => switch (type) {
       'tet' => TetrisPage(peerId: peerId, mid: mid),
       'pac' => PacmanPage(peerId: peerId, mid: mid),
+      'tut' => TuttiPage(peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
     },
     transitionsBuilder: (_, a, b, child) => FadeTransition(

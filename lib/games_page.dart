@@ -8,6 +8,7 @@ import 'games.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
+import 'tutti_page.dart';
 
 /// Todos los juegos: solo (contra la compu o por récord) o con alguien conectado.
 class GamesPage extends StatelessWidget {
@@ -16,6 +17,7 @@ class GamesPage extends StatelessWidget {
   static const _info = [
     ('pac', 'Comé todo y escapá de los fantasmas'),
     ('tet', 'Las líneas que hacés le llegan al otro'),
+    ('tut', 'Letra al azar y categorías que cambian'),
     ('ttt', 'Tres en línea, rapidito'),
     ('c4', 'Las fichas caen: cuatro seguidas'),
     ('dam', 'Comer es obligatorio; la dama vuela'),
@@ -24,7 +26,7 @@ class GamesPage extends StatelessWidget {
     ('ppt', 'Piedra, papel o tijera'),
   ];
 
-  static String _cap(String type) => switch (type) { 'tet' => 'tetris', 'pac' => 'pacman', _ => 'games' };
+  static String _cap(String type) => switch (type) { 'tet' => 'tetris', 'pac' => 'pacman', 'tut' => 'tutti', _ => 'games' };
 
   void _solo(BuildContext context, String type) {
     switch (type) {
@@ -32,6 +34,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TetrisPage(peerId: 'cpu', mid: '', solo: true)));
       case 'pac':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'tut':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
       default:
         openSolo(context, type);
     }

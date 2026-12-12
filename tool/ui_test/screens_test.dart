@@ -24,6 +24,7 @@ import 'package:wifidrop/game_page.dart';
 import 'package:wifidrop/tetris_page.dart';
 import 'package:wifidrop/pacman_page.dart';
 import 'package:wifidrop/games_page.dart';
+import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
 import 'package:wifidrop/cleaner_page.dart';
@@ -299,6 +300,12 @@ void main() {
           final msg = ChatMessage('🎮 Damas', mine: true, game: g.toJson());
           nav.push(MaterialPageRoute(builder: (_) => GamePage(peerId: cpuId, mid: msg.id, local: msg)));
         }));
+    for (final mode in ['play', 'results']) {
+      testWidgets('tutti $mode $k', (t) => shot(t, '${k}_26_tutti_$mode', s, (nav) async {
+            TuttiPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));

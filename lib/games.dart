@@ -53,6 +53,7 @@ class Game {
         return []; // letras de la palabra a medida que se descubren
       case 'tet':
       case 'pac':
+      case 'tut':
         return []; // se juega en vivo; acá queda sólo el resultado
       default:
         return List.filled(2, '');
@@ -68,6 +69,7 @@ class Game {
     'ahg': 'Ahorcado',
     'tet': 'Tetris',
     'pac': 'Pac-Man',
+    'tut': 'Tutti Frutti',
   };
   static const maxErrors = 6;
   static const fleetSizes = [4, 3, 3, 2, 2];

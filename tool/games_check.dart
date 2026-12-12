@@ -5,6 +5,7 @@ import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
+import 'package:wifidrop/tutti.dart';
 
 void main() {
   var ok = true;
@@ -279,6 +280,28 @@ void main() {
   }
   expect('pac-man: sin vidas termina (${guard ~/ 30} s)', pm.over && pm.lives == 0);
   expect('pac-man: foto para el otro', (pm.snapshot()['f'] as String).length == Pacman.w * Pacman.h);
+
+  // ---------- tutti frutti ----------
+  final tr = Random(3);
+  final used = <String>{};
+  for (var k = 0; k < Tutti.letters.length; k++) {
+    used.add(Tutti.pickLetter(used, tr));
+  }
+  expect('tutti: las letras no se repiten hasta usar todas (${used.length})', used.length == Tutti.letters.length);
+  final c1 = Tutti.pickCats(tr), c2 = Tutti.pickCats(tr, avoid: c1);
+  expect('tutti: categorías cambian de una ronda a otra', c1.length == Tutti.perRound && c2.toSet().intersection(c1.toSet()).isEmpty);
+  expect('tutti: valida la letra y las tildes', Tutti.valid('Álamo', 'A') && !Tutti.valid('Pera', 'A') && !Tutti.valid('A', 'A'));
+  final pts = Tutti.score(['Mono', 'Manzana', 'Marrón', '', 'Mesa'], ['mono', 'Mandarina', '', 'Mexico', 'Silla'], 'M');
+  expect('tutti: 5 iguales · 10 distintas · 20 solo · 0 vacía ($pts)', pts.join(',') == '5,10,20,0,20');
+  final an = Tutti.score(['Mono'], ['Mula'], 'M', annulTheirs: {0});
+  expect('tutti: si anulan la del otro, la mía vale 20', an.first == 20);
+  var cpuOk = true;
+  for (final cat in Tutti.cats) {
+    final a = Tutti.cpuAnswer(cat.id, 'M', Random(1), skill: 1);
+    if (a.isNotEmpty && !Tutti.valid(a, 'M')) cpuOk = false;
+    if (Tutti.words(cat.id).length < 30) cpuOk = false;
+  }
+  expect('tutti: la Compu contesta con la letra y tiene vocabulario', cpuOk);
 
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');

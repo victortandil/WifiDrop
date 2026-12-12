@@ -17,9 +17,10 @@ const gameThemes = <String, List<Color>>{
   'ahg': [Color(0xFF052E1B), Color(0xFF166534), Color(0xFF0F766E)],
   'tet': [Color(0xFF050816), Color(0xFF312E81), Color(0xFF86198F)],
   'pac': [Color(0xFF03040F), Color(0xFF1E3A8A), Color(0xFFCA8A04)],
+  'tut': [Color(0xFF3B0A2A), Color(0xFFDB2777), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻', 'tut': '🍓🔤'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -36,7 +37,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (g.type == 'tet' || g.type == 'pac') return '⚡ En vivo · tocá para entrar';
+  if (g.type == 'tet' || g.type == 'pac' || g.type == 'tut') return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -44,7 +45,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (g.type == 'tet' || g.type == 'pac') return true;
+  if (g.type == 'tet' || g.type == 'pac' || g.type == 'tut') return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -128,6 +129,7 @@ class _GameBoardState extends State<GameBoard> {
       'ahg' => _ahg(),
       'tet' => _tet(),
       'pac' => _pacPreview(),
+      'tut' => _tutPreview(),
       _ => _ppt(),
     };
   }
@@ -170,6 +172,41 @@ class _GameBoardState extends State<GameBoard> {
         const SizedBox(height: 10),
         Text(
           g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : 'De a dos, en vivo',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ]),
+    );
+  }
+
+  Widget _tutPreview() {
+    final pts = (g.x['pts'] as Map?) ?? const {};
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [Colors.white.withValues(alpha: .2), Colors.white.withValues(alpha: .06)]),
+        border: Border.all(color: _yellow.withValues(alpha: .8), width: 2),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (final l in ['T', 'U', 'T', 'T', 'I'])
+            Container(
+              width: 40,
+              height: 40,
+              margin: const EdgeInsets.all(3),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _yellow,
+                boxShadow: [BoxShadow(color: _yellow.withValues(alpha: .6), blurRadius: 10)],
+              ),
+              child: Text(l, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF7C2D12))),
+            ),
+        ]),
+        const SizedBox(height: 10),
+        Text(
+          g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : '5 rondas · letra al azar',
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
         ),
       ]),
