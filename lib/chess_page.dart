@@ -53,8 +53,8 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   int _confetti = 0;
   bool _endShown = false;
   int _level = 1; // compu: 0 fácil · 1 normal · 2 difícil
-  int _clockMin = 0; // 0 = sin reloj
-  List<double> _left = []; // segundos que le quedan a cada asiento
+  int _clockSec = 0; // tiempo por jugada en segundos (0 = sin límite)
+  double _frozen = 0; // segundos usados al congelar el reloj (mientras se lee el aviso)
   DateTime _turnStart = DateTime.now();
   Map<String, dynamic>? _saved; // partida guardada para seguir
   _MoveFx? _fx; // animación de la última jugada
@@ -106,9 +106,8 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         _fx = _MoveFx.diff(prev, g.board, m.$1, m.$2);
         _anim.value = caps.isNotEmpty ? .8 : .5;
       }
-      _clockMin = 5;
-      _left = List.filled(_mode, 287.0);
-      _turnStart = DateTime.now();
+      _clockSec = 60;
+      _turnStart = DateTime.now().subtract(const Duration(seconds: 13));
       final mine = [for (final m in g.legal(0)) m.$1].toSet().toList()..sort();
       if (mine.isNotEmpty) {
         _sel = mine[mine.length ~/ 2];
@@ -157,7 +156,6 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       _sel = null;
       _targets = [];
       _endShown = false;
-      _left = List.filled(_mode, _clockMin * 60.0);
       _turnStart = DateTime.now();
       _saved = null;
     });
@@ -187,8 +185,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       _mode = (j['mode'] as num).toInt();
       _seats = [for (final x in j['seats'] as List) '$x'];
       _level = (j['level'] as num?)?.toInt() ?? 1;
-      _clockMin = (j['clock'] as num?)?.toInt() ?? 0;
-      _left = [for (final x in (j['left'] as List? ?? List.filled(_mode, 0))) (x as num).toDouble()];
+      _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
       _g = Chess.replay(_mode, j['moves'] as List);
       _turnStart = DateTime.now();
       _saved = null;
@@ -207,38 +204,38 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         await p.remove(_saveKey);
         return;
       }
-      _commitClockPreview();
-      await p.setString(_saveKey, jsonEncode({'mode': g.players, 'seats': _seats, 'moves': g.history, 'level': _level, 'clock': _clockMin, 'left': _left}));
+      await p.setString(_saveKey, jsonEncode({'mode': g.players, 'seats': _seats, 'moves': g.history, 'level': _level, 'clockS': _clockSec}));
     } catch (_) {}
   }
 
   // ---------------- reloj ----------------
-  /// Segundos que se le suman a una persona cuando se queda sin tiempo y la compu mueve por ella.
-  int get _bonus => _clockMin <= 1 ? 20 : 30;
+  double get _elapsed => _paused ? _frozen : DateTime.now().difference(_turnStart).inMilliseconds / 1000;
 
-  double get _elapsed => DateTime.now().difference(_turnStart).inMilliseconds / 1000;
-
-  /// Segundos que le quedan al asiento [s] (el que juega va descontando).
+  /// Segundos que le quedan a quien juega para hacer su jugada (se renueva en cada jugada).
   double _remaining(int s) {
-    if (_clockMin == 0 || s >= _left.length) return 0;
     final g = _g;
-    return max(0, _left[s] - (g != null && !g.over && g.turn == s && !_paused ? _elapsed : 0));
+    if (_clockSec == 0 || g == null || g.over || g.turn != s) return _clockSec.toDouble();
+    return max(0, _clockSec - _elapsed);
   }
 
-  /// Descuenta el tiempo usado por quien estaba jugando y arranca el del siguiente.
-  void _commitClock() {
-    final g = _g;
-    if (_clockMin > 0 && g != null && g.turn < _left.length) _left[g.turn] = _remaining(g.turn);
-    _turnStart = DateTime.now();
+  void _pauseClock() {
+    _frozen = _elapsed;
+    _paused = true;
   }
 
-  void _commitClockPreview() {
-    final g = _g;
-    if (_clockMin > 0 && g != null && !g.over && g.turn < _left.length) {
-      _left[g.turn] = _remaining(g.turn);
-      _turnStart = DateTime.now();
-    }
+  void _resumeClock() {
+    if (!_paused) return;
+    _paused = false;
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (_frozen * 1000).round()));
   }
+
+  void _toast(String t) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF111827),
+      content: Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+    ));
 
   void _loop() {
     if (!mounted) return;
@@ -257,7 +254,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         _thinking = false;
       });
     }
-    if (_targets.isNotEmpty || _danger.isNotEmpty || (_clockMin > 0 && g != null && !g.over)) setState(() {});
+    if (_targets.isNotEmpty || _danger.isNotEmpty || (_clockSec > 0 && g != null && !g.over)) setState(() {});
     // se terminó el tiempo de quien juega (lo decide el anfitrión)
     // si el aviso quedó abierto pero la partida cambió (por la red), se cierra solo
     if (_asking && (g == null || g.over || g.turn != _mySeat)) {
@@ -273,40 +270,19 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       setState(() {});
       return;
     }
-    if (g != null && _host && _clockMin > 0 && !g.over && !_paused && _remaining(g.turn) <= 0 && _seats[g.turn] != _cpu) {
-      // a una persona se le terminó el tiempo: la compu juega por ella (una jugada válida)
-      // y le suma unos segundos, así no pierde la partida
+    // se terminó el tiempo de la jugada: la compu juega por esa persona (una jugada válida)
+    // y nadie queda afuera por tiempo
+    if (g != null && _host && _clockSec > 0 && !g.over && !_paused && _remaining(g.turn) <= 0) {
       final s = g.turn;
       final m = g.bestMove(s, _rnd, level: 0);
       if (m != null) {
+        if (_seats[s] == _me) {
+          _sel = null;
+          _targets = [];
+          _toast('⏱ Se te terminó el tiempo: la compu movió por vos');
+        }
         _doMove(s, m.$1, m.$2, Chess.queen);
-        _left[s] = _bonus.toDouble();
-        if (_seats[s] == _me) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo: la compu movió por vos. Te sumo $_bonus segundos.')));
-        }
-        _send();
-        _save();
         return;
-      }
-    }
-    if (g != null && _host && _clockMin > 0 && !g.over && !_paused && _remaining(g.turn) <= 0) {
-      final outBefore = g.out.length;
-      final s = g.turn;
-      _left[s] = 0;
-      final prev = List.of(g.board);
-      if (g.timeout(s)) {
-        _animate(prev);
-        if (_seats[s] == _me) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo')));
-        }
-        _turnStart = DateTime.now();
-        _afterMove(false, outBefore);
-        _send();
-        _save();
       }
     }
     if (_room != null && _host && _tick % 8 == 0) _send();
@@ -317,12 +293,10 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
     final g = _g!;
     final capture = g.board[to] > 0 || (Chess.typeOf(g.board[from]) == Chess.pawn && from % g.size != to % g.size && from ~/ g.size != to ~/ g.size);
     final outBefore = g.out.length;
-    final turnBefore = g.turn;
-    final keep = _remaining(turnBefore);
     final prev = List.of(g.board);
     if (!g.play(seat, from, to, promo: promo)) return;
     _animate(prev, from: from, to: to);
-    if (_clockMin > 0) _left[turnBefore] = keep;
+    _paused = false;
     _turnStart = DateTime.now();
     _afterMove(capture, outBefore);
     _send();
@@ -427,13 +401,11 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
           _dangerTo = sq;
         });
         // el reloj se detiene mientras leés el aviso
-        _commitClockPreview();
-        _paused = true;
+        _pauseClock();
         _asking = true;
         final ok = await _askRisky(g, from, sq, risky);
         _asking = false;
-        _paused = false;
-        _turnStart = DateTime.now();
+        _resumeClock();
         if (!mounted) return;
         setState(() {
           _danger = [];
@@ -490,7 +462,8 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       context: context,
       barrierColor: Colors.black26,
       builder: (ctx) => AlertDialog(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.topCenter,
+        insetPadding: const EdgeInsets.fromLTRB(16, 70, 16, 24),
         icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 40),
         title: const Text('¡Cuidado!', style: TextStyle(fontWeight: FontWeight.w900)),
         content: Text('Si movés ahí, te pueden comer $list en la próxima jugada. ${risky.length == 1 ? 'Está marcada' : 'Están marcadas'} en rojo.\n\n¿Querés mover igual?', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
@@ -547,7 +520,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
     final room = _room;
     final g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'cs', 'mode': g.players, 'seats': _seats, 'moves': g.history, 'clock': _clockMin, 'left': _left, 'el': (_elapsed * 1000).round()});
+    await room.send({'ev': 'cs', 'mode': g.players, 'seats': _seats, 'moves': g.history, 'clockS': _clockSec, 'el': (_elapsed * 1000).round()});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -570,8 +543,8 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
     final moves = d['moves'] as List? ?? const [];
     final mode = (d['mode'] as num).toInt();
     final seats = [for (final x in d['seats'] as List) '$x'];
-    _clockMin = (d['clock'] as num?)?.toInt() ?? 0;
-    _left = [for (final x in (d['left'] as List? ?? const [])) (x as num).toDouble()];
+    _clockSec = (d['clockS'] as num?)?.toInt() ?? 0;
+    _paused = false;
     _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.players != mode || moves.length != g.history.length || !_sameStart(moves, g)) {
@@ -628,13 +601,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
               tooltip: _help ? 'Modo ayuda activado: te aviso si dejás piezas para que te las coman' : 'Modo ayuda desactivado',
               onPressed: () async {
                 setState(() => _help = !_help);
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    duration: const Duration(seconds: 2),
-                    content: Text(_help ? '🛟 Modo ayuda activado: te aviso si una jugada deja piezas en peligro' : 'Modo ayuda desactivado'),
-                  ));
+                _toast(_help ? '🛟 Modo ayuda activado: te aviso si una jugada deja piezas en peligro' : 'Modo ayuda desactivado');
                 try {
                   (await SharedPreferences.getInstance()).setBool('chess_help', _help);
                 } catch (_) {}
@@ -734,13 +701,13 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         _choices([(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
         const SizedBox(height: 12),
       ],
-      _lbl('RELOJ POR JUGADOR'),
-      if (_clockMin > 0)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6, left: 4),
-          child: Text('Si se te acaba el tiempo, la compu mueve por vos y te suma $_bonus segundos.', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      _lbl('TIEMPO POR JUGADA'),
+      _choices([(0, 'Sin límite'), (15, '⏱ 15 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min'), (120, '⏱ 2 min')], _clockSec, (v) => _clockSec = v),
+      if (_clockSec > 0)
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 4),
+          child: Text('El tiempo vuelve a empezar en cada jugada. Si se te acaba, la compu mueve por vos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
         ),
-      _choices([(0, 'Sin reloj'), (1, '⏱ 1 min'), (3, '⏱ 3 min'), (5, '⏱ 5 min'), (10, '⏱ 10 min')], _clockMin, (v) => _clockMin = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
         SizedBox(
@@ -817,7 +784,11 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
           color: myTurn ? const Color(0xFFF5DEB3) : Colors.white.withValues(alpha: .1),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Text(status, textAlign: TextAlign.center, style: TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+        child: AnimatedDefaultTextStyle(
+          duration: const Duration(milliseconds: 250),
+          style: TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
+          child: Text(status, textAlign: TextAlign.center),
+        ),
       ),
       const SizedBox(height: 8),
       Expanded(
@@ -923,19 +894,22 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(width: 20, height: 20, child: CustomPaint(painter: _PiecePainter(Chess.king, _col(s)))),
         const SizedBox(width: 6),
-        Text(label,
-            style: TextStyle(
-              color: turn ? Colors.black : Colors.white,
-              fontWeight: FontWeight.w800,
-              decoration: dead ? TextDecoration.lineThrough : null,
-            )),
+        AnimatedDefaultTextStyle(
+          duration: const Duration(milliseconds: 250),
+          style: TextStyle(
+            color: turn ? Colors.black : Colors.white,
+            fontWeight: FontWeight.w800,
+            decoration: dead ? TextDecoration.lineThrough : null,
+          ),
+          child: Text(label),
+        ),
         if (dead) const Text(' ✖', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
-        if (_clockMin > 0 && !dead) ...[
+        if (_clockSec > 0 && turn) ...[
           const SizedBox(width: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: _remaining(s) < 30 ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: .35),
+              color: _remaining(s) < 10 ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: .35),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(_fmtClock(_remaining(s)), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),

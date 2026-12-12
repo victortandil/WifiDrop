@@ -324,7 +324,8 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       context: context,
       barrierColor: Colors.black26,
       builder: (ctx) => AlertDialog(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.topCenter,
+        insetPadding: const EdgeInsets.fromLTRB(16, 70, 16, 24),
         icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 40),
         title: const Text('¡Cuidado!', style: TextStyle(fontWeight: FontWeight.w900)),
         content: Text(

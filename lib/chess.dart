@@ -522,7 +522,7 @@ class Chess {
     final u = _apply(from, to, queen);
     final res = <int>[];
     for (var i = 0; i < board.length; i++) {
-      if (ownerOf(board[i]) != seat) continue;
+      if (ownerOf(board[i]) != seat || typeOf(board[i]) == pawn) continue; // los peones no se avisan
       final r = _risk(i, seat);
       if (r == 0) continue;
       final was = i == to ? before[from]! : (before[i] ?? 0);
