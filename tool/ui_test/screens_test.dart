@@ -196,6 +196,26 @@ void main() {
           ];
           nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
         }));
+    testWidgets('juegos nuevos $k', (t) => shot(t, '${k}_19_juegos2', s, (nav) async {
+          final me = appState.me.id;
+          final dam = Game(type: 'dam', a: me, b: 'pc1', aName: 'Yo', bName: 'Victor PC');
+          dam.play(me, 42 * 64 + 33);
+          dam.play('pc1', 21 * 64 + 28);
+          final bn = Game(type: 'bn', a: 'pc1', b: me, aName: 'Victor PC', bName: 'Yo', sec: Game.randomFleet());
+          bn.board[64 + 10] = 'o';
+          bn.board[3] = 'x';
+          bn.board[4] = 'o';
+          bn.turn = me;
+          final ah = Game(type: 'ahg', a: 'pc1', b: me, aName: 'Victor PC', bName: 'Yo')..setWord('CARPINCHO');
+          ah.board = ['C', '', '', '', '', '', 'C', '', ''];
+          ah.x = {'used': 'CEZ', 'err': 2};
+          appState.chats['pc1'] = [
+            ChatMessage('🎮 Damas', mine: true, game: dam.toJson()),
+            ChatMessage('🎮 Batalla naval', mine: false, game: bn.toJson()),
+            ChatMessage('🎮 Ahorcado', mine: false, game: Game.wire(ah.toJson())),
+          ];
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
+        }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));

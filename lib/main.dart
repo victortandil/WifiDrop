@@ -110,6 +110,13 @@ Future<void> main(List<String> args) async {
   await Scheduled.init();
   appState.refresh();
   UpdateCheck.start(appState);
+  // respuestas automáticas de los juegos (disparo recibido, letra del ahorcado)
+  appState.gameReplies.listen((r) async {
+    final (peerId, m) = r;
+    final p = appState.peers[peerId];
+    final ok = p != null && await client.sendGame(p, m.id, m.game!);
+    appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
+  });
   await Tray.instance.init();
 }
 

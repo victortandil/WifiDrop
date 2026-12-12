@@ -48,6 +48,74 @@ void main() {
   final r = p.rematch();
   expect('revancha: empieza el otro y tablero limpio', r.a == 'B' && r.board.every((x) => x.isEmpty));
 
+  // ---------- damas ----------
+  var d = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '');
+  expect('damas: 12 fichas por lado', d.board.where((x) => x == 'a').length == 12 && d.board.where((x) => x == 'b').length == 12);
+  expect('damas: empieza A con 7 jugadas', d.turn == 'A' && d.damMoves('A').length == 7);
+  expect('damas: no se puede mover hacia atrás', !d.play('A', 40 * 64 + 33));
+  // tablero armado a mano (casillas oscuras): A en 37 y B en 28 y 12 → come dos y corona
+  d = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '', board: List.filled(64, ''));
+  d.board[37] = 'a';
+  d.board[28] = 'b';
+  d.board[12] = 'b';
+  d.board[57] = 'a'; // otra ficha propia que podría moverse sin comer
+  final ms = d.damMoves('A');
+  expect('damas: comer es obligatorio', ms.isNotEmpty && ms.every((m) => m.$3 >= 0));
+  expect('damas: come y salta', d.play('A', 37 * 64 + 19) && d.board[28].isEmpty && d.board[19] == 'a');
+  expect('damas: sigue comiendo con la misma ficha', d.turn == 'A' && (d.x['lock'] as int) == 19);
+  expect('damas: con la otra no puede', !d.play('A', 57 * 64 + 48));
+  expect('damas: segunda comida', d.play('A', 19 * 64 + 5) && d.board[12].isEmpty);
+  expect('damas: corona al llegar arriba', d.board[5] == 'A');
+  expect('damas: B sin fichas → gana A', d.winner == 'A');
+  // dama voladora
+  d = Game(type: 'dam', a: 'A', b: 'B', aName: '', bName: '', board: List.filled(64, ''));
+  d.board[62] = 'A';
+  d.board[35] = 'b';
+  d.board[1] = 'b';
+  expect('damas: la dama come de lejos', d.damMoves('A').any((m) => m.$1 == 62 && m.$3 == 35 && m.$2 == 26));
+  expect('damas: viaja y vuelve igual', Game.fromJson(d.toJson()).board.join(',') == d.board.join(','));
+
+  // ---------- batalla naval ----------
+  final fl = Game.randomFleet();
+  final cells = fl.expand((s) => s).toList();
+  expect('naval: flota de 5 barcos sin superponerse', fl.length == 5 && cells.toSet().length == 14);
+  final ga = Game(type: 'bn', a: 'A', b: 'B', aName: '', bName: '', sec: [[0, 1], [10, 11, 12]]);
+  final gb = Game.fromJson(Game.wire(ga.toJson()))..sec = [[63, 62]];
+  expect('naval: la flota no viaja', !Game.wire(ga.toJson()).containsKey('sec'));
+  expect('naval: dispara A', ga.play('A', 63) && !ga.play('A', 5));
+  var atB = Game.fromJson(Game.wire(ga.toJson()))..sec = gb.sec;
+  expect('naval: B contesta solo (tocado) y A vuelve a tirar', atB.resolve('B') && atB.board[64 + 63] == 'x' && atB.turn == 'A');
+  var atA = Game.fromJson(Game.wire(atB.toJson()))..sec = ga.sec;
+  atA.play('A', 62);
+  atB = Game.fromJson(Game.wire(atA.toJson()))..sec = gb.sec;
+  atB.resolve('B');
+  expect('naval: hundido y gana A', atB.board[127] == 's' && atB.board[126] == 's' && atB.winner == 'A');
+  final w = Game(type: 'bn', a: 'A', b: 'B', aName: '', bName: '');
+  w.play('A', 7);
+  final wb = Game.fromJson(w.toJson())..sec = [[0, 1]];
+  wb.resolve('B');
+  expect('naval: agua → le toca a B', wb.board[64 + 7] == 'o' && wb.turn == 'B');
+
+  // ---------- ahorcado ----------
+  expect('ahorcado: normaliza tildes y deja la ñ', Game.normalizeWord(' Pingüino ñandú ') == 'PINGUINO ÑANDU');
+  expect('ahorcado: rechaza números', Game.normalizeWord('abc1') == null);
+  final h = Game(type: 'ahg', a: 'A', b: 'B', aName: '', bName: '')..setWord('OSO');
+  final hb = Game.fromJson(Game.wire(h.toJson()));
+  expect('ahorcado: la palabra no viaja', hb.sec == null && hb.board.length == 3);
+  expect('ahorcado: A no adivina', !hb.play('A', 'O'.codeUnitAt(0)));
+  expect('ahorcado: B elige letra', hb.play('B', 'O'.codeUnitAt(0)) && !hb.play('B', 'S'.codeUnitAt(0)));
+  var ha = Game.fromJson(Game.wire(hb.toJson()))..sec = 'OSO';
+  expect('ahorcado: A contesta solo', ha.resolve('A') && ha.board.join(',') == 'O,,O' && ha.turn == 'B');
+  ha.play('B', 'S'.codeUnitAt(0));
+  ha.resolve('A');
+  expect('ahorcado: B adivina y gana', ha.winner == 'B');
+  final hl = Game(type: 'ahg', a: 'A', b: 'B', aName: '', bName: '')..setWord('SOL');
+  for (final l in 'QWERTY'.split('')) {
+    hl.play('B', l.codeUnitAt(0));
+    hl.resolve('A');
+  }
+  expect('ahorcado: 6 errores → gana A y se ve la palabra', hl.winner == 'A' && hl.board.join() == 'SOL');
+
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');
 }

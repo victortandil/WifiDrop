@@ -428,6 +428,10 @@ class AppState extends ChangeNotifier {
   String? openChat; // conversación visible en pantalla
   final _chatStore = JsonStore('chats.json');
   final _textIn = StreamController<Peer>.broadcast();
+  final _gameOut = StreamController<(String, ChatMessage)>.broadcast();
+
+  /// Jugadas que este equipo contestó solo (disparo recibido, letra del ahorcado): hay que mandarlas.
+  Stream<(String, ChatMessage)> get gameReplies => _gameOut.stream;
   /// Se emite el remitente cada vez que llega un mensaje y su chat no está abierto.
   Stream<Peer> get textReceived => _textIn.stream;
 
@@ -1066,7 +1070,9 @@ class AppState extends ChangeNotifier {
   // ---------- Juegos en el chat ----------
   ChatMessage addOutgoingGame(String id, Map<String, dynamic> game) {
     _remember(id);
-    final m = ChatMessage('🎮 ${game['type'] == 'ttt' ? 'Ta-te-ti' : (game['type'] == 'c4' ? 'Cuatro en línea' : 'Piedra, papel o tijera')}',
+    final g = Game.fromJson(game);
+    if (g.ensureSecret()) game = g.toJson();
+    final m = ChatMessage('🎮 ${Game.names[game['type']] ?? 'Juego'}',
         mine: true, game: game);
     _push(id, m);
     _saveChats();
@@ -1086,6 +1092,8 @@ class AppState extends ChangeNotifier {
     if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
     final list = chats[from.id];
     final existing = list?.where((x) => x.id == mid).firstOrNull;
+    game = Game.wire(game); // un secreto ajeno nunca se acepta
+    ChatMessage target;
     if (existing != null) {
       final seq = (game['seq'] as num?)?.toInt() ?? 0;
       if (game['type'] == 'ppt' && existing.game != null) {
@@ -1094,11 +1102,22 @@ class AppState extends ChangeNotifier {
         existing.game = merged.toJson();
       } else {
         if (seq <= ((existing.game?['seq'] as num?)?.toInt() ?? -1)) return; // jugada vieja repetida
-        existing.game = game;
+        final sec = existing.game?['sec'];
+        existing.game = {...game, if (sec != null) 'sec': sec}; // mi secreto queda
       }
+      target = existing;
     } else {
-      _push(from.id, ChatMessage('🎮 ${game['type'] == 'ttt' ? 'Ta-te-ti' : (game['type'] == 'c4' ? 'Cuatro en línea' : 'Piedra, papel o tijera')}',
-          mine: false, id: mid, game: game));
+      target = ChatMessage('🎮 ${Game.names[game['type']] ?? 'Juego'}', mine: false, id: mid, game: game);
+      _push(from.id, target);
+    }
+    // flota propia nueva y respuesta automática a disparos / letras
+    final g = Game.fromJson(target.game!);
+    final made = g.ensureSecret();
+    if (g.resolve(me.id)) {
+      target.game = g.toJson();
+      _gameOut.add((from.id, target));
+    } else if (made) {
+      target.game = g.toJson();
     }
     if (openChat != from.id) {
       chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;

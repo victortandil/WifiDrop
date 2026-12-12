@@ -25,6 +25,7 @@ import 'slideshow.dart';
 import 'mirror.dart';
 import 'win_screen.dart';
 import 'security.dart';
+import 'games.dart';
 import 'state.dart';
 
 /// Archivo a enviar. [rel] es la ruta relativa cuando viene de una carpeta ("Fotos/2024/a.jpg").
@@ -1765,7 +1766,7 @@ class TransferClient {
 
   /// Partida o jugada de un juego del chat.
   Future<bool> sendGame(Peer p, String mid, Map<String, dynamic> game) =>
-      _postJson(p, '/api/game', {'mid': mid, 'game': game});
+      _postJson(p, '/api/game', {'mid': mid, 'game': Game.wire(game)});
 
   /// Reacción a un mensaje (vacío = quitarla).
   Future<bool> sendReaction(Peer p, String mid, String emoji, {Map<String, dynamic>? group}) =>

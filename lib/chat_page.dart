@@ -371,7 +371,7 @@ class _ChatPageState extends State<ChatPage> {
                 },
               ),
             ),
-            if (m.mine && m.status == MsgStatus.failed)
+            if ((m.mine || m.game != null) && m.status == MsgStatus.failed)
               SizedBox(
                 width: 86,
                 child: BigAction(
