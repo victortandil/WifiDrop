@@ -363,7 +363,7 @@ void main() {
   expect('ajedrez: el peón llega y corona en caballo', pr.play(0, sq('a7'), sq('a8'), promo: Chess.knight) && Chess.typeOf(pr.board[sq('a8')]) == Chess.knight);
   final c4 = Chess(4);
   expect('ajedrez de 4: cada uno empieza con 20 jugadas', [for (var s = 0; s < 4; s++) c4.legal(s).length].every((n) => n == 20));
-  expect('ajedrez de 4: 320 casillas en la cruz', c4.board.where((p) => p >= 0).length == 320);
+  expect('ajedrez de 4: 160 casillas en la cruz', c4.board.where((p) => p >= 0).length == 160);
   // partidas al azar y con la compu: nunca se rompe y termina con un ganador
   var finished = 0;
   for (var k = 0; k < 6; k++) {
@@ -381,7 +381,7 @@ void main() {
   }
   expect('ajedrez: varias partidas terminan ($finished de 6)', finished >= 2);
   final to4 = Chess(4);
-  to4.play(0, 22 * 24 + 12, 20 * 24 + 12);
+  to4.play(0, 12 * 14 + 7, 10 * 14 + 7);
   to4.timeout(1);
   expect('ajedrez de 4: sin tiempo queda afuera y sigue el siguiente', !to4.alive[1] && to4.turn == 2 && Chess.replay(4, to4.history).turn == 2);
   final to2 = Chess(2);
@@ -390,7 +390,7 @@ void main() {
   final easy = Chess(2);
   expect('ajedrez: la compu fácil y la difícil juegan', easy.bestMove(0, Random(1), level: 0) != null && easy.bestMove(0, Random(1), level: 2) != null);
   final pw = Chess(4);
-  expect('ajedrez de 4: el peón del sur corona en la base del norte', pw.isPromotion(22 * 24 + 8, 0 * 24 + 8) && !pw.isPromotion(22 * 24 + 8, 5 * 24 + 8));
+  expect('ajedrez de 4: el peón rojo corona en el borde amarillo', pw.isPromotion(12 * 14 + 4, 0 * 14 + 4) && !pw.isPromotion(12 * 14 + 4, 5 * 14 + 4));
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

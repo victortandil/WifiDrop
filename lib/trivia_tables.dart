@@ -3439,4 +3439,120 @@ el perro de Inodoro Pereyra|Mendieta
 la mujer de Inodoro Pereyra|Eulogia
 el caballo del Llanero Solitario|Plata
 el burro de Shrek|Burro
+## curiosos
+@¿A qué le tiene miedo una persona con {k}?|¿Cómo se llama el miedo a {v}?|3
+aracnofobia|Las arañas
+claustrofobia|Los lugares cerrados
+agorafobia|Los espacios abiertos o multitudes
+acrofobia|Las alturas
+hidrofobia|El agua
+nictofobia|La oscuridad
+aerofobia|Volar en avión
+cinofobia|Los perros
+ailurofobia|Los gatos
+ofidiofobia|Las serpientes
+hematofobia|La sangre
+tripanofobia|Las agujas e inyecciones
+glosofobia|Hablar en público
+xenofobia|Los extranjeros
+coulrofobia|Los payasos
+triscaidecafobia|El número 13
+astrafobia|Los truenos y relámpagos
+ornitofobia|Las aves
+entomofobia|Los insectos
+odontofobia|El dentista
+nomofobia|Quedarse sin celular
+emetofobia|Vomitar
+tanatofobia|La muerte
+pirofobia|El fuego
+talasofobia|El mar profundo
+ablutofobia|Bañarse
+cronofobia|El paso del tiempo
+@¿Qué colecciona un {k}?|¿Cómo se llama quien colecciona {v}?|3
+filatelista|Sellos postales
+numismático|Monedas y billetes
+bibliófilo|Libros
+tegestólogo|Posavasos
+vexilólogo (estudioso)|Banderas
+lepidopterólogo (estudioso)|Mariposas
+orquidófilo|Orquídeas
+@¿Cuántos {k}?||2
+lados tiene un hexágono|6
+lados tiene un heptágono|7
+lados tiene un decágono|10
+lados tiene un dodecágono|12
+caras tiene un cubo|6
+caras tiene un tetraedro|4
+caras tiene un dodecaedro|12
+caras tiene un icosaedro|20
+jugadores hay en un equipo de hándbol en cancha|7
+años dura un mandato presidencial argentino|4
+años tiene una olimpiada (período entre Juegos)|4
+días tiene febrero en un año bisiesto|29
+semanas tiene un año, aproximadamente|52
+estrellas tiene la bandera de la Unión Europea|12
+estrellas tiene la bandera de Estados Unidos|50
+anillos tiene la bandera olímpica|5
+colores tiene el arcoíris tradicional|7
+patas tiene un cangrejo, contando las pinzas|10
+cromosomas tiene una célula humana|46
+huesos tiene el cráneo humano|22
+dientes de leche tiene un niño|20
+cámaras tiene el estómago de una vaca|4
+corazones tiene un pulpo|3
+ojos tiene una araña común|8
+alas tiene una abeja|4
+cuerdas tiene un charango|10
+teclas tiene un piano|88
+casilleros tiene un tablero de damas|64
+fichas tiene un juego de damas completo|24
+fichas tiene el dominó doble seis|28
+cartas tiene un mazo español completo con 8 y 9|48
+@¿Cuál es {k}?||2
+el metal más caro del mundo por gramo, de uso común|El rodio
+el metal más liviano|El litio
+el metal con el punto de fusión más alto|El wolframio
+el metal líquido a temperatura ambiente usado en termómetros antiguos|El mercurio
+el gas más liviano|El hidrógeno
+el gas noble más común en el aire|El argón
+el material natural más duro|El diamante
+el hueso más largo del cuerpo|El fémur
+el músculo más fuerte por su tamaño|El masetero
+el sentido que primero se desarrolla en un bebé|El tacto
+la serpiente más venenosa de tierra|La taipán del interior
+el insecto más rápido en vuelo|La libélula
+el animal más longevo conocido|La almeja de Islandia
+el pájaro más chico|El colibrí abeja
+el idioma más hablado del mundo sumando nativos y no nativos|El inglés
+el alfabeto con más letras según los récords|El jemer
+el país con más idiomas hablados|Papúa Nueva Guinea
+el río que cruza más países|El Danubio
+la ciudad más alta del mundo con más de 100.000 habitantes|El Alto
+la capital más austral del mundo|Wellington
+el lugar más lluvioso del mundo|Mawsynram (India)
+el lugar más caluroso medido|El Valle de la Muerte
+el estrecho más angosto entre continentes|El Bósforo
+el país con más volcanes activos|Indonesia
+el país con más premios Nobel|Estados Unidos
+@¿Qué es {k}?||3
+una palabra polisémica|Una palabra con varios significados
+un acróstico|Un poema cuyas iniciales forman una palabra
+un pangrama|Una frase que usa todas las letras del alfabeto
+un lipograma|Un texto que evita una letra
+un trabalenguas|Una frase difícil de pronunciar rápido
+un caligrama|Un poema cuyas palabras forman un dibujo
+un hápax|Una palabra que aparece una sola vez en un texto
+una sinécdoque|Nombrar la parte por el todo
+un retruécano|Repetir palabras invirtiendo su orden con otro sentido
+la serendipia|Un hallazgo valioso por casualidad
+el efecto mariposa|Un cambio pequeño que causa grandes efectos
+la paradoja del cumpleaños|Con 23 personas hay más de 50 % de que dos cumplan el mismo día
+el déjà vu|La sensación de haber vivido ya algo
+la pareidolia|Ver caras o formas en cosas, como nubes
+el efecto placebo|Mejorar por creer que se recibe un remedio
+la ley de Murphy|Si algo puede salir mal, saldrá mal
+la navaja de Ockham|La explicación más simple suele ser la mejor
+el síndrome de Estocolmo|Simpatía de un rehén por su captor
+el número de Dunbar|Cuántas relaciones estables puede tener una persona (unas 150)
+el efecto Mandela|Un recuerdo falso compartido por mucha gente
 ''';

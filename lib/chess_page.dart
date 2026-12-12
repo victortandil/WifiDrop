@@ -13,10 +13,10 @@ import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
 
-const _bg = [Color(0xFF1C1208), Color(0xFF5B3A1A), Color(0xFF1E293B)];
+const _bg = [Color(0xFF2E2E2C), Color(0xFF4A4A47), Color(0xFF3A3A38)];
 const _cpu = 'cpu';
-const _seatNames4 = ['Sur', 'Oeste', 'Norte', 'Este'];
-const _colors4 = [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFFACC15), Color(0xFF22C55E)];
+const _seatNames4 = ['Rojo', 'Azul', 'Amarillo', 'Verde'];
+const _colors4 = [Color(0xFFC8303C), Color(0xFF3F7FC6), Color(0xFFD4A52A), Color(0xFF4A9A5C)];
 const _colors2 = [Color(0xFFF8FAFC), Color(0xFF1F2937)];
 
 /// Ajedrez: clásico de 2 o en cruz de 4 (con la compu ocupando lugares libres).
@@ -145,7 +145,7 @@ class _ChessPageState extends State<ChessPage> {
   }
 
   // ---------------- guardar y seguir después ----------------
-  String get _saveKey => widget.solo ? 'chess_solo' : 'chess_${widget.mid}';
+  String get _saveKey => widget.solo ? 'chess14_solo' : 'chess14_${widget.mid}';
 
   Future<void> _loadSave() async {
     try {
@@ -490,7 +490,7 @@ class _ChessPageState extends State<ChessPage> {
 
   Widget _waiting() => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Color(0xFFF5DEB3), strokeWidth: 4)),
+          const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 4)),
           const SizedBox(height: 14),
           Text('${_room?.name(_room!.host) ?? ''} está armando la partida', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
         ]),
@@ -537,7 +537,7 @@ class _ChessPageState extends State<ChessPage> {
       const SizedBox(height: 10),
       Row(children: [
         card(2, 'Clásico', 'Dos jugadores'),
-        card(4, 'Cruz de 4', 'Cuatro tableros y uno vacío en el medio'),
+        card(4, 'Cruz de 4', 'Cuatro jugadores en un tablero en cruz'),
       ]),
       const SizedBox(height: 12),
       Center(
@@ -549,7 +549,7 @@ class _ChessPageState extends State<ChessPage> {
       const SizedBox(height: 6),
       Text(
         _mode == 4
-            ? 'Juegan de a uno por turno. Los peones coronan al llegar a la base de cualquier tablero. Quien recibe mate o pierde el rey queda afuera: gana el último en pie.'
+            ? 'Juegan de a uno por turno (rojo, azul, amarillo, verde). Los peones coronan al llegar al borde contrario. Quien recibe mate o pierde el rey queda afuera: gana el último en pie.'
             : 'Reglas normales: enroque, captura al paso, coronación, jaque mate y tablas.',
         textAlign: TextAlign.center,
         style: const TextStyle(color: Colors.white70),
@@ -778,11 +778,11 @@ class _BoardPainter extends CustomPainter {
       return Rect.fromLTWH(c * cell, r * cell, cell, cell);
     }
 
-    const light = Color(0xFFF0D9B5), dark = Color(0xFFB58863);
-    const lightC = Color(0xFFE8E2D0), darkC = Color(0xFF9C8E78); // tablero del medio
+    const light = Color(0xFFDCDCDA), dark = Color(0xFFADADAB);
     // marco
-    if (n == 8) {
-      canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)), Paint()..color = const Color(0xFF3E2A14));
+    // sombra suave debajo del tablero
+    for (var i = 0; i < n * n; i++) {
+      if (g.valid(i ~/ n, i % n)) canvas.drawRect(rectOf(i).shift(Offset(cell * .06, cell * .08)), Paint()..color = const Color(0x33000000));
     }
     final checked = <int>{};
     for (var s = 0; s < g.players; s++) {
@@ -791,27 +791,14 @@ class _BoardPainter extends CustomPainter {
     for (var i = 0; i < n * n; i++) {
       final r = i ~/ n, c = i % n;
       if (!g.valid(r, c)) continue;
-      final center = n == 24 && r >= 8 && r < 16 && c >= 8 && c < 16;
       final isLight = (r + c).isEven;
-      var color = center ? (isLight ? lightC : darkC) : (isLight ? light : dark);
+      var color = isLight ? light : dark;
       if (i == g.lastFrom || i == g.lastTo) color = Color.lerp(color, const Color(0xFFF6F669), .55)!;
       if (i == sel) color = Color.lerp(color, const Color(0xFF7FC97F), .7)!;
       final rect = rectOf(i);
       canvas.drawRect(rect, Paint()..color = color);
       if (checked.contains(i)) {
         canvas.drawRect(rect, Paint()..shader = RadialGradient(colors: [const Color(0xEEFF2222), const Color(0x00FF2222)]).createShader(rect));
-      }
-    }
-    // bordes de los tableros de cada jugador en la cruz
-    if (n == 24) {
-      final arms = [(16, 8, 0), (8, 0, 1), (0, 8, 2), (8, 16, 3)];
-      for (final (r0, c0, seat) in arms) {
-        final a = rectOf(r0 * n + c0), b = rectOf((r0 + 7) * n + c0 + 7);
-        final rr = a.expandToInclude(b);
-        canvas.drawRect(rr.deflate(1), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = max(2, cell * .12)
-          ..color = col(seat).withValues(alpha: g.alive[seat] ? .9 : .25));
       }
     }
     // piezas
@@ -847,12 +834,11 @@ void _drawPiece(Canvas canvas, Rect rect, int type, Color color) {
   canvas.translate(rect.left, rect.top);
   canvas.scale(rect.width / 100, rect.height / 100);
   final fill = Paint()..color = color;
-  final dark = color.computeLuminance() < .3;
   final stroke = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 5
     ..strokeJoin = StrokeJoin.round
-    ..color = dark ? const Color(0xFFF5F5F5) : const Color(0xFF1A1A1A);
+    ..color = color.computeLuminance() < .06 ? const Color(0xFFE5E5E5) : (color.computeLuminance() > .8 ? const Color(0xFF2A2A2A) : Color.lerp(color, Colors.black, .6)!);
   final shadow = Paint()..color = Colors.black.withValues(alpha: .25);
   canvas.drawOval(const Rect.fromLTWH(18, 86, 64, 10), shadow);
   final base = RRect.fromRectAndRadius(const Rect.fromLTWH(20, 76, 60, 14), const Radius.circular(5));
@@ -975,7 +961,7 @@ class _MiniBoardPainter extends CustomPainter {
     for (var i = 0; i < g.size * g.size; i++) {
       final r = i ~/ g.size, c = i % g.size;
       if (!g.valid(r, c)) continue;
-      canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell, cell), Paint()..color = (r + c).isEven ? const Color(0xFFF0D9B5) : const Color(0xFFB58863));
+      canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell, cell), Paint()..color = (r + c).isEven ? const Color(0xFFDCDCDA) : const Color(0xFFADADAB));
       final p = g.board[i];
       if (p > 0) {
         final color = mode == 4 ? _colors4[Chess.ownerOf(p)] : _colors2[Chess.ownerOf(p)];

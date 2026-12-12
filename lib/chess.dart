@@ -1,7 +1,7 @@
 import 'dart:math';
 
-/// Ajedrez de 2 (tablero clásico) o de 4 jugadores (cuatro tableros en cruz con un
-/// quinto tablero vacío en el medio). Reglas normales; en el de 4 juegan de a uno
+/// Ajedrez de 2 (tablero clásico) o de 4 jugadores (tablero en cruz de 14×14 sin las
+/// esquinas de 3×3, como el ajedrez de cuatro clásico). Reglas normales; en el de 4 juegan de a uno
 /// por turno y gana el último en pie (se queda afuera quien recibe mate o pierde el rey).
 ///
 /// Casillas: índice r * size + c. Pieza = (dueño + 1) * 10 + tipo; 0 vacío; -1 fuera de la cruz.
@@ -10,7 +10,7 @@ class Chess {
   static const values = [0, 100, 300, 320, 500, 900, 0];
 
   final int players; // 2 o 4
-  final int size; // 8 o 24
+  final int size; // 8 o 14
   late List<int> board;
   int turn = 0;
   late List<bool> alive;
@@ -23,7 +23,7 @@ class Chess {
   int quiet = 0; // medias jugadas sin captura ni peón (regla de 50)
   int lastFrom = -1, lastTo = -1;
 
-  Chess(this.players) : size = players == 4 ? 24 : 8 {
+  Chess(this.players) : size = players == 4 ? 14 : 8 {
     alive = List.filled(players, true);
     board = List.filled(size * size, 0);
     for (var i = 0; i < size * size; i++) {
@@ -38,15 +38,17 @@ class Chess {
         board[8 + c] = _p(1, pawn);
       }
     } else {
+      // como el tablero de 4 clásico: rojo abajo, azul a la izquierda, amarillo arriba, verde a la derecha
+      const top = [rook, knight, bishop, king, queen, bishop, knight, rook]; // amarillo: rey y dama cambiados
       for (var k = 0; k < 8; k++) {
-        board[23 * 24 + 8 + k] = _p(0, back[k]); // sur
-        board[22 * 24 + 8 + k] = _p(0, pawn);
-        board[(8 + k) * 24] = _p(1, back[7 - k]); // oeste
-        board[(8 + k) * 24 + 1] = _p(1, pawn);
-        board[8 + k] = _p(2, back[k]); // norte
-        board[24 + 8 + k] = _p(2, pawn);
-        board[(8 + k) * 24 + 23] = _p(3, back[7 - k]); // este
-        board[(8 + k) * 24 + 22] = _p(3, pawn);
+        board[13 * 14 + 3 + k] = _p(0, back[k]); // sur (rojo)
+        board[12 * 14 + 3 + k] = _p(0, pawn);
+        board[(3 + k) * 14] = _p(1, top[k]); // oeste (azul): de arriba abajo
+        board[(3 + k) * 14 + 1] = _p(1, pawn);
+        board[3 + k] = _p(2, top[k]); // norte (amarillo)
+        board[14 + 3 + k] = _p(2, pawn);
+        board[(3 + k) * 14 + 13] = _p(3, back[k]); // este (verde): de arriba abajo
+        board[(3 + k) * 14 + 12] = _p(3, pawn);
       }
     }
   }
@@ -58,7 +60,7 @@ class Chess {
   bool valid(int r, int c) {
     if (r < 0 || c < 0 || r >= size || c >= size) return false;
     if (players == 2) return true;
-    return (r >= 8 && r < 16) || (c >= 8 && c < 16);
+    return !((r < 3 || r > 10) && (c < 3 || c > 10));
   }
 
   bool get over => winner != null;
@@ -72,7 +74,7 @@ class Chess {
 
   bool _onStart(int seat, int r, int c) {
     if (players == 2) return r == (seat == 0 ? 6 : 1);
-    return switch (seat) { 0 => r == 22, 1 => c == 1, 2 => r == 1, _ => c == 22 };
+    return switch (seat) { 0 => r == 12, 1 => c == 1, 2 => r == 1, _ => c == 12 };
   }
 
   /// Corona al llegar a una base: cuando ya no puede avanzar más (borde o fin de tablero).

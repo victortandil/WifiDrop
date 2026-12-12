@@ -237,7 +237,7 @@ class TriviaBank {
   /// Series de números: ¿qué número sigue?
   static void _sequences(List<TQ> out, Random r) {
     final made = <String>{};
-    for (var i = 0; i < 400 && made.length < 220; i++) {
+    for (var i = 0; i < 900 && made.length < 330; i++) {
       final kind = i % 8;
       late List<int> seq;
       late int next;
@@ -351,6 +351,18 @@ class TriviaBank {
       if (cont != '-') {
         final wrong = (List.of(conts)..remove(cont)..shuffle(r)).take(3).toList();
         out.add(TQ('continentes', '¿En qué continente está $name?', [cont, ...wrong], 0, tier == 1 ? 1 : (tier == 2 ? 1 : 2)));
+        final otherCont = [for (final o in rows) if (o[2] != cont && o[2] != '-') o[0]];
+        out.add(TQ('continentes', '¿Cuál de estos países está en ${cont == 'América' || cont == 'Asia' || cont == 'Europa' || cont == 'África' || cont == 'Oceanía' ? cont : 'ese continente'}?', [name, ..._wrong(name, const [], otherCont, r)], 0, min(3, tier + 1)));
+      }
+      final curCount = rows.where((o) => o[3] == cur).length;
+      if (cur != '-' && curCount == 1) {
+        final near = [for (final o in rows) if (o[2] == cont && o[0] != name) o[0]];
+        out.add(TQ('monedas', '¿Qué país usa como moneda el $cur?', [name, ..._wrong(name, near, [for (final o in rows) o[0]], r)], 0, min(3, tier + 1)));
+      }
+      final langCount = rows.where((o) => o[4] == lang).length;
+      if (lang != '-' && langCount == 1) {
+        final near = [for (final o in rows) if (o[2] == cont && o[0] != name) o[0]];
+        out.add(TQ('idiomas', '¿En qué país se habla principalmente el $lang?', [name, ..._wrong(name, near, [for (final o in rows) o[0]], r)], 0, min(3, tier + 1)));
       }
       if (cur != '-') {
         final curs = {for (final o in rows) if (o[3] != '-' && o[3] != 'euro') o[3]}.toList();
@@ -391,6 +403,10 @@ class TriviaBank {
       out.add(TQ('quimica', '¿Cuál es el símbolo químico del ${e[1].toLowerCase()}?', [e[0], ..._wrong(e[0], similar, syms, r)], 0, d));
       out.add(TQ('quimica', '¿Qué elemento químico tiene el símbolo ${e[0]}?', [e[1], ..._wrong(e[1], const [], names, r)], 0, d));
       final z = int.parse(e[2]);
+      {
+        final nearNames = [for (final o in rows) if ((int.parse(o[2]) - z).abs() <= 6 && o[1] != e[1]) o[1]];
+        out.add(TQ('quimica', '¿Qué elemento tiene número atómico $z?', [e[1], ..._wrong(e[1], nearNames, names, r)], 0, z <= 10 ? 2 : 3));
+      }
       if (z <= 20 || const [26, 29, 47, 79, 80, 82, 92].contains(z)) {
         final opts = <String>{'$z'};
         for (final dz in [1, -1, 2, -2, 3, 10, -10]..shuffle(r)) {
@@ -2874,6 +2890,190 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 2|¿Cuál está bien escrita?|Zapallo|Zapayo|Sapayo|Sapallo
 1|¿Cuál está bien escrita?|Zigzag|Cigzag|Zigsag|Sigzag
 2|¿Cuál está bien escrita?|Zoológico|Soológico|Zoológiso|Zoologico
+1|¿Cuál está bien escrita?|Abrazo|Avrazo|Abraso|Avraco
+2|¿Cuál está bien escrita?|Absurdo|Abcurdo|Havsurdo|Avsurdo
+3|¿Cuál está bien escrita?|Abundancia|Avundancia|Habundancia|Abundansia
+2|¿Cuál está bien escrita?|Acelerar|Haselerar|Aselerar|Hacelerar
+2|¿Cuál está bien escrita?|Acierto|Hasierto|Hacierto|Asierto
+3|¿Cuál está bien escrita?|Adivinanza|Hadivinansa|Adibinanza|Adivinansa
+2|¿Cuál está bien escrita?|Alcohol|Alcool|Halcohol|Alsohol
+2|¿Cuál está bien escrita?|Alféizar|Alféicar|Alfeizar|Alféisar
+2|¿Cuál está bien escrita?|Almacén|Halmasén|Almasén|Almacen
+3|¿Cuál está bien escrita?|Amabilidad|Hamabilidad|Hamavilidad|Amavilidad
+3|¿Cuál está bien escrita?|Ambulancia|Hamvulancia|Amvulancia|Ambulansia
+2|¿Cuál está bien escrita?|Anzuelo|Hansuelo|Ancuelo|Ansuelo
+3|¿Cuál está bien escrita?|Aprovechar|Aprobeshar|Aprobechar|Aproveshar
+1|¿Cuál está bien escrita?|Árbol|Arbol|Árvol|Arvol
+2|¿Cuál está bien escrita?|Arcoíris|Arsoiris|Arcoíric|Arsoíris
+2|¿Cuál está bien escrita?|Arrecife|Arecife|Aresife|Arresife
+2|¿Cuál está bien escrita?|Asesino|Acecino|Acesino|Asecino
+3|¿Cuál está bien escrita?|Asociación|Asociasión|Hasosiación|Asosiación
+2|¿Cuál está bien escrita?|Atención|Atencion|Hatensión|Atensión
+2|¿Cuál está bien escrita?|Avaricia|Avarisia|Habaricia|Abaricia
+2|¿Cuál está bien escrita?|Avestruz|Avestrus|Abestruz|Havestruz
+1|¿Cuál está bien escrita?|Ayuno|Alluno|Hayuno|Halluno
+1|¿Cuál está bien escrita?|Azúcar|Hazúsar|Azúsar|Asúcar
+2|¿Cuál está bien escrita?|Azulejo|Hazulejo|Asulejo|Aculejo
+2|¿Cuál está bien escrita?|Bacteria|Basteria|Vacteria|Vasteria
+1|¿Cuál está bien escrita?|Balcón|Balsón|Valcón|Valsón
+2|¿Cuál está bien escrita?|Ballesta|Ballecta|Vallesta|Bayesta
+2|¿Cuál está bien escrita?|Barbacoa|Barvacoa|Varbacoa|Varbasoa
+1|¿Cuál está bien escrita?|Barniz|Varniz|Barnis|Barnic
+1|¿Cuál está bien escrita?|Bebida|Bevida|Vevida|Vebida
+2|¿Cuál está bien escrita?|Berenjena|Berengena|Verenjena|Verengena
+2|¿Cuál está bien escrita?|Bicicleta|Vicisleta|Bisicleta|Vicicleta
+2|¿Cuál está bien escrita?|Billetera|Viyetera|Biyetera|Villetera
+2|¿Cuál está bien escrita?|Bizcocho|Biscocho|Vizcocho|Vizcosho
+1|¿Cuál está bien escrita?|Bocina|Vocina|Bosina|Vosina
+2|¿Cuál está bien escrita?|Bohemio|Voemio|Vohemio|Boemio
+2|¿Cuál está bien escrita?|Bombero|Vomvero|Bomvero|Vombero
+1|¿Cuál está bien escrita?|Bosque|Voske|Vosque|Bocque
+2|¿Cuál está bien escrita?|Brazalete|Vrazalete|Brasalete|Vrasalete
+2|¿Cuál está bien escrita?|Brújula|Brujula|Vrújula|Vrujula
+1|¿Cuál está bien escrita?|Buceo|Vuceo|Vuseo|Buseo
+2|¿Cuál está bien escrita?|Burbuja|Vurvuja|Vurbuja|Burvuja
+2|¿Cuál está bien escrita?|Cabello|Sabello|Cavello|Cabeyo
+2|¿Cuál está bien escrita?|Cacerola|Caserola|Saserola|Sacerola
+2|¿Cuál está bien escrita?|Cadáver|Cadaber|Sadáver|Cadáber
+2|¿Cuál está bien escrita?|Calcetín|Calsetín|Salcetín|Salsetín
+2|¿Cuál está bien escrita?|Calzado|Salzado|Salsado|Calsado
+2|¿Cuál está bien escrita?|Cáscara|Cássara|Sáccara|Sáscara
+2|¿Cuál está bien escrita?|Cebolla|Ceboya|Cevoya|Cevolla
+2|¿Cuál está bien escrita?|Cerebro|Serevro|Cerevro|Serebro
+1|¿Cuál está bien escrita?|Cerezo|Sereso|Serezo|Cereso
+1|¿Cuál está bien escrita?|Césped|Sesped|Sésped|Cécped
+3|¿Cuál está bien escrita?|Chalchalero|Shalchalero|Chalshalero|Salchalero
+2|¿Cuál está bien escrita?|Ciclista|Sislista|Cislista|Siclista
+2|¿Cuál está bien escrita?|Cigarra|Sigara|Cigara|Sigarra
+2|¿Cuál está bien escrita?|Cisterna|Sicterna|Cicterna|Sisterna
+2|¿Cuál está bien escrita?|Clavícula|Clabícula|Slavícula|Slabícula
+1|¿Cuál está bien escrita?|Cobijo|Sovijo|Covijo|Sobijo
+1|¿Cuál está bien escrita?|Cocina|Sosina|Cosina|Socina
+1|¿Cuál está bien escrita?|Cohete|Coete|Sohete|Soete
+2|¿Cuál está bien escrita?|Colibrí|Solibrí|Solivrí|Colivrí
+3|¿Cuál está bien escrita?|Combustible|Comvustivle|Combustivle|Comvustible
+2|¿Cuál está bien escrita?|Conserje|Sonserje|Concerje|Concerge
+1|¿Cuál está bien escrita?|Convoy|Sonvoy|Convoll|Conboy
+3|¿Cuál está bien escrita?|Corrección|Corecsión|Correcsión|Sorrección
+3|¿Cuál está bien escrita?|Cosquillas|Soskillas|Sosquillas|Cosquiyas
+3|¿Cuál está bien escrita?|Crecimiento|Srecimiento|Cresimiento|Sresimiento
+2|¿Cuál está bien escrita?|Cuchillo|Suchillo|Sushillo|Cuchiyo
+1|¿Cuál está bien escrita?|Cuervo|Suervo|Suerbo|Cuerbo
+1|¿Cuál está bien escrita?|Cumbre|Sunbre|Cumvre|Sumbre
+2|¿Cuál está bien escrita?|Descenso|Deccenso|Dessenso|Dessenco
+2|¿Cuál está bien escrita?|Desvelo|Decbelo|Desbelo|Decvelo
+2|¿Cuál está bien escrita?|Diversión|Divercion|Diverción|Dibersión
+2|¿Cuál está bien escrita?|Embajada|Emvajada|Enbajada|Hemvajada
+2|¿Cuál está bien escrita?|Embrujo|Enbrujo|Hembrujo|Emvrujo
+3|¿Cuál está bien escrita?|Enciclopedia|Ensiclopedia|Encislopedia|Henciclopedia
+3|¿Cuál está bien escrita?|Envoltorio|Henvoltorio|Enboltorio|Henboltorio
+2|¿Cuál está bien escrita?|Equipaje|Ekipaje|Hequipaje|Equipage
+3|¿Cuál está bien escrita?|Escalofrío|Eccalofrío|Hescalofrío|Essalofrío
+2|¿Cuál está bien escrita?|Esclavo|Esclabo|Ecclavo|Esslavo
+1|¿Cuál está bien escrita?|Escoba|Escova|Essoba|Hescova
+2|¿Cuál está bien escrita?|Espejismo|Espejicmo|Ecpejismo|Espegismo
+2|¿Cuál está bien escrita?|Estrella|Hestreya|Ectrella|Estreya
+3|¿Cuál está bien escrita?|Excelencia|Exselencia|Escelencia|Excelensia
+2|¿Cuál está bien escrita?|Excepción|Hexsepción|Excepsión|Exsepción
+2|¿Cuál está bien escrita?|Exigencia|Exijencia|Esigensia|Exigensia
+3|¿Cuál está bien escrita?|Exposición|Expocición|Exposisión|Ecposición
+2|¿Cuál está bien escrita?|Fábrica|Fábrisa|Fabrisa|Fávrica
+3|¿Cuál está bien escrita?|Ferrocarril|Ferocarril|Ferrocaril|Ferrosarril
+2|¿Cuál está bien escrita?|Frambuesa|Frambueca|Franbuesa|Framvuesa
+3|¿Cuál está bien escrita?|Generación|Generasion|Jeneración|Generasión
+1|¿Cuál está bien escrita?|Gesto|Jesto|Gecto|Jecto
+3|¿Cuál está bien escrita?|Habitación|Habitasión|Havitación|Avitación
+1|¿Cuál está bien escrita?|Hazaña|Hacaña|Hasaña|Asaña
+2|¿Cuál está bien escrita?|Hechizo|Heshiso|Heshizo|Hechiso
+1|¿Cuál está bien escrita?|Hélice|Élice|Hélise|Helise
+2|¿Cuál está bien escrita?|Herencia|Herensia|Erensia|Erencia
+1|¿Cuál está bien escrita?|Hilván|Ilván|Hilban|Hilbán
+2|¿Cuál está bien escrita?|Historia|Ictoria|Istoria|Hictoria
+2|¿Cuál está bien escrita?|Holgazán|Olgacán|Holgasán|Holgacán
+1|¿Cuál está bien escrita?|Hostil|Hoctil|Ostil|Octil
+1|¿Cuál está bien escrita?|Huella|Ueya|Hueya|Uella
+2|¿Cuál está bien escrita?|Iglesia|Iglecia|Higlecia|Higlesia
+2|¿Cuál está bien escrita?|Impulso|Himpulso|Impulco|Inpulso
+2|¿Cuál está bien escrita?|Incendio|Insendio|Hinsendio|Hincendio
+3|¿Cuál está bien escrita?|Inclinación|Inclinasión|Hinclinación|Inslinación
+1|¿Cuál está bien escrita?|Jabón|Javón|Jabon|Javon
+2|¿Cuál está bien escrita?|Lluvioso|Yuvioco|Llubioso|Yuvioso
+2|¿Cuál está bien escrita?|Lombriz|Lomvriz|Lombric|Lombris
+3|¿Cuál está bien escrita?|Luciérnaga|Lusiérnaga|Lusiernaga|Luciernaga
+3|¿Cuál está bien escrita?|Malvavisco|Malvabicco|Malbavisco|Malvabisco
+2|¿Cuál está bien escrita?|Mandíbula|Mandivula|Mandívula|Mandibula
+2|¿Cuál está bien escrita?|Máscara|Máccara|Mácsara|Mássara
+2|¿Cuál está bien escrita?|Mayoría|Mayoria|Malloría|Malloria
+3|¿Cuál está bien escrita?|Medianoche|Medianose|Medianoce|Medianoshe
+2|¿Cuál está bien escrita?|Mejilla|Megilla|Mejiya|Megiya
+2|¿Cuál está bien escrita?|Membrillo|Memvrillo|Menvrillo|Membriyo
+2|¿Cuál está bien escrita?|Mezquita|Mesquita|Mecquita|Mezkita
+3|¿Cuál está bien escrita?|Murciélago|Mursielago|Murcielago|Mursiélago
+1|¿Cuál está bien escrita?|Nácar|Nasar|Nacar|Násar
+3|¿Cuál está bien escrita?|Navegación|Navegacion|Nabegación|Navegasión
+2|¿Cuál está bien escrita?|Nervioso|Nervioco|Nerbioso|Nerbioco
+2|¿Cuál está bien escrita?|Nobleza|Noblesa|Nobleca|Novleza
+2|¿Cuál está bien escrita?|Nubarrón|Nubarón|Nuvarón|Nuvarrón
+3|¿Cuál está bien escrita?|Obediencia|Ovediensia|Ovediencia|Obediensia
+2|¿Cuál está bien escrita?|Objeción|Ovjeción|Objesión|Objecion
+1|¿Cuál está bien escrita?|Océano|Oséano|Hoséano|Oceano
+2|¿Cuál está bien escrita?|Ofrecer|Ofreser|Hofrecer|Hofreser
+1|¿Cuál está bien escrita?|Olvido|Holbido|Olbido|Holvido
+2|¿Cuál está bien escrita?|Orquesta|Orkecta|Orquecta|Orkesta
+1|¿Cuál está bien escrita?|Oveja|Hoveja|Obeja|Hobeja
+2|¿Cuál está bien escrita?|Paisaje|Paicage|Paicaje|Paisage
+2|¿Cuál está bien escrita?|Pasajero|Pacajero|Pacagero|Pasagero
+2|¿Cuál está bien escrita?|Pesadilla|Pesadiya|Pecadiya|Pecadilla
+2|¿Cuál está bien escrita?|Pizarrón|Pisarrón|Picarrón|Pizarron
+2|¿Cuál está bien escrita?|Plancha|Planca|Plansha|Plansa
+2|¿Cuál está bien escrita?|Polvillo|Polbiyo|Polbillo|Polviyo
+2|¿Cuál está bien escrita?|Precisión|Precición|Presisión|Presision
+2|¿Cuál está bien escrita?|Presencia|Precensia|Presensia|Precencia
+3|¿Cuál está bien escrita?|Prevención|Prevensión|Prebención|Prebensión
+2|¿Cuál está bien escrita?|Proyecto|Prollesto|Proyesto|Prollecto
+2|¿Cuál está bien escrita?|Quehacer|Queacer|Quehaser|Kehacer
+2|¿Cuál está bien escrita?|Reciclaje|Recislaje|Recislage|Resiclaje
+2|¿Cuál está bien escrita?|Remolacha|Remolaca|Remolasa|Remolasha
+3|¿Cuál está bien escrita?|Reverencia|Reberencia|Reberensia|Reverensia
+1|¿Cuál está bien escrita?|Rincón|Rinson|Rinsón|Rincon
+3|¿Cuál está bien escrita?|Sacacorchos|Sacasorchos|Cacacorcos|Sasacorchos
+2|¿Cuál está bien escrita?|Sargento|Cargento|Carjento|Sarjento
+2|¿Cuál está bien escrita?|Selección|Selessión|Selecsión|Selesción
+2|¿Cuál está bien escrita?|Semejanza|Cemejanca|Cemejanza|Semejansa
+3|¿Cuál está bien escrita?|Servilleta|Serviyeta|Serbiyeta|Serbilleta
+1|¿Cuál está bien escrita?|Sierra|Siera|Cierra|Ciera
+2|¿Cuál está bien escrita?|Silencio|Cilensio|Silensio|Cilencio
+2|¿Cuál está bien escrita?|Sirviente|Sirbiente|Cirbiente|Cirviente
+3|¿Cuál está bien escrita?|Sobrevivencia|Sobrevibencia|Sobrebivencia|Sovrevivencia
+2|¿Cuál está bien escrita?|Sombrilla|Somvrilla|Comvrilla|Sombriya
+2|¿Cuál está bien escrita?|Sorbete|Corvete|Sorvete|Corbete
+2|¿Cuál está bien escrita?|Suavidad|Cuavidad|Suabidad|Cuabidad
+2|¿Cuál está bien escrita?|Sucesión|Cucesión|Susesión|Cucesion
+3|¿Cuál está bien escrita?|Superficie|Cuperfisie|Cuperficie|Superfisie
+1|¿Cuál está bien escrita?|Tambor|Tamvor|Tanvor|Tanbor
+2|¿Cuál está bien escrita?|Tiburón|Tiburon|Tivurón|Tivuron
+2|¿Cuál está bien escrita?|Tobillo|Tovillo|Tobiyo|Toviyo
+2|¿Cuál está bien escrita?|Travesía|Trabesía|Trabesia|Travecía
+1|¿Cuál está bien escrita?|Trébol|Trebol|Trévol|Trevol
+2|¿Cuál está bien escrita?|Universo|Univerco|Uniberso|Uniberco
+3|¿Cuál está bien escrita?|Vacaciones|Vasacionec|Bacaciones|Vacasiones
+2|¿Cuál está bien escrita?|Vainilla|Vainiya|Bainiya|Bainilla
+2|¿Cuál está bien escrita?|Valentía|Valentia|Balentía|Balentia
+1|¿Cuál está bien escrita?|Vasija|Basija|Bacija|Vacija
+3|¿Cuál está bien escrita?|Vecindario|Vesindario|Besindario|Becindario
+2|¿Cuál está bien escrita?|Velocidad|Belocidad|Belosidad|Velosidad
+2|¿Cuál está bien escrita?|Vendaval|Bendabal|Bendaval|Vendabal
+2|¿Cuál está bien escrita?|Venganza|Vengansa|Benganza|Benganca
+2|¿Cuál está bien escrita?|Verruga|Veruga|Berruga|Beruga
+2|¿Cuál está bien escrita?|Vestíbulo|Bestíbulo|Vestibulo|Vestívulo
+1|¿Cuál está bien escrita?|Víbora|Vívora|Vibora|Bíbora
+3|¿Cuál está bien escrita?|Vigilancia|Bijilancia|Bigilancia|Vigilansia
+2|¿Cuál está bien escrita?|Violencia|Biolencia|Violensia|Biolensia
+3|¿Cuál está bien escrita?|Vocabulario|Bocabulario|Bosabulario|Vocavulario
+3|¿Cuál está bien escrita?|Yacimiento|Llasimiento|Llacimiento|Yasimiento
+3|¿Cuál está bien escrita?|Zambullida|Zamvullida|Sanbullida|Zambuyida
+2|¿Cuál está bien escrita?|Zapatilla|Capatilla|Sapatilla|Zapatiya
+2|¿Cuál está bien escrita?|Zumbido|Zumvido|Sumvido|Sumbido
 ## palabras|Sinónimos y antónimos|🔤
 1|¿Cuál es un sinónimo de "rápido"?|Veloz|Lento|Pesado|Tranquilo
 1|¿Cuál es un sinónimo de "contento"?|Alegre|Triste|Enojado|Cansado
@@ -3295,6 +3495,31 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 3|¿Qué país tiene una bandera con un AK-47?|Mozambique|Angola|Zimbabue|Libia
 3|¿Cuántos husos horarios usa oficialmente China?|1|5|3|4
 3|¿Qué país tiene más pirámides que Egipto?|Sudán|México|Perú|Guatemala
+2|¿Qué animal tiene las rayas del cuerpo como huella única, como nosotros las huellas digitales?|La cebra|El tigre de Bengala|El okapi|El mapache
+2|¿Qué fruta se considera "llena de agua" en más de un 90 %?|La sandía|La banana|La palta|El coco
+2|¿Qué parte del cuerpo humano no tiene vasos sanguíneos y recibe oxígeno del aire?|La córnea|La uña|El diente|El pelo
+2|¿Cuál es el color que el ojo humano distingue en más matices?|El verde|El rojo|El azul|El violeta
+2|¿De qué está hecho mayormente el polvo de una casa?|Fibras, polvo exterior y células de piel|Arena de la playa|Solo polen|Ceniza volcánica
+2|¿Qué invento llegó primero: el fax o el teléfono?|El fax|El teléfono|Fueron el mismo año|Ninguno existe
+2|¿Qué nació antes: la Universidad de Oxford o el Imperio azteca?|La Universidad de Oxford|El Imperio azteca|Fueron el mismo año|Ninguno existió
+2|¿Qué duró más: la dinastía de faraones o la de los zares rusos?|La de los faraones|La de los zares|Igual|Ninguna
+2|¿Qué fue primero: el tiranosaurio o el estegosaurio?|El estegosaurio|El tiranosaurio|Vivieron a la vez|Ninguno existió
+2|¿Qué vivió más cerca en el tiempo del tiranosaurio: el estegosaurio o nosotros?|Nosotros|El estegosaurio|Igual|Ninguno
+3|¿Por qué se le dice "OK"?|Hay varias teorías; la más aceptada viene de una broma de 1839 ("oll korrect")|Por el apellido Okay|Por un código militar oficial|Por un río de África
+3|¿De dónde viene la palabra "robot"?|Del checo "robota", trabajo forzado|Del inglés "rob" robar|Del japonés|Del latín "robur"
+3|¿De dónde viene la palabra "chocolate"?|Del náhuatl de los aztecas|Del francés|Del italiano|Del árabe
+3|¿De dónde viene la palabra "algoritmo"?|Del nombre del matemático persa al-Juarismi|Del griego algos|Del latín algo|Del alemán
+3|¿De dónde viene la palabra "ojalá"?|Del árabe: "si Dios quiere"|Del latín|Del guaraní|Del quechua
+3|¿De dónde viene la palabra "cancha"?|Del quechua: recinto cercado|Del inglés|Del francés|Del árabe
+3|¿De dónde viene la palabra "pibe"?|Del genovés o lunfardo|Del inglés|Del quechua|Del árabe
+3|¿De dónde viene la palabra "laburo"?|Del italiano "lavoro"|Del alemán|Del latín "labrum"|Del portugués
+3|¿Qué significa la palabra lunfarda "bondi"?|Colectivo|Dinero|Casa|Amigo
+3|¿Qué significa la palabra lunfarda "guita"?|Dinero|Comida|Mujer|Policía
+3|¿Qué significa la palabra lunfarda "mina"?|Mujer|Mina de carbón|Comida|Calle
+3|¿Qué significa la palabra lunfarda "morfar"?|Comer|Dormir|Bailar|Robar
+3|¿Qué significa la palabra lunfarda "fiaca"?|Pereza|Fiesta|Miedo|Frío
+3|¿Qué significa la palabra lunfarda "bulín"?|Departamento o pieza|Billete|Bar|Coche
+3|¿Qué significa la palabra lunfarda "cana"?|Policía o cárcel|Pelo blanco|Canasta|Cantina
 ## increible
 1|¿Es cierto que los pulpos tienen tres corazones?|Sí, es verdad|No, tienen uno|No, tienen dos|No tienen corazón
 1|¿Puede un caracol dormir durante tres años?|Sí, puede hibernar mucho tiempo|No, duerme minutos|No, nunca duerme|Solo duerme un día
@@ -3417,6 +3642,56 @@ Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 3|¿Es cierto que el pulpo puede cambiar de color aunque ve en tonos muy limitados?|Sí, y aún se estudia cómo lo logra|No, no cambia de color|Ve más colores que nadie|Solo cambia de noche
 3|¿Es verdad que la sal del mar Muerto permite flotar sin esfuerzo?|Sí, por su altísima salinidad|No, se hunde todo|Solo los niños flotan|Es agua dulce
 3|¿Es cierto que hay más de 7.000 idiomas hablados en el mundo?|Sí, aproximadamente|No, unos 200|Unos 50|Más de un millón
+1|¿Es verdad que los gatos pasan alrededor de dos tercios de su vida durmiendo?|Sí, duermen entre 12 y 16 horas por día|No, duermen 4 horas|Duermen solo de noche|No duermen nunca de día
+1|¿Es cierto que los delfines se llaman entre sí con silbidos propios?|Sí, cada uno tiene un "nombre" silbado|No, no se comunican|Solo usan gestos|Solo ladran
+1|¿Es verdad que los elefantes pueden "escuchar" con las patas?|Sí, perciben vibraciones del suelo|No, solo con las orejas|Solo con la trompa|No oyen nada
+1|¿Es cierto que las vacas producen más leche escuchando música tranquila?|Hay estudios que lo sugieren|No, se secan|Producen leche chocolatada|Solo con rock pesado
+1|¿Es verdad que los pingüinos regalan piedras a su pareja?|Sí, algunos machos ofrecen piedritas para el nido|No, regalan peces de oro|Regalan conchas|No forman parejas
+1|¿Es cierto que los cuervos pueden recordar caras humanas?|Sí, y avisarse entre ellos|No, no distinguen caras|Solo la de su dueño|Solo de noche
+1|¿Es verdad que las ratas se ríen cuando les hacen cosquillas?|Sí, con chillidos ultrasónicos|No, se enojan|No sienten cosquillas|Se duermen
+1|¿Es cierto que el pez payaso puede cambiar de sexo?|Sí, de macho a hembra|No, nunca|Solo de color|Solo en acuarios
+2|¿Es verdad que en Júpiter y Saturno podría llover diamantes?|Sí, según modelos de su atmósfera|No, llueve oro|No hay lluvia|Llueven rubíes en Marte
+2|¿Es cierto que el sonido viaja unas cuatro veces más rápido en el agua que en el aire?|Sí, aproximadamente|No, es más lento|Viaja igual|No viaja en el agua
+2|¿Es verdad que la Luna no tiene viento?|Sí, casi no tiene atmósfera|No, tiene tormentas|Tiene brisas suaves|Tiene huracanes
+2|¿Es cierto que un rayo puede tener una temperatura de unos 30.000 °C?|Sí, cinco veces la superficie del Sol|No, unos 300 °C|Unos 3.000 °C|Es frío
+2|¿Es verdad que una nube puede pesar más que cien elefantes?|Sí, por el agua que contiene|No, pesa nada|Pesa un kilo|Pesa lo que un auto
+2|¿Es cierto que la Antártida es un desierto?|Sí, por las pocas precipitaciones|No, es una selva|Es un océano|Es una montaña de nieve sin clasificación
+2|¿Es verdad que el ojo humano puede distinguir millones de colores?|Sí, alrededor de un millón o más|No, solo 7|Solo 100|Solo blanco y negro de noche
+2|¿Es cierto que nos parecemos al banano en una parte de nuestro ADN?|Sí, compartimos muchos genes básicos|No, nada en común|Somos 100 % iguales|Solo en el color
+2|¿Es verdad que las uñas de las manos crecen más rápido que las de los pies?|Sí, bastante más rápido|No, al revés|Crecen igual|No crecen
+2|¿Es cierto que los bebés nacen sin rótulas de hueso?|Sí, al principio son de cartílago|No, nacen con rótulas duras|No tienen rodillas|Tienen dos por rodilla
+2|¿Es verdad que estornudar con los ojos abiertos es casi imposible?|Sí, es un reflejo cerrarlos|No, es fácil|Solo con anteojos|Solo de noche
+2|¿Es cierto que el corazón puede seguir latiendo fuera del cuerpo un tiempo?|Sí, tiene su propio sistema eléctrico|No, se detiene al instante|Solo en los gatos|Solo con música
+2|¿Es verdad que la lengua tiene una huella única como los dedos?|Sí, su forma y textura son únicas|No, todas son iguales|Solo los gemelos|Solo la de los perros
+2|¿Es cierto que el cuerpo humano brilla un poquito, aunque no lo veamos?|Sí, emite una luz débil invisible a simple vista|No, nunca|Brilla como una lámpara|Solo de día
+2|¿Es verdad que los pulpos tienen la sangre azul?|Sí, por la hemocianina con cobre|No, roja|Verde|Transparente
+2|¿Es cierto que el koala tiene huellas digitales casi iguales a las humanas?|Sí, es verdad|No, no tiene huellas|Son de forma de estrella|Solo en una pata
+2|¿Es verdad que la miel puede conservarse miles de años?|Sí, si se guarda bien|No, vence en un mes|Se vuelve vinagre|Se evapora
+2|¿Es cierto que una persona puede vivir más tiempo sin comida que sin dormir?|Sí, la falta de sueño afecta antes|No, es al revés|Es igual|No se puede vivir sin comer un día
+2|¿Es verdad que el Océano Pacífico es más grande que toda la tierra firme junta?|Sí, es verdad|No, es más chico|Es igual|Es la mitad
+2|¿Es cierto que en Rusia hay más de diez husos horarios?|Sí, 11|No, 1|3|24
+2|¿Es verdad que Canadá tiene más lagos que el resto del mundo junto?|Es una afirmación muy citada|No, no tiene lagos|Tiene tres lagos|Todos sus lagos son salados
+2|¿Es cierto que en Islandia casi no hay apellidos familiares tradicionales?|Sí, se usan patronímicos como "hijo de"|No, todos se llaman igual|Usan números|Usan el nombre del pueblo
+2|¿Es verdad que la Estatua de la Libertad era de color cobre brillante al principio?|Sí, se puso verde por oxidación|No, siempre fue verde|Era dorada con oro|Era blanca
+2|¿Es cierto que la Torre Eiffel se pinta cada siete años aproximadamente?|Sí, con decenas de toneladas de pintura|No, nunca|Cada día|Una vez por siglo
+2|¿Es verdad que el Big Ben es el nombre de la campana y no de la torre?|Sí, la torre se llama Elizabeth Tower|No, es el reloj|Es el puente|Es el palacio
+2|¿Es cierto que la Gran Pirámide fue la construcción más alta del mundo por casi 4.000 años?|Sí, hasta la catedral de Lincoln|No, solo 10 años|Nunca fue la más alta|Por un siglo
+3|¿Es verdad que en el planeta hay más gallinas que personas?|Sí, varias veces más|No, muchas menos|Igual|No hay gallinas en Asia
+3|¿Es cierto que la Luna es lentamente alejada por las mareas que genera?|Sí, se aleja unos centímetros por año|No, se acerca|Está quieta|Se aleja kilómetros por día
+3|¿Es verdad que Plutón es más chico que la Luna?|Sí, bastante más chico|No, es más grande|Son iguales|Es como Júpiter
+3|¿Es cierto que en Venus un día dura más que un año?|Sí, gira muy lentamente|No, al revés|Son iguales|Venus no gira
+3|¿Es verdad que una cucharada de miel es el trabajo de vida de doce abejas, aproximadamente?|Sí, una abeja produce poquísimo|No, de una sola abeja en un día|De mil abejas|Las abejas no hacen miel
+3|¿Es cierto que las secuoyas pueden superar los 100 metros de altura?|Sí, la más alta mide unos 115 m|No, llegan a 20 m|Miden 1.000 m|Son arbustos
+3|¿Es verdad que la Gran Barrera de Coral se ve desde el espacio?|Sí, es visible desde la órbita|No, es invisible|Solo con microscopio|Está bajo tierra
+3|¿Es cierto que los relojes de los satélites GPS deben corregirse por la relatividad?|Sí, si no se desviarían kilómetros por día|No, nunca|Solo los domingos|No usan relojes
+3|¿Es verdad que en el sistema solar hay un volcán activo más grande que muchos países, en la luna Ío?|Sí, Ío tiene volcanes enormes|No, no hay volcanes fuera de la Tierra|Solo en Marte y apagados|Solo en el Sol
+3|¿Es cierto que la Vía Láctea y Andrómeda van a chocar?|Sí, en unos 4.500 millones de años|No, se alejan|Ya chocaron ayer|Nunca se mueven
+3|¿Es verdad que los átomos de tu cuerpo se formaron en estrellas?|Sí, la mayoría de los elementos pesados|No, se formaron en la Tierra|Los hicieron las plantas|Nacieron en el océano
+3|¿Es cierto que la Tierra no es el planeta más denso por casualidad sino por su núcleo de hierro?|Sí, es el más denso del sistema solar|No, Saturno es el más denso|Júpiter es el más denso|Todos tienen la misma densidad
+3|¿Es verdad que existe un animal casi indestructible llamado tardígrado?|Sí, resiste el vacío del espacio y el congelamiento|No, es un mito|Es un dinosaurio|Es un robot
+3|¿Es cierto que hay árboles que se comunican a través de hongos en sus raíces?|Sí, las redes de micorrizas|No, nunca|Solo con el viento|Solo con pájaros
+3|¿Es verdad que el sonido de la erupción del Krakatoa en 1883 se oyó a 4.800 km?|Sí, es el sonido más fuerte registrado|No, nadie lo escuchó|Se oyó a 1 km|Fue silenciosa
+3|¿Es cierto que una persona puede tener células de su madre de por vida?|Sí, se llama microquimerismo|No, imposible|Solo los gemelos|Solo hasta los 2 años
 ## acertijos
 1|Blanco por dentro, verde por fuera; si quieres que te lo diga, espera.|La pera|La palta|La sandía|El limón
 1|Tiene dientes y no come, tiene cabeza y no es hombre. ¿Qué es?|El ajo|El peine|La sierra|El serrucho
