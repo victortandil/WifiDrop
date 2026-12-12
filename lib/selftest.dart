@@ -329,6 +329,32 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return tmp.existsSync() ? 'el temporal sigue ahí' : null;
   });
 
+  if (Platform.isWindows) await check('energía: permiso, volumen y apagado programado (cancelado)', () async {
+    final before = appState.allowPower;
+    try {
+      appState.allowPower = false;
+      final off = await client.power(self, 'status');
+      if (off['off'] != true) return 'sin permiso debería avisar que no se puede (${off['_error']})';
+      appState.allowPower = true;
+      final st = await client.power(self, 'status');
+      if (st['_error'] != null) return 'estado: ${st['_error']}';
+      for (final a in ['volup', 'voldown']) {
+        final r = await client.power(self, a);
+        if (r['_error'] != null) return '$a: ${r['_error']}';
+      }
+      final sch = await client.power(self, 'shutdown', minutes: 60);
+      if (sch['_error'] != null) return 'programar: ${sch['_error']}';
+      if (sch['at'] == null) return 'no devolvió la hora del apagado';
+      final can = await client.power(self, 'cancel');
+      if (can['_error'] != null) return 'cancelar: ${can['_error']}';
+      if (can['at'] != null) return 'quedó programado después de cancelar';
+      return null;
+    } finally {
+      appState.allowPower = before;
+      await Process.run('shutdown', ['/a']); // por las dudas
+    }
+  });
+
   await check('chat grupal: recibir y sumarse al grupo', () async {
     final wire = {
       'id': 'grupo-prueba',

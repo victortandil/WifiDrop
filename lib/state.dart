@@ -575,6 +575,7 @@ class AppState extends ChangeNotifier {
 
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
   bool allowRemoteClean = true; // permitir que un emparejado limpie temporales de este equipo
+  bool allowPower = false; // permitir que un emparejado apague, bloquee o suspenda esta PC
   bool closeToTray = true; // Windows: al cerrar la ventana, seguir junto al reloj
   String colorTheme = 'oceano'; // colores de la app
   bool plainBackground = false; // fondo liso en vez de la imagen
@@ -594,6 +595,12 @@ class AppState extends ChangeNotifier {
   Future<void> setCloseToTray(bool v) async {
     closeToTray = v;
     await _prefs.setBool('closeToTray', v);
+    notifyListeners();
+  }
+
+  Future<void> setAllowPower(bool v) async {
+    allowPower = v;
+    await _prefs.setBool('allowPower', v);
     notifyListeners();
   }
 
@@ -848,6 +855,7 @@ class AppState extends ChangeNotifier {
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
     allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
+    allowPower = _prefs.getBool('allowPower') ?? false;
     closeToTray = _prefs.getBool('closeToTray') ?? true;
     colorTheme = _prefs.getString('colorTheme') ?? 'oceano';
     plainBackground = _prefs.getBool('plainBackground') ?? false;

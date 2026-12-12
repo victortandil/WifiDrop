@@ -27,6 +27,7 @@ import 'pending.dart';
 import 'schedule.dart';
 import 'tools_page.dart';
 import 'update_check.dart';
+import 'power_page.dart';
 import 'print_flow.dart';
 import 'walkie_page.dart';
 import 'phone_link.dart';
@@ -805,6 +806,17 @@ class _HomePageState extends State<HomePage> {
             ? () {
                 Navigator.pop(ctx);
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => CleanerPage(remote: peer)));
+              }
+            : null,
+        onPower: !isAll &&
+                !peer!.web &&
+                peer.has('power') &&
+                peer.type == DeviceType.desktop &&
+                appState.isTrusted(peer.id) &&
+                !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PowerPage(peer: peer)));
               }
             : null,
         onMirror: !isAll &&
@@ -1764,6 +1776,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onShow;
   final VoidCallback? onMirror;
   final VoidCallback? onClean;
+  final VoidCallback? onPower;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1784,6 +1797,7 @@ class _SendSheet extends StatelessWidget {
     this.onShow,
     this.onMirror,
     this.onClean,
+    this.onPower,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -1867,6 +1881,7 @@ class _SendSheet extends StatelessWidget {
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
               if (onGallery != null) BigAction(icon: Icons.calendar_month_rounded, label: 'Galería', onTap: onGallery!),
               if (onClean != null) BigAction(icon: Icons.cleaning_services_rounded, label: 'Limpiar', onTap: onClean!),
+              if (onPower != null) BigAction(icon: Icons.power_settings_new_rounded, label: 'Energía', onTap: onPower!),
               if (onMirror != null) BigAction(icon: Icons.cast_rounded, label: 'Mi pantalla', onTap: onMirror!),
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),

@@ -26,6 +26,7 @@ import 'mirror.dart';
 import 'win_screen.dart';
 import 'security.dart';
 import 'games.dart';
+import 'power.dart';
 import 'state.dart';
 
 /// Archivo a enviar. [rel] es la ruta relativa cuando viene de una carpeta ("Fotos/2024/a.jpg").
@@ -461,6 +462,20 @@ class TransferServer {
 
       // ----- Notificaciones del celular y hacer sonar (solo emparejados) -----
       // ----- Limpieza de este equipo pedida por otro emparejado -----
+      if (path == '/api/power') {
+        // energía de la PC: sólo emparejados y si esta PC lo permite
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final action = '${body['action']}';
+        if (!state.allowPower) {
+          return await _json(req, 403, {'error': 'off', 'msg': 'Esta PC no permite apagarla ni bloquearla a distancia (Ajustes → Equipos unidos)'});
+        }
+        final from = state.peers[verifiedId]?.name ?? '';
+        final err = await Power.run(action, minutes: (body['min'] as num?)?.toInt() ?? 0, from: from);
+        if (err != null) return await _json(req, 400, {'error': err, ...Power.status()});
+        return await _json(req, 200, {'ok': true, ...Power.status()});
+      }
+
       if (path == '/api/clean/scan' || path == '/api/clean/run') {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
         if (!state.allowRemoteClean) return await _json(req, 403, {'error': 'Este equipo no permite limpieza a distancia (Ajustes)'});
@@ -1602,6 +1617,22 @@ class TransferClient {
   }
 
   /// Limpieza a distancia: borrar lo elegido. Devuelve {freed, deleted, busy} o {_error}.
+  /// Energía de otra PC. Devuelve {'ok', 'at'} o {'_error', 'off'}.
+  Future<Map<String, dynamic>> power(Peer p, String action, {int minutes = 0}) async {
+    try {
+      final req = await _open(p, 'POST', '/api/power');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'action': action, 'min': minutes})));
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      final j = jsonDecode(await utf8.decoder.bind(res).join()) as Map<String, dynamic>;
+      if (res.statusCode == 200) return j;
+      if (j['error'] == 'off') return {...j, '_error': j['msg'], 'off': true};
+      return {...j, '_error': j['error'] == 'pairing' ? 'Primero hay que emparejar los equipos' : (j['error'] ?? 'Error ${res.statusCode}')};
+    } catch (_) {
+      return {'_error': 'Se cortó la conexión con ${p.name}'};
+    }
+  }
+
   Future<Map<String, dynamic>> remoteCleanRun(Peer p, String token, List<String> ids) async {
     try {
       final req = await _open(p, 'POST', '/api/clean/run');

@@ -290,6 +290,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (Platform.isWindows)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.power_settings_new_rounded, size: 30),
+                      title: const Text('Permitir apagar y bloquear a distancia'),
+                      subtitle: Text('Tus equipos emparejados pueden bloquear, suspender, apagar o reiniciar esta PC y cambiar el volumen',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.allowPower,
+                      onChanged: appState.setAllowPower,
+                    ),
+                  if (Platform.isWindows)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       secondary: const Icon(Icons.push_pin_rounded, size: 30),
                       title: const Text('Al cerrar, seguir junto al reloj'),
                       subtitle: Text('La ventana se oculta y WiFiDrop sigue recibiendo. Para salir: clic derecho en el ícono → Salir.',
