@@ -5,6 +5,7 @@ import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
+import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
 
 void main() {
@@ -328,6 +329,34 @@ void main() {
   }
   expect('pac-man: sin vidas termina (${guard ~/ 30} s)', pm.over && pm.lives == 0);
   expect('pac-man: foto para el otro', (pm.snapshot()['f'] as String).length == Pacman.w * Pacman.h);
+
+  // ---------- sabelotodo ----------
+  final bank = TriviaBank.all();
+  final perCat = TriviaBank.counts();
+  final badQ = [
+    for (final q in bank)
+      if (q.o.length != 4 || q.o.toSet().length != 4 || q.c != 0 || q.o.any((o) => o.trim().isEmpty) || q.d < 1 || q.d > 3 || q.q.trim().isEmpty) '${q.cat}: ${q.q} ${q.o}'
+  ];
+  expect('sabelotodo: ${bank.length} preguntas, todas con 4 opciones distintas (${badQ.take(5).join(' / ')})', badQ.isEmpty);
+  expect('sabelotodo: miles de preguntas (${bank.length})', bank.length >= 2000);
+  final thin = [for (final c in TriviaBank.cats) if ((perCat[c.id] ?? 0) < 8) '${c.id}=${perCat[c.id] ?? 0}'];
+  expect('sabelotodo: cada categoría tiene preguntas ($thin) · $perCat', thin.isEmpty);
+  final unknown = perCat.keys.where((k) => !TriviaBank.cats.any((c) => c.id == k)).toList();
+  expect('sabelotodo: no hay categorías sin nombre ($unknown)', unknown.isEmpty);
+  final dupes = <String>{}, seenQ = <String>{};
+  for (final q in bank) {
+    if (!seenQ.add(q.q)) dupes.add(q.q);
+  }
+  expect('sabelotodo: preguntas repetidas (${dupes.length}: ${dupes.take(5).join(' / ')})', dupes.length < bank.length ~/ 50);
+  final qr = Random(5);
+  final round = TriviaBank.pick({'capitales', 'ciencia'}, 20, qr);
+  expect('sabelotodo: elige de las categorías pedidas', round.length == 20 && round.every((q) => q.cat == 'capitales' || q.cat == 'ciencia') && round.every((q) => q.c >= 0 && q.c < 4));
+  final round2 = TriviaBank.pick(const {}, 30, qr);
+  expect('sabelotodo: no repite en la misma sesión', round2.toSet().length == 30 && round2.map((q) => q.q).toSet().intersection(round.map((q) => q.q).toSet()).isEmpty);
+  final back = TQ.fromJson(round.first.toPublic());
+  expect('sabelotodo: al invitado no le llega la respuesta', back.c == -1 && back.q == round.first.q);
+  expect('sabelotodo: romanos', TriviaBank.roman(1994) == 'MCMXCIV' && TriviaBank.roman(49) == 'XLIX');
+  expect('sabelotodo: números con punto de miles', TriviaBank.fmt(1500) == '1.500' && TriviaBank.fmt(999) == '999');
 
   // ---------- tutti frutti ----------
   final tr = Random(3);

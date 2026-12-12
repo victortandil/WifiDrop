@@ -18,6 +18,7 @@ const gameThemes = <String, List<Color>>{
   'tet': [Color(0xFF050816), Color(0xFF312E81), Color(0xFF86198F)],
   'pac': [Color(0xFF03040F), Color(0xFF1E3A8A), Color(0xFFCA8A04)],
   'tut': [Color(0xFF3B0A2A), Color(0xFFDB2777), Color(0xFFF59E0B)],
+  'quiz': [Color(0xFF12052E), Color(0xFF7C3AED), Color(0xFF0E7490)],
   'tank': [Color(0xFF0B1410), Color(0xFF166534), Color(0xFF84CC16)],
   'bomb': [Color(0xFF120B1F), Color(0xFF6D28D9), Color(0xFFF97316)],
   'ship': [Color(0xFF02010A), Color(0xFF312E81), Color(0xFF22D3EE)],
@@ -27,7 +28,7 @@ const gameThemes = <String, List<Color>>{
   'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -44,7 +45,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (const ['tet', 'pac', 'tut', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
+  if (const ['tet', 'pac', 'tut', 'quiz', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -52,7 +53,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (const ['tet', 'pac', 'tut', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
+  if (const ['tet', 'pac', 'tut', 'quiz', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -137,6 +138,7 @@ class _GameBoardState extends State<GameBoard> {
       'tet' => _tet(),
       'pac' => _pacPreview(),
       'tut' => _tutPreview(),
+      'quiz' => _quizPreview(),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => _arcadePreview(),
       _ => _ppt(),
     };
@@ -206,6 +208,39 @@ class _GameBoardState extends State<GameBoard> {
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
         ),
+      ]),
+    );
+  }
+
+  Widget _quizPreview() {
+    final pts = (g.x['pts'] as Map?) ?? const {};
+    const cols = [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFF59E0B), Color(0xFF22C55E)];
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [Colors.white.withValues(alpha: .2), Colors.white.withValues(alpha: .06)]),
+        border: Border.all(color: const Color(0xFFA78BFA).withValues(alpha: .8), width: 2),
+        boxShadow: [BoxShadow(color: const Color(0xFF8B5CF6).withValues(alpha: .4), blurRadius: 24)],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('🧠', style: TextStyle(fontSize: 44)),
+        const SizedBox(height: 8),
+        for (var r = 0; r < 2; r++)
+          Row(children: [
+            for (var c = 0; c < 2; c++)
+              Expanded(
+                child: Container(
+                  height: 26,
+                  margin: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(color: cols[r * 2 + c], borderRadius: BorderRadius.circular(9)),
+                ),
+              ),
+          ]),
+        const SizedBox(height: 8),
+        for (final e in pts.entries)
+          Text('${e.key == me ? 'Vos' : ((g.x['names'] as Map?)?['${e.key}'] ?? 'Jugador')}: ${e.value}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
       ]),
     );
   }

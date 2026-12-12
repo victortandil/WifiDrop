@@ -10,6 +10,7 @@ import 'live_room.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
+import 'trivia_page.dart';
 import 'tutti_page.dart';
 
 /// Todos los juegos: solo (contra la compu o por récord) o con alguien conectado.
@@ -17,6 +18,7 @@ class GamesPage extends StatelessWidget {
   const GamesPage({super.key});
 
   static const _info = [
+    ('quiz', 'Hasta 8 · miles de preguntas, 30 categorías'),
     ('pac', 'Hasta 4 en el mismo laberinto'),
     ('bomb', 'Hasta 4 · el último en pie gana'),
     ('tank', 'Hasta 4 · defiendan el núcleo'),
@@ -37,6 +39,7 @@ class GamesPage extends StatelessWidget {
         'tet' => 'tetris',
         'pac' => 'pacman',
         'tut' => 'tutti',
+        'quiz' => 'quiz',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -49,6 +52,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tut':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'quiz':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto':
         Navigator.push(context, MaterialPageRoute(builder: (_) => ArcadePage(type: type, peerId: 'cpu', mid: '', solo: true)));
       default:
@@ -58,7 +63,7 @@ class GamesPage extends StatelessWidget {
 
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
-        'tut' => 7,
+        'tut' || 'quiz' => 7,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };

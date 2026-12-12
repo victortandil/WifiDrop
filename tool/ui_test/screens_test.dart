@@ -30,6 +30,7 @@ import 'package:wifidrop/games_page.dart';
 import 'package:wifidrop/arcade.dart';
 import 'package:wifidrop/arcade_games.dart';
 import 'package:wifidrop/arcade_page.dart';
+import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
@@ -315,6 +316,12 @@ void main() {
       testWidgets('tutti $mode $k', (t) => shot(t, '${k}_26_tutti_$mode', s, (nav) async {
             TuttiPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
+    for (final mode in ['setup', 'question', 'reveal', 'end']) {
+      testWidgets('sabelotodo $mode $k', (t) => shot(t, '${k}_27_quiz_$mode', s, (nav) async {
+            TriviaPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
     for (final type in arcadeTypes) {

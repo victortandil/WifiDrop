@@ -54,6 +54,7 @@ class Game {
       case 'tet':
       case 'pac':
       case 'tut':
+      case 'quiz':
       case 'tank':
       case 'bomb':
       case 'ship':
@@ -77,6 +78,7 @@ class Game {
     'tet': 'Tetris',
     'pac': 'Mordisco',
     'tut': 'Tutti Frutti',
+    'quiz': 'Sabelotodo',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',
