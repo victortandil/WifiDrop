@@ -83,12 +83,14 @@ class GamesPage extends StatelessWidget {
         child: SafeArea(
           child: LayoutBuilder(builder: (context, box) {
             final cols = (box.maxWidth / 260).floor().clamp(1, 4);
-            return GridView.count(
+            return GridView(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
-              crossAxisCount: cols,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              childAspectRatio: cols == 1 ? 2.3 : 1.25,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                mainAxisExtent: 172,
+              ),
               children: [
                 for (var i = 0; i < _info.length; i++)
                   _GameTile(
