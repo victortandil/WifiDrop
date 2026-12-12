@@ -318,7 +318,7 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
-    for (final mode in ['setup', 'question', 'reveal', 'end', 'sudden']) {
+    for (final mode in ['setup', 'spin', 'question', 'reveal', 'end', 'sudden']) {
       testWidgets('sabelotodo $mode $k', (t) => shot(t, '${k}_27_quiz_$mode', s, (nav) async {
             TriviaPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));

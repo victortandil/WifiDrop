@@ -58,6 +58,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   final Map<String, int> _outAt = {};
   int _best = 0; // mejor racha en supervivencia solo
   bool _newBest = false;
+  int _run = 0; // aciertos seguidos míos (racha)
+  int _runShow = 0; // para animar el cartel de racha
   int _level = 0; // 0 mezclado · 1 media y difícil · 2 solo difícil
   // comodines: cada uno una vez por partida
   final Set<String> _myLL = {}; // los que ya usé: 5050 · time · x2
@@ -82,7 +84,6 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   int? _myPick;
   double _myTime = 0;
   int _confetti = 0;
-  String _spinEmoji = '❓';
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || TriviaPage.demo.isNotEmpty || (_room?.isHost ?? true);
@@ -144,8 +145,12 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         _myPick = 1;
         _answers.addAll({_me: (1, 4.2), 'pc1': (0, 9.0), 'pc2': (2, 6.5)});
         _last.addAll({_me: 470, 'pc1': 0, 'pc2': 0});
+        _run = 4;
       case 'end':
         _phase = 'end';
+      case 'spin':
+        _phase = 'spin';
+        _phaseAt = DateTime.now().subtract(const Duration(seconds: 3));
       case 'sudden':
         _phase = 'question';
         _mode = 'supervivencia';
@@ -182,6 +187,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   double get _since => DateTime.now().difference(_phaseAt).inMilliseconds / 1000;
 
   void _go(String phase) {
+    if (phase == 'spin') _lastSeg = -1;
     _phase = phase;
     _phaseAt = DateTime.now();
   }
@@ -193,6 +199,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     _saveSeen();
     _llBy.clear();
     _myLL.clear();
+    _run = 0;
     if (_qs.isEmpty) return;
     _out.clear();
     _outAt.clear();
@@ -319,11 +326,16 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     if (!mounted) return;
     _tick++;
     if (_phase == 'spin') {
-      if (_tick.isEven) {
-        _spinEmoji = TriviaBank.cats[_rnd.nextInt(TriviaBank.cats.length)].emoji;
-        _audio.play('tap', volume: .15);
+      final seg = (_wheelAngle(_since) / (2 * pi / 8)).floor();
+      if (seg != _lastSeg && _since < _spinTime) {
+        _lastSeg = seg;
+        _audio.play('tap', volume: .22);
       }
-      if (_since > 2.2 && _host) {
+      if (_since >= _spinTime && _lastSeg != -99) {
+        _lastSeg = -99;
+        _audio.play('coin', volume: .5);
+      }
+      if (_since > _spinTime + .9 && _host) {
         _go('question');
         _audio.play('start', volume: .6);
         _send();
@@ -403,12 +415,23 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   }
 
   void _revealFx() {
+    if (_myPick != _correct) _run = 0;
     if (_myPick == null) {
       _audio.play('bad', volume: .6);
     } else if (_myPick == _correct) {
-      _audio.play('good');
-      Future.delayed(const Duration(milliseconds: 500), () => _audio.play('coin'));
+      _run++;
+      if (_run >= 3) {
+        // racha: sonido especial que sube con la racha
+        _audio.play(_run >= 5 ? 'win' : 'crown');
+        Future.delayed(const Duration(milliseconds: 450), () => _audio.play('powerup', volume: .8));
+        _runShow++;
+        HapticFeedback.heavyImpact();
+      } else {
+        _audio.play('good');
+        Future.delayed(const Duration(milliseconds: 500), () => _audio.play('coin'));
+      }
       _confetti++;
+      return;
     } else {
       _audio.play('bad');
       HapticFeedback.heavyImpact();
@@ -482,7 +505,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     if (newQ) {
       _hidden.clear();
       _myX2 = false;
-      if (i == 0) _myLL.clear();
+      if (i == 0) {
+        _myLL.clear();
+        _run = 0;
+      }
       _myPick = null;
       _answers.clear();
       _correct = -1;
@@ -605,6 +631,38 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
             ),
           ),
           Positioned.fill(child: Confetti(shot: _confetti)),
+          // cartel de racha
+          if (_phase == 'reveal' && _run >= 3 && _myPick != null && _myPick == _correct)
+            Positioned(
+              top: 110,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('run$_runShow'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 2200),
+                    builder: (context, v, child) {
+                      final inn = Curves.elasticOut.transform((v / .35).clamp(0, 1));
+                      final out = v < .75 ? 1.0 : 1 - (v - .75) / .25;
+                      return Opacity(opacity: out.clamp(0, 1), child: Transform.scale(scale: .3 + .7 * inn, child: Transform.rotate(angle: -.08, child: child)));
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFDC2626)]),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [BoxShadow(color: Color(0xAAF97316), blurRadius: 30)],
+                      ),
+                      child: Text(_run >= 5 ? '🔥 ¡IMPARABLE! ×$_run' : '🔥 ¡RACHA DE $_run!',
+                          style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ]),
       ),
     );
@@ -756,36 +814,73 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       );
 
   // ---------- ruleta de categoría ----------
+  // ---------- ruleta de categorías ----------
+  static const _spinTime = 2.4; // segundos girando; luego queda quieta un momento
+
+  /// Las 8 categorías de la ruleta de esta pregunta (la que toca está en [_wheelTarget]).
+  List<TCat> get _wheelCats {
+    final target = _q == null ? TriviaBank.cats.first : TriviaBank.cat(_q!.cat);
+    final r = Random(_i * 7919 + target.id.codeUnits.fold<int>(0, (a, b) => a * 31 + b) % 100000);
+    final others = [...TriviaBank.cats.where((c) => c.id != target.id)]..shuffle(r);
+    final list = others.take(7).toList()..insert(r.nextInt(8), target);
+    return list;
+  }
+
+  int get _wheelTarget {
+    final t = _q == null ? '' : _q!.cat;
+    return max(0, _wheelCats.indexWhere((c) => c.id == t));
+  }
+
+  /// Ángulo de la ruleta según el tiempo: arranca rápido y frena (5 vueltas).
+  double _wheelAngle(double t) {
+    final seg = 2 * pi / 8;
+    final end = 5 * 2 * pi - (_wheelTarget + .5) * seg;
+    final p = (t / _spinTime).clamp(0.0, 1.0);
+    final e = 1 - pow(1 - p, 3).toDouble(); // easeOutCubic
+    return end * e;
+  }
+
+  int _lastSeg = -1;
+
   Widget _spin() {
     final c = _q == null ? null : TriviaBank.cat(_q!.cat);
-    final landed = _since > 1.6;
+    final landed = _since >= _spinTime;
+    final cats = _wheelCats;
+    final angle = _wheelAngle(_since);
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_sudden ? 'Pregunta ${_i + 1} · quedan ${_alive.length}' : 'Pregunta ${_i + 1} de $_n', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 16)),
-        const SizedBox(height: 18),
-        Transform.rotate(
-          angle: landed ? 0 : sin(_tick * .8) * .3,
-          child: Container(
-            width: 170,
-            height: 170,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: SweepGradient(colors: [for (final k in TriviaBank.cats.take(8)) k.col, TriviaBank.cats.first.col], transform: GradientRotation(_tick * .35)),
-              boxShadow: [BoxShadow(color: (c?.col ?? Colors.white).withValues(alpha: .7), blurRadius: 40)],
-              border: Border.all(color: Colors.white, width: 5),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: 250,
+          height: 262,
+          child: Stack(alignment: Alignment.topCenter, children: [
+            Positioned(
+              top: 12,
+              child: Container(
+                width: 250,
+                height: 250,
+                decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: (landed ? c?.col : Colors.white)?.withValues(alpha: .55) ?? Colors.white24, blurRadius: landed ? 50 : 24)]),
+                child: Transform.rotate(angle: angle, child: CustomPaint(painter: _WheelPainter(cats))),
+              ),
             ),
-            alignment: Alignment.center,
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _bg.first.withValues(alpha: .85)),
-              alignment: Alignment.center,
-              child: landed && c != null ? PopIn(k: 'cat$_i', child: Text(c.emoji, style: const TextStyle(fontSize: 64))) : Text(_spinEmoji, style: const TextStyle(fontSize: 56)),
+            // centro con la categoría elegida
+            Positioned(
+              top: 12 + 125 - 38,
+              child: Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: _bg.first, border: Border.all(color: Colors.white, width: 4), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)]),
+                alignment: Alignment.center,
+                child: landed && c != null ? PopIn(k: 'cat$_i', child: Text(c.emoji, style: const TextStyle(fontSize: 38))) : const Text('?', style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900)),
+              ),
             ),
-          ),
+            // flecha
+            const Positioned(top: 0, child: CustomPaint(size: Size(30, 34), painter: _PointerPainter())),
+          ]),
         ),
-        const SizedBox(height: 18),
-        if (landed && c != null) PopIn(k: 'cn$_i', child: _neon(c.name.toUpperCase(), 28, c.col)),
+        const SizedBox(height: 14),
+        SizedBox(height: 40, child: landed && c != null ? PopIn(k: 'cn$_i', child: _neon(c.name.toUpperCase(), 28, c.col)) : null),
       ]),
     );
   }
@@ -802,7 +897,11 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
         child: Row(children: [
-          _chip('${c.emoji} ${c.name}', c.col),
+          Flexible(child: _chip('${c.emoji} ${c.name}', c.col)),
+          if (_run >= 2) ...[
+            const SizedBox(width: 6),
+            Beat(scale: 1.12, period: const Duration(milliseconds: 600), child: _chip('🔥×$_run', const Color(0xFFEA580C))),
+          ],
           const Spacer(),
           _difficulty(q.d),
         ]),
@@ -1212,7 +1311,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   }
 
   Widget _podium(List<(String, int)> rank) {
-    const heights = [150.0, 110.0, 80.0];
+    const heights = [120.0, 88.0, 62.0];
     const medals = ['🥇', '🥈', '🥉'];
     final order = [1, 0, 2].where((i) => i < rank.length).toList();
     return Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -1220,8 +1319,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(medals[i], style: const TextStyle(fontSize: 34)),
-            Text(_name(rank[i].$1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+            if (i == 0) const Text('👑', style: TextStyle(fontSize: 28)),
+            _avatar(rank[i].$1, i == 0 ? 64 : 52),
+            const SizedBox(height: 4),
+            Text('${medals[i]} ${_name(rank[i].$1)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
             Text('${rank[i].$2}', style: TextStyle(color: Colors.white.withValues(alpha: .8), fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             TweenAnimationBuilder<double>(
@@ -1245,6 +1346,26 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         ),
     ]);
   }
+
+  /// Avatar redondo del jugador: inicial grande en su color, con brillo.
+  Widget _avatar(String p, double size) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.elasticOut,
+        builder: (context, v, child) => Transform.scale(scale: v, child: child),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [Color.lerp(_color(p), Colors.white, .45)!, _color(p)]),
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: [BoxShadow(color: _color(p).withValues(alpha: .8), blurRadius: 18)],
+          ),
+          alignment: Alignment.center,
+          child: Text(_name(p).characters.first.toUpperCase(), style: TextStyle(color: Colors.black, fontSize: size * .5, fontWeight: FontWeight.w900)),
+        ),
+      );
 
   // ---------- piezas ----------
   Widget _label(String s) => Padding(
@@ -1315,4 +1436,71 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         fontWeight: FontWeight.w900,
         shadows: [Shadow(color: c, blurRadius: size / 3), Shadow(color: c.withValues(alpha: .6), blurRadius: size)],
       ));
+}
+
+
+/// Ruleta de 8 porciones con el emoji de cada categoría.
+class _WheelPainter extends CustomPainter {
+  final List<TCat> cats;
+  _WheelPainter(this.cats);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    final seg = 2 * pi / cats.length;
+    for (var k = 0; k < cats.length; k++) {
+      final start = -pi / 2 + k * seg;
+      final col = Color(cats[k].color);
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), start, seg, true,
+          Paint()..shader = RadialGradient(colors: [Color.lerp(col, Colors.white, .25)!, Color.lerp(col, Colors.black, .2)!]).createShader(Rect.fromCircle(center: c, radius: r)));
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), start, seg, true, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = Colors.white.withValues(alpha: .8));
+      // emoji en el medio de la porción, mirando hacia afuera
+      final mid = start + seg / 2;
+      canvas.save();
+      canvas.translate(c.dx + cos(mid) * r * .68, c.dy + sin(mid) * r * .68);
+      canvas.rotate(mid + pi / 2);
+      final tp = TextPainter(text: TextSpan(text: cats[k].emoji, style: const TextStyle(fontSize: 26)), textDirection: TextDirection.ltr)..layout();
+      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      canvas.restore();
+    }
+    // aro exterior con lucecitas
+    canvas.drawCircle(c, r - 2, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..color = Colors.white);
+    for (var k = 0; k < 24; k++) {
+      final a = k * 2 * pi / 24;
+      canvas.drawCircle(c + Offset(cos(a), sin(a)) * (r - 2), 2.6, Paint()..color = k.isEven ? const Color(0xFFFDE047) : const Color(0xFFF472B6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WheelPainter old) => old.cats != cats;
+}
+
+/// Flecha que marca la porción ganadora.
+class _PointerPainter extends CustomPainter {
+  const _PointerPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawShadow(path, Colors.black, 4, false);
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFDE047));
+    canvas.drawPath(path, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_PointerPainter old) => false;
 }
