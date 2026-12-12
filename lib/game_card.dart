@@ -95,11 +95,15 @@ class GameCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(status, style: TextStyle(color: g.over ? kAccent : kMuted, fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
-        switch (g.type) {
-          'ttt' => _ttt(context, g, me),
-          'c4' => _c4(context, g, me),
-          _ => _ppt(context, g, me, mine),
-        },
+        // el tablero se achica solo si la burbuja es angosta
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: switch (g.type) {
+            'ttt' => _ttt(context, g, me),
+            'c4' => _c4(context, g, me),
+            _ => SizedBox(width: 216, child: _ppt(context, g, me, mine)),
+          },
+        ),
         if (g.over) ...[
           const SizedBox(height: 10),
           FilledButton.tonalIcon(
