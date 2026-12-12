@@ -18,9 +18,16 @@ const gameThemes = <String, List<Color>>{
   'tet': [Color(0xFF050816), Color(0xFF312E81), Color(0xFF86198F)],
   'pac': [Color(0xFF03040F), Color(0xFF1E3A8A), Color(0xFFCA8A04)],
   'tut': [Color(0xFF3B0A2A), Color(0xFFDB2777), Color(0xFFF59E0B)],
+  'tank': [Color(0xFF0B1410), Color(0xFF166534), Color(0xFF84CC16)],
+  'bomb': [Color(0xFF120B1F), Color(0xFF6D28D9), Color(0xFFF97316)],
+  'ship': [Color(0xFF02010A), Color(0xFF312E81), Color(0xFF22D3EE)],
+  'race': [Color(0xFF0C0A1D), Color(0xFF1E3A8A), Color(0xFFF43F5E)],
+  'climb': [Color(0xFF0B1026), Color(0xFF1D4ED8), Color(0xFF7DD3FC)],
+  'circus': [Color(0xFF1A0610), Color(0xFFBE123C), Color(0xFFFBBF24)],
+  'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻', 'tut': '🍓🔤'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻', 'tut': '🍓🔤', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -37,7 +44,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (g.type == 'tet' || g.type == 'pac' || g.type == 'tut') return '⚡ En vivo · tocá para entrar';
+  if (const ['tet', 'pac', 'tut', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -45,7 +52,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (g.type == 'tet' || g.type == 'pac' || g.type == 'tut') return true;
+  if (const ['tet', 'pac', 'tut', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -130,6 +137,7 @@ class _GameBoardState extends State<GameBoard> {
       'tet' => _tet(),
       'pac' => _pacPreview(),
       'tut' => _tutPreview(),
+      'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => _arcadePreview(),
       _ => _ppt(),
     };
   }
@@ -172,6 +180,30 @@ class _GameBoardState extends State<GameBoard> {
         const SizedBox(height: 10),
         Text(
           g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : 'De a dos, en vivo',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ]),
+    );
+  }
+
+  Widget _arcadePreview() {
+    final pts = (g.x['pts'] as Map?) ?? const {};
+    final cols = gameThemes[g.type]!;
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [cols[0], cols[1]]),
+        border: Border.all(color: cols[2], width: 2),
+        boxShadow: [BoxShadow(color: cols[2].withValues(alpha: .5), blurRadius: 22)],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(gameIcons[g.type] ?? '🎮', style: const TextStyle(fontSize: 46)),
+        const SizedBox(height: 8),
+        Text(
+          g.over ? [for (final e in pts.entries) '${e.key == me ? 'Vos' : (g.x['names'] as Map?)?[e.key] ?? '?'} ${e.value}'].join(' · ') : 'En vivo · hasta 4',
+          textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
         ),
       ]),

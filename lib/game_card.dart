@@ -27,6 +27,15 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
           if (appState.peers[peerId]?.has('pacman') ?? false) ('pac', 'En vivo: gana el que hace más puntos'),
           if (appState.peers[peerId]?.has('tutti') ?? false) ('tut', 'Letra al azar; el primero que completa canta ¡basta!'),
+          if (appState.peers[peerId]?.has('arcade') ?? false) ...[
+            ('tank', 'Defiendan el núcleo de los tanques'),
+            ('bomb', 'El último que queda en pie gana'),
+            ('ship', 'Juntos contra los bichos espaciales'),
+            ('race', 'Carrera de autos con tránsito'),
+            ('climb', 'A ver quién llega arriba primero'),
+            ('circus', 'Saltá aros de fuego en monociclo'),
+            ('moto', 'Motocross con saltos'),
+          ],
         ])
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

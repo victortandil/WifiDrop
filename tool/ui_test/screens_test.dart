@@ -1,5 +1,8 @@
 // Revisión visual: dibuja las pantallas principales en tamaño celular y PC,
 // guarda capturas y junta los errores de diseño (desbordes, textos que no entran, etc.).
+import 'dart:convert';
+import 'dart:math';
+import 'dart:ui' show PictureRecorder;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,6 +27,9 @@ import 'package:wifidrop/game_page.dart';
 import 'package:wifidrop/tetris_page.dart';
 import 'package:wifidrop/pacman_page.dart';
 import 'package:wifidrop/games_page.dart';
+import 'package:wifidrop/arcade.dart';
+import 'package:wifidrop/arcade_games.dart';
+import 'package:wifidrop/arcade_page.dart';
 import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
@@ -311,6 +317,13 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
+    for (final type in arcadeTypes) {
+      testWidgets('acción $type $k', (t) => shot(t, '${k}_30_$type', s, (nav) async {
+            ArcadePage.demo = true;
+            ArcadePage.demoPlayers = const ['race', 'climb', 'circus', 'moto'].contains(type) ? 1 : 3;
+            nav.push(MaterialPageRoute(builder: (_) => ArcadePage(type: type, peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));
@@ -334,6 +347,60 @@ void main() {
     };
     for (final e in checks.entries) {
       if (!e.value) problems.add('[teclado] falla: ${e.key}');
+    }
+  });
+
+  test('juegos de acción: 90 s con jugadores al azar', () {
+    for (final type in arcadeTypes) {
+      for (final n in [1, 3]) {
+        final ids = ['yo', 'b', 'c'].take(n).toList();
+        final rnd = Random(n * 31 + type.length);
+        final g = makeArcade(type)..local = 'yo';
+        try {
+          g.start(ids, 1234);
+          final guest = makeArcade(type)..local = 'b';
+          if (!g.shared) guest.start(ids, 1234);
+          var frames = 0;
+          for (var t = 0.0; t < 90 && !g.over && !g.finished('yo'); t += 1 / 30) {
+            if (frames % 15 == 0) {
+              for (final id in ids) {
+                final p = g.pad(id);
+                p.x = rnd.nextDouble() * 2 - 1;
+                p.y = rnd.nextDouble() * 2 - 1;
+                // en las carreras, casi siempre para adelante
+                if (!g.shared) p.x = rnd.nextDouble() * 1.4 - .4;
+                final a = rnd.nextBool();
+                if (a && !p.a) p.aHit = true;
+                p.a = a;
+                p.b = rnd.nextDouble() < .2;
+              }
+            }
+            g.update(1 / 30);
+            g.events.clear();
+            g.fx.update(1 / 30);
+            frames++;
+            if (frames % 30 == 0) {
+              if (g.shared) {
+                final snap = jsonDecode(jsonEncode(g.snapshot())) as Map<String, dynamic>;
+                guest.apply(snap);
+                guest.guestStep(1 / 30);
+              } else {
+                guest.setGhost('yo', jsonDecode(jsonEncode(g.ghostOf('yo'))) as Map<String, dynamic>);
+              }
+              final rec = PictureRecorder();
+              g.paint(Canvas(rec), const Size(400, 500), 'yo', (id) => id);
+              guest.paint(Canvas(rec), const Size(400, 500), 'b', (id) => id);
+              rec.endRecording();
+            }
+          }
+          final rank = g.ranking();
+          if (rank.isEmpty) problems.add('[$type x$n] sin posiciones');
+          // ignore: avoid_print
+          print('[$type x$n] ${frames ~/ 30} s · terminó: ${g.over || g.finished('yo')} · ${rank.map((r) => '${r.$1}:${r.$2}').join(' ')} · ${g.status('yo')}');
+        } catch (e, st) {
+          problems.add('[$type x$n] ERROR $e ${st.toString().split('\n').take(3).join(' | ')}');
+        }
+      }
     }
   });
 

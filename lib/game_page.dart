@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'arcade_page.dart';
 import 'game_ai.dart';
 import 'game_board.dart';
 import 'game_card.dart';
@@ -24,6 +25,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
       'tet' => TetrisPage(peerId: peerId, mid: mid),
       'pac' => PacmanPage(peerId: peerId, mid: mid),
       'tut' => TuttiPage(peerId: peerId, mid: mid),
+      'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
     },
     transitionsBuilder: (_, a, b, child) => FadeTransition(

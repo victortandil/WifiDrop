@@ -42,7 +42,7 @@ class GameAudio {
   Future<void> setMusic(bool on) async {
     music = on;
     await _save();
-    on ? await startMusic() : await stopMusic();
+    on ? await startMusic(_track) : await stopMusic();
   }
 
   Future<void> setSounds(bool on) async {
@@ -50,8 +50,12 @@ class GameAudio {
     await _save();
   }
 
-  Future<void> startMusic() async {
+  String _track = 'music';
+
+  /// [track]: 'music' (suave) o 'music2' (acción).
+  Future<void> startMusic([String track = 'music']) async {
     await load();
+    _track = track;
     if (!music || disabled) return;
     try {
       if (_music == null) {
@@ -60,7 +64,7 @@ class GameAudio {
         await _music!.setReleaseMode(ReleaseMode.loop);
       }
       await _music!.setVolume(.32);
-      await _music!.play(AssetSource('sfx/music.wav'));
+      await _music!.play(AssetSource('sfx/$_track.wav'));
     } catch (_) {}
   }
 

@@ -54,6 +54,13 @@ class Game {
       case 'tet':
       case 'pac':
       case 'tut':
+      case 'tank':
+      case 'bomb':
+      case 'ship':
+      case 'race':
+      case 'climb':
+      case 'circus':
+      case 'moto':
         return []; // se juega en vivo; acá queda sólo el resultado
       default:
         return List.filled(2, '');
@@ -70,6 +77,13 @@ class Game {
     'tet': 'Tetris',
     'pac': 'Pac-Man',
     'tut': 'Tutti Frutti',
+    'tank': 'Tanques',
+    'bomb': 'Bombas',
+    'ship': 'Naves',
+    'race': 'Carrera',
+    'climb': 'Escaladores',
+    'circus': 'Circo',
+    'moto': 'Motos',
   };
   static const maxErrors = 6;
   static const fleetSizes = [4, 3, 3, 2, 2];

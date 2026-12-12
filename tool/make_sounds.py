@@ -183,3 +183,73 @@ wet = 0.32 * np.roll(buf, d) + 0.16 * np.roll(buf, 2 * d) + 0.08 * np.roll(buf, 
 music = lowpass(np.concatenate([buf + wet, buf + wet]), 0.35)[N:]  # filtro circular: sin clic al repetir
 save('music', music, 0.7, fade=False)
 print('listo:', sorted(os.listdir(OUT)))
+
+# ---------- efectos para los juegos de acción ----------
+x = t(0.16)
+f = 1400 * np.exp(-x * 18) + 300
+save('shoot', np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(x), 0.001, 0.05) + 0.2 * noise(0.16) * env(len(x), 0.001, 0.01), 0.45)
+
+x = t(0.28)
+f = 260 + 900 * x / 0.28
+save('jump', np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(x), 0.005, 0.12), 0.5)
+
+save('coin', mix((0, bell(note(83), 0.12, 0.05) * 0.6), (0.07, bell(note(88), 0.45, 0.18))), 0.55)
+
+save('powerup', mix(*[(k * 0.055, bell(note(n), 0.35, 0.12) * 0.5) for k, n in enumerate([60, 64, 67, 72, 76, 79, 84])]), 0.6)
+
+x = t(0.12)
+save('hit', lowpass(noise(0.12), 0.35) * env(len(x), 0.001, 0.03) + np.sin(2 * np.pi * 120 * x) * env(len(x), 0.001, 0.04), 0.6)
+
+x = t(0.5)
+eng = sum(np.sign(np.sin(2 * np.pi * (55 + 40 * x / 0.5) * k * x)) / k for k in (1, 2, 3)) * env(len(x), 0.02, 0.3)
+save('engine', lowpass(eng, 0.12), 0.45)
+
+# ---------- música de acción (loop, 120 bpm) ----------
+BPM = 120
+beat = 60 / BPM
+bars = 8
+N2 = int(SR * beat * 4 * bars)
+buf2 = np.zeros(N2)
+
+
+def add2(start, sig):
+    s = int(start * SR) % N2
+    idx = (np.arange(len(sig)) + s) % N2
+    np.add.at(buf2, idx, sig)
+
+
+def soft_square(f, sec, decay=0.18):
+    x = t(sec)
+    s = sum(np.sin(2 * np.pi * f * k * x) / k for k in (1, 3, 5, 7))  # cuadrada suave
+    return s * env(len(x), 0.004, decay)
+
+
+prog2 = [(45, [57, 60, 64]), (41, [53, 57, 60]), (48, [55, 60, 64]), (43, [55, 59, 62])]  # Am F C G
+for bar in range(bars):
+    root, chord = prog2[bar % 4]
+    st = bar * beat * 4
+    # bajo saltarín
+    for k in range(8):
+        n = root if k % 2 == 0 else root + 12
+        add2(st + k * beat / 2, soft_square(note(n - 12), beat / 2, 0.09) * 0.16)
+    # arpegio
+    pat = [0, 1, 2, 1, 0, 2, 1, 2] if bar % 2 == 0 else [2, 1, 0, 1, 2, 0, 1, 0]
+    for k in range(8):
+        add2(st + k * beat / 2, soft_square(note(chord[pat[k]] + 12), 0.2, 0.07) * 0.07)
+    # batería: bombo, tambor y platillo
+    for k in range(4):
+        x = t(0.18)
+        kick = np.sin(2 * np.pi * np.cumsum(120 * np.exp(-x * 25) + 45) / SR) * env(len(x), 0.001, 0.08)
+        add2(st + k * beat, kick * 0.5)
+        if k % 2 == 1:
+            add2(st + k * beat, lowpass(noise(0.15), 0.5) * env(int(0.15 * SR), 0.001, 0.04) * 0.25)
+        for h in range(2):
+            add2(st + k * beat + h * beat / 2, (noise(0.04) - lowpass(noise(0.04), 0.3)) * env(int(0.04 * SR), 0.001, 0.01) * 0.12)
+    # melodía cada dos compases
+    if bar % 2 == 1:
+        mel = [chord[2] + 12, chord[1] + 12, chord[2] + 12, chord[0] + 24]
+        for k, n in enumerate(mel):
+            add2(st + k * beat, bell(note(n), 0.5, 0.2, 0.25) * 0.07)
+music2 = lowpass(np.concatenate([buf2, buf2]), 0.5)[N2:]
+save('music2', music2, 0.7, fade=False)
+print('acción listo')

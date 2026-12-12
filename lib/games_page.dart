@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'arcade_page.dart';
 import 'game_board.dart';
 import 'game_card.dart';
 import 'game_fx.dart';
@@ -17,6 +18,13 @@ class GamesPage extends StatelessWidget {
 
   static const _info = [
     ('pac', 'Hasta 4 en el mismo laberinto'),
+    ('bomb', 'Hasta 4 · el último en pie gana'),
+    ('tank', 'Hasta 4 · defiendan el núcleo'),
+    ('ship', 'Hasta 4 · contra los bichos espaciales'),
+    ('race', 'Hasta 4 · autos con tránsito'),
+    ('moto', 'Hasta 4 · motocross con saltos'),
+    ('climb', 'Hasta 4 · ¿quién llega arriba?'),
+    ('circus', 'Hasta 4 · aros de fuego'),
     ('tet', 'Hasta 4: tus líneas le caen a otro'),
     ('tut', 'Hasta 8 · letra al azar, 49 categorías'),
     ('ttt', 'Tres en línea, rapidito'),
@@ -27,7 +35,13 @@ class GamesPage extends StatelessWidget {
     ('ppt', 'Piedra, papel o tijera'),
   ];
 
-  static String _cap(String type) => switch (type) { 'tet' => 'tetris', 'pac' => 'pacman', 'tut' => 'tutti', _ => 'games' };
+  static String _cap(String type) => switch (type) {
+        'tet' => 'tetris',
+        'pac' => 'pacman',
+        'tut' => 'tutti',
+        'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
+        _ => 'games'
+      };
 
   void _solo(BuildContext context, String type) {
     switch (type) {
@@ -37,13 +51,19 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tut':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ArcadePage(type: type, peerId: 'cpu', mid: '', solo: true)));
       default:
         openSolo(context, type);
     }
   }
 
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
-  static int _maxOthers(String type) => switch (type) { 'tut' => 7, 'tet' || 'pac' => 3, _ => 1 };
+  static int _maxOthers(String type) => switch (type) {
+        'tut' => 7,
+        'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
+        _ => 1
+      };
 
   Future<void> _withSomeone(BuildContext context, String type) async {
     final peers = appState.peerList.where((p) => p.has(_cap(type))).toList();
