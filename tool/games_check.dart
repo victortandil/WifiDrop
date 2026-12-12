@@ -355,8 +355,8 @@ void main() {
   expect('sabelotodo: elige de las categorías pedidas', round.length == 20 && round.every((q) => q.cat == 'capitales' || q.cat == 'ciencia') && round.every((q) => q.c >= 0 && q.c < 4));
   final round2 = TriviaBank.pick(const {}, 30, qr);
   expect('sabelotodo: no repite en la misma sesión', round2.toSet().length == 30 && round2.map((q) => q.q).toSet().intersection(round.map((q) => q.q).toSet()).isEmpty);
-  final back = TQ.fromJson(round.first.toPublic());
-  expect('sabelotodo: al invitado no le llega la respuesta', back.c == -1 && back.q == round.first.q);
+  final pubQ = TQ.fromJson(round.first.toPublic());
+  expect('sabelotodo: al invitado no le llega la respuesta', pubQ.c == -1 && pubQ.q == round.first.q);
   expect('sabelotodo: romanos', TriviaBank.roman(1994) == 'MCMXCIV' && TriviaBank.roman(49) == 'XLIX');
   expect('sabelotodo: números con punto de miles', TriviaBank.fmt(1500) == '1.500' && TriviaBank.fmt(999) == '999');
 

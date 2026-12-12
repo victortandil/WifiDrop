@@ -406,7 +406,7 @@ class TriviaBank {
 
   // ---------------- datos ----------------
   // país | capital | continente | moneda | idioma | qué tan conocido (1 a 3); "-" = no preguntar
-  static const _countryData = '''Argentina|Buenos Aires|América|peso argentino|español|1
+  static const _countryData = r'''Argentina|Buenos Aires|América|peso argentino|español|1
 Brasil|Brasilia|América|real|portugués|1
 Chile|Santiago|América|peso chileno|español|1
 Uruguay|Montevideo|América|peso uruguayo|español|1
@@ -542,7 +542,7 @@ Papúa Nueva Guinea|Port Moresby|Oceanía|-|-|3
 Samoa|Apia|Oceanía|-|-|3''';
 
   // dificultad | pregunta | correcta | incorrecta | incorrecta | incorrecta
-  static const _curatedData = '''## historia|Historia|🏛️
+  static const _curatedData = r'''## historia|Historia|🏛️
 1|¿En qué año llegó Cristóbal Colón a América?|1492|1510|1453|1500
 1|¿En qué año se declaró la independencia argentina?|1816|1810|1853|1806
 1|¿Qué fecha se recuerda en Argentina por la Revolución de Mayo?|25 de mayo de 1810|9 de julio de 1816|20 de junio de 1820|17 de agosto de 1850
@@ -1994,7 +1994,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿En qué provincia está el volcán Lanín?|Neuquén|Río Negro|Mendoza|Chubut''';
 
   // inglés | español | dificultad
-  static const _englishData = '''dog|perro|1
+  static const _englishData = r'''dog|perro|1
 cat|gato|1
 house|casa|1
 water|agua|1
@@ -2193,7 +2193,7 @@ to catch|atrapar|3
 to grow|crecer|3''';
 
   // símbolo | nombre | número atómico | dificultad
-  static const _elementData = '''H|Hidrógeno|1|1
+  static const _elementData = r'''H|Hidrógeno|1|1
 He|Helio|2|1
 Li|Litio|3|2
 Be|Berilio|4|3
