@@ -558,8 +558,8 @@ void main() {
   final sk = Klondike(3);
   expect('solitario: 28 cartas en la mesa, 24 en el mazo, 7 boca arriba',
       sk.tab.fold<int>(0, (a, c) => a + c.length) == 28 && sk.stock.length == 24 && [for (var c = 0; c < 7; c++) sk.tab[c].length - sk.down[c]].every((x) => x == 1));
-  final all = {...sk.stock, for (final c in sk.tab) ...c};
-  expect('solitario: las 52 cartas, sin repetir', all.length == 52);
+  final allCards = {...sk.stock, for (final c in sk.tab) ...c};
+  expect('solitario: las 52 cartas, sin repetir', allCards.length == 52);
   var sWon = 0, sSame = true, sValid = true;
   for (var k = 0; k < 40; k++) {
     final g = Klondike(1000 + k);
