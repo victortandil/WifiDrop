@@ -26,7 +26,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
           ('ahg', 'Vos elegís la palabra, el otro adivina'),
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
           if (appState.peers[peerId]?.has('pacman') ?? false) ('pac', 'En vivo: gana el que hace más puntos'),
-          if (appState.peers[peerId]?.has('quiz') ?? false) ('quiz', 'Preguntas de 30 categorías: ¿quién sabe más?'),
+          if (appState.peers[peerId]?.has('quiz') ?? false) ('quiz', 'Preguntas de 34 categorías: ¿quién sabe más?'),
           if (appState.peers[peerId]?.has('tutti') ?? false) ('tut', 'Letra al azar; el primero que completa canta ¡basta!'),
           if (appState.peers[peerId]?.has('arcade') ?? false) ...[
             ('tank', 'Defiendan el núcleo de los tanques'),

@@ -339,6 +339,8 @@ void main() {
   ];
   expect('sabelotodo: ${bank.length} preguntas, todas con 4 opciones distintas (${badQ.take(5).join(' / ')})', badQ.isEmpty);
   expect('sabelotodo: miles de preguntas (${bank.length})', bank.length >= 2000);
+  final most = perCat.values.reduce(max), least = perCat.values.reduce(min);
+  expect('sabelotodo: categorías niveladas (de $least a $most)', least >= 40 && most <= TriviaBank.maxPerCat);
   final thin = [for (final c in TriviaBank.cats) if ((perCat[c.id] ?? 0) < 8) '${c.id}=${perCat[c.id] ?? 0}'];
   expect('sabelotodo: cada categoría tiene preguntas ($thin) · $perCat', thin.isEmpty);
   final unknown = perCat.keys.where((k) => !TriviaBank.cats.any((c) => c.id == k)).toList();

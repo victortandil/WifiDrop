@@ -13,11 +13,15 @@ import 'live_room.dart';
 import 'main.dart';
 import 'trivia_bank.dart';
 
+extension on TCat {
+  Color get col => Color(color);
+}
+
 const _bg = [Color(0xFF12052E), Color(0xFF4C1D95), Color(0xFF0E7490)];
 const _optColors = [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFF59E0B), Color(0xFF22C55E)];
 const _optIcons = [Icons.change_history_rounded, Icons.diamond_rounded, Icons.circle, Icons.square_rounded];
 
-/// Sabelotodo: preguntas y respuestas de 30 categorías, solo o de 2 a 8 en vivo.
+/// Sabelotodo: preguntas y respuestas de 34 categorías, solo o de 2 a 8 en vivo.
 /// Puntos según la dificultad, cuántos acertaron (menos aciertos, más puntos) y la rapidez.
 class TriviaPage extends StatefulWidget {
   final String peerId, mid;
@@ -419,7 +423,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         ],
       ),
       body: GameBackdrop(
-        colors: _q == null || _phase == 'setup' || _phase == 'end' ? _bg : [_bg.first, Color.lerp(TriviaBank.cat(_q!.cat).color, Colors.black, .45)!, _bg.last],
+        colors: _q == null || _phase == 'setup' || _phase == 'end' ? _bg : [_bg.first, Color.lerp(TriviaBank.cat(_q!.cat).col, Colors.black, .45)!, _bg.last],
         child: Stack(children: [
           SafeArea(
             child: Center(
@@ -516,9 +520,9 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: on ? c.color : Colors.white.withValues(alpha: .1),
-            border: Border.all(color: on ? Colors.white : c.color.withValues(alpha: .7), width: on ? 2 : 1.2),
-            boxShadow: on ? [BoxShadow(color: c.color.withValues(alpha: .6), blurRadius: 14)] : null,
+            color: on ? c.col : Colors.white.withValues(alpha: .1),
+            border: Border.all(color: on ? Colors.white : c.col.withValues(alpha: .7), width: on ? 2 : 1.2),
+            boxShadow: on ? [BoxShadow(color: c.col.withValues(alpha: .6), blurRadius: 14)] : null,
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(c.emoji, style: const TextStyle(fontSize: 18)),
@@ -557,8 +561,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
             height: 170,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: SweepGradient(colors: [for (final k in TriviaBank.cats.take(8)) k.color, TriviaBank.cats.first.color], transform: GradientRotation(_tick * .35)),
-              boxShadow: [BoxShadow(color: (c?.color ?? Colors.white).withValues(alpha: .7), blurRadius: 40)],
+              gradient: SweepGradient(colors: [for (final k in TriviaBank.cats.take(8)) k.col, TriviaBank.cats.first.col], transform: GradientRotation(_tick * .35)),
+              boxShadow: [BoxShadow(color: (c?.col ?? Colors.white).withValues(alpha: .7), blurRadius: 40)],
               border: Border.all(color: Colors.white, width: 5),
             ),
             alignment: Alignment.center,
@@ -572,7 +576,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 18),
-        if (landed && c != null) PopIn(k: 'cn$_i', child: _neon(c.name.toUpperCase(), 28, c.color)),
+        if (landed && c != null) PopIn(k: 'cn$_i', child: _neon(c.name.toUpperCase(), 28, c.col)),
       ]),
     );
   }
@@ -589,7 +593,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
         child: Row(children: [
-          _chip('${c.emoji} ${c.name}', c.color),
+          _chip('${c.emoji} ${c.name}', c.col),
           const Spacer(),
           _difficulty(q.d),
         ]),
@@ -645,7 +649,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
           ),
           child: _glass(
             Text(q.q, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, height: 1.25)),
-            glow: c.color,
+            glow: c.col,
             pad: 20,
           ),
         ),
