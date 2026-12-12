@@ -71,7 +71,15 @@ void main() {
       ChatMessage('¡Hola! ¿Me pasás las fotos del viaje?', mine: false, at: DateTime.now().subtract(const Duration(days: 1))),
       ChatMessage('Sí, ahora te las mando 👍', mine: true),
       ChatMessage('😂🎉', mine: false),
-      ChatMessage('Mirá este link: https://github.com/victortandil/wifidrop/releases y avisame si anda', mine: true),
+      ChatMessage('Mirá este link: https://github.com/victortandil/wifidrop/releases y avisame si anda', mine: true,
+          reactions: {'Victor PC': '👍', 'me': '❤️'}),
+      ChatMessage('Anda perfecto 🎉', mine: false, replyTo: {'id': 'x', 'text': 'Mirá este link y avisame si anda', 'from': 'Mi celular'}),
+      ChatMessage('Clave del WiFi: casa2026', mine: false, pinned: true),
+    ];
+    appState.chats['g:fam'] = [
+      ChatMessage('¿Quién trae el postre?', mine: false, from: 'Ana'),
+      ChatMessage('Yo llevo helado 🍨', mine: true, reactions: {'Ana': '😂', 'Tablet': '👍'}),
+      ChatMessage('🎤 Nota de voz', mine: false, from: 'Tablet', audio: '/no/existe.m4a', ms: 4200),
     ];
     appState.addInbox(InboxItem.file(pc, '${tmp.path}/IMG_20260904_181045.jpg', 'IMG_20260904_181045.jpg', 3400000));
     appState.addInbox(InboxItem.file(pc, '${tmp.path}/Presupuesto final versión 3 corregida.pdf',
@@ -163,6 +171,15 @@ void main() {
           nav.push(MaterialPageRoute(builder: (_) => const CleanerPage()));
           await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
         }));
+    testWidgets('chat grupal $k', (t) => shot(t, '${k}_16_chat_grupal', s, (nav) async {
+          Groups.ensure('fam', 'Familia', [('pc1', 'Victor PC'), ('tb3', 'Tablet')]);
+          nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'g:fam')));
+        }));
+    testWidgets('tema atardecer $k', (t) => shot(t, '${k}_17_tema_atardecer', s, (nav) async {
+          await appState.setColorTheme('atardecer');
+          await t.pump(const Duration(milliseconds: 300));
+        }));
+    testWidgets('volver al tema $k', (t) async => appState.setColorTheme('oceano'));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));

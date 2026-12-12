@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +41,9 @@ class ChatPage extends StatefulWidget {
   final String peerId;
   /// Callback para enviar archivos a este destino (lo provee la pantalla principal).
   final Future<void> Function(String peerId)? onAttach;
-  const ChatPage({super.key, required this.peerId, this.onAttach});
+  /// Abrir ya filtrado por esta búsqueda (desde "Buscar en los chats").
+  final String? search;
+  const ChatPage({super.key, required this.peerId, this.onAttach, this.search});
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -51,6 +54,9 @@ class _ChatPageState extends State<ChatPage> {
   final _focus = FocusNode();
   bool _showEmoji = false;
   bool _hasText = false;
+  ChatMessage? _replying; // mensaje al que se está respondiendo
+  String? _query; // búsqueda dentro del chat (null = sin buscar)
+  late final _searchCtrl = TextEditingController(text: widget.search ?? '');
 
   // Notas de voz
   final VoiceRecorder _rec = VoiceRecorder();
@@ -60,6 +66,12 @@ class _ChatPageState extends State<ChatPage> {
 
   String get id => widget.peerId;
   bool get _isGroup => id.startsWith('g:');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.search != null && _query == null) _query = widget.search;
+  }
   Map<String, dynamic>? get _group => _isGroup ? Groups.byId(id.substring(2)) : null;
 
   @override
@@ -99,7 +111,7 @@ class _ChatPageState extends State<ChatPage> {
       appState.setMsgStatus(m, MsgStatus.failed);
       return;
     }
-    final res = await Future.wait(targets.map((p) => client.sendText(p, m.text)));
+    final res = await Future.wait(targets.map((p) => client.sendText(p, m.text, mid: m.id, reply: m.replyTo)));
     appState.setMsgStatus(m, res.every((r) => r) ? MsgStatus.sent : MsgStatus.failed);
   }
 
@@ -138,6 +150,13 @@ class _ChatPageState extends State<ChatPage> {
       File(path).delete().catchError((_) => File(path)); // demasiado corta: se descarta
       return;
     }
+    if (_isGroup) {
+      final g = _group;
+      final m = appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', '🎤 Nota de voz', audio: path, ms: ms);
+      final out = OutFile(path, 'Nota de voz.${path.split('.').last}', await File(path).length());
+      await _toGroup(m, files: [out], voiceMs: ms);
+      return;
+    }
     _deliverVoice(appState.addOutgoingVoice(id, path, ms));
   }
 
@@ -164,33 +183,86 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   /// Chat grupal: a cada miembro conectado ahora; a los demás, cuando aparezcan.
-  Future<void> _deliverGroup(ChatMessage m) async {
+  Future<void> _deliverGroup(ChatMessage m) => _toGroup(m);
+
+  Future<void> _toGroup(ChatMessage m, {List<OutFile>? files, int? voiceMs}) async {
     final g = _group;
     if (g == null) {
       appState.setMsgStatus(m, MsgStatus.failed);
       return;
     }
     final wire = Groups.wire(g, appState.me.id, appState.me.name);
-    var failed = 0;
+    var later = 0;
     await Future.wait(Groups.members(g).map((mid) async {
       final p = appState.peers[mid];
-      if (p != null && await client.sendText(p, m.text, group: wire)) return;
+      if (p != null) {
+        final ok = files != null
+            ? await client.sendFiles(p, files, voiceMs: voiceMs, group: wire) == SendResult.ok
+            : await client.sendText(p, m.text, group: wire, mid: m.id, reply: m.replyTo);
+        if (ok) return;
+      }
       // no está o falló: queda pendiente para cuando aparezca
       final known = Pending.known[mid]?['peer'];
       final target = p ??
           (known is Map
               ? Peer.fromJson(Map<String, dynamic>.from(known), ip: '')
               : Peer.fromJson({'id': mid, 'name': '${(g['names'] as Map?)?[mid] ?? 'Equipo'}', 'type': 'phone'}, ip: ''));
-      Pending.addText(target, m.text, group: wire);
-      failed++;
+      files != null
+          ? Pending.addFiles(target, files, group: wire, voiceMs: voiceMs)
+          : Pending.addText(target, m.text, group: wire, mid: m.id);
+      later++;
     }));
     appState.setMsgStatus(m, MsgStatus.sent);
-    if (failed > 0 && mounted) {
+    if (later > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text('$failed ${failed == 1 ? 'miembro no está conectado: le llega' : 'miembros no están conectados: les llega'} '
-            'cuando aparezca${failed == 1 ? '' : 'n'}', style: TextStyle(color: kText)),
+        content: Text('$later ${later == 1 ? 'miembro no está conectado: le llega' : 'miembros no están conectados: les llega'} '
+            'cuando aparezca${later == 1 ? '' : 'n'}', style: TextStyle(color: kText)),
       ));
+    }
+  }
+
+  /// Archivos al chat grupal: a todos los miembros (quedan en su bandeja y se avisa en el chat).
+  Future<void> _attachToGroup() async {
+    final picked = await FilePicker.pickFiles(type: FileType.any);
+    final files = <OutFile>[];
+    for (final f in picked) {
+      if (f.path == null) continue;
+      try {
+        files.add(await OutFile.fromPath(f.path!, name: f.name));
+      } catch (_) {}
+    }
+    if (files.isEmpty) return;
+    final g = _group;
+    final label = files.length == 1 ? '📎 ${files.first.name}' : '📎 ${files.length} archivos';
+    await _toGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', label), files: files);
+  }
+
+  // ---------- Responder, reaccionar, fijar ----------
+  Map<String, dynamic> _quote(ChatMessage m) => {
+        'id': m.id,
+        'text': m.text.length > 140 ? '${m.text.substring(0, 140)}…' : m.text,
+        'from': m.mine ? appState.me.name : (m.from ?? appState.chatName(id)),
+      };
+
+  void _replyTo(ChatMessage m) {
+    setState(() => _replying = m);
+    _focus.requestFocus();
+  }
+
+  Future<void> _react(ChatMessage m, String emoji) async {
+    final now = appState.react(m, emoji);
+    if (_isGroup) {
+      final g = _group;
+      if (g == null) return;
+      final wire = Groups.wire(g, appState.me.id, appState.me.name);
+      for (final mid in Groups.members(g)) {
+        final p = appState.peers[mid];
+        if (p != null) client.sendReaction(p, m.id, now, group: wire);
+      }
+    } else {
+      final p = appState.peers[id];
+      if (p != null) client.sendReaction(p, m.id, now);
     }
   }
 
@@ -198,13 +270,15 @@ class _ChatPageState extends State<ChatPage> {
     final text = _ctrl.text.trim();
     if (text.isEmpty) return;
     _ctrl.clear();
+    final reply = _replying == null ? null : _quote(_replying!);
+    if (_replying != null) setState(() => _replying = null);
     if (_isGroup) {
       final g = _group;
-      _deliverGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', text));
+      _deliverGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', text, reply: reply));
       if (isDesktopPlatform) _focus.requestFocus();
       return;
     }
-    _deliver(appState.addOutgoing(id, text));
+    _deliver(appState.addOutgoing(id, text, reply: reply));
     if (isDesktopPlatform) _focus.requestFocus();
   }
 
@@ -229,47 +303,92 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _messageMenu(ChatMessage m) {
+    const quick = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
     showGlassSheet(
       context,
       (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Row(children: [
-          if (!m.isVoice)
-            Expanded(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (id != 'all')
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              for (final e in quick)
+                InkWell(
+                  borderRadius: BorderRadius.circular(30),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _react(m, e);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: m.reactions['me'] == e ? kAccent.withValues(alpha: .3) : Colors.transparent,
+                    ),
+                    child: Text(e, style: const TextStyle(fontSize: 30)),
+                  ),
+                ),
+            ]),
+          const SizedBox(height: 14),
+          Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+            SizedBox(
+              width: 86,
               child: BigAction(
-                icon: Icons.copy_rounded,
-                label: 'Copiar',
+                icon: Icons.reply_rounded,
+                label: 'Responder',
                 onTap: () {
-                  Clipboard.setData(ClipboardData(text: m.text));
+                  Navigator.pop(ctx);
+                  _replyTo(m);
+                },
+              ),
+            ),
+            if (!m.isVoice)
+              SizedBox(
+                width: 86,
+                child: BigAction(
+                  icon: Icons.copy_rounded,
+                  label: 'Copiar',
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: m.text));
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ),
+            SizedBox(
+              width: 86,
+              child: BigAction(
+                icon: m.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                label: m.pinned ? 'Desfijar' : 'Fijar',
+                onTap: () {
+                  appState.setPinned(m, !m.pinned);
                   Navigator.pop(ctx);
                 },
               ),
             ),
-          if (m.mine && m.status == MsgStatus.failed) ...[
-            const SizedBox(width: 14),
-            Expanded(
+            if (m.mine && m.status == MsgStatus.failed)
+              SizedBox(
+                width: 86,
+                child: BigAction(
+                  icon: Icons.refresh_rounded,
+                  label: 'Reintentar',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _deliver(m);
+                  },
+                ),
+              ),
+            SizedBox(
+              width: 86,
               child: BigAction(
-                icon: Icons.refresh_rounded,
-                label: 'Reintentar',
+                icon: Icons.delete_outline_rounded,
+                label: 'Borrar',
+                color: kDanger,
                 onTap: () {
+                  appState.deleteMessage(id, m);
                   Navigator.pop(ctx);
-                  _deliver(m);
                 },
               ),
             ),
-          ],
-          const SizedBox(width: 14),
-          Expanded(
-            child: BigAction(
-              icon: Icons.delete_outline_rounded,
-              label: 'Borrar',
-              color: kDanger,
-              onTap: () {
-                appState.deleteMessage(id, m);
-                Navigator.pop(ctx);
-              },
-            ),
-          ),
+          ]),
         ]),
       ),
     );
@@ -325,7 +444,7 @@ class _ChatPageState extends State<ChatPage> {
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .78 > 520 ? 520 : MediaQuery.of(context).size.width * .78),
         padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
         decoration: BoxDecoration(
-          gradient: m.mine ? const LinearGradient(colors: [Color(0xFF38BDF8), Color(0xFF818CF8)]) : null,
+          gradient: m.mine ? kBubbleGradient : null,
           color: m.mine ? null : kCard.withValues(alpha: .88),
           border: m.mine ? null : Border.all(color: kGlassBorder),
           boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
@@ -347,6 +466,7 @@ class _ChatPageState extends State<ChatPage> {
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colorFor(m.from!))),
               ),
             ),
+          if (m.replyTo != null) _quoteBox(m.replyTo!, fg),
           Align(
             alignment: Alignment.centerLeft,
             child: m.isVoice
@@ -389,10 +509,140 @@ class _ChatPageState extends State<ChatPage> {
         onLongPress: () => _messageMenu(m),
         onSecondaryTap: () => _messageMenu(m),
         onTap: m.mine && m.status == MsgStatus.failed ? () => _messageMenu(m) : null,
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: content),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Column(
+            crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                if (m.pinned && m.mine) Icon(Icons.push_pin_rounded, size: 14, color: kMuted),
+                Flexible(child: content),
+                if (m.pinned && !m.mine) Icon(Icons.push_pin_rounded, size: 14, color: kMuted),
+              ]),
+              if (m.reactions.isNotEmpty) _reactionChip(m),
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  /// Cita del mensaje al que responde (tocarla busca ese mensaje).
+  Widget _quoteBox(Map<String, dynamic> q, Color fg) => GestureDetector(
+        onTap: () => setState(() {
+          _query = '${q['text']}'.split('\n').first;
+          _searchCtrl.text = _query!;
+        }),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: .14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border(left: BorderSide(color: fg.withValues(alpha: .7), width: 3)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('${q['from'] ?? ''}', style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
+            Text('${q['text'] ?? ''}',
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg.withValues(alpha: .85), fontSize: 13)),
+          ]),
+        ),
+      );
+
+  /// Reacciones agrupadas: 👍 2 ❤️ 1
+  Widget _reactionChip(ChatMessage m) {
+    final counts = <String, int>{};
+    for (final e in m.reactions.values) {
+      counts[e] = (counts[e] ?? 0) + 1;
+    }
+    final who = m.reactions.entries.map((e) => '${e.value} ${e.key == 'me' ? 'Vos' : e.key}').join('\n');
+    return Transform.translate(
+      offset: const Offset(0, -4),
+      child: Tooltip(
+        message: who,
+        child: GestureDetector(
+          onTap: () => _messageMenu(m),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: kGlassBorder),
+            ),
+            child: Text(
+              counts.entries.map((e) => e.value > 1 ? '${e.key} ${e.value}' : e.key).join('  '),
+              style: const TextStyle(fontSize: 15),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Barra "respondiendo a…" arriba del campo de texto.
+  Widget _replyBar() {
+    final q = _quote(_replying!);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: kCard.withValues(alpha: .92),
+        borderRadius: BorderRadius.circular(14),
+        border: Border(left: BorderSide(color: kAccent, width: 4)),
+      ),
+      child: Row(children: [
+        Icon(Icons.reply_rounded, color: kAccent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('Respondiendo a ${q['from']}', style: TextStyle(color: kAccent, fontSize: 12, fontWeight: FontWeight.w700)),
+            Text('${q['text']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted)),
+          ]),
+        ),
+        IconButton(onPressed: () => setState(() => _replying = null), icon: const Icon(Icons.close_rounded)),
+      ]),
+    );
+  }
+
+  /// Mensajes fijados (arriba del chat).
+  Widget _pinnedBar(List<ChatMessage> pinned) => Material(
+        color: kCard.withValues(alpha: .85),
+        child: InkWell(
+          onTap: () => showGlassSheet(
+            context,
+            (ctx) => ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
+              const Text('Mensajes fijados', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              for (final m in pinned.reversed)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.push_pin_rounded),
+                  title: Text(m.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${m.mine ? 'Vos' : (m.from ?? appState.chatName(id))} · ${_dayLabel(m.at)} ${_hm(m.at)}',
+                      style: TextStyle(color: kMuted)),
+                  trailing: IconButton(
+                    tooltip: 'Desfijar',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      appState.setPinned(m, false);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ),
+            ]),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: Row(children: [
+              Icon(Icons.push_pin_rounded, size: 18, color: kAccent),
+              const SizedBox(width: 8),
+              Expanded(child: Text(pinned.last.text, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (pinned.length > 1) Text('+${pinned.length - 1}', style: TextStyle(color: kMuted)),
+            ]),
+          ),
+        ),
+      );
 
   Widget _daySeparator(DateTime t) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -486,10 +736,10 @@ class _ChatPageState extends State<ChatPage> {
           onPressed: _toggleEmoji,
           icon: Icon(_showEmoji ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, size: 26),
         ),
-        suffixIcon: widget.onAttach == null || _isGroup
+        suffixIcon: widget.onAttach == null && !_isGroup
             ? null
             : IconButton(
-                onPressed: () => widget.onAttach!(id),
+                onPressed: () => _isGroup ? _attachToGroup() : widget.onAttach!(id),
                 icon: const Icon(Icons.attach_file_rounded, size: 26),
               ),
       ),
@@ -534,7 +784,7 @@ class _ChatPageState extends State<ChatPage> {
         ),
         const SizedBox(width: 8),
         // Sin texto: micrófono para grabar una nota de voz
-        _hasText || _isGroup
+        _hasText
             ? GradientButton(icon: Icons.send_rounded, size: 54, iconSize: 26, onTap: _send)
             : GradientButton(icon: Icons.mic_rounded, size: 54, iconSize: 28, onTap: _startRecording),
       ]),
@@ -551,7 +801,10 @@ class _ChatPageState extends State<ChatPage> {
         final online = _isGroup
             ? onlineCount > 0
             : (id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id));
-        final msgs = appState.chatWith(id);
+        final all = appState.chatWith(id);
+        final q = (_query ?? '').trim().toLowerCase();
+        final msgs = q.isEmpty ? all : [for (final m in all) if (m.text.toLowerCase().contains(q)) m];
+        final pinned = [for (final m in all) if (m.pinned) m];
         return Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
@@ -563,7 +816,7 @@ class _ChatPageState extends State<ChatPage> {
                     ? Container(
                         width: 40,
                         height: 40,
-                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: kGradient),
+                        decoration: BoxDecoration(shape: BoxShape.circle, gradient: kGradient),
                         child: const Icon(Icons.groups_rounded, color: Colors.white, size: 24),
                       )
                     : Avatar(id: id, type: appState.chatType(id), size: 40),
@@ -593,14 +846,44 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ]),
             actions: [
-              IconButton(onPressed: msgs.isEmpty ? null : _confirmClear, icon: const Icon(Icons.delete_sweep_rounded), iconSize: 28),
+              IconButton(
+                tooltip: _query == null ? 'Buscar' : 'Cerrar búsqueda',
+                onPressed: () => setState(() {
+                  _query = _query == null ? '' : null;
+                  _searchCtrl.clear();
+                }),
+                icon: Icon(_query == null ? Icons.search_rounded : Icons.search_off_rounded),
+                iconSize: 28,
+              ),
+              IconButton(onPressed: all.isEmpty ? null : _confirmClear, icon: const Icon(Icons.delete_sweep_rounded), iconSize: 28),
               const SizedBox(width: 6),
             ],
           ),
           body: Column(children: [
+            if (_query != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: TextField(
+                  controller: _searchCtrl,
+                  autofocus: widget.search == null,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar en este chat',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixText: q.isEmpty ? null : '${msgs.length}',
+                    filled: true,
+                    fillColor: kCard.withValues(alpha: .9),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+              ),
+            if (_query == null && pinned.isNotEmpty) _pinnedBar(pinned),
             Expanded(
               child: msgs.isEmpty
-                  ? Center(child: Icon(Icons.forum_rounded, size: 96, color: kCard2))
+                  ? Center(
+                      child: q.isNotEmpty
+                          ? Text('Ningún mensaje con "$q"', style: TextStyle(color: kMuted))
+                          : Icon(Icons.forum_rounded, size: 96, color: kCard2))
                   : ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -622,6 +905,7 @@ class _ChatPageState extends State<ChatPage> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Icon(Icons.wifi_off_rounded, color: kMuted, size: 20),
               ),
+            if (_replying != null) _replyBar(),
             SafeArea(top: false, child: _inputBar()),
             if (_showEmoji) _emojiPanel(),
           ]),

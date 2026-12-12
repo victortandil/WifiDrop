@@ -204,8 +204,31 @@ class ChatMessage {
   final int? ms;
   /// En chats grupales: quién lo mandó.
   final String? from;
-  ChatMessage(this.text, {required this.mine, DateTime? at, this.status = MsgStatus.sent, this.audio, this.ms, this.from})
-      : at = at ?? DateTime.now();
+  /// Identificador (el mismo en todos los equipos): para reaccionar y responder.
+  final String id;
+  /// Mensaje al que responde: {id, text, from}.
+  final Map<String, dynamic>? replyTo;
+  /// Reacciones: quién → emoji ('me' = yo).
+  final Map<String, String> reactions;
+  bool pinned;
+  ChatMessage(this.text,
+      {required this.mine,
+      DateTime? at,
+      this.status = MsgStatus.sent,
+      this.audio,
+      this.ms,
+      this.from,
+      String? id,
+      this.replyTo,
+      Map<String, String>? reactions,
+      this.pinned = false})
+      : at = at ?? DateTime.now(),
+        id = id ?? _newMsgId(),
+        reactions = reactions ?? {};
+
+  static int _seq = 0;
+  static String _newMsgId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_seq++ % 1296).toRadixString(36)}${Random().nextInt(1 << 20).toRadixString(36)}';
 
   bool get isVoice => audio != null;
 
@@ -217,12 +240,20 @@ class ChatMessage {
         if (audio != null) 'a': audio,
         if (ms != null) 'ms': ms,
         if (from != null) 'f': from,
+        'id': id,
+        if (replyTo != null) 'r': replyTo,
+        if (reactions.isNotEmpty) 'x': reactions,
+        if (pinned) 'p': true,
       };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         '${j['t']}',
         audio: j['a'] as String?,
         ms: (j['ms'] as num?)?.toInt(),
         from: j['f'] as String?,
+        id: j['id'] as String?,
+        replyTo: j['r'] is Map ? Map<String, dynamic>.from(j['r'] as Map) : null,
+        reactions: j['x'] is Map ? Map<String, String>.from(j['x'] as Map) : null,
+        pinned: j['p'] == true,
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
         // un mensaje que quedó "enviando" al cerrar la app, se marca como fallido
@@ -530,6 +561,20 @@ class AppState extends ChangeNotifier {
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
   bool allowRemoteClean = true; // permitir que un emparejado limpie temporales de este equipo
   bool closeToTray = true; // Windows: al cerrar la ventana, seguir junto al reloj
+  String colorTheme = 'oceano'; // colores de la app
+  bool plainBackground = false; // fondo liso en vez de la imagen
+
+  Future<void> setColorTheme(String id) async {
+    colorTheme = id;
+    await _prefs.setString('colorTheme', id);
+    notifyListeners();
+  }
+
+  Future<void> setPlainBackground(bool v) async {
+    plainBackground = v;
+    await _prefs.setBool('plainBackground', v);
+    notifyListeners();
+  }
 
   Future<void> setCloseToTray(bool v) async {
     closeToTray = v;
@@ -789,6 +834,8 @@ class AppState extends ChangeNotifier {
     allowRemote = _prefs.getBool('allowRemote') ?? false;
     allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
     closeToTray = _prefs.getBool('closeToTray') ?? true;
+    colorTheme = _prefs.getString('colorTheme') ?? 'oceano';
+    plainBackground = _prefs.getBool('plainBackground') ?? false;
     remoteSpeed = _prefs.getDouble('remoteSpeed') ?? 1.8;
     remoteScroll = _prefs.getDouble('remoteScroll') ?? 1.0;
     remoteInvert = _prefs.getBool('remoteInvert') ?? false;
@@ -933,7 +980,18 @@ class AppState extends ChangeNotifier {
   }
 
   /// Mensaje de un chat grupal (llega con los datos del grupo: si no lo conocía, se suma).
-  void receiveGroupText(Peer from, String text, Map group) {
+  void receiveGroupText(Peer from, String text, Map group, {String? mid, Map<String, dynamic>? reply}) {
+    _receiveGroup(from, group, ChatMessage(text, mine: false, from: from.name, id: mid, replyTo: reply));
+  }
+
+  void receiveGroupVoice(Peer from, String path, int ms, Map group) =>
+      _receiveGroup(from, group, ChatMessage('🎤 Nota de voz', mine: false, from: from.name, audio: path, ms: ms));
+
+  /// Llegó un archivo mandado al grupo: queda en la bandeja y se avisa en el chat del grupo.
+  void receiveGroupFileNote(Peer from, String name, Map group) =>
+      _receiveGroup(from, group, ChatMessage('📎 $name (en Recibidos)', mine: false, from: from.name));
+
+  void _receiveGroup(Peer from, Map group, ChatMessage msg) {
     final gid = '${group['id']}';
     final key = 'g:$gid';
     Groups.ensure(gid, '${group['name']}', [
@@ -941,7 +999,7 @@ class AppState extends ChangeNotifier {
         if ('${(m as Map)['id']}' != me.id) ('${m['id']}', '${m['name']}')
     ]);
     chatPeers[key] = {'name': '${group['name']}', 'type': 'group'};
-    _push(key, ChatMessage(text, mine: false, from: from.name));
+    _push(key, msg);
     if (openChat != key) {
       chatUnread[key] = (chatUnread[key] ?? 0) + 1;
       // aviso con la "dirección" del chat grupal, para que al tocarlo se abra el grupo
@@ -952,20 +1010,21 @@ class AppState extends ChangeNotifier {
   }
 
   /// Mensaje propio en un chat grupal.
-  ChatMessage addOutgoingGroup(String gid, String name, String text) {
+  ChatMessage addOutgoingGroup(String gid, String name, String text,
+      {Map<String, dynamic>? reply, String? audio, int? ms}) {
     final key = 'g:$gid';
     chatPeers[key] = {'name': name, 'type': 'group'};
-    final m = ChatMessage(text, mine: true, status: MsgStatus.sending);
+    final m = ChatMessage(text, mine: true, status: MsgStatus.sending, replyTo: reply, audio: audio, ms: ms);
     _push(key, m);
     _saveChats();
     notifyListeners();
     return m;
   }
 
-  void receiveText(Peer from, String text) {
+  void receiveText(Peer from, String text, {String? mid, Map<String, dynamic>? reply}) {
     if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
     _remember(from.id);
-    _push(from.id, ChatMessage(text, mine: false));
+    _push(from.id, ChatMessage(text, mine: false, id: mid, replyTo: reply));
     if (openChat != from.id) {
       chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;
       _textIn.add(from);
@@ -998,9 +1057,34 @@ class AppState extends ChangeNotifier {
     return m;
   }
 
-  ChatMessage addOutgoing(String id, String text) {
+  /// Reacción de otro equipo a un mensaje (vacío = la quitó).
+  void receiveReaction(Peer from, String mid, String emoji, String? groupId) {
+    final key = groupId != null ? 'g:$groupId' : from.id;
+    final m = chats[key]?.where((x) => x.id == mid).firstOrNull;
+    if (m == null) return;
+    emoji.isEmpty ? m.reactions.remove(from.name) : m.reactions[from.name] = emoji;
+    _saveChats();
+    notifyListeners();
+  }
+
+  /// Mi reacción (devuelve el emoji que quedó: vacío si la saqué).
+  String react(ChatMessage m, String emoji) {
+    final now = m.reactions['me'] == emoji ? '' : emoji;
+    now.isEmpty ? m.reactions.remove('me') : m.reactions['me'] = now;
+    _saveChats();
+    notifyListeners();
+    return now;
+  }
+
+  void setPinned(ChatMessage m, bool v) {
+    m.pinned = v;
+    _saveChats();
+    notifyListeners();
+  }
+
+  ChatMessage addOutgoing(String id, String text, {Map<String, dynamic>? reply}) {
     _remember(id);
-    final m = ChatMessage(text, mine: true, status: MsgStatus.sending);
+    final m = ChatMessage(text, mine: true, status: MsgStatus.sending, replyTo: reply);
     _push(id, m);
     _saveChats();
     notifyListeners();

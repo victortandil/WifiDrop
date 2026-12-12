@@ -440,6 +440,47 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(width: 10),
                     _themeOption(Icons.dark_mode_rounded, 'Oscuro', 'dark'),
                   ]),
+                  const SizedBox(height: 16),
+                  Text('Colores', style: TextStyle(color: kMuted, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 12, runSpacing: 12, children: [
+                    for (final c in colorThemes)
+                      Tooltip(
+                        message: c.name,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => appState.setColorTheme(c.id),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                    begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c.colors),
+                                border: Border.all(
+                                    color: appState.colorTheme == c.id ? kText : Colors.transparent, width: 3),
+                              ),
+                              child: appState.colorTheme == c.id
+                                  ? const Icon(Icons.check_rounded, color: Colors.white, size: 26)
+                                  : null,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(c.name, style: TextStyle(fontSize: 11, color: kMuted)),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.wallpaper_rounded, size: 30),
+                    title: const Text('Fondo liso'),
+                    subtitle: Text('Sin la imagen de fondo: más simple y fácil de leer', style: TextStyle(color: kMuted)),
+                    value: appState.plainBackground,
+                    onChanged: appState.setPlainBackground,
+                  ),
                 ]),
 
                 // Recepción

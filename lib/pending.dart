@@ -86,11 +86,13 @@ class Pending {
 
   static void _save() => _store.save(() => items);
 
-  static void addFiles(Peer to, List<OutFile> files) {
+  static void addFiles(Peer to, List<OutFile> files, {Map<String, dynamic>? group, int? voiceMs}) {
     items.add({
       'to': to.id,
       'toName': to.name,
       'kind': 'files',
+      if (group != null) 'group': group,
+      if (voiceMs != null) 'voiceMs': voiceMs,
       'files': [for (final f in files) {'path': f.path, 'name': f.name, 'rel': f.rel}],
       'at': DateTime.now().millisecondsSinceEpoch,
     });
@@ -99,8 +101,9 @@ class Pending {
     appState.refresh();
   }
 
-  static void addText(Peer to, String text, {Map<String, dynamic>? group}) {
+  static void addText(Peer to, String text, {Map<String, dynamic>? group, String? mid}) {
     items.add({
+      if (mid != null) 'mid': mid,
       'to': to.id,
       'toName': to.name,
       'kind': 'text',
@@ -137,7 +140,7 @@ class Pending {
         if (it['kind'] == 'text') {
           final text = '${it['text']}';
           final group = it['group'] is Map ? Map<String, dynamic>.from(it['group'] as Map) : null;
-          final ok = await client.sendText(p, text, group: group);
+          final ok = await client.sendText(p, text, group: group, mid: it['mid'] as String?);
           if (!ok) break; // reintenta más tarde (sin llenar el chat de intentos fallidos)
           // los mensajes grupales ya están en el chat del grupo; los individuales aparecen recién ahora
           if (group == null) appState.setMsgStatus(appState.addOutgoing(p.id, text), MsgStatus.sent);
@@ -155,7 +158,9 @@ class Pending {
           remove(it);
           continue;
         }
-        final r = await client.sendFiles(p, files);
+        final r = await client.sendFiles(p, files,
+            group: it['group'] is Map ? Map<String, dynamic>.from(it['group'] as Map) : null,
+            voiceMs: (it['voiceMs'] as num?)?.toInt());
         appState.logSent(p, files, r.name);
         if (r == SendResult.failed) break; // reintenta en un rato
         remove(it); // entregado, rechazado o cancelado: no insistir

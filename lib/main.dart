@@ -120,7 +120,7 @@ class WiFiDropApp extends StatefulWidget {
 }
 
 class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
-  bool? _lastDark;
+  String? _lastLook;
 
   @override
   void initState() {
@@ -170,11 +170,13 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
       listenable: appState,
       builder: (context, _) {
         final dark = _isDark();
-        pal = dark ? Palette.dark : Palette.light;
-        if (_lastDark != null && _lastDark != dark) {
+        applyPalette(dark: dark, colorId: appState.colorTheme);
+        plainBackground = appState.plainBackground;
+        final look = '$dark${appState.colorTheme}${appState.plainBackground}';
+        if (_lastLook != null && _lastLook != look) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
         }
-        _lastDark = dark;
+        _lastLook = look;
         final brightness = dark ? Brightness.dark : Brightness.light;
         return MaterialApp(
           title: 'WiFiDrop',

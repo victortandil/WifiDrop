@@ -43,6 +43,38 @@ class Palette {
     onAccent: Color(0xFFFFFFFF),
     track: Color(0x1F000000),
   );
+
+  Palette withAccent(Color a, Color on) =>
+      Palette(bg: bg, card: card, card2: card2, muted: muted, text: text, accent: a, onAccent: on, track: track);
+}
+
+/// Combinación de colores elegible en Ajustes.
+class ColorTheme {
+  final String id, name;
+  final List<Color> colors; // degradado de íconos y botones
+  final Color accentDark, accentLight;
+  const ColorTheme(this.id, this.name, this.colors, this.accentDark, this.accentLight);
+}
+
+const colorThemes = [
+  ColorTheme('oceano', 'Océano', [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)], Color(0xFF38BDF8), Color(0xFF0284C7)),
+  ColorTheme('atardecer', 'Atardecer', [Color(0xFFFB923C), Color(0xFFF43F5E), Color(0xFFA855F7)], Color(0xFFFB923C), Color(0xFFEA580C)),
+  ColorTheme('bosque', 'Bosque', [Color(0xFF34D399), Color(0xFF14B8A6), Color(0xFF84CC16)], Color(0xFF34D399), Color(0xFF059669)),
+  ColorTheme('uva', 'Uva', [Color(0xFFA78BFA), Color(0xFFC084FC), Color(0xFFF472B6)], Color(0xFFA78BFA), Color(0xFF7C3AED)),
+  ColorTheme('fuego', 'Fuego', [Color(0xFFF87171), Color(0xFFFB923C), Color(0xFFFACC15)], Color(0xFFF87171), Color(0xFFDC2626)),
+  ColorTheme('grafito', 'Grafito', [Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF38BDF8)], Color(0xFF94A3B8), Color(0xFF475569)),
+];
+
+ColorTheme currentColors = colorThemes.first;
+bool _isDark = true;
+
+/// Arma la paleta con el modo (oscuro/claro) y los colores elegidos.
+void applyPalette({required bool dark, required String colorId}) {
+  _isDark = dark;
+  currentColors = colorThemes.firstWhere((c) => c.id == colorId, orElse: () => colorThemes.first);
+  pal = dark
+      ? Palette.dark.withAccent(currentColors.accentDark, const Color(0xFF0B1220))
+      : Palette.light.withAccent(currentColors.accentLight, Colors.white);
 }
 
 Palette pal = Palette.dark;
@@ -338,13 +370,19 @@ class TransferCard extends StatelessWidget {
 
 // ====================== Estilo "vidrio" ======================
 
-const kGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)],
-);
+LinearGradient get kGradient => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: currentColors.colors,
+    );
 
-bool get isDarkPalette => identical(pal, Palette.dark);
+/// Degradado de mis mensajes en el chat.
+LinearGradient get kBubbleGradient => LinearGradient(colors: [currentColors.colors[0], currentColors.colors[1]]);
+
+/// Fondo liso en lugar de la imagen (Ajustes → Apariencia).
+bool plainBackground = false;
+
+bool get isDarkPalette => _isDark;
 Color get kGlassBorder => isDarkPalette ? const Color(0x24FFFFFF) : const Color(0x14000000);
 Color get kGlassFill => kCard.withValues(alpha: isDarkPalette ? .55 : .62);
 
@@ -357,10 +395,28 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final asset = size.width > size.height ? 'assets/bg_desktop.jpg' : 'assets/bg_phone.jpg';
+    if (plainBackground) {
+      // fondo liso con un toque del color elegido
+      return Stack(fit: StackFit.expand, children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color.alphaBlend(currentColors.colors.first.withValues(alpha: .10), kBg), kBg,
+                Color.alphaBlend(currentColors.colors.last.withValues(alpha: .08), kBg)],
+            ),
+          ),
+        ),
+        child,
+      ]);
+    }
     return Stack(fit: StackFit.expand, children: [
       ColoredBox(color: kBg),
       Image.asset(asset, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
       ColoredBox(color: isDarkPalette ? const Color(0x22000000) : const Color(0xC8F1F5F9)),
+      // tinte suave del color elegido
+      ColoredBox(color: currentColors.colors.first.withValues(alpha: currentColors.id == 'oceano' ? 0 : .07)),
       child,
     ]);
   }

@@ -452,7 +452,7 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
                 right: 6,
                 top: 6,
                 child: Container(
-                  decoration: const BoxDecoration(gradient: kGradient, shape: BoxShape.circle),
+                  decoration: BoxDecoration(gradient: kGradient, shape: BoxShape.circle),
                   padding: const EdgeInsets.all(3),
                   child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
                 ),

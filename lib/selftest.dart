@@ -344,6 +344,43 @@ Future<void> _all(Peer self, Peer realMe, void Function(String) w) async {
     return m.contains('prueba-celu') ? 'se incluyó a sí mismo' : (m.length == 2 ? null : 'miembros: $m');
   });
 
+  await check('responder citando y reaccionar', () async {
+    if (!await client.sendText(self, 'Sí, dale', mid: 'msg-prueba-1', reply: {'id': 'x1', 'text': '¿Vamos mañana?', 'from': 'Ana'})) {
+      return 'no se envió';
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final m = appState.chatWith('prueba-celu').where((x) => x.id == 'msg-prueba-1').firstOrNull;
+    if (m == null) return 'no llegó con su identificador';
+    if (m.replyTo?['text'] != '¿Vamos mañana?') return 'llegó sin la cita';
+    await client.sendReaction(self, 'msg-prueba-1', '👍');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return m.reactions.values.contains('👍') ? null : 'la reacción no se registró';
+  });
+
+  await check('chat grupal: archivo y nota de voz', () async {
+    final wire = {
+      'id': 'grupo-prueba',
+      'name': 'Familia de prueba',
+      'members': [
+        {'id': 'prueba-celu', 'name': 'Celular de prueba'},
+        {'id': realMe.id, 'name': realMe.name},
+      ],
+    };
+    final doc = File('${dir.path}${Platform.pathSeparator}lista.txt')..writeAsStringSync('pan, leche');
+    if (await client.sendFiles(self, [OutFile(doc.path, 'lista.txt', doc.lengthSync())], group: wire) != SendResult.ok) {
+      return 'el archivo no se envió';
+    }
+    final voice = File('${dir.path}${Platform.pathSeparator}nota.m4a')..writeAsBytesSync(List.filled(4000, 3));
+    if (await client.sendFiles(self, [OutFile(voice.path, 'Nota de voz.m4a', 4000)], voiceMs: 1500, group: wire) !=
+        SendResult.ok) {
+      return 'la nota de voz no se envió';
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final msgs = appState.chatWith('g:grupo-prueba');
+    if (!msgs.any((x) => x.text.contains('lista.txt'))) return 'no se avisó el archivo en el chat del grupo';
+    return msgs.any((x) => x.isVoice && x.ms == 1500) ? null : 'la nota de voz no está en el chat del grupo';
+  });
+
   await check('estadísticas registradas', () async {
     final t = UsageStats.totals(null);
     return t['sb']! > 0 && t['rb']! > 0 ? null : 'enviado ${t['sb']} recibido ${t['rb']}';

@@ -142,6 +142,8 @@ class _Session {
   bool cancelled = false;
   /// Si es una nota de voz: su duración (va al chat, no a la bandeja).
   int? voiceMs;
+  /// Si viene de un chat grupal: los datos del grupo.
+  Map? group;
   /// Carpeta raíz original → nombre final en disco (por si ya existía una igual).
   final Map<String, String> roots = {};
   /// Carpetas raíz recibidas en esta sesión (para una sola entrada en la bandeja).
@@ -773,15 +775,26 @@ class TransferServer {
         return await _json(req, 404, {'error': 'no encontrado'});
       }
 
+      if (req.method == 'POST' && path == '/api/react') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (state.onlyPaired && (verifiedId == null || verifiedId != from.id)) return await _json(req, 403, {'error': 'pairing'});
+        final g = body['group'];
+        state.receiveReaction(from, '${body['mid']}', '${body['emoji'] ?? ''}', g is Map ? '${g['id']}' : null);
+        return await _json(req, 200, {'ok': true});
+      }
+
       if (req.method == 'POST' && path == '/api/text') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
         if (text.isEmpty) return await _json(req, 400, {'error': 'text'});
         final g = body['group'];
+        final mid = body['mid'] as String?;
+        final reply = body['reply'] is Map ? Map<String, dynamic>.from(body['reply'] as Map) : null;
         if (g is Map) {
-          state.receiveGroupText(_peerFrom(body['from'], req), text, g);
+          state.receiveGroupText(_peerFrom(body['from'], req), text, g, mid: mid, reply: reply);
         } else {
-          state.receiveText(_peerFrom(body['from'], req), text);
+          state.receiveText(_peerFrom(body['from'], req), text, mid: mid, reply: reply);
         }
         return await _json(req, 200, {'ok': true});
       }
@@ -837,7 +850,9 @@ class TransferServer {
             total: total,
             label: files.length == 1 ? files.first.name : '${files.length} archivos',
             files: files.length);
-        final session = _Session(from, files, t)..voiceMs = isVoice ? voiceMs : null;
+        final session = _Session(from, files, t)
+          ..voiceMs = isVoice ? voiceMs : null
+          ..group = body['group'] is Map ? body['group'] as Map : null;
         // Si ya existe una carpeta con el mismo nombre, usar "Nombre (1)", etc.
         for (final root in {for (final f in files) if (f.dirs.isNotEmpty) f.dirs.first}) {
           var name = root;
@@ -920,9 +935,13 @@ class TransferServer {
         s.finished.add(idx);
         final len = await file.length();
         if (s.voiceMs != null) {
-          state.receiveVoice(s.from, file.path, s.voiceMs!);
+          s.group != null
+              ? state.receiveGroupVoice(s.from, file.path, s.voiceMs!, s.group!)
+              : state.receiveVoice(s.from, file.path, s.voiceMs!);
         } else if (meta.dirs.isEmpty) {
-          state.addInbox(InboxItem.file(s.from, file.path, file.path.split(RegExp(r'[\\/]')).last, len));
+          final name = file.path.split(RegExp(r'[\\/]')).last;
+          state.addInbox(InboxItem.file(s.from, file.path, name, len));
+          if (s.group != null) state.receiveGroupFileNote(s.from, name, s.group!);
         } else {
           final root = s.roots[meta.dirs.first] ?? meta.dirs.first;
           s.rootSizes[root] = (s.rootSizes[root] ?? 0) + len;
@@ -1511,7 +1530,8 @@ class TransferClient {
     } catch (_) {}
   }
 
-  Future<bool> sendText(Peer p, String text, {Map<String, dynamic>? group}) async {
+  Future<bool> sendText(Peer p, String text,
+      {Map<String, dynamic>? group, String? mid, Map<String, dynamic>? reply}) async {
     if (p.web) {
       state.offerWebText(p, text);
       return true;
@@ -1519,7 +1539,13 @@ class TransferClient {
     try {
       final req = await _open(p, 'POST', '/api/text');
       req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'text': text, if (group != null) 'group': group})));
+      req.add(utf8.encode(jsonEncode({
+        'from': state.me.toJson(),
+        'text': text,
+        if (group != null) 'group': group,
+        if (mid != null) 'mid': mid,
+        if (reply != null) 'reply': reply,
+      })));
       final res = await req.close().timeout(const Duration(seconds: 15));
       await res.drain<void>();
       return res.statusCode == 200;
@@ -1726,6 +1752,10 @@ class TransferClient {
     return null;
   }
 
+  /// Reacción a un mensaje (vacío = quitarla).
+  Future<bool> sendReaction(Peer p, String mid, String emoji, {Map<String, dynamic>? group}) =>
+      _postJson(p, '/api/react', {'mid': mid, 'emoji': emoji, if (group != null) 'group': group});
+
   Future<bool> sendStatus(Peer p, Map<String, dynamic> st) => _postJson(p, '/api/status', {'status': st});
 
   Future<bool> ring(Peer p, bool on) => _postJson(p, '/api/ring', {'on': on});
@@ -1784,13 +1814,15 @@ class TransferClient {
   }
 
   /// Manda archivos. Todo envío pasa por acá: también se registra en las estadísticas.
-  Future<SendResult> sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs, int? voiceMs}) async {
-    final r = await _sendFiles(p, files, thumbs: thumbs, voiceMs: voiceMs);
+  Future<SendResult> sendFiles(Peer p, List<OutFile> files,
+      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group}) async {
+    final r = await _sendFiles(p, files, thumbs: thumbs, voiceMs: voiceMs, group: group);
     if (r == SendResult.ok) UsageStats.recordSent(p, files.fold(0, (a, f) => a + f.size), files.length);
     return r;
   }
 
-  Future<SendResult> _sendFiles(Peer p, List<OutFile> files, {Map<int, String>? thumbs, int? voiceMs}) async {
+  Future<SendResult> _sendFiles(Peer p, List<OutFile> files,
+      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group}) async {
     if (p.web) {
       for (final f in files) {
         state.offerWebFile(p, f.path, f.name, f.size);
@@ -1824,6 +1856,7 @@ class TransferClient {
           for (final f in files) {'name': f.name, 'size': f.size, if (f.rel != null) 'path': f.rel},
         ],
         if (voiceMs != null) 'voice': {'ms': voiceMs},
+        if (group != null) 'group': group,
         if (thumbs != null && thumbs.isNotEmpty && p.has('preview'))
           'thumbs': {for (final e in thumbs.entries) '${e.key}': e.value},
       })));

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'state.dart';
+
 import 'chat_page.dart';
 import 'clip_history.dart';
 import 'cleaner_page.dart';
@@ -22,6 +24,7 @@ class ToolsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tools = <(IconData, String, String, Widget Function())>[
+      (Icons.manage_search_rounded, 'Buscar en chats', 'Una palabra en todas las conversaciones', () => const ChatSearchPage()),
       (Icons.content_paste_search_rounded, 'Portapapeles', 'Lo último copiado en tus equipos', () => const ClipHistoryPage()),
       (Icons.schedule_send_rounded, 'Programados', 'Envíos a una hora elegida', () => const ScheduledPage()),
       (Icons.groups_rounded, 'Grupos', 'Mandar a varios con un toque', () => const GroupsPage()),
@@ -293,6 +296,80 @@ class _GroupsPageState extends State<GroupsPage> {
               ]),
             ),
           ),
+      ]),
+    );
+  }
+}
+
+
+// ---------------- Buscar en todos los chats ----------------
+class ChatSearchPage extends StatefulWidget {
+  const ChatSearchPage({super.key});
+  @override
+  State<ChatSearchPage> createState() => _ChatSearchPageState();
+}
+
+class _ChatSearchPageState extends State<ChatSearchPage> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final results = <(String, ChatMessage)>[];
+    if (q.length >= 2) {
+      for (final e in appState.chats.entries) {
+        for (final m in e.value) {
+          if (m.text.toLowerCase().contains(q)) results.add((e.key, m));
+        }
+      }
+      results.sort((a, b) => b.$2.at.compareTo(a.$2.at));
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Buscar en los chats')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+          child: TextField(
+            autofocus: true,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Palabra o frase (mínimo 2 letras)',
+              suffixText: q.length >= 2 ? '${results.length}' : null,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+            ),
+            onChanged: (v) => setState(() => _q = v),
+          ),
+        ),
+        Expanded(
+          child: q.length < 2
+              ? Center(child: Icon(Icons.manage_search_rounded, size: 80, color: kMuted.withValues(alpha: .4)))
+              : results.isEmpty
+                  ? Center(child: Text('No se encontró "$_q"', style: TextStyle(color: kMuted)))
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: results.length > 300 ? 300 : results.length,
+                      itemBuilder: (_, i) {
+                        final (key, m) = results[i];
+                        final chat = key.startsWith('g:')
+                            ? '👥 ${Groups.byId(key.substring(2))?['name'] ?? appState.chatName(key)}'
+                            : appState.chatName(key);
+                        return Card(
+                          color: kCard.withValues(alpha: .8),
+                          child: ListTile(
+                            title: Text(chat, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text(
+                              '${m.mine ? 'Vos' : (m.from ?? chat)}: ${m.text}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Text(_when(m.at.millisecondsSinceEpoch), style: TextStyle(color: kMuted, fontSize: 12)),
+                            onTap: () => Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => ChatPage(peerId: key, search: _q.trim()))),
+                          ),
+                        );
+                      },
+                    ),
+        ),
       ]),
     );
   }
