@@ -1,0 +1,31 @@
+20:03:27.131 inicio modo=all tls=true tlsPort=53320
+20:03:31.146 secure=true has(show)=true
+20:03:31.730 OK     responde (ping)
+20:03:32.809 OK     mensaje de texto
+20:03:43.264 OK     enviar archivos (3, con ñ y 6 MB)
+20:03:43.847 OK     portapapeles automático
+20:03:44.325 OK     ver carpetas compartidas
+20:03:44.354 OK     explorar carpeta remota
+20:03:44.579 OK     miniatura remota
+20:03:44.605 OK     leer parte de un archivo (para reproducir)
+20:03:44.639 OK     listar todo (galería/sincronizar)
+20:03:44.820 OK     administrar remoto: crear, subir, renombrar, borrar
+20:03:45.144 OK     batería del celular en la PC
+20:03:46.604        velocidad local: 29 Mbit/s
+20:03:46.604 OK     medir velocidad
+20:03:49.729 OK     walkie-talkie (1 s de voz)
+20:03:49.974        liberado a distancia: 51030 bytes, en uso 0
+20:03:49.975 OK     limpieza a distancia: buscar y limpiar
+20:03:50.407 OK     chat grupal: recibir y sumarse al grupo
+20:03:51.068 OK     responder citando y reaccionar
+20:03:52.428 OK     chat grupal: archivo y nota de voz
+20:03:53.531 OK     juegos: partida y jugadas por la red
+20:03:53.532 OK     estadísticas registradas
+20:03:53.588        100% · 4850 MB libres
+20:03:53.589 OK     Android: batería y espacio
+20:03:54.116 OK     Android: miniatura con el decodificador del sistema
+20:03:54.568 OK     Android: PDF a páginas para imprimir
+20:03:54.573        acceso a archivos: false · acceso a uso: false · SDK 34
+20:03:54.573 OK     Android: estado de limpieza
+20:03:54.616 OK     Android: alarma para programados
+20:03:54.616 RESUMEN: 24 bien, 0 con fallas
