@@ -19,6 +19,8 @@ import 'package:wifidrop/transfer.dart';
 import 'package:wifidrop/walkie_page.dart';
 import 'package:wifidrop/tools_page.dart';
 import 'package:wifidrop/games.dart';
+import 'package:wifidrop/game_fx.dart';
+import 'package:wifidrop/game_page.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
 import 'package:wifidrop/cleaner_page.dart';
 import 'package:wifidrop/diagnostics_page.dart';
@@ -38,6 +40,7 @@ Future<void> _font(String family, String path) async {
 
 void main() {
   setUpAll(() async {
+    GameAudio.disabled = true;
     TestWidgetsFlutterBinding.ensureInitialized();
     final tmp = Directory.systemTemp.createTempSync('wd_ui');
     PathProviderPlatform.instance = _FakePaths(tmp.path);
@@ -226,6 +229,51 @@ void main() {
           appState.chats['pc1'] = [ChatMessage('🎮 Damas', mine: true, game: dam.toJson())];
           nav.push(MaterialPageRoute(builder: (_) => const ChatPage(peerId: 'pc1')));
         }));
+    for (final type in ['ttt', 'c4', 'ppt', 'dam', 'bn', 'ahg']) {
+      testWidgets('pantalla de juego $type $k', (t) => shot(t, '${k}_21_juego_$type', s, (nav) async {
+            final me = appState.me.id;
+            final g = Game(type: type, a: me, b: 'pc1', aName: 'Yo', bName: 'Victor PC');
+            switch (type) {
+              case 'ttt':
+                for (final (p, c) in [(me, 4), ('pc1', 0), (me, 2), ('pc1', 8), (me, 6)]) {
+                  g.play(p, c);
+                }
+              case 'c4':
+                for (final (p, c) in [(me, 3), ('pc1', 3), (me, 4), ('pc1', 2), (me, 5)]) {
+                  g.play(p, c);
+                }
+              case 'ppt':
+                g.play('pc1', 0);
+              case 'dam':
+                g.play(me, 42 * 64 + 33);
+                g.play('pc1', 21 * 64 + 28);
+                g.play(me, 44 * 64 + 35);
+              case 'bn':
+                g.sec = Game.randomFleet();
+                g.board[64 + 10] = 'o';
+                g.board[64 + 20] = 's';
+                g.board[64 + 21] = 's';
+                g.board[64 + 33] = 'x';
+                g.board[5] = 'x';
+                g.board[9] = 'o';
+              case 'ahg':
+                final h = Game(type: 'ahg', a: 'pc1', b: me, aName: 'Victor PC', bName: 'Yo')..setWord('DULCE DE LECHE');
+                for (final l in 'EZLQ'.split('')) {
+                  h.play(me, l.codeUnitAt(0));
+                  h.sec = 'DULCE DE LECHE';
+                  h.resolve('pc1');
+                }
+                h.sec = null;
+                final msg = ChatMessage('🎮 Ahorcado', mine: false, game: h.toJson());
+                appState.chats['pc1'] = [msg];
+                nav.push(MaterialPageRoute(builder: (_) => GamePage(peerId: 'pc1', mid: msg.id)));
+                return;
+            }
+            final msg = ChatMessage('🎮 ${g.title}', mine: true, game: g.toJson());
+            appState.chats['pc1'] = [msg];
+            nav.push(MaterialPageRoute(builder: (_) => GamePage(peerId: 'pc1', mid: msg.id)));
+          }));
+    }
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));
