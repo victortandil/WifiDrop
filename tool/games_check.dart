@@ -169,7 +169,7 @@ void main() {
   expect('tetris: hacer líneas descuenta la basura que venía', tt.pendingGarbage == 2 && tt.garbageSent == 0);
   tt = Tetris(seed: 7);
   for (var i = 0; i < 40; i++) {
-    tt.cells[i] = 'G';
+    if (i % 10 != 9) tt.cells[i] = 'G'; // filas de arriba casi llenas (con hueco: no se borran)
   }
   tt.hardDrop();
   expect('tetris: lleno hasta arriba → perdió', tt.over);
