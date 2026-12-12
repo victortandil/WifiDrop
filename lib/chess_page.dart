@@ -786,7 +786,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         ),
         child: AnimatedDefaultTextStyle(
           duration: const Duration(milliseconds: 250),
-          style: TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
+          style: DefaultTextStyle.of(context).style.merge(TextStyle(color: myTurn ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
           child: Text(status, textAlign: TextAlign.center),
         ),
       ),
@@ -896,11 +896,11 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         const SizedBox(width: 6),
         AnimatedDefaultTextStyle(
           duration: const Duration(milliseconds: 250),
-          style: TextStyle(
+          style: DefaultTextStyle.of(context).style.merge(TextStyle(
             color: turn ? Colors.black : Colors.white,
             fontWeight: FontWeight.w800,
             decoration: dead ? TextDecoration.lineThrough : null,
-          ),
+          )),
           child: Text(label),
         ),
         if (dead) const Text(' ✖', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
