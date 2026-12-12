@@ -2617,4 +2617,826 @@ el río más caudaloso|El Amazonas
 la flor más grande|La Rafflesia arnoldii
 el pez más grande|El tiburón ballena
 el huevo más grande|El de avestruz
+## historia
+@¿Quién fue el líder o protagonista de {k}?|¿De qué hecho histórico fue protagonista {v}?|2
+la Revolución cubana|Fidel Castro|1
+la Revolución rusa de octubre|Lenin|2
+la independencia de la India|Mahatma Gandhi|1
+la unificación de Alemania en 1871|Otto von Bismarck|3
+la unificación de Italia (expedición de los Mil)|Giuseppe Garibaldi|3
+la Reforma protestante|Martín Lutero|2
+la conquista de México|Hernán Cortés|1
+la conquista del Perú|Francisco Pizarro|1
+la primera vuelta al mundo (completada)|Juan Sebastián Elcano|3
+la llegada a la India por mar en 1498|Vasco da Gama|2
+el primer viaje a América|Cristóbal Colón|1
+la expedición que llegó primero al Polo Sur|Roald Amundsen|2
+el primer ascenso confirmado al Everest|Edmund Hillary y Tenzing Norgay|2
+la Revolución mexicana en el sur|Emiliano Zapata|2
+la Revolución mexicana en el norte|Pancho Villa|2
+el Imperio francés del siglo XIX|Napoleón Bonaparte|1
+la campaña libertadora del norte de Sudamérica|Simón Bolívar|1
+el Cruce de los Andes|José de San Martín|1
+la creación de la bandera argentina|Manuel Belgrano|1
+el éxodo jujeño de 1812|Manuel Belgrano|3
+la Conquista del Desierto de 1879|Julio Argentino Roca|2
+la Revolución de 1890 (del Parque)|Leandro N. Alem|3
+el movimiento por los derechos civiles en EE. UU.|Martin Luther King|1
+el fin del apartheid en Sudáfrica|Nelson Mandela|1
+la perestroika en la Unión Soviética|Mijaíl Gorbachov|2
+el New Deal en Estados Unidos|Franklin D. Roosevelt|3
+la Larga Marcha china|Mao Zedong|2
+la independencia de Brasil en 1822|Pedro I|3
+la independencia de Chile|Bernardo O'Higgins|2
+la independencia de Cuba (como prócer intelectual)|José Martí|2
+la batalla de Trafalgar (vencedor)|Horatio Nelson|3
+la batalla de Waterloo (vencedor británico)|Duque de Wellington|3
+el Imperio mongol|Gengis Kan|1
+el Imperio macedonio|Alejandro Magno|1
+la expansión del Imperio inca|Pachacútec|3
+la rebelión de 1780 en el Perú|Túpac Amaru II|2
+la resistencia mapuche en el siglo XVI|Lautaro|2
+el Plan Marshall|George Marshall|3
+@¿En qué siglo ocurrió {k}?||2
+la caída de Constantinopla|Siglo XV
+la Revolución francesa|Siglo XVIII
+la Revolución de Mayo|Siglo XIX
+la construcción de las pirámides de Guiza|Siglo XXVI a. C.
+el nacimiento de Mahoma|Siglo VI
+la coronación de Carlomagno|Siglo VIII
+la primera cruzada|Siglo XI
+la peste negra en Europa|Siglo XIV
+la invención de la imprenta de Gutenberg|Siglo XV
+la Revolución industrial británica (inicio)|Siglo XVIII
+la Primera Guerra Mundial|Siglo XX
+la vida de Julio César|Siglo I a. C.
+la fundación de Buenos Aires por Garay|Siglo XVI
+la batalla de Hastings|Siglo XI
+la Reforma protestante|Siglo XVI
+la vida de Sócrates|Siglo V a. C.
+la llegada del hombre a la Luna|Siglo XX
+el atentado a las Torres Gemelas|Siglo XXI
+la Carta Magna inglesa|Siglo XIII
+la Guerra de los Treinta Años|Siglo XVII
+## cultura
+@¿Qué significa la expresión latina «{k}»?|¿Cómo se dice en latín «{v}»?|3
+carpe diem|Aprovecha el día
+alea iacta est|La suerte está echada
+veni, vidi, vici|Llegué, vi, vencí
+in vino veritas|En el vino está la verdad
+mens sana in corpore sano|Mente sana en cuerpo sano
+ad honorem|Sin cobrar, por el honor
+a priori|Antes de la experiencia
+a posteriori|Después de la experiencia
+ipso facto|En el acto, inmediatamente
+per cápita|Por cabeza, por persona
+grosso modo|A grandes rasgos
+in situ|En el lugar
+statu quo|El estado actual de las cosas
+sui generis|Único en su género
+alter ego|Otro yo
+lapsus|Un error involuntario
+déficit|Falta o escasez
+ad infinitum|Hasta el infinito
+mea culpa|Por mi culpa
+vox populi|La voz del pueblo
+tempus fugit|El tiempo vuela
+memento mori|Recuerda que vas a morir
+quid pro quo|Una cosa por otra
+non plus ultra|No más allá
+@¿De dónde es típico {k}?|¿Qué es típico de {v}?|2
+el kimono|Japón|1
+el sari|India|2
+el kilt o falda escocesa|Escocia|1
+el sombrero mexicano de ala ancha (charro)|México|1
+el poncho salteño|Argentina|2
+la boina vasca|España|2
+el fez|Marruecos|3
+el flamenco|España|1
+el tango|Argentina|1
+la samba|Brasil|1
+la cueca|Chile|2
+el vals vienés|Austria|2
+el sirtaki|Grecia|3
+la danza del vientre|Egipto|3
+el hula|Hawái|2
+el haka|Nueva Zelanda|2
+la tarantela|Italia|3
+la polca|República Checa|3
+el bolero|Cuba|3
+el mariachi|México|1
+la gaita escocesa|Escocia|2
+el didgeridoo|Australia|3
+el sitar|India|3
+el balalaika|Rusia|3
+el ukelele|Hawái|2
+el origami|Japón|1
+la ópera de Pekín|China|2
+el teatro kabuki|Japón|3
+@¿Qué es {k}?||2
+el Grammy|Un premio a la música
+el Óscar|Un premio al cine
+el Emmy|Un premio a la televisión
+el Pulitzer|Un premio al periodismo y las letras
+el Premio Cervantes|Un premio a la literatura en español
+el Martín Fierro|Un premio a la radio y la televisión argentinas
+el Konex|Un premio argentino a personalidades destacadas
+el Balón de Oro|Un premio al mejor futbolista
+el Nobel|Un premio a la ciencia, la literatura y la paz
+la Palma de Oro|El premio mayor del Festival de Cannes
+el Goya|Un premio al cine español
+el Tony|Un premio al teatro de Broadway
+el Clarín de novela|Un premio literario argentino
+el Gardel|Un premio a la música argentina
+el Cóndor de Plata|Un premio al cine argentino
+## palabras
+@¿Qué palabra significa «{v}»?|¿Qué significa la palabra «{k}»?|3
+pleonasmo|Repetición innecesaria de palabras
+oxímoron|Unión de dos palabras de sentido opuesto
+eufemismo|Palabra suave para decir algo duro
+hipérbole|Exageración intencional
+metáfora|Identificación de una cosa con otra por semejanza
+palíndromo|Palabra que se lee igual al revés
+neologismo|Palabra nueva en un idioma
+arcaísmo|Palabra que ya no se usa
+extranjerismo|Palabra tomada de otro idioma
+sinónimo|Palabra de igual significado
+antónimo|Palabra de significado opuesto
+homónimo|Palabra que suena igual pero significa otra cosa
+monosílabo|Palabra de una sola sílaba
+esdrújula|Palabra acentuada en la antepenúltima sílaba
+aguda|Palabra acentuada en la última sílaba
+grave|Palabra acentuada en la penúltima sílaba
+diminutivo|Forma que indica pequeñez
+aumentativo|Forma que indica gran tamaño
+gentilicio|Palabra que indica el lugar de origen
+acrónimo|Sigla que se lee como palabra
+## refranes
+@Completá el refrán: «{k}…»||2
+Obras son amores|que no buenas razones
+Más vale prevenir|que curar
+Ver para|creer
+Poco a poco|se va lejos
+El tiempo|es oro
+Haz el bien|sin mirar a quién
+Agua pasada|no mueve molino
+El pez grande|se come al chico
+Mal que por bien|no venga
+Piensa mal|y acertarás
+Cada uno|en su casa y Dios en la de todos
+A quien Dios se la da|San Pedro se la bendice
+Ande yo caliente|y ríase la gente
+Al que no quiere caldo|taza y media
+Cuando el gato no está|los ratones bailan
+Del plato a la boca|se cae la sopa
+Dame pan y dime tonto
+El que la sigue|la consigue
+El que tiene boca|se equivoca
+Hecha la ley|hecha la trampa
+La ocasión|hace al ladrón
+Lo barato|sale caro
+Lo cortés|no quita lo valiente
+Más vale malo conocido|que bueno por conocer
+Nadie es profeta|en su tierra
+No hay dos|sin tres
+No hay rosa|sin espinas
+No todo lo que brilla|es oro
+Perro viejo|no aprende trucos nuevos
+Sobre gustos|no hay nada escrito
+Todo tiene su tiempo
+Una mano|lava la otra
+Ojos que no ven|corazón que no siente
+Al que nace para martillo|del cielo le caen los clavos
+En río revuelto|ganancia de pescadores
+De noche|todos los gatos son pardos
+## animales
+@¿Qué animal es {k}?||2
+el felino más grande del mundo|El tigre
+el ave nacional de Estados Unidos|El águila calva
+el mamífero que pone huevos y tiene pico de pato|El ornitorrinco
+el pez más grande del mundo|El tiburón ballena
+el reptil más grande del mundo|El cocodrilo de agua salada
+el primate más grande|El gorila
+el roedor más grande|El carpincho
+el ciervo más grande|El alce
+el animal con el cuello más largo|La jirafa
+el único mamífero que vuela de verdad|El murciélago
+el ave que vuela hacia atrás|El colibrí
+el animal que cambia de color para comunicarse y camuflarse, con lengua larga|El camaleón
+el marsupial que duerme casi todo el día comiendo eucalipto|El koala
+el animal símbolo de la WWF|El oso panda
+el felino con manchas en forma de roseta de América|El yaguareté
+el felino más veloz|El guepardo
+el perro salvaje de Australia|El dingo
+el ave que puede imitar la voz humana|El loro
+el insecto que fabrica cera|La abeja
+el pez que infla su cuerpo|El pez globo
+el molusco con caparazón en espiral y tentáculos|El nautilo
+el crustáceo que vive en conchas ajenas|El cangrejo ermitaño
+el animal que tiene la lengua más larga respecto de su cuerpo|El camaleón
+el animal más ruidoso del mundo|El cachalote
+el ave de mayor envergadura|El albatros viajero
+el pájaro que construye su nido de barro en forma de horno|El hornero
+el ave rapaz más grande de los Andes|El cóndor andino
+el pequeño mamífero que se enrolla y tiene púas, de Europa|El erizo
+el mamífero acuático de Sudamérica con dientes enormes, llamado "lobo de río"|La nutria gigante
+@¿Cuál es el nombre científico de {k}?|¿Qué animal es {v}?|3
+el ser humano|Homo sapiens
+el perro|Canis lupus familiaris
+el gato|Felis catus
+el león|Panthera leo
+el tigre|Panthera tigris
+el yaguareté|Panthera onca
+el lobo|Canis lupus
+el caballo|Equus caballus
+la vaca|Bos taurus
+el carpincho|Hydrochoerus hydrochaeris
+el tiranosaurio|Tyrannosaurus rex
+la mosca de la fruta|Drosophila melanogaster
+@¿Cuánto vive aproximadamente {k}?||3
+una tortuga gigante de Galápagos|Más de 100 años
+un perro mediano|Entre 10 y 15 años
+un gato doméstico|Entre 12 y 18 años
+un elefante|Unos 60 o 70 años
+una mosca común|Unas pocas semanas
+un hámster|Dos o tres años
+un caballo|Entre 25 y 30 años
+una ballena de Groenlandia|Más de 200 años
+## cuerpo
+@¿Qué enfermedad o problema afecta principalmente {k}?||2
+el asma|A las vías respiratorias
+la diabetes|A la regulación del azúcar en sangre
+la hepatitis|Al hígado
+la gastritis|Al estómago
+la conjuntivitis|A los ojos
+la otitis|Al oído
+la artritis|A las articulaciones
+la meningitis|A las membranas del cerebro
+la caries|A los dientes
+el glaucoma|Al nervio óptico por la presión del ojo
+las cataratas (en medicina)|Al cristalino del ojo
+la anemia|A los glóbulos rojos
+la osteoporosis|A los huesos
+la apendicitis|Al apéndice
+la neumonía|A los pulmones
+la gingivitis|A las encías
+la dermatitis|A la piel
+la cistitis|A la vejiga
+la sinusitis|A los senos paranasales
+la amigdalitis|A las amígdalas
+el alzhéimer|A la memoria y el cerebro
+el párkinson|Al movimiento, por el sistema nervioso
+la miopía|A la visión de lejos
+la hipermetropía|A la visión de cerca
+@¿Qué vitamina o mineral se asocia con {k}?||3
+el escorbuto por su falta|Vitamina C
+el raquitismo por su falta|Vitamina D
+la coagulación de la sangre|Vitamina K
+la visión nocturna|Vitamina A
+la anemia por su falta|Hierro
+el bocio por su falta|Yodo
+los huesos y dientes|Calcio
+los calambres por su falta|Magnesio y potasio
+## espectaculos
+@¿Quién compuso el ballet {k}?||3
+El lago de los cisnes (ballet)|Chaikovski
+La bella durmiente (ballet)|Chaikovski
+Giselle|Adolphe Adam
+Coppélia|Léo Delibes
+La consagración de la primavera (ballet)|Stravinski
+Romeo y Julieta (ballet)|Prokófiev
+Don Quijote (ballet)|Ludwig Minkus
+Estancia (ballet)|Alberto Ginastera
+El sombrero de tres picos|Manuel de Falla
+Bolero (ballet de Ida Rubinstein)|Maurice Ravel
+@¿De qué país es el circo o la compañía {k}?||3
+Cirque du Soleil|Canadá
+Circo del Sol (en español)|Canadá
+Ballet Bolshói|Rusia
+Ballet Mariinski|Rusia
+Royal Ballet|Reino Unido
+Ballet de la Ópera de París|Francia
+Ballet del Teatro Colón|Argentina
+American Ballet Theatre|Estados Unidos
+Fuerza Bruta|Argentina
+Les Luthiers|Argentina
+Tango Feroz (película)|Argentina
+@¿Qué es {k}?||2
+Les Luthiers|Un grupo argentino de humor musical con instrumentos propios
+Fuerza Bruta|Un espectáculo argentino de acrobacias y efectos
+La Bomba de Tiempo|Un grupo argentino de percusión improvisada
+Midachi|Un trío argentino de humor
+Los Pericos|Una banda argentina de reggae
+Calle Corrientes|La avenida porteña de los teatros
+el Paseo La Plaza|Un complejo de teatros en la calle Corrientes
+el Gran Rex|Un gran teatro porteño de recitales
+el Luna Park|Un estadio porteño de boxeo y recitales
+el Movistar Arena|Un estadio cubierto porteño para recitales
+Cosquín Rock|Un festival de rock en Córdoba
+Lollapalooza Argentina|Un festival de música en San Isidro
+el Festival de Cine de Mar del Plata|El único festival de cine clase A de Latinoamérica
+el BAFICI|Un festival de cine independiente porteño
+la Noche de los Museos|Una noche con museos abiertos y gratis en Buenos Aires
+## futbol
+@¿Qué apodo tiene {k}?|¿Qué jugador argentino tiene el apodo «{v}»?|2
+Lionel Messi|La Pulga|1
+Diego Maradona|El Diez o Pelusa|1
+Gabriel Batistuta|Batigol|1
+Sergio Agüero|El Kun|1
+Ángel Di María|Fideo|1
+Carlos Tevez|El Apache|1
+Juan Sebastián Verón|La Brujita|2
+Pablo Aimar|El Payaso|2
+Ariel Ortega|El Burrito|2
+Javier Mascherano|El Jefecito|2
+Martín Palermo|El Titán|2
+Hernán Crespo|Valdanito|3
+Claudio Caniggia|El Pájaro|2
+Javier Zanetti|Pupi|2
+Gonzalo Higuaín|El Pipita|2
+Lautaro Martínez|El Toro|2
+Julián Álvarez|La Araña|2
+Emiliano Martínez|Dibu|1
+Rodrigo De Paul|Motorcito|2
+Alexis Mac Allister|Colorado|3
+Nicolás Otamendi|General|3
+Ubaldo Fillol|El Pato|2
+Hugo Gatti|El Loco|2
+Mario Kempes|El Matador|2
+Daniel Passarella|El Kaiser|2
+Ricardo Bochini|El Bocha|2
+Norberto Alonso|El Beto|3
+Enzo Francescoli|El Príncipe|2
+Marcelo Gallardo|El Muñeco|2
+Ramón Díaz|El Pelado|3
+Carlos Bianchi|El Virrey|2
+Martín Demichelis|Micho|3
+Guillermo Barros Schelotto|El Mellizo|2
+Oscar Ruggeri|El Cabezón|2
+@¿En qué club europeo brilló {k}?||2
+Diego Maradona (1984-1991)|Napoli
+Lionel Messi (2004-2021)|Barcelona
+Alfredo Di Stéfano|Real Madrid
+Gabriel Batistuta (1991-2000)|Fiorentina
+Javier Zanetti|Inter de Milán
+Sergio Agüero (2011-2021)|Manchester City
+Carlos Tevez (2013-2015)|Juventus
+Ángel Di María (2015-2022)|París Saint-Germain
+Hernán Crespo (1996-2000)|Parma
+Diego Simeone (como entrenador)|Atlético de Madrid
+Mario Kempes (1976-1981)|Valencia
+Javier Mascherano (2010-2018)|Barcelona
+Gonzalo Higuaín (2016-2020)|Juventus
+Pablo Aimar (2000-2006)|Valencia
+Juan Sebastián Verón (1999-2001)|Lazio
+Emiliano Martínez|Aston Villa
+Lautaro Martínez|Inter de Milán
+Julián Álvarez (2024-)|Atlético de Madrid
+Enzo Fernández|Chelsea
+@¿Quién ganó la Copa Libertadores {k}?||3
+1964|Independiente
+1967|Racing Club
+1968|Estudiantes de La Plata
+1972|Independiente
+1977|Boca Juniors
+1978|Boca Juniors
+1985|Argentinos Juniors
+1986|River Plate
+1994|Vélez Sarsfield
+1996|River Plate
+2000|Boca Juniors
+2003|Boca Juniors
+2007|Boca Juniors
+2009|Estudiantes de La Plata
+2014|San Lorenzo
+2015|River Plate
+2018|River Plate
+1984|Independiente
+## autos
+@¿Qué significa {k} en un auto?||3
+el airbag|Una bolsa de aire que se infla en un choque
+el ESP o control de estabilidad|Un sistema que corrige derrapes
+la caja automática|Una caja que cambia las marchas sola
+la tracción delantera|Que el motor mueve las ruedas de adelante
+la dirección asistida|Una ayuda para girar el volante con poco esfuerzo
+el cambio de aceite|Reemplazar el lubricante del motor
+la alineación y balanceo|Ajustar ruedas para que vayan derechas y sin vibrar
+el cardán|El eje que transmite la fuerza a las ruedas traseras
+el diferencial|Permite que las ruedas giren a distinta velocidad en las curvas
+el burro de arranque|El motor eléctrico que arranca el motor
+la correa de distribución|Sincroniza el giro del cigüeñal y las válvulas
+el cigüeñal|Convierte el movimiento de los pistones en giro
+el carburador|Mezclaba aire y nafta en motores antiguos
+la inyección electrónica|Dosifica el combustible con una computadora
+el intercooler|Enfría el aire que sale del turbo
+el silenciador|Reduce el ruido del escape
+@¿Qué significa la señal de tránsito {k}?||2
+un octógono rojo con la palabra PARE|Detenerse por completo
+un triángulo invertido con borde rojo|Ceda el paso
+un círculo rojo con una E tachada|Prohibido estacionar
+un círculo con un número dentro|Velocidad máxima permitida
+un triángulo con una persona caminando|Peligro: cruce de peatones
+un cartel azul con una H|Hospital cercano
+un cartel azul con una P|Estacionamiento permitido
+una flecha curva tachada en un círculo|Prohibido girar
+un triángulo con dos flechas opuestas|Doble mano, circulación en ambos sentidos
+un círculo rojo con una bocina tachada|Prohibido usar la bocina
+un cartel con un tren o barrera|Cruce ferroviario
+un triángulo con piedras cayendo|Zona de derrumbes
+## inventos
+@¿En qué año, aproximadamente, se inventó {k}?||3
+la imprenta de Gutenberg|1450
+el teléfono de Bell|1876
+la lámpara incandescente de Edison|1879
+el avión de los Wright|1903
+la radio de Marconi|1895
+la televisión electrónica|1927
+la penicilina|1928
+el transistor|1947
+el láser|1960
+la World Wide Web|1989
+el bolígrafo de Biro|1938
+el automóvil de Benz|1886
+la máquina de vapor de Watt|1769
+el telégrafo de Morse|1837
+el cinematógrafo|1895
+la dinamita|1867
+el pararrayos|1752
+el microondas|1945
+el primer celular portátil|1973
+la vacuna de Jenner|1796
+el código QR|1994
+el colectivo porteño|1928
+la máquina de escribir práctica|1868
+el fonógrafo|1877
+## naturaleza
+@¿En qué región o ambiente vive naturalmente {k}?||2
+el pingüino de Magallanes|Costas patagónicas
+el yacaré overo|Esteros y bañados del litoral
+el cóndor andino|Cordillera de los Andes
+el huemul|Bosques andino-patagónicos
+el tucán grande|Selva paranaense y yungas
+el guanaco|Estepa patagónica y montaña
+la vicuña|La Puna
+el aguará guazú|Pastizales y esteros del norte
+la ballena franca austral|Golfo Nuevo y Península Valdés
+el flamenco austral|Lagunas salinas
+el carpincho|Bañados y orillas de ríos
+el tatú carreta|Chaco seco
+la mara|Monte y estepa del centro y sur
+el pudú|Bosques húmedos andinos
+el lobo marino de un pelo|Costas del Atlántico sur
+el puma|Casi todo el país
+el ñandú|Pastizales y estepas
+el oso hormiguero|Chaco y norte húmedo
+el ciervo de los pantanos|Delta del Paraná e Iberá
+la vizcacha|Pampa y monte
+@¿Qué tipo de fenómeno es {k}?||2
+un tsunami|Una ola gigante por un sismo submarino
+un tornado|Un remolino de viento violento
+un huracán|Una tormenta tropical enorme con vientos fuertes
+una avalancha|Una gran masa de nieve que cae por una ladera
+un alud de barro|Un deslizamiento de tierra y agua
+una sequía|Un período largo sin lluvias
+una inundación|El desborde del agua sobre tierras secas
+un terremoto|Un movimiento brusco de la corteza terrestre
+una erupción|La salida de lava, gases y cenizas de un volcán
+una granizada|Una caída de granizo
+una ola de calor|Varios días seguidos de temperaturas muy altas
+una tormenta de arena|Viento que levanta grandes cantidades de arena
+un eclipse|Un astro tapa la luz de otro
+una aurora austral|Luces en el cielo cerca del polo sur
+un arcoíris|La luz del sol se descompone en gotas de agua
+@¿Qué capa o parte de la Tierra es {k}?||3
+la corteza|La capa sólida exterior
+el manto|La capa entre la corteza y el núcleo
+el núcleo externo|La capa líquida de hierro y níquel
+el núcleo interno|La esfera sólida central
+la litosfera|La corteza y la parte rígida del manto superior
+la hidrosfera|El conjunto de las aguas del planeta
+la atmósfera|La capa de gases que rodea la Tierra
+la biosfera|La zona donde hay vida
+la troposfera|La capa baja de la atmósfera donde ocurre el clima
+la estratosfera|La capa donde está la capa de ozono
+## provincias
+@¿En qué provincia se celebra {k}?|¿Qué fiesta se celebra en {v}?|2
+la Fiesta Nacional de la Vendimia|Mendoza|1
+el Festival Nacional de Folclore de Cosquín|Córdoba|1
+la Fiesta Nacional del Sol|San Juan|2
+la Fiesta Nacional del Poncho|Catamarca|2
+el Carnaval del País en Gualeguaychú|Entre Ríos|1
+la Fiesta Nacional del Chamamé|Corrientes|2
+la Fiesta Nacional del Inmigrante|Misiones|2
+la Fiesta Nacional de la Nieve|Río Negro|2
+la Fiesta Nacional de la Cerveza (Villa General Belgrano)|Córdoba|2
+la Fiesta Nacional de la Manzana|Río Negro|2
+la Fiesta Nacional del Mar|Buenos Aires|2
+el Carnaval de Humahuaca|Jujuy|2
+la Fiesta Nacional del Limón|Tucumán|3
+la Fiesta Nacional de la Chaya|La Rioja|2
+la Fiesta Nacional de la Doma y Folclore de Jesús María|Córdoba|2
+la Fiesta Nacional del Petróleo|Chubut|3
+la Fiesta Nacional del Algodón|Chaco|3
+la Fiesta Nacional del Pomelo|Formosa|3
+la Fiesta de la Tradición de San Antonio de Areco|Buenos Aires|2
+@¿Qué produce principalmente {k} entre sus economías regionales?||3
+Mendoza|Vino
+Tucumán|Limón y caña de azúcar
+Misiones|Yerba mate y té
+Río Negro|Manzanas y peras
+Chaco|Algodón
+Chubut|Lana y pesca
+Corrientes|Arroz y cítricos
+Entre Ríos|Aves y huevos
+Santa Fe|Soja y lácteos
+Buenos Aires|Granos y ganado vacuno
+Neuquén|Petróleo y gas (Vaca Muerta)
+San Juan|Uvas y minería
+Catamarca|Nueces
+Formosa|Ganado y pomelos
+Tierra del Fuego|Electrónica y turismo
+La Rioja|Olivos
+## mitologia
+@¿De qué mitología es {k}?|¿Cuál de estos personajes pertenece a la mitología {v}?|2
+Zeus|griega|1
+Odín|nórdica|1
+Ra|egipcia|1
+Quetzalcóatl|azteca|2
+Inti|inca|2
+Kukulkán|maya|2
+Shiva|hindú|2
+Amaterasu|japonesa|3
+Anubis|egipcia|1
+Thor|nórdica|1
+Júpiter|romana|1
+Jano|romana|3
+Cernunnos|celta|3
+Viracocha|inca|3
+Tláloc|azteca|2
+Itzamná|maya|3
+Ganesha|hindú|2
+Loki|nórdica|1
+Isis|egipcia|2
+Apolo|griega|1
+Gilgamesh|mesopotámica|3
+Marduk|mesopotámica|3
+Ngenechén|mapuche|3
+Tupá|guaraní|3
+Susanoo|japonesa|3
+Brigid|celta|3
+## espacio
+@¿Quién fue {k}?||2
+Yuri Gagarin|El primer ser humano en el espacio
+Valentina Tereshkova|La primera mujer en el espacio
+Neil Armstrong|El primero en pisar la Luna
+Buzz Aldrin|El segundo hombre en pisar la Luna
+Alekséi Leónov|El primero en hacer una caminata espacial
+Laika|La perra que fue el primer animal en orbitar la Tierra
+Sally Ride|La primera astronauta estadounidense
+Galileo Galilei|Quien observó las lunas de Júpiter con telescopio
+Nicolás Copérnico|Quien propuso que la Tierra gira alrededor del Sol
+Johannes Kepler|Quien descubrió que las órbitas son elipses
+Edwin Hubble|Quien mostró que el universo se expande
+Carl Sagan|El divulgador de la serie Cosmos
+Stephen Hawking|El físico de los agujeros negros en silla de ruedas
+Clyde Tombaugh|Quien descubrió Plutón
+William Herschel|Quien descubrió Urano
+Edmond Halley|Quien predijo el regreso de un cometa
+Tycho Brahe|Astrónomo danés de observaciones precisas sin telescopio
+Ptolomeo|Quien propuso el modelo geocéntrico
+Franco Malerba|El primer astronauta italiano
+Christa McAuliffe|La maestra que murió en el Challenger
+@¿Cuánto dura un año (una vuelta al Sol) en {k}?||3
+Mercurio|88 días terrestres
+Venus|225 días terrestres
+la Tierra|365 días
+Marte|687 días terrestres
+Júpiter|Casi 12 años terrestres
+Saturno|Unos 29 años terrestres
+Urano|Unos 84 años terrestres
+Neptuno|Unos 165 años terrestres
+## tecnologia
+@¿Quién fundó o cofundó {k}?|¿Qué empresa fundó o cofundó {v}?|2
+Microsoft|Bill Gates|1
+Apple|Steve Jobs|1
+Amazon|Jeff Bezos|1
+Facebook|Mark Zuckerberg|1
+Google|Larry Page|2
+Tesla (como gran impulsor)|Elon Musk|1
+SpaceX|Elon Musk|2
+Mercado Libre|Marcos Galperin|2
+Globant|Martín Migoya|3
+Despegar|Roberto Souviron|3
+Alibaba|Jack Ma|2
+Twitter|Jack Dorsey|2
+WhatsApp|Jan Koum|3
+Netflix|Reed Hastings|3
+Oracle|Larry Ellison|3
+Nvidia|Jensen Huang|2
+Spotify|Daniel Ek|3
+Wikipedia|Jimmy Wales|2
+Instagram|Kevin Systrom|3
+@¿Qué es {k} en informática?||2
+la memoria caché|Una memoria muy rápida y pequeña para datos frecuentes
+un bit|La unidad mínima de información: un 0 o un 1
+un byte|Un grupo de 8 bits
+un píxel|El punto mínimo de una imagen digital
+la resolución|La cantidad de píxeles de una pantalla
+el ancho de banda|La cantidad de datos que pasan por segundo
+la latencia|La demora en la respuesta de una conexión
+un backup|Una copia de seguridad
+el phishing|Un engaño para robar datos haciéndose pasar por otro
+el ransomware|Un programa que secuestra archivos y pide rescate
+un troyano|Un programa malicioso disfrazado de legítimo
+una cookie|Un dato que guarda un sitio web en el navegador
+el código fuente|Las instrucciones escritas por los programadores
+la nube|Servicios y datos en servidores de internet
+un bug|Un error en un programa
+un píxel muerto|Un punto de la pantalla que no se enciende
+el modo avión|Apaga las conexiones inalámbricas del teléfono
+un captcha|Una prueba para saber si sos humano
+la autenticación en dos pasos|Pedir un segundo código además de la contraseña
+el streaming|Ver o escuchar contenido sin descargarlo completo
+## comida
+@¿Qué tipo de pasta es {k}?||3
+el spaghetti|Pasta larga y fina de sección redonda
+los tallarines|Pasta larga en cintas
+los penne|Tubos cortados en diagonal
+los fusilli|Espirales
+los farfalle|Moños
+los ravioles|Cuadrados rellenos
+los sorrentinos|Pasta redonda rellena, creada en Mar del Plata
+los capelettis|Rellenos en forma de sombrerito
+los ñoquis|Bolitas de papa y harina
+los canelones|Tubos o láminas enrolladas rellenas
+la lasaña|Láminas en capas
+los rigatoni|Tubos anchos con estrías
+@¿Qué corte o achura es {k}?||3
+el vacío|Un corte del flanco de la vaca
+la entraña|El músculo del diafragma
+el matambre|La capa entre el cuero y las costillas
+el asado de tira|Costillas cortadas en tiras
+la colita de cuadril|Un corte triangular del cuarto trasero
+el ojo de bife|El centro del bife ancho
+la molleja|El timo o glándula de la vaca
+los chinchulines|El intestino delgado
+la tira de riñón|Riñones de vaca
+el bife de chorizo|Un corte del lomo bajo
+la morcilla|Embutido de sangre
+el chorizo|Embutido de carne picada de cerdo y vaca
+## deportes
+@¿En qué deporte se usa {k}?||2
+el tie-break|Tenis
+el hat-trick|Fútbol
+el knock-out|Boxeo
+el try|Rugby
+el scrum|Rugby
+el birdie|Golf
+el slam dunk o volcada|Básquet
+el chukker|Polo
+el córner|Fútbol
+el doble paso|Básquet
+el jaque|Ajedrez
+el ippon|Judo
+el remate o "spike"|Vóley
+el penal córner|Hockey sobre césped
+la volea|Tenis
+el pit stop|Automovilismo
+la pole position|Automovilismo
+el maillot amarillo|Ciclismo
+el swing|Golf
+el strike|Bowling
+el touchdown|Fútbol americano
+el fuera de juego (offside)|Fútbol
+@¿De qué país es el deporte nacional {k}?||3
+el pato|Argentina
+el sumo|Japón
+la pelota vasca|España (País Vasco)
+el hurling|Irlanda
+el taekwondo|Corea del Sur
+el muay thai|Tailandia
+la capoeira|Brasil
+el hockey sobre hielo|Canadá
+## cine
+@¿Qué actor o actriz protagonizó «{k}»?|¿En cuál de estas películas actuó {v}?|2
+El secreto de sus ojos|Ricardo Darín|1|arg
+Nueve reinas|Ricardo Darín|2|arg
+Relatos salvajes (episodio Bombita)|Ricardo Darín|2|arg
+Argentina, 1985|Ricardo Darín|1|arg
+El clan|Guillermo Francella|1|arg
+Mi obra maestra|Guillermo Francella|2|arg
+Esperando la carroza|Antonio Gasalla|2|arg
+La historia oficial|Norma Aleandro|2|arg
+Camila|Susú Pecoraro|3|arg
+Tango feroz|Fernán Mirás|3|arg
+Un lugar en el mundo|Federico Luppi|3|arg
+El ciudadano ilustre|Oscar Martínez|2|arg
+Esperando al mesías|Daniel Hendler|3|arg
+Titanic|Leonardo DiCaprio|1|int
+El lobo de Wall Street|Leonardo DiCaprio|1|int
+Forrest Gump|Tom Hanks|1|int
+Náufrago|Tom Hanks|1|int
+Rocky|Sylvester Stallone|1|int
+Terminator|Arnold Schwarzenegger|1|int
+Indiana Jones|Harrison Ford|1|int
+Piratas del Caribe|Johnny Depp|1|int
+Taxi Driver|Robert De Niro|2|int
+Toro salvaje|Robert De Niro|3|int
+Pulp Fiction|John Travolta|2|int
+Gladiador|Russell Crowe|2|int
+Mujer bonita|Julia Roberts|2|int
+Desayuno en Tiffany's|Audrey Hepburn|2|int
+Casablanca|Humphrey Bogart|2|int
+Mary Poppins|Julie Andrews|2|int
+El silencio de los inocentes|Anthony Hopkins|2|int
+Matrix|Keanu Reeves|1|int
+Joker|Joaquin Phoenix|1|int
+Oppenheimer|Cillian Murphy|2|int
+La La Land|Emma Stone|2|int
+Barbie|Margot Robbie|1|int
+El diablo viste a la moda|Meryl Streep|2|int
+Tiempos modernos|Charles Chaplin|1|int
+Misión imposible|Tom Cruise|1|int
+Top Gun|Tom Cruise|1|int
+El Gran Lebowski|Jeff Bridges|3|int
+Perfume de mujer|Al Pacino|2|int
+Cara cortada|Al Pacino|2|int
+@¿Qué personaje es el villano de {k}?||2
+Harry Potter|Lord Voldemort
+La guerra de las galaxias (trilogía original)|Darth Vader
+El rey león|Scar
+La sirenita|Úrsula
+Blancanieves|La reina malvada
+Aladdín|Jafar
+101 dálmatas|Cruella de Vil
+Peter Pan|El capitán Garfio
+La bella durmiente|Maléfica
+Batman|El Guasón
+Superman|Lex Luthor
+Spider-Man|El Duende Verde
+Toy Story 2|Zurg
+El señor de los anillos|Sauron
+El mago de Oz|La bruja malvada del oeste
+Los Vengadores: Infinity War|Thanos
+## arte
+@¿Qué escultor hizo «{k}»?|¿Cuál de estas esculturas hizo {v}?|3
+El David (mármol, Florencia)|Miguel Ángel
+La Piedad del Vaticano|Miguel Ángel
+El pensador|Auguste Rodin
+El beso (escultura)|Auguste Rodin
+El éxtasis de santa Teresa|Gian Lorenzo Bernini
+Apolo y Dafne|Gian Lorenzo Bernini
+El David de bronce (Florencia)|Donatello
+Hombre que camina|Alberto Giacometti
+Mamá (araña gigante)|Louise Bourgeois
+La Floralis Genérica|Eduardo Catalano
+Las Nereidas (fuente de Buenos Aires)|Lola Mora
+El Cristo Redentor de Río|Paul Landowski
+Balloon Dog|Jeff Koons
+@¿En qué ciudad está el museo {k}?|¿Qué museo está en {v}?|2
+del Louvre|París|1
+de Orsay|París|2
+del Prado|Madrid|1
+Reina Sofía|Madrid|2
+Thyssen-Bornemisza|Madrid|3
+Británico|Londres|1
+Tate Modern|Londres|2
+Metropolitano (Met)|Nueva York|2
+MoMA|Nueva York|2
+Guggenheim|Bilbao|2
+Uffizi|Florencia|2
+Vaticanos|Ciudad del Vaticano|2
+Hermitage|San Petersburgo|2
+Rijksmuseum|Ámsterdam|2
+Van Gogh|Ámsterdam|2
+Egipcio|El Cairo|2
+Nacional de Antropología|Ciudad de México|2
+Frida Kahlo (Casa Azul)|Ciudad de México|2
+MALBA|Buenos Aires|1
+Nacional de Bellas Artes|Buenos Aires|1
+de La Plata (ciencias naturales)|La Plata|2
+Evita|Buenos Aires|2
+Casa de Ricardo Rojas|Buenos Aires|3
+Emilio Caraffa|Córdoba|3
+Castagnino|Rosario|3
+Quinquela Martín|Buenos Aires|2
+## historietas
+@¿Cómo se llama {k}?||2
+el perro de Mickey|Pluto
+la novia de Popeye|Olivia
+el perro de Garfield|Odie
+la mascota de Charlie Brown|Snoopy
+el perro de Tintín|Milú
+el dinosaurio de los Picapiedra|Dino
+la hija de Pedro Picapiedra|Pebbles
+el mejor amigo de Bob Esponja|Patricio
+el caracol de Bob Esponja|Gary
+el perro de los Simpson|Ayudante de Santa
+el gato de los Simpson|Bola de Nieve
+el sobrino de Patoruzú|Patoruzito
+el caballo de Patoruzú|Pampero
+el perro de Inodoro Pereyra|Mendieta
+la mujer de Inodoro Pereyra|Eulogia
+el caballo del Llanero Solitario|Plata
+el burro de Shrek|Burro
 ''';

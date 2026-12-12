@@ -85,7 +85,7 @@ class TriviaBank {
 
   /// Tope de preguntas por categoría, para que estén niveladas: las generadas
   /// (capitales, cálculo…) no pasan a la categoría escrita a mano más grande.
-  static int maxPerCat = 300;
+  static int maxPerCat = 360;
 
   static List<TQ>? _all;
 
@@ -410,7 +410,7 @@ class TriviaBank {
       final verb = w[0].startsWith('to ');
       final sameKindEn = [for (final x in en) if (x.startsWith('to ') == verb) x];
       final sameKindEs = [for (final x in rows) if (x[0].startsWith('to ') == verb) x[1]];
-      out.add(TQ('ingles', '¿Qué significa "${w[0]}"?', [w[1], ..._wrong(w[1], sameKindEs, es, r)], 0, d));
+      out.add(TQ('ingles', '¿Qué significa "${w[0]}"?', [w[1], ..._wrong(w[1], [for (final x in sameKindEs) if (x != w[1]) x], es, r)], 0, d));
       out.add(TQ('ingles', '¿Cómo se dice "${w[1]}" en inglés?', [w[0], ..._wrong(w[0], sameKindEn, en, r)], 0, d));
     }
   }
@@ -444,7 +444,7 @@ class TriviaBank {
   }
 
   static void _math(List<TQ> out, Random r) {
-    for (var i = 0; i < 600; i++) {
+    for (var i = 0; i < 1000; i++) {
       final kind = i % 12;
       late String q;
       late int v;
@@ -541,8 +541,8 @@ class TriviaBank {
 
   static void _roman(List<TQ> out, Random r) {
     final used = <int>{};
-    for (var i = 0; i < 260; i++) {
-      final n = i < 60 ? 1 + r.nextInt(40) : (i < 160 ? 41 + r.nextInt(460) : 500 + r.nextInt(2500));
+    for (var i = 0; i < 700; i++) {
+      final n = i < 80 ? 1 + r.nextInt(60) : (i < 330 ? 41 + r.nextInt(460) : 500 + r.nextInt(3400));
       if (!used.add(n)) continue;
       final d = n <= 40 ? 1 : (n < 500 ? 2 : 3);
       final near = <int>{n};
@@ -565,11 +565,17 @@ class TriviaBank {
       ('horas', 'minutos', 60, 1), ('minutos', 'segundos', 60, 2), ('días', 'horas', 24, 2), ('semanas', 'días', 7, 1),
       ('litros', 'mililitros', 1000, 2), ('docenas', 'unidades', 12, 1), ('metros', 'milímetros', 1000, 2),
       ('toneladas', 'kilogramos', 1000, 2), ('horas', 'segundos', 3600, 3), ('años (no bisiestos)', 'días', 365, 2),
+      ('decenas', 'unidades', 10, 1), ('centenas', 'unidades', 100, 1), ('milenios', 'años', 1000, 2), ('siglos', 'años', 100, 1),
+      ('décadas', 'años', 10, 1), ('metros cuadrados', 'centímetros cuadrados', 10000, 3), ('hectáreas', 'metros cuadrados', 10000, 3),
+      ('litros', 'centímetros cúbicos', 1000, 3), ('kilómetros', 'centímetros', 100000, 3), ('días', 'minutos', 1440, 3),
+      ('gramos', 'miligramos', 1000, 2), ('kilogramos', 'gramos', 1000, 1), ('pares', 'unidades', 2, 1), ('quintales', 'kilogramos', 100, 3),
     ];
-    for (var i = 0; i < 160; i++) {
+    final seenU = <String>{};
+    for (var i = 0; i < 520; i++) {
       final (from, to, f, d) = conv[i % conv.length];
       final n = 2 + r.nextInt(i < 80 ? 8 : 40);
       final v = n * f;
+      if (!seenU.add('$n$from$to')) continue;
       out.add(TQ('unidades', '¿Cuántos $to son $n $from?', _numOpts(v, r, deltas: [f, -f, v * 9, -(v ~/ 10) + v, f ~/ 10 == 0 ? 1 : f ~/ 10]), 0, n > 9 ? min(3, d + 1) : d));
     }
   }
@@ -709,7 +715,66 @@ Australia|Canberra|Oceanía|dólar australiano|inglés|1
 Nueva Zelanda|Wellington|Oceanía|dólar neozelandés|-|2
 Fiyi|Suva|Oceanía|-|-|3
 Papúa Nueva Guinea|Port Moresby|Oceanía|-|-|3
-Samoa|Apia|Oceanía|-|-|3''';
+Samoa|Apia|Oceanía|-|-|3
+Grenada|Saint George's|América|dólar del Caribe Oriental|inglés|3
+Santa Lucía|Castries|América|dólar del Caribe Oriental|inglés|3
+Dominica|Roseau|América|dólar del Caribe Oriental|inglés|3
+Antigua y Barbuda|Saint John's|América|dólar del Caribe Oriental|inglés|3
+San Vicente y las Granadinas|Kingstown|América|dólar del Caribe Oriental|inglés|3
+San Cristóbal y Nieves|Basseterre|América|dólar del Caribe Oriental|inglés|3
+Bulgaria|Sofía|Europa|lev|búlgaro|2
+Chipre|Nicosia|-|euro|griego|2
+Georgia|Tiflis|-|lari|georgiano|3
+Armenia|Ereván|-|dram|armenio|3
+Azerbaiyán|Bakú|-|manat|azerí|3
+Kazajistán|Astaná|-|tenge|kazajo|3
+Kirguistán|Biskek|Asia|som|kirguís|3
+Tayikistán|Dusambé|Asia|somoni|tayiko|3
+Turkmenistán|Asjabad|Asia|manat turcomano|turcomano|3
+Sri Lanka|-|Asia|rupia de Sri Lanka|cingalés|2
+Maldivas|Malé|Asia|rufiya|divehi|3
+Indonesia|Yakarta|Asia|rupia indonesia|indonesio|2
+Brunéi|Bandar Seri Begawan|Asia|dólar de Brunéi|malayo|3
+Timor Oriental|Dili|Asia|dólar estadounidense|tetun|3
+Baréin|Manama|Asia|dinar bareiní|árabe|3
+Israel|-|Asia|nuevo séquel|hebreo|1
+Eritrea|Asmara|África|nakfa|tigriña|3
+Yibuti|Yibuti|África|franco yibutiano|francés|3
+Sudán del Sur|Yuba|África|libra sursudanesa|inglés|3
+República Centroafricana|Bangui|África|franco CFA|francés|3
+República del Congo|Brazzaville|África|franco CFA|francés|3
+República Democrática del Congo|Kinsasa|África|franco congoleño|francés|2
+Gabón|Libreville|África|franco CFA|francés|3
+Guinea Ecuatorial|Malabo|África|franco CFA|español|3
+Santo Tomé y Príncipe|Santo Tomé|África|dobra|portugués|3
+Burkina Faso|Uagadugú|África|franco CFA|francés|3
+Costa de Marfil|Yamusukro|África|franco CFA|francés|2
+Liberia|Monrovia|África|dólar liberiano|inglés|3
+Sierra Leona|Freetown|África|leone|inglés|3
+Guinea|Conakri|África|franco guineano|francés|3
+Guinea-Bisáu|Bisáu|África|franco CFA|portugués|3
+Gambia|Banjul|África|dalasi|inglés|3
+Mauritania|Nuakchot|África|uguiya|árabe|3
+Cabo Verde|Praia|África|escudo caboverdiano|portugués|3
+Togo|Lomé|África|franco CFA|francés|3
+Benín|Porto Novo|África|franco CFA|francés|3
+Malaui|Lilongüe|África|kwacha malauí|inglés|3
+Burundi|Gitega|África|franco burundés|kirundi|3
+Lesoto|Maseru|África|loti|sesoto|3
+Esuatini|Mbabane|África|lilangeni|suazi|3
+Mauricio|Port Louis|África|rupia mauriciana|inglés|3
+Seychelles|Victoria|África|rupia de Seychelles|criollo seychelense|3
+Comoras|Moroni|África|franco comorense|comorense|3
+Vanuatu|Port Vila|Oceanía|vatu|bislama|3
+Islas Salomón|Honiara|Oceanía|dólar de las Islas Salomón|inglés|3
+Tonga|Nukualofa|Oceanía|paanga|tongano|3
+Kiribati|Tarawa|Oceanía|dólar australiano|inglés|3
+Tuvalu|Funafuti|Oceanía|dólar australiano|tuvaluano|3
+Palaos|Ngerulmud|Oceanía|dólar estadounidense|palauano|3
+Micronesia|Palikir|Oceanía|dólar estadounidense|inglés|3
+Islas Marshall|Majuro|Oceanía|dólar estadounidense|marshalés|3
+Nauru|-|Oceanía|dólar australiano|nauruano|3
+Vaticano|Ciudad del Vaticano|Europa|euro|italiano|1''';
 
   // dificultad | pregunta | correcta | incorrecta | incorrecta | incorrecta
   static const _curatedData = r'''## historia|Historia|🏛️
@@ -788,9 +853,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué pueblo construyó Machu Picchu?|Los incas|Los mayas|Los aztecas|Los mapuches
 1|¿Qué animal usaban los incas para cargar mercadería en los Andes?|La llama|El caballo|El camello|El burro
 1|¿Qué época histórica es anterior a la escritura?|La prehistoria|La Edad Media|La Edad Moderna|La Edad Contemporánea
-1|¿Dónde pintaban los hombres primitivos sus dibujos?|En las cuevas|En papel|En lienzos|En vidrio
-1|¿Qué usaban los caballeros medievales para protegerse?|Armaduras|Chalecos de tela|Cascos de bicicleta|Trajes de neopreno
-1|¿Qué construían los reyes medievales para defenderse?|Castillos|Rascacielos|Puentes colgantes|Estadios
+1|¿Dónde pintaban los hombres primitivos sus dibujos?|En las paredes de las cuevas|En tablas de madera|En papiros|En pieles curtidas
+1|¿Qué usaban los caballeros medievales para protegerse?|Armaduras de metal|Cotas de cuero de búfalo|Escudos de bronce griego|Petos de mimbre
+1|¿Qué construían los reyes medievales para defenderse?|Castillos|Pirámides|Zigurats|Templos de columnas
 2|¿Qué escritura usaban los antiguos egipcios?|Jeroglíficos|Alfabeto latino|Cuneiforme|Runas
 2|¿Qué escritura usaban los sumerios en tablillas de arcilla?|Cuneiforme|Jeroglíficos|Sánscrito|Ogham
 2|¿Qué ciudad griega era famosa por sus guerreros?|Esparta|Atenas|Corinto|Delfos
@@ -866,10 +931,10 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué gas exhalamos al respirar?|Dióxido de carbono|Oxígeno|Hidrógeno|Helio
 1|¿Qué fuerza hace que las cosas caigan al suelo?|La gravedad|El magnetismo|La fricción|La electricidad
 1|¿Cuántos estados de la materia se enseñan en la escuela primaria?|3: sólido, líquido y gaseoso|2|5|7
-1|¿Qué necesitan las plantas para hacer la fotosíntesis?|Luz solar|Oscuridad|Sal|Arena
+1|¿Qué necesitan las plantas para hacer la fotosíntesis?|Luz, agua y dióxido de carbono|Luz, oxígeno y nitrógeno|Agua, sal y oxígeno|Oscuridad, agua y calor
 1|¿Qué instrumento sirve para ver cosas muy pequeñas?|Microscopio|Telescopio|Periscopio|Estetoscopio
 1|¿Qué instrumento mide la temperatura?|Termómetro|Barómetro|Velocímetro|Balanza
-1|¿Qué atrae un imán?|El hierro|La madera|El plástico|El vidrio
+1|¿Qué atrae un imán?|El hierro|El cobre|El aluminio|El oro
 2|¿Qué científico formuló la ley de la gravitación universal?|Isaac Newton|Einstein|Kepler|Copérnico
 2|¿Qué científico propuso la teoría de la evolución por selección natural?|Charles Darwin|Gregor Mendel|Louis Pasteur|Lamarck
 2|¿Quién es considerado el padre de la genética?|Gregor Mendel|Darwin|Watson|Pasteur
@@ -909,8 +974,8 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué estado del agua es el hielo?|Sólido|Líquido|Gaseoso|Plasma
 1|¿Qué estado del agua es el vapor?|Gaseoso|Sólido|Líquido|Cristal
 1|¿Qué fenómeno hace que el agua se convierta en vapor al calentarla?|Evaporación|Condensación|Fusión|Solidificación
-1|¿Qué pasa con el hielo cuando hace calor?|Se derrite|Se endurece|Se vuelve gas al instante|Crece
-1|¿De dónde obtienen energía las plantas?|Del Sol|De la Luna|Del viento|De las rocas
+1|¿Qué pasa con el hielo cuando hace calor?|Se derrite (fusión)|Se sublima siempre|Se condensa|Se solidifica más
+1|¿De dónde obtienen energía las plantas?|De la luz del Sol|Del suelo directamente|Del oxígeno del aire|Del agua de lluvia
 1|¿Qué parte de la planta absorbe agua del suelo?|La raíz|La hoja|La flor|El fruto
 1|¿Qué parte de la planta suele hacer la fotosíntesis?|La hoja|La raíz|La semilla|La corteza
 2|¿Qué gas liberan las plantas en la fotosíntesis?|Oxígeno|Dióxido de carbono|Nitrógeno|Metano
@@ -1118,13 +1183,13 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué insecto puede cargar muchas veces su propio peso, uno de los más fuertes?|El escarabajo pelotero|La mosca|El mosquito|La libélula
 3|¿Qué animal tiene la gestación más corta de los mamíferos, unos 12 días?|La zarigüeya|El ratón|El conejo|El hámster
 1|¿Qué animal hace "muuu"?|La vaca|La oveja|El caballo|El cerdo
-1|¿Qué animal tiene caparazón y es muy lento en tierra?|La tortuga|El caracol de mar|La rana|El cangrejo
+1|¿Qué animal tiene caparazón y es muy lento en tierra?|La tortuga|El armadillo|El cangrejo ermitaño|El pangolín
 1|¿Qué animal vive en una colmena?|La abeja|La hormiga|La avispa solitaria|La mariposa
-1|¿Qué animal salta y vive en estanques, y croa?|La rana|El sapo de jardín únicamente|La lagartija|El pato
+1|¿Qué animal salta y vive en estanques, y croa?|La rana|El axolote|La salamandra|El tritón
 1|¿Qué animal tiene púas para defenderse?|El puercoespín|El conejo|El hámster|La ardilla
 1|¿Qué animal es famoso por su memoria y sus grandes orejas?|El elefante|El burro|El conejo|El murciélago
 1|¿Qué ave habla imitando sonidos humanos?|El loro|La paloma|El gorrión|La gallina
-1|¿Qué animal marino tiene ocho brazos con ventosas?|El pulpo|La medusa|La estrella de mar|El calamar gigante solamente
+1|¿Qué animal marino tiene ocho brazos con ventosas?|El pulpo|El calamar|La sepia|El nautilo
 2|¿Qué animal es el más alto del mundo?|La jirafa|El elefante|El avestruz|El camello
 2|¿Qué animal tiene la mordida más famosa del Amazonas y dientes afilados en cardumen?|La piraña|El dorado|El surubí|El pacú
 2|¿Qué tiburón es el pez más grande del mundo?|El tiburón ballena|El tiburón blanco|El tiburón martillo|El tiburón tigre
@@ -1225,9 +1290,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿En qué continente está Egipto?|África|Asia|Europa|Oceanía
 1|¿Qué país está al norte de Estados Unidos?|Canadá|México|Groenlandia|Alaska
 1|¿Qué país está al sur de Estados Unidos?|México|Cuba|Guatemala|Canadá
-1|¿Cuántos continentes se suelen contar?|5 o 6, según el criterio|2|10|12
-1|¿Qué es una isla?|Tierra rodeada de agua|Una montaña|Un desierto|Un río
-1|¿Qué es una península?|Tierra rodeada de agua por todos lados menos uno|Un lago|Una montaña|Un valle
+1|¿Cuántos continentes se suelen contar?|5 o 6, según el criterio|7 siempre|4|9
+1|¿Qué es una isla?|Tierra rodeada de agua por todos lados|Tierra rodeada de agua por tres lados|Un brazo de mar que entra en la tierra|Un estrecho entre dos mares
+1|¿Qué es una península?|Tierra rodeada de agua por todos lados menos uno|Tierra rodeada de agua por todos lados|Una entrada del mar en la costa|Una franja que une dos continentes
 2|¿Qué país tiene más habitantes del mundo según la ONU desde 2023?|India|China|Estados Unidos|Indonesia
 2|¿Qué océano está entre América y Europa?|Atlántico|Pacífico|Índico|Ártico
 2|¿Qué océano baña la costa este de África y el sur de Asia?|Índico|Pacífico|Atlántico|Ártico
@@ -1369,6 +1434,42 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué explorador dio nombre al glaciar más famoso de Santa Cruz?|Francisco Pascasio Moreno|Luis Piedrabuena|Carlos Moyano|Ramón Lista
 3|¿Qué base argentina en la Antártida tiene una escuela y familias?|Base Esperanza|Base Marambio|Base Orcadas|Base San Martín
 3|¿Qué base antártica argentina es la más antigua en funcionamiento continuo, desde 1904?|Base Orcadas|Base Esperanza|Base Marambio|Base Belgrano II
+1|¿Qué bebida se comparte en ronda pasando el mismo recipiente?|El mate|El tereré solamente|El café|El té
+1|¿Cómo se llama la persona que ceba el mate en una ronda?|Cebador|Matero mayor|Bombillero|Pavero
+1|¿Qué es el "Obelisco"?|Un monumento en la avenida 9 de Julio|Un museo|Un estadio|Un teatro
+1|¿Qué avenida porteña se considera de las más anchas del mundo?|9 de Julio|Rivadavia|Corrientes|Santa Fe
+1|¿Qué es el tereré?|Mate frío con hierbas o jugo|Un postre de maíz|Un baile|Un tipo de pan
+2|¿Cuál es la avenida más larga de Buenos Aires?|Rivadavia|9 de Julio|Corrientes|General Paz
+2|¿Qué barrio porteño es famoso por su feria de antigüedades de los domingos?|San Telmo|Palermo|Belgrano|Flores
+2|¿Qué cementerio porteño es atracción turística y tiene la tumba de Evita?|La Recoleta|La Chacarita|Flores|Británico
+2|¿En qué ciudad está el Puente de la Mujer?|Buenos Aires|Rosario|Córdoba|Mar del Plata
+2|¿Qué ciudad se conoce como "la Feliz"?|Mar del Plata|Villa Gesell|Necochea|Pinamar
+2|¿Qué ciudad se conoce como "la Perla del Atlántico"?|Mar del Plata|Puerto Madryn|Bahía Blanca|Necochea
+2|¿Qué ciudad se conoce como "la ciudad de las diagonales"?|La Plata|Córdoba|Rosario|Mendoza
+2|¿Qué ciudad se conoce como "la Docta"?|Córdoba|La Plata|Tucumán|Salta
+2|¿Qué ciudad se conoce como la "Chicago argentina"?|Rosario|Avellaneda|La Plata|Córdoba
+2|¿Qué ciudad se conoce como "el Jardín de la República"?|San Miguel de Tucumán|Mendoza|Posadas|Corrientes
+2|¿Qué ciudad es conocida como "la tierra del sol y del buen vino"?|Mendoza|Neuquén|La Rioja|Cafayate
+2|¿Qué ciudad se conoce como "el fin del mundo"?|Ushuaia|Río Gallegos|Río Grande|El Calafate
+2|¿Qué ciudad se conoce como "la capital nacional del chocolate"?|San Carlos de Bariloche|El Bolsón|Villa La Angostura|Esquel
+2|¿Qué ciudad es la "capital nacional del carnaval"?|Gualeguaychú|Corrientes|Humahuaca|Paraná
+2|¿Qué localidad cordobesa organiza la Fiesta Nacional de la Cerveza?|Villa General Belgrano|Bariloche|El Bolsón|Mar del Plata
+2|¿Qué es el "Paseo del Rosedal"?|Un jardín de rosas en los bosques de Palermo|Un shopping|Un barrio cerrado|Una calle peatonal
+2|¿Qué es "La Trochita"?|Un tren a vapor patagónico|Un teatro|Un plato típico|Un baile
+2|¿Qué deporte se juega con un "pato" y a caballo?|El pato|El polo|El horseball|La sortija
+2|¿Qué es la sortija?|Un juego gaucho de enhebrar un anillo a caballo|Un anillo de bodas|Un baile|Una comida
+2|¿Qué es la payada?|Un duelo de versos improvisados con guitarra|Un plato típico|Un juego de cartas|Un baile
+2|¿Qué es el truco?|Un juego de cartas con mazo español|Un baile|Un tipo de mate|Una comida
+2|¿Qué carta es la más alta del truco?|El ancho de espadas|El ancho de bastos|El siete de oros|El tres
+2|¿Qué es el "envido" en el truco?|Un canto por los puntos de las cartas del mismo palo|Una mano perdida|Un comodín|Un empate
+3|¿Quién diseñó el Palacio Barolo?|Mario Palanti|Francesco Tamburini|Alejandro Bustillo|Le Corbusier
+3|¿Qué arquitecto italiano diseñó la Casa Rosada en su forma actual?|Francesco Tamburini|Mario Palanti|Víctor Meano|Juan Antonio Buschiazzo
+3|¿En qué año se inauguró el Obelisco porteño?|1936|1910|1952|1880
+3|¿Qué edificio porteño fue el más alto de Sudamérica cuando se terminó en 1936?|El Kavanagh|El Barolo|El Palacio Salvo|La torre Catalinas
+3|¿En qué país está el Palacio Salvo, "hermano" del Barolo?|Uruguay|Chile|Paraguay|Brasil
+3|¿Qué presidente argentino fue el primero en morir en ejercicio del cargo?|Manuel Quintana|Roque Sáenz Peña|Juan D. Perón|Roberto Ortiz
+3|¿Cuántos años duró el mandato presidencial según la Constitución de 1853 original?|6 años|4 años|5 años|8 años
+3|¿Desde la reforma de 1994, cuánto dura un mandato presidencial?|4 años|6 años|5 años|3 años
 ## arte|Arte|🎨
 1|¿Quién pintó la Mona Lisa?|Leonardo da Vinci|Miguel Ángel|Rafael|Botticelli
 2|¿Quién pintó "La noche estrellada"?|Vincent van Gogh|Claude Monet|Pablo Picasso|Salvador Dalí
@@ -1391,8 +1492,8 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué color se obtiene mezclando azul y amarillo?|Verde|Violeta|Naranja|Marrón
 1|¿Qué color se obtiene mezclando rojo y amarillo?|Naranja|Verde|Violeta|Rosa
 1|¿Qué color se obtiene mezclando rojo y azul?|Violeta|Verde|Naranja|Celeste
-1|¿Qué herramienta usa un pintor para mezclar colores?|La paleta|El cincel|El torno|La tijera
-1|¿Qué hace un escultor?|Esculturas|Canciones|Libros|Películas
+1|¿Qué herramienta usa un pintor para mezclar colores?|La paleta|El caballete|La espátula de escultor|El bastidor
+1|¿Qué hace un escultor?|Esculturas|Grabados|Murales|Vitrales
 1|¿En qué museo de París está la Mona Lisa?|El Louvre|El Prado|El Orsay|El Británico
 2|¿Quién pintó La noche estrellada?|Van Gogh|Monet|Cézanne|Gauguin
 2|¿Quién pintó el Guernica?|Pablo Picasso|Salvador Dalí|Joan Miró|Goya
@@ -1431,9 +1532,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿En qué ciudad está la Galería Uffizi?|Florencia|Roma|Venecia|Milán
 1|¿Qué se usa para pintar con agua y colores transparentes?|Acuarela|Óleo|Carbonilla|Arcilla
 1|¿Con qué material se suele modelar una escultura blanda?|Arcilla|Vidrio|Acero|Papel de diario
-1|¿Qué es un autorretrato?|Un retrato que el artista hace de sí mismo|Un paisaje|Un retrato de un auto|Una foto familiar
-1|¿Qué es un paisaje en pintura?|Una obra que muestra la naturaleza o un lugar|Una persona|Un objeto|Una letra
-1|¿Qué es una naturaleza muerta?|Una pintura de objetos inanimados como frutas o jarrones|Un paisaje de invierno|Un retrato triste|Un animal dormido
+1|¿Qué es un autorretrato?|Un retrato que el artista hace de sí mismo|Un retrato de un familiar del artista|Un retrato encargado por un rey|Un retrato de perfil
+1|¿Qué es un paisaje en pintura?|Una obra que muestra la naturaleza o un lugar|Una obra con objetos sobre una mesa|Una obra que retrata a una persona|Una obra sin figuras reconocibles
+1|¿Qué es una naturaleza muerta?|Una pintura de objetos inanimados como frutas o jarrones|Un paisaje de invierno|Una escena de batalla|Un retrato póstumo
 1|¿Qué se usa para dibujar sombras con un tono negro intenso?|Carbonilla|Acuarela|Témpera blanca|Plastilina
 1|¿Qué color se obtiene al mezclar blanco y negro?|Gris|Marrón|Beige|Azul
 1|¿Qué color se obtiene al mezclar rojo y blanco?|Rosa|Naranja|Violeta|Bordó
@@ -1549,12 +1650,12 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Quién escribió Crimen y castigo?|Fiódor Dostoievski|León Tolstói|Antón Chéjov|Nikolái Gógol
 3|¿Quién escribió Guerra y paz?|León Tolstói|Dostoievski|Pushkin|Turguénev
 3|¿Quién escribió En busca del tiempo perdido?|Marcel Proust|Gustave Flaubert|Stendhal|André Gide
-1|¿Quién escribe un libro?|El autor|El editor de video|El lector|El librero
+1|¿Quién escribe un libro?|El autor|El editor|El ilustrador|El traductor
 1|¿Qué cuento tiene tres cerditos y un lobo que sopla?|Los tres chanchitos|Caperucita Roja|Hansel y Gretel|Pinocho
 1|¿Qué cuento tiene dos hermanos y una casa de golosinas?|Hansel y Gretel|Blancanieves|La Cenicienta|Pulgarcito
 1|¿Qué princesa durmió cien años hasta un beso?|La Bella Durmiente|Blancanieves|Cenicienta|Rapunzel
 1|¿Qué personaje tiene un pelo larguísimo en una torre?|Rapunzel|Cenicienta|Bella|Ariel
-1|¿Qué patito era distinto y se convirtió en cisne?|El patito feo|El patito Donald|El pato Lucas|El patito de goma
+1|¿Qué patito era distinto y se convirtió en cisne?|El patito feo|El patito Pekín|El pato silvestre|El ganso de oro
 2|¿Quién escribió El patito feo y La sirenita?|Hans Christian Andersen|Hermanos Grimm|Charles Perrault|Esopo
 2|¿Qué hermanos alemanes recopilaron cuentos como Hansel y Gretel?|Los hermanos Grimm|Los hermanos Lumière|Los hermanos Marx|Los hermanos Wright
 2|¿Qué autor griego escribió fábulas como La liebre y la tortuga?|Esopo|Homero|Sófocles|Platón
@@ -1654,7 +1755,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué instrumento de viento usan las bandas de jazz y es dorado y curvo?|Saxofón|Flauta dulce|Oboe|Clarinete
 1|¿Qué instrumento tiene una vara que se desliza?|Trombón|Trompeta|Tuba|Corno
 1|¿Qué instrumento grande de cuerda se toca parado o sentado con arco y suena grave?|Contrabajo|Violín|Viola|Mandolina
-1|¿Qué hace un director de orquesta?|Dirige a los músicos|Toca el piano|Canta|Vende entradas
+1|¿Qué hace un director de orquesta?|Dirige a los músicos|Afina los instrumentos|Escribe las partituras|Elige el repertorio del teatro
 1|¿Cómo se llama un grupo de cantantes?|Coro|Orquesta|Banda de viento|Trío de cuerdas
 2|¿Qué compositor polaco escribió muchas obras para piano y vivió en París?|Frédéric Chopin|Liszt|Schumann|Paderewski
 2|¿Qué compositor húngaro fue un virtuoso del piano?|Franz Liszt|Chopin|Bartók|Brahms
@@ -1818,7 +1919,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Quién es considerada la primera programadora de la historia?|Ada Lovelace|Grace Hopper|Hedy Lamarr|Margaret Hamilton
 3|¿Qué significa "PDF" en la práctica?|Un formato de documento portable|Un tipo de imagen animada|Un programa de música|Un antivirus
 1|¿Qué dispositivo se usa para mover el cursor en una computadora?|El mouse|El monitor|El parlante|La impresora
-1|¿Qué significa "wifi" en la práctica?|Internet inalámbrico|Un cable de red|Un tipo de pantalla|Un antivirus
+1|¿Qué significa "wifi" en la práctica?|Internet o red inalámbrica|Red por cable|Conexión por Bluetooth|Datos móviles 4G
 1|¿Qué aparato imprime en papel lo que hay en la computadora?|La impresora|El escáner|El router|El teclado
 1|¿Qué parte de la computadora muestra la imagen?|El monitor|El disco|El procesador|La fuente
 1|¿Qué tecla se usa para borrar hacia atrás?|Retroceso|Escape|Shift|Control
@@ -1836,7 +1937,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 2|¿Qué empresa empezó vendiendo libros por internet?|Amazon|eBay|Mercado Libre|Alibaba
 2|¿Qué empresa argentina de comercio electrónico se fundó en 1999?|Mercado Libre|Despegar|Globant|Rappi
 2|¿Qué sistema de numeración usan las computadoras internamente?|Binario|Decimal|Romano|Hexadecimal solamente
-2|¿Qué es un "bug" en informática?|Un error en un programa|Un virus físico|Un cable roto|Un tipo de teclado
+2|¿Qué es un "bug" en informática?|Un error en un programa|Un programa malicioso|Una falla del hardware|Una actualización
 2|¿Qué significa USB?|Bus serie universal|Unidad de sistema básico|Usuario sin bloqueo|Unidad de soporte binario
 2|¿Qué unidad es más grande?|Terabyte|Gigabyte|Megabyte|Kilobyte
 2|¿Cuántos megabytes tiene aproximadamente un gigabyte?|1.000|100|10|1.000.000
@@ -1844,7 +1945,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 2|¿Qué sistema usa satélites para saber tu ubicación?|GPS|Bluetooth|USB|HDMI
 2|¿Qué es un "router"?|Un aparato que reparte la conexión de red|Un tipo de mouse|Un programa de dibujo|Un disco rígido
 2|¿Qué lenguaje se usa para estructurar páginas web?|HTML|Python|C|SQL
-2|¿Qué es el "phishing"?|Engaños para robar datos haciéndose pasar por otro|Un juego de pesca|Un tipo de cable|Una red social
+2|¿Qué es el "phishing"?|Engaños para robar datos haciéndose pasar por otro|Un virus que borra archivos|Un ataque que satura un servidor|Un programa espía de teclado
 2|¿Qué atajo de teclado copia texto en Windows?|Ctrl + C|Ctrl + V|Ctrl + X|Ctrl + Z
 2|¿Qué atajo de teclado deshace la última acción en Windows?|Ctrl + Z|Ctrl + Y|Ctrl + A|Ctrl + S
 3|¿Qué matemático británico es considerado padre de la computación moderna?|Alan Turing|Charles Babbage|John von Neumann|Claude Shannon
@@ -1856,7 +1957,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué significa la "I" de IA?|Inteligencia|Internet|Información|Interfaz
 3|¿Qué empresa creó el lenguaje Java originalmente?|Sun Microsystems|Microsoft|Apple|IBM
 3|¿Cuál fue la primera computadora científica argentina, de 1961?|Clementina|Ferranti|Eniac|Gauchita
-3|¿Qué es el código abierto?|Software cuyo código puede ver y modificar cualquiera|Un programa gratis sin código|Una contraseña pública|Un virus
+3|¿Qué es el código abierto?|Software cuyo código puede ver y modificar cualquiera|Software gratuito pero cerrado|Software sin licencia|Software que se usa solo online
 3|¿Qué es una dirección IP?|Un número que identifica a un dispositivo en una red|Una contraseña|Un correo|Un tipo de cable
 3|¿Qué tecnología permite pagar acercando el celular?|NFC|Bluetooth clásico|Infrarrojo|GPS
 3|¿Qué sigla identifica a la red móvil de quinta generación?|5G|4K|LTE|Wi-Fi 5
@@ -1865,9 +1966,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué aparato sirve para escuchar música sin molestar a otros?|Auriculares|Parlantes|Micrófono|Proyector
 1|¿Qué se usa para guardar archivos y llevarlos en el bolsillo?|Un pendrive|Un monitor|Un teclado|Un router
 1|¿Qué aparato se usa para hacer videollamadas en la computadora?|Una cámara web|Una impresora|Un escáner|Un parlante
-1|¿Qué se escribe para entrar a una cuenta protegida?|Una contraseña|Un apodo|Una canción|Un número de zapato
-1|¿Qué es un correo electrónico?|Un mensaje que se manda por internet|Una carta en papel|Un llamado|Un telegrama
-1|¿Qué se descarga en un celular para agregar funciones?|Aplicaciones|Pilas|Monedas|Antenas
+1|¿Qué se escribe para entrar a una cuenta protegida?|Una contraseña|Un usuario solamente|Un captcha|Una dirección IP
+1|¿Qué es un correo electrónico?|Un mensaje que se manda por internet|Un mensaje de texto SMS|Un fax digital|Una llamada por internet
+1|¿Qué se descarga en un celular para agregar funciones?|Aplicaciones|Controladores|Firmware|Widgets solamente
 1|¿Qué tecla se usa para escribir en mayúsculas un rato?|Bloq Mayús|Escape|Tab|Supr
 2|¿Qué atajo de teclado pega lo copiado en Windows?|Ctrl + V|Ctrl + C|Ctrl + P|Ctrl + Z
 2|¿Qué atajo de teclado guarda un archivo en Windows?|Ctrl + S|Ctrl + G siempre|Ctrl + A|Ctrl + N
@@ -1880,9 +1981,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 2|¿Qué tipo de archivo es un documento para imprimir con formato fijo?|.pdf|.mp4|.png|.zip
 2|¿Qué extensión tiene un archivo comprimido común?|.zip|.txt|.jpg|.mp3
 2|¿Qué es la "nube" en informática?|Servidores en internet que guardan datos|El cielo con wifi|Un antivirus|Una red local
-2|¿Qué es un "navegador web"?|Un programa para ver páginas de internet|Un GPS|Un correo|Un juego
-2|¿Qué es un "antivirus"?|Un programa que detecta software malicioso|Una vacuna|Un cable|Un monitor
-2|¿Qué es el "spam"?|Mensajes no deseados masivos|Una comida|Un virus físico|Un tipo de red
+2|¿Qué es un "navegador web"?|Un programa para ver páginas de internet|Un buscador como Google|Un proveedor de internet|Un servidor web
+2|¿Qué es un "antivirus"?|Un programa que detecta software malicioso|Un cortafuegos de red|Un programa de copias de seguridad|Un gestor de contraseñas
+2|¿Qué es el "spam"?|Mensajes no deseados masivos|Mensajes cifrados|Mensajes borrados|Mensajes de voz
 2|¿Qué significa "offline"?|Sin conexión|Con conexión|Apagado para siempre|En pausa de música
 2|¿Qué es un "píxel"?|El punto más pequeño de una imagen digital|Un tipo de cable|Una aplicación|Un sonido
 2|¿Qué significa "HD" en las pantallas?|Alta definición|Disco duro|Doble hora|Hecho digital
@@ -1898,9 +1999,9 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué lenguaje recomienda Google para apps de Android desde 2019?|Kotlin|Swift|Perl|Ruby
 3|¿Qué tipo de memoria no se borra al apagar la computadora?|Memoria no volátil, como un SSD|RAM|Caché L1|Registro del procesador
 3|¿Qué significa SSD?|Unidad de estado sólido|Sistema de seguridad digital|Super sonido digital|Servidor sin disco
-3|¿Qué es un "firewall"?|Una barrera que filtra conexiones|Un ventilador|Un virus|Un disco
+3|¿Qué es un "firewall"?|Una barrera que filtra conexiones|Un antivirus|Una copia de seguridad|Un proxy de caché
 3|¿Qué es la autenticación en dos pasos?|Pedir una segunda prueba además de la contraseña|Escribir la contraseña dos veces|Tener dos cuentas|Usar dos computadoras
-3|¿Qué es un "algoritmo"?|Una serie de pasos para resolver un problema|Un cable|Un tipo de computadora|Un virus
+3|¿Qué es un "algoritmo"?|Una serie de pasos para resolver un problema|Un lenguaje de programación|Un tipo de procesador|Un archivo de datos
 3|¿Qué organización asigna nombres de dominio de internet a nivel mundial?|ICANN|ONU|NASA|IEEE
 3|¿Qué terminación de dominio corresponde a Argentina?|.ar|.ag|.arg|.at
 3|¿Qué organismo argentino administra los dominios .ar?|NIC Argentina|ENACOM|AFIP|INTI
@@ -1969,10 +2070,10 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué astro ilumina la Tierra de día?|El Sol|La Luna|Venus|Marte
 1|¿Cómo se llama la fase en que la Luna se ve completa?|Luna llena|Luna nueva|Cuarto creciente|Cuarto menguante
 1|¿Qué usamos para mirar planetas lejanos desde casa?|Un telescopio|Un microscopio|Una lupa|Un periscopio
-1|¿Qué es un cohete?|Un vehículo que viaja al espacio|Un tipo de estrella|Un planeta chico|Un satélite natural
-1|¿En qué se sienten los astronautas en el espacio por la falta de peso?|Ingravidez|Calor extremo|Mareo de barco|Sueño profundo
-1|¿Qué forma tiene la Tierra, aproximadamente?|Esférica|Plana|Cúbica|Cilíndrica
-1|¿Qué astro tiene cráteres y se ve de noche?|La Luna|El Sol|Una nube|Un avión
+1|¿Qué es un cohete?|Un vehículo propulsado que viaja al espacio|Un satélite natural|Una estación espacial|Una sonda sin motor
+1|¿En qué se sienten los astronautas en el espacio por la falta de peso?|Ingravidez|Hipoxia|Vértigo de altura|Presión alta
+1|¿Qué forma tiene la Tierra, aproximadamente?|Esférica, algo achatada en los polos|Perfectamente esférica|Ovalada como un huevo|Achatada en el ecuador
+1|¿Qué astro tiene cráteres y se ve de noche?|La Luna|Venus|Júpiter|Sirio
 1|¿Cómo se llaman las rocas que caen del espacio y llegan al suelo?|Meteoritos|Cometas|Planetas|Estrellas
 2|¿Qué planeta tiene un año más corto?|Mercurio|Venus|Tierra|Marte
 2|¿Qué planeta es el segundo más grande?|Saturno|Neptuno|Urano|Tierra
@@ -2035,12 +2136,12 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿De qué país es originario el sushi?|Japón|China|Corea|Tailandia
 1|¿Con qué se hace el guacamole?|Palta|Tomate|Pepino|Arvejas
 1|¿Qué ingrediente principal tiene la tortilla de papas?|Papas y huevos|Arroz|Fideos|Choclo
-1|¿Qué se usa para hacer pan?|Harina|Arroz|Azúcar|Sal sola
+1|¿Qué se usa para hacer pan?|Harina|Maicena sola|Fécula de papa|Sémola
 1|¿De qué está hecho el chocolate?|Cacao|Café|Vainilla|Maní
 1|¿Qué fruta es amarilla, larga y se pela?|Banana|Manzana|Pera|Ciruela
 1|¿Qué animal produce los huevos que comemos habitualmente?|La gallina|El pato|La codorniz|El avestruz
 1|¿Qué comida argentina es una masa rellena y horneada o frita?|Empanada|Locro|Milanesa|Choripán
-1|¿Qué es un choripán?|Chorizo en pan|Pan con queso|Pollo frito|Una ensalada
+1|¿Qué es un choripán?|Chorizo en pan|Morcilla en pan|Salchicha en pan|Bondiola en pan
 1|¿Qué guiso argentino se come el 25 de mayo?|Locro|Puchero|Carbonada|Guiso de lentejas
 2|¿Qué plato español tiene arroz con mariscos y azafrán?|Paella|Risotto|Gazpacho|Fabada
 2|¿Qué sopa española se toma fría?|Gazpacho|Fabada|Cocido|Salmorejo caliente
@@ -2077,12 +2178,12 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué es la carbonada?|Guiso con carne, verduras y frutas, a veces en zapallo|Un tipo de carbón|Una torta|Un pescado frito
 3|¿Qué es el humita?|Pasta de choclo|Puré de papas|Una empanada dulce|Arroz con leche
 3|¿De qué cereal se hace tradicionalmente el sake japonés?|Arroz|Cebada|Trigo|Maíz
-1|¿Qué se le agrega al mate para hacerlo dulce?|Azúcar|Sal|Pimienta|Vinagre
+1|¿Qué se le agrega al mate para hacerlo dulce?|Azúcar|Cáscara de naranja|Yerba con palo|Burrito
 1|¿Qué fruta se usa para hacer limonada?|Limón|Naranja|Pomelo|Manzana
 1|¿Qué verdura es naranja y les gusta a los conejos?|La zanahoria|La papa|El zapallito|La remolacha
 1|¿Qué se obtiene batiendo crema mucho tiempo?|Manteca|Yogur|Queso|Leche
-1|¿Qué alimento se hace con harina, agua, sal y levadura y se hornea?|El pan|La sopa|El arroz|La ensalada
-1|¿Qué es un panqueque?|Una masa fina cocida en sartén|Un pan grande|Un tipo de queso|Una fruta
+1|¿Qué alimento se hace con harina, agua, sal y levadura y se hornea?|El pan|La polenta|La pasta seca|El panqueque
+1|¿Qué es un panqueque?|Una masa fina cocida en sartén|Un bizcochuelo|Una tortilla de huevo|Una galleta
 1|¿Qué fruta roja se usa en la ensalada y en salsas?|El tomate|La frutilla|La cereza|La sandía
 1|¿Con qué cereal se hace el arroz con leche?|Arroz|Trigo|Avena|Maíz
 2|¿Qué plato italiano está hecho de capas de pasta, salsa y queso?|Lasaña|Ñoquis|Ravioles|Risotto
@@ -2177,7 +2278,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué monstruo tenía muchas cabezas que se multiplicaban al cortarlas?|La Hidra de Lerna|La Quimera|Cerbero|La Esfinge
 3|¿Qué héroe buscó el vellocino de oro con los argonautas?|Jasón|Teseo|Perseo|Orfeo
 3|¿Qué músico bajó al inframundo a buscar a Eurídice?|Orfeo|Apolo|Pan|Hermes
-1|¿Dónde vivían los dioses griegos?|En el monte Olimpo|En el Everest|En Atlántida|En el Valhalla
+1|¿Dónde vivían los dioses griegos?|En el monte Olimpo|En el monte Parnaso|En el monte Ida|En el monte Athos
 1|¿Qué criatura de una leyenda escocesa viviría en un lago?|El monstruo del lago Ness|El yeti|El chupacabras|El kraken
 1|¿Qué criatura gigante peluda viviría en el Himalaya?|El yeti|Pie Grande|El minotauro|El cíclope
 1|¿Qué criatura tiene cuerpo de león y cabeza de humano en Egipto?|La esfinge|El grifo|El centauro|La quimera
@@ -2953,7 +3054,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué instrumento se usa para medir el tiempo de una carrera?|Cronómetro|Termómetro|Balanza|Brújula
 1|¿Qué figura geométrica tiene tres lados?|Triángulo|Cuadrado|Pentágono|Círculo
 2|¿Qué es un palíndromo?|Una palabra o frase que se lee igual al revés|Un tipo de poema|Un instrumento|Una figura geométrica
-2|¿Qué es un anagrama?|Una palabra formada con las letras de otra|Un dibujo|Un sinónimo|Un idioma antiguo
+2|¿Qué es un anagrama?|Una palabra formada con las letras de otra|Una palabra que se lee igual al revés|Una palabra que imita un sonido|Una palabra con significado opuesto
 2|¿Qué bandera tiene una hoja de arce roja?|Canadá|Japón|Suiza|Perú
 2|¿Qué bandera tiene un círculo rojo sobre fondo blanco?|Japón|Bangladés|Corea del Sur|China
 2|¿Qué colores tiene la bandera de Italia?|Verde, blanco y rojo|Azul, blanco y rojo|Verde, amarillo y rojo|Negro, rojo y amarillo
@@ -2993,7 +3094,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Cómo se llama el que hace trucos de magia?|Mago|Bufón|Mimo|Payaso
 1|¿Qué artista actúa sin hablar y con la cara pintada de blanco?|El mimo|El payaso|El mago|El tenor
 1|¿Qué es una función de títeres?|Un espectáculo con muñecos|Un show de fuegos artificiales|Una carrera de autos|Un recital de rock
-1|¿Qué se aplaude al final de una función?|La actuación de los artistas|El precio de la entrada|La comida|El estacionamiento
+1|¿Qué se aplaude al final de una función?|La actuación de los artistas|El estreno de la temporada|El ensayo general|El cambio de escenografía
 1|¿Qué famoso circo canadiense no usa animales?|Cirque du Soleil|Circo Rodas|Barnum|Circo de Moscú
 2|¿Qué teatro de Buenos Aires es uno de los más famosos del mundo por su acústica?|Teatro Colón|Teatro Cervantes|Teatro Maipo|Teatro San Martín
 2|¿En qué avenida porteña se concentran los teatros de revista y comedia?|Avenida Corrientes|Avenida de Mayo|Avenida Santa Fe|Avenida Rivadavia
@@ -3157,7 +3258,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 2|¿Qué animal produce seda además del gusano de seda?|La araña|La hormiga|La abeja|La polilla de la ropa
 2|¿Cuántas veces parpadea una persona por minuto, aproximadamente?|Entre 15 y 20|1|60|100
 2|¿Qué animal es más rápido en el agua?|El pez vela|El delfín|El tiburón blanco|La orca
-3|¿Cuánto pesa aproximadamente una nube cúmulo mediana?|Cientos de toneladas|Un kilo|Nada|Diez gramos
+3|¿Cuánto pesa aproximadamente una nube cúmulo mediana?|Cientos de toneladas|Unos pocos kilos|Unas diez toneladas|Millones de toneladas por gota
 3|¿Qué parte de la planta es el jengibre?|El rizoma, un tallo subterráneo|La raíz verdadera|El fruto|La hoja
 3|¿Qué elemento químico abunda más en el universo?|Hidrógeno|Helio|Oxígeno|Carbono
 3|¿Qué elemento químico abunda más en la corteza terrestre?|Oxígeno|Silicio|Hierro|Aluminio
@@ -3169,6 +3270,31 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué animal es el más longevo conocido entre los vertebrados?|El tiburón de Groenlandia|La tortuga gigante|El elefante|El loro
 3|¿Qué tiene de raro el idioma de silbidos de La Gomera?|Se comunica silbando a distancia|No tiene vocales|Solo se escribe|Se habla al revés
 3|¿Qué ciudad está construida sobre 118 islas pequeñas?|Venecia|Ámsterdam|Estocolmo|San Petersburgo
+1|¿Cuántas teclas tiene un piano estándar?|88|76|92|100
+1|¿Cuántos lados tiene una señal de PARE?|8|6|10|5
+1|¿Cuántos colores tiene un cubo de Rubik clásico?|6|4|8|9
+1|¿Cuántas cartas tiene un mazo de póker sin comodines?|52|48|54|40
+1|¿Cuántos jugadores tiene un equipo de truco de a seis?|3|2|6|4
+2|¿Qué es más largo: un año en Marte o uno en la Tierra?|Un año en Marte|Un año en la Tierra|Son iguales|Depende del hemisferio
+2|¿Cuántas casillas tiene un tablero de ajedrez?|64|81|100|49
+2|¿Cuántos puntos tiene en total un dado común?|21|18|24|36
+2|¿Cuántas fichas tiene un dominó doble seis?|28|32|36|24
+2|¿Qué número no tiene representación en números romanos?|El cero|El mil|El quinientos|El cuatro
+2|¿Cuántos minutos tiene un día?|1.440|1.200|2.400|960
+2|¿Cuántos segundos tiene una hora?|3.600|6.000|360|1.600
+2|¿Qué letra no aparece en ningún nombre de los números del uno al cien en español?|La K|La C|La S|La V
+2|¿Cuántas cuerdas tiene un violín?|4|5|6|3
+2|¿Cuántas patas tiene un ciempiés realmente?|Varía, casi nunca 100|Exactamente 100|Exactamente 50|Seis
+2|¿De qué color es la caja negra de un avión?|Naranja|Negra|Roja|Blanca
+2|¿Qué fruta tiene más variedades cultivadas en el mundo?|La manzana|La uva de mesa|La banana|La naranja
+2|¿Qué invento se creó antes: el fósforo o el encendedor?|El encendedor|El fósforo|Fueron el mismo año|Ninguno
+3|¿Qué tienen de especial las palabras "aeroplano" y "murciélago"?|Tienen las cinco vocales|No tienen consonantes|Son palíndromos|Tienen tilde doble
+3|¿Qué país tiene la bandera más antigua en uso continuo?|Dinamarca|Inglaterra|Francia|España
+3|¿Cuál es el único país del mundo cuya bandera no es rectangular?|Nepal|Suiza|Vaticano|Bután
+3|¿Qué tiene de raro la bandera de Paraguay?|Tiene dos caras distintas|Es triangular|No tiene colores|Es la única con un animal
+3|¿Qué país tiene una bandera con un AK-47?|Mozambique|Angola|Zimbabue|Libia
+3|¿Cuántos husos horarios usa oficialmente China?|1|5|3|4
+3|¿Qué país tiene más pirámides que Egipto?|Sudán|México|Perú|Guatemala
 ## increible
 1|¿Es cierto que los pulpos tienen tres corazones?|Sí, es verdad|No, tienen uno|No, tienen dos|No tienen corazón
 1|¿Puede un caracol dormir durante tres años?|Sí, puede hibernar mucho tiempo|No, duerme minutos|No, nunca duerme|Solo duerme un día
@@ -3261,6 +3387,36 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Es verdad que hay un árbol en California de casi 5.000 años de edad?|Sí, un pino longevo llamado Matusalén|No, ninguno pasa los 500|Es una leyenda|Tiene 50 años
 3|¿Es cierto que la luz de algunas estrellas que vemos salió hace miles de años?|Sí, por las enormes distancias|No, llega al instante|Solo la de la Luna|Las estrellas no emiten luz
 3|¿Es verdad que la Tierra no es una esfera perfecta, sino achatada en los polos?|Sí, es un geoide algo achatado|No, es perfecta|Es un cubo|Es plana
+1|¿Es verdad que los caracoles tienen dientes?|Sí, miles, en una lengua rallada|No, ninguno|Solo dos|Solo de bebés
+1|¿Es cierto que las jirafas casi no hacen ruido?|Sí, son muy silenciosas, aunque emiten zumbidos de noche|No, rugen fuerte|Ladran como perros|Cantan como pájaros
+1|¿Es verdad que los perros pueden ver colores?|Sí, aunque menos que nosotros|No, solo blanco y negro|Ven más colores que nosotros|Solo ven rojo
+1|¿Es cierto que el corazón humano late unas 100.000 veces por día?|Sí, aproximadamente|No, mil veces|No, diez millones|No, cien
+1|¿Es verdad que las estrellas de mar no tienen cerebro?|Sí, tienen una red nerviosa|No, tienen uno grande|Tienen cinco cerebros|Tienen dos
+2|¿Es cierto que en Saturno flotaría en una pileta gigante porque es menos denso que el agua?|Sí, su densidad media es menor que la del agua|No, es el más denso|Es igual al agua|No tiene densidad
+2|¿Es verdad que el Sol representa casi toda la masa del sistema solar?|Sí, más del 99 %|No, la mitad|No, Júpiter pesa más|Solo el 10 %
+2|¿Es cierto que en el espacio no se puede llorar como en la Tierra?|Sí, las lágrimas no caen y quedan pegadas al ojo|No, caen igual|Las lágrimas se congelan al instante|No se puede parpadear
+2|¿Es verdad que los astronautas crecen unos centímetros en el espacio?|Sí, la columna se estira sin gravedad|No, se achican|Crecen un metro|No cambia nada nunca
+2|¿Es cierto que la Luna se aleja de la Tierra cada año?|Sí, unos 3,8 cm por año|No, se acerca|Se aleja un kilómetro por año|Está siempre a la misma distancia
+2|¿Es verdad que las ballenas azules tienen un corazón del tamaño de un auto pequeño?|Sí, pesa cientos de kilos|No, es como un puño|Es del tamaño de una casa|No tienen corazón
+2|¿Es cierto que hay un lago en Venezuela con tormentas eléctricas casi todas las noches?|Sí, el Catatumbo en el lago de Maracaibo|No, es un mito|Es en Brasil|Es en el Titicaca
+2|¿Es verdad que existe un pez que camina sobre sus aletas en el fondo marino?|Sí, como el pez murciélago|No, ninguno|Solo en ríos|Solo en dibujos
+2|¿Es cierto que los pingüinos emperador pasan meses sin comer cuidando el huevo?|Sí, los machos ayunan unos cuatro meses|No, comen todos los días|Solo un día|Las hembras ayunan diez años
+2|¿Es verdad que una persona pasa en promedio un tercio de su vida durmiendo?|Sí, aproximadamente|No, la mitad|Un décimo|Casi nada
+2|¿Es cierto que el Amazonas no tiene puentes que lo crucen?|Sí, ninguno lo cruza en su curso principal|No, tiene cientos|Tiene uno solo en Manaos|Tiene uno en Iquitos
+2|¿Es verdad que las nutrias de mar tienen el pelaje más denso del reino animal?|Sí, es verdad|No, el oso polar|No, la oveja|No tienen pelo
+2|¿Es cierto que las abejas bailan para indicar dónde hay flores?|Sí, la "danza del meneo"|No, nunca|Solo cantan|Solo de noche
+2|¿Es verdad que el monte Everest tiene basura de expediciones?|Sí, toneladas que se limpian cada año|No, está limpio|Solo nieve|Está prohibido subir
+3|¿Es cierto que Cleopatra no era egipcia de origen sino de familia macedonia?|Sí, era de la dinastía ptolemaica|No, era nubia|Era romana|Era persa
+3|¿Es verdad que los vikingos no usaban cascos con cuernos en batalla?|Sí, es un mito del siglo XIX|No, siempre los usaban|Solo los reyes|Usaban cascos de oro
+3|¿Es cierto que Napoleón fue atacado una vez por cientos de conejos?|Sí, según una anécdota de una cacería|No, por leones|Por abejas|Por caballos
+3|¿Es verdad que la Torre Eiffel iba a ser desmontada a los 20 años?|Sí, se salvó por su uso como antena de radio|No, siempre fue permanente|Se desmontó y se volvió a armar|Era de madera
+3|¿Es cierto que el chocolate puede ser tóxico para los perros?|Sí, por la teobromina|No, les hace bien|Solo el blanco|Solo para gatos
+3|¿Es verdad que en Marte hay un volcán de unos 22 km de altura, más del doble que el Everest?|Sí, el monte Olimpo|No, Marte no tiene volcanes|Es más bajo que el Aconcagua|Es del tamaño del Fuji
+3|¿Es cierto que un día en la Tierra dura un poco más cada siglo?|Sí, la rotación se frena por las mareas|No, se acorta|Siempre igual|Se alarga un día por año
+3|¿Es verdad que existe una isla con forma de corazón en Croacia?|Sí, Galešnjak|No, es un montaje|Está en Grecia|Está en Chile
+3|¿Es cierto que el pulpo puede cambiar de color aunque ve en tonos muy limitados?|Sí, y aún se estudia cómo lo logra|No, no cambia de color|Ve más colores que nadie|Solo cambia de noche
+3|¿Es verdad que la sal del mar Muerto permite flotar sin esfuerzo?|Sí, por su altísima salinidad|No, se hunde todo|Solo los niños flotan|Es agua dulce
+3|¿Es cierto que hay más de 7.000 idiomas hablados en el mundo?|Sí, aproximadamente|No, unos 200|Unos 50|Más de un millón
 ## acertijos
 1|Blanco por dentro, verde por fuera; si quieres que te lo diga, espera.|La pera|La palta|La sandía|El limón
 1|Tiene dientes y no come, tiene cabeza y no es hombre. ¿Qué es?|El ajo|El peine|La sierra|El serrucho
@@ -3645,7 +3801,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 1|¿Qué ruido acompaña al relámpago?|El trueno|El viento|El eco|El zumbido
 1|¿Qué es un volcán?|Una montaña por donde sale lava|Un lago|Un árbol gigante|Un río subterráneo
 1|¿Cómo se llama el agua salada que cubre gran parte del planeta?|El mar|El lago|El río|La laguna
-1|¿Qué produce una semilla al crecer?|Una planta|Una piedra|Un animal|Una nube
+1|¿Qué produce una semilla al crecer?|Una planta|Un fruto directamente|Un bulbo|Una flor sin tallo
 1|¿Qué insecto ayuda a polinizar las flores?|La abeja|La cucaracha|La pulga|La garrapata
 2|¿Qué tipo de nube es esponjosa y blanca, como algodón?|Cúmulo|Estrato|Cirro|Nimbo
 2|¿Qué nubes altas y finas parecen plumas?|Cirros|Cúmulos|Estratos|Nimbos
@@ -3691,7 +3847,7 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Qué parte de un iceberg queda bajo el agua, aproximadamente?|Alrededor del 90 %|10 %|50 %|Nada
 3|¿Qué glaciar argentino es famoso por sus rupturas espectaculares?|Perito Moreno|Upsala|Viedma|Spegazzini
 3|¿Qué campo de hielo comparten Argentina y Chile?|El Campo de Hielo Patagónico Sur|El Campo de Hielo de Groenlandia|La Antártida Oriental|El Campo de Hielo Norte argentino
-1|¿Qué necesitan las plantas para vivir, además de luz?|Agua|Sal|Plástico|Arena solamente
+1|¿Qué necesitan las plantas para vivir, además de luz?|Agua|Oscuridad total|Sal|Oxígeno solamente
 1|¿Qué animal convierte la flor en fruto al llevar polen?|Los polinizadores como abejas|Los peces|Los gusanos|Las piedras
 1|¿Qué parte del árbol lo sostiene y lleva agua a las hojas?|El tronco|La flor|El fruto|La semilla
 1|¿Dónde viven los peces de agua dulce?|En ríos y lagos|En el mar abierto|En el desierto|En los árboles
@@ -4014,7 +4170,165 @@ to lose|perder|3
 to break|romper|3
 to throw|lanzar|3
 to catch|atrapar|3
-to grow|crecer|3''';
+to grow|crecer|3
+to understand|entender|2
+to believe|creer|2
+to need|necesitar|1
+to want|querer|1
+to find|encontrar|2
+to give|dar|1
+to take|tomar|1
+to bring|traer|2
+to send|enviar|2
+to build|construir|2
+to wait|esperar|2
+to try|intentar|2
+to begin|empezar|2
+to finish|terminar|2
+to laugh|reír|2
+to cry|llorar|2
+to cut|cortar|2
+to pull|tirar de|3
+to push|empujar|2
+to hide|esconder|3
+to fight|pelear|2
+to kill|matar|2
+to die|morir|2
+to live|vivir|1
+to travel|viajar|1
+to pay|pagar|1
+to clean|limpiar|2
+to wash|lavar|2
+to drive|manejar|2
+to ride|montar|3
+to climb|trepar|3
+to fall|caer|2
+to jump|saltar|2
+to shout|gritar|3
+to whisper|susurrar|3
+to smell|oler|3
+to taste|probar el sabor|3
+to touch|tocar|2
+to hear|oír|2
+to watch|mirar|2
+to answer|responder|2
+to ask|preguntar|2
+to explain|explicar|2
+to agree|estar de acuerdo|3
+to complain|quejarse|3
+to forgive|perdonar|3
+to hurt|lastimar|3
+to wear|llevar puesto|3
+to share|compartir|2
+to save|ahorrar|3
+to spend|gastar|3
+to look for|buscar|2
+to wake up|despertarse|2
+to get up|levantarse|2
+to turn off|apagar|3
+to turn on|encender|3
+plate|plato|1
+cup|taza|1
+glass|vaso|1
+bottle|botella|1
+towel|toalla|2
+soap|jabón|2
+umbrella|paraguas|2
+wallet|billetera|2
+glasses|anteojos|2
+ring|anillo|2
+necklace|collar|3
+jacket|campera|2
+trousers|pantalón|2
+skirt|pollera|2
+socks|medias|2
+gloves|guantes|2
+scarf|bufanda|3
+boots|botas|2
+belt|cinturón|3
+pocket|bolsillo|3
+button|botón|2
+roof|techo|2
+floor|piso|2
+wall|pared|2
+stairs|escaleras|2
+ceiling|cielorraso|3
+neighbor|vecino|2
+uncle|tío|1
+aunt|tía|1
+cousin|primo|2
+grandfather|abuelo|1
+grandmother|abuela|1
+husband|esposo|2
+wife|esposa|2
+daughter|hija|1
+son|hijo|1
+nephew|sobrino|3
+niece|sobrina|3
+farmer|granjero|2
+nurse|enfermera|2
+lawyer|abogado|3
+firefighter|bombero|2
+baker|panadero|2
+butcher|carnicero|3
+plumber|plomero|3
+truck|camión|2
+ship|barco|1
+train|tren|1
+plane|avión|1
+bike|bicicleta|1
+airport|aeropuerto|2
+station|estación|2
+ticket|boleto|2
+map|mapa|1
+journey|viaje|3
+hungry|hambriento|2
+thirsty|sediento|3
+tired|cansado|2
+angry|enojado|2
+scared|asustado|2
+proud|orgulloso|3
+brave|valiente|3
+lazy|perezoso|2
+busy|ocupado|2
+quiet|silencioso|2
+loud|ruidoso|3
+dirty|sucio|2
+clean|limpio|2
+wet|mojado|2
+dry|seco|2
+heavy|pesado|2
+light (weight)|liviano|3
+dark|oscuro|2
+bright|brillante|3
+deep|profundo|3
+wide|ancho|3
+narrow|angosto|3
+soft|suave|2
+hard|duro|2
+sweet|dulce|1
+sour|ácido|3
+bitter|amargo|3
+early|temprano|2
+soon|pronto|2
+today|hoy|1
+tonight|esta noche|2
+week|semana|1
+month|mes|1
+year|año|1
+century|siglo|2
+holiday|feriado o vacaciones|3
+countryside|campo|3
+wheat|trigo|3
+corn|maíz|2
+rice|arroz|1
+meat|carne|1
+egg|huevo|1
+butter|manteca|2
+soup|sopa|1
+cake|torta|1
+cookie|galletita|2
+juice|jugo|1''';
 
   // símbolo | nombre | número atómico | dificultad
   static const _elementData = r'''H|Hidrógeno|1|1
@@ -4063,5 +4377,46 @@ Pb|Plomo|82|2
 Rn|Radón|86|3
 Ra|Radio|88|3
 U|Uranio|92|2
-Pu|Plutonio|94|3''';
+Pu|Plutonio|94|3
+Sc|Escandio|21|3
+V|Vanadio|23|3
+Ga|Galio|31|3
+Ge|Germanio|32|3
+Se|Selenio|34|3
+Rb|Rubidio|37|3
+Y|Itrio|39|3
+Zr|Circonio|40|3
+Nb|Niobio|41|3
+Mo|Molibdeno|42|3
+Tc|Tecnecio|43|3
+Ru|Rutenio|44|3
+Rh|Rodio|45|3
+Pd|Paladio|46|3
+Cd|Cadmio|48|3
+In|Indio|49|3
+Sb|Antimonio|51|3
+Te|Telurio|52|3
+La|Lantano|57|3
+Ce|Cerio|58|3
+Nd|Neodimio|60|3
+Gd|Gadolinio|64|3
+Hf|Hafnio|72|3
+Ta|Tantalio|73|3
+Re|Renio|75|3
+Os|Osmio|76|3
+Ir|Iridio|77|3
+Tl|Talio|81|3
+Bi|Bismuto|83|3
+Po|Polonio|84|3
+Fr|Francio|87|3
+Ac|Actinio|89|3
+Th|Torio|90|3
+Np|Neptunio|93|3
+Am|Americio|95|3
+Cm|Curio|96|3
+Es|Einstenio|99|3
+Fm|Fermio|100|3
+Md|Mendelevio|101|3
+No|Nobelio|102|3
+Og|Oganesón|118|3''';
 }
