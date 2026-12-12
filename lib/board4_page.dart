@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -49,6 +50,11 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
   int _confetti = 0;
   bool _endShown = false;
   _Fx? _fx;
+  int _clockSec = 0; // tiempo por jugada (0 = sin límite)
+  DateTime _turnStart = DateTime.now();
+  bool _paused = false;
+  double _frozen = 0;
+  Map<String, dynamic>? _saved; // partida guardada para seguir
   bool _help = true; // modo ayuda (damas): avisa si una jugada deja fichas para que las coman
   List<int> _danger = [];
   int _dangerTo = -1;
@@ -92,6 +98,8 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         g.apply(g.turn, g.cpu(g.turn, r)!);
       }
       _g = g;
+      _clockSec = 30;
+      _turnStart = DateTime.now().subtract(const Duration(seconds: 8));
       if (demo.endsWith('a') && !g.over) {
         final prev = _snapshot(g);
         final m = g.cpu(0, r)!;
@@ -119,10 +127,12 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       if (mounted) setState(() => _help = p.getBool('dam_help') ?? true);
     });
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
+    if (_host) _loadSave();
   }
 
   @override
   void dispose() {
+    _save();
     _anim.dispose();
     _timer?.cancel();
     _sub?.cancel();
@@ -146,10 +156,62 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       _targets = [];
       _endShown = false;
       _fx = null;
+      _saved = null;
+      _turnStart = DateTime.now();
+    });
+    _audio.play('start');
+    _send();
+    _save();
+  }
+
+  // ---------------- guardar y seguir después ----------------
+  String get _saveKey => widget.solo ? '${widget.type}_solo' : '${widget.type}_${widget.mid}';
+
+  Future<void> _loadSave() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_saveKey);
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = TurnGame.replay(widget.type, (j['mode'] as num).toInt(), j['moves'] as List);
+      if (g.over || g.history.isEmpty) return;
+      if (mounted && _g == null) setState(() => _saved = j);
+    } catch (_) {}
+  }
+
+  void _resume() {
+    final j = _saved!;
+    setState(() {
+      _mode = (j['mode'] as num).toInt();
+      _seats = [for (final x in j['seats'] as List) '$x'];
+      _level = (j['level'] as num?)?.toInt() ?? 1;
+      _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
+      _g = TurnGame.replay(widget.type, _mode, j['moves'] as List);
+      _turnStart = DateTime.now();
+      _saved = null;
+      _endShown = false;
     });
     _audio.play('start');
     _send();
   }
+
+  Future<void> _save() async {
+    final g = _g;
+    if (!_host || g == null || Board4Page.demo.isNotEmpty) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (g.over) {
+        await p.remove(_saveKey);
+        return;
+      }
+      await p.setString(_saveKey, jsonEncode({'mode': g.players, 'seats': _seats, 'moves': g.history, 'level': _level, 'clockS': _clockSec}));
+    } catch (_) {}
+  }
+
+  // ---------------- tiempo por jugada ----------------
+  double get _elapsed => _paused ? _frozen : DateTime.now().difference(_turnStart).inMilliseconds / 1000;
+
+  double _remaining() => max(0, _clockSec - _elapsed);
 
   List<int> _snapshot(TurnGame g) => g is Damas4 ? List.of(g.board) : List.of((g as Linea4).board);
 
@@ -177,7 +239,17 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       _send();
       setState(() {});
     }
-    if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && g.over)) setState(() {});
+    // se terminó el tiempo de la jugada: la compu juega por esa persona
+    if (g != null && _host && _clockSec > 0 && !g.over && !_paused && _seats.isNotEmpty && _seats[g.turn] != _cpu && _remaining() <= 0) {
+      final s = g.turn;
+      final m = g.cpu(s, _rnd, level: 0);
+      if (m != null) {
+        if (_seats[s] == _me) _hint('⏱ Se te terminó el tiempo: la compu movió por vos');
+        _doMove(s, m);
+        return;
+      }
+    }
+    if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && g.over) || (_clockSec > 0 && g != null && !g.over)) setState(() {});
     if (_room != null && _host && _tick % 8 == 0) _send();
   }
 
@@ -186,8 +258,11 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
     final prev = _snapshot(g);
     final outBefore = g.out.length;
     if (!g.apply(seat, m)) return;
+    _paused = false;
+    _turnStart = DateTime.now();
     _afterMove(prev, outBefore);
     _send();
+    _save();
   }
 
   void _afterMove(List<int> prev, int outBefore) {
@@ -249,8 +324,10 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       _fx = _Fx.of(ng, prev, undo: true);
     });
     _anim.forward(from: 0);
+    _turnStart = DateTime.now();
     HapticFeedback.selectionClick();
     _audio.play('tap', volume: .6);
+    _save();
   }
 
   // ---------------- tocar ----------------
@@ -287,7 +364,13 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
           _danger = [for (final i in risky) i == sq ? from : i];
           _dangerTo = sq;
         });
+        _frozen = _elapsed;
+        _paused = true;
         _askRisky(risky.length).then((ok) {
+          if (_paused) {
+            _paused = false;
+            _turnStart = DateTime.now().subtract(Duration(milliseconds: (_frozen * 1000).round()));
+          }
           if (!mounted) return;
           setState(() {
             _danger = [];
@@ -361,6 +444,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
     final prev = _snapshot(g);
     final outBefore = g.out.length;
     if (!g.apply(_mySeat, m)) return;
+    _turnStart = DateTime.now();
     _afterMove(prev, outBefore);
     final n = g.history.length - 1;
     for (final ms in const [0, 600, 1800]) {
@@ -378,7 +462,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
   Future<void> _send() async {
     final room = _room, g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'st', 'mode': g.players, 'seats': _seats, 'moves': g.history});
+    await room.send({'ev': 'st', 'mode': g.players, 'seats': _seats, 'moves': g.history, 'clockS': _clockSec, 'el': (_elapsed * 1000).round()});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -400,6 +484,8 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
     if (d['ev'] != 'st' || src != _room!.host) return;
     final moves = d['moves'] as List? ?? const [];
     final mode = (d['mode'] as num).toInt();
+    _clockSec = (d['clockS'] as num?)?.toInt() ?? 0;
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.players != mode || moves.length != g.history.length || !_same(moves, g)) {
       final before = g?.history.length ?? 0;
@@ -575,7 +661,32 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         ]),
         const SizedBox(height: 12),
       ],
-      const SizedBox(height: 10),
+      const Padding(
+        padding: EdgeInsets.only(bottom: 6, left: 4),
+        child: Text('TIEMPO POR JUGADA', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12)),
+      ),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final (v, label) in const [(0, 'Sin límite'), (15, '⏱ 15 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min'), (120, '⏱ 2 min')])
+          ChoiceChip(label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)), selected: _clockSec == v, onSelected: (_) => setState(() => _clockSec = v)),
+      ]),
+      if (_clockSec > 0)
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 4),
+          child: Text('El tiempo vuelve a empezar en cada jugada. Si se te acaba, la compu mueve por vos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+        ),
+      const SizedBox(height: 22),
+      if (_saved != null) ...[
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: _accent, width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+            onPressed: _resume,
+            icon: const Icon(Icons.restore_rounded),
+            label: Text('Seguir la partida guardada (${(_saved!['moves'] as List).length} jugadas)', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       SizedBox(
         height: 62,
         child: FilledButton.icon(
@@ -737,6 +848,15 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         Text('$label${dead ? '' : left}',
             style: TextStyle(color: turn ? Colors.black : Colors.white, fontWeight: FontWeight.w800, decoration: dead ? TextDecoration.lineThrough : null)),
         if (dead) const Text(' ✖', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
+        if (_clockSec > 0 && turn) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: _remaining() < 10 ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(8)),
+            child: Text('${_remaining().ceil() ~/ 60}:${(_remaining().ceil() % 60).toString().padLeft(2, '0')}',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+        ],
       ]),
     );
   }
