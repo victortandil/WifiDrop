@@ -362,9 +362,12 @@ class _TuttiPageState extends State<TuttiPage> with WidgetsBindingObserver {
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,
-        title: ShaderMask(
-          shaderCallback: (r) => const LinearGradient(colors: [_gold, _rose, _mint]).createShader(r),
-          child: const Text('TUTTI FRUTTI', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 3, color: Colors.white)),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ShaderMask(
+            shaderCallback: (r) => const LinearGradient(colors: [_gold, _rose, _mint]).createShader(r),
+            child: const Text('TUTTI FRUTTI', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, color: Colors.white)),
+          ),
         ),
         actions: [
           IconButton(
