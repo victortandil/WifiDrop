@@ -797,6 +797,7 @@ class _DamPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final fx = this.fx;
     final n = g.size;
     final cell = size.width / n;
     Rect rectOf(int sq) {
@@ -844,7 +845,7 @@ class _DamPainter extends CustomPainter {
           ..color = Colors.black.withValues(alpha: .4));
       }
     }
-    final hidden = <int>{if (fx != null) ...[for (final m in fx!.moves) m.$2, ...fx!.come]};
+    final hidden = <int>{if (fx != null) ...[for (final m in fx.moves) m.$2, ...fx.come]};
     final rad = cell * .38;
     final pulse = .5 + .5 * sin(tick * .8);
     for (var i = 0; i < n * n; i++) {
@@ -859,7 +860,6 @@ class _DamPainter extends CustomPainter {
       }
       _drawDisc(canvas, c, rad, col(Damas4.ownerOf(p)), king: Damas4.typeOf(p) == Damas4.king);
     }
-    final fx = this.fx;
     if (fx != null) {
       final p = Curves.easeInOutCubic.transform(min(1, t / .75));
       for (final (sq, piece) in fx.gone) {

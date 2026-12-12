@@ -435,8 +435,8 @@ void main() {
   dc.board[5 * 8 + 2] = Damas4.p(1, Damas4.man);
   dc.board[3 * 8 + 4] = Damas4.p(1, Damas4.man);
   dc.board[0 * 8 + 1] = Damas4.p(1, Damas4.man);
-  final dm = dc.moves(0);
-  expect('damas: comer es obligatorio', dm.length == 1 && dm.first.$3 == 5 * 8 + 2);
+  final dcm = dc.moves(0);
+  expect('damas: comer es obligatorio', dcm.length == 1 && dcm.first.$3 == 5 * 8 + 2);
   dc.apply(0, [6 * 8 + 1, 4 * 8 + 3]);
   expect('damas: sigue comiendo con la misma ficha', dc.turn == 0 && dc.lock == 4 * 8 + 3);
   dc.apply(0, [4 * 8 + 3, 2 * 8 + 5]);
