@@ -4145,4 +4145,292 @@ Celia Cruz|Cuba
 Chabuca Granda|Perú
 Daddy Yankee|Puerto Rico
 Björk|Islandia
+## provincias
+@¿En qué provincia está el lago o laguna {k}?|¿Qué lago o laguna está en {v}?|2
+Lago Argentino|Santa Cruz|1
+Lago Viedma|Santa Cruz|2
+Lago Buenos Aires|Santa Cruz|3
+Lago Fagnano|Tierra del Fuego|2
+Lago Puelo|Chubut|2
+Lago Futalaufquen|Chubut|3
+Lago Musters|Chubut|3
+Lago Lácar|Neuquén|2
+Lago Aluminé|Neuquén|3
+Lago Traful|Neuquén|2
+Laguna Mar Chiquita|Córdoba|1
+Lago San Roque|Córdoba|2
+Laguna de Llancanelo|Mendoza|3
+Laguna del Diamante|Mendoza|3
+Laguna Brava|La Rioja|3
+Laguna de los Pozuelos|Jujuy|3
+Laguna Setúbal|Santa Fe|3
+Laguna Iberá|Corrientes|2
+Laguna de Chascomús|Buenos Aires|2
+Laguna de Gómez|Buenos Aires|3
+Embalse de Cabra Corral|Salta|3
+Dique Los Molinos|Córdoba|3
+Embalse de Ullum|San Juan|3
+Embalse El Cadillal|Tucumán|3
+@¿Qué río atraviesa la ciudad o provincia {k}?||3
+Viedma|Río Negro
+Rosario|Río Paraná
+Corrientes (ciudad)|Río Paraná
+Santiago del Estero (ciudad)|Río Dulce
+Mendoza (provincia)|Río Mendoza
+San Juan (provincia)|Río San Juan
+Río Gallegos (ciudad)|Río Gallegos
+Rawson|Río Chubut
+Concordia|Río Uruguay
+Formosa (ciudad)|Río Paraguay
+## autos
+@¿Qué marca usa el logo de {k}?|¿Cómo es el logo de {v}?|3
+un caballo negro rampante sobre fondo amarillo|Ferrari
+un toro embistiendo|Lamborghini
+un tridente|Maserati
+cuatro aros entrelazados|Audi
+un círculo azul y blanco en cuatro partes|BMW
+una estrella de tres puntas|Mercedes-Benz
+un león de pie|Peugeot
+dos chevrones|Citroën
+un rombo|Renault
+un óvalo azul con el nombre en letras blancas|Ford
+una cruz dorada tipo moño|Chevrolet
+tres elipses|Toyota
+una H plateada|Honda
+seis estrellas de las Pléyades|Subaru
+tres diamantes rojos|Mitsubishi
+una letra T estilizada|Tesla
+una V y una W dentro de un círculo|Volkswagen
+un escudo con un caballo y las palabras Stuttgart|Porsche
+@¿Qué significa {k} en una ficha técnica?||3
+CV|Caballos de vapor (potencia)
+cc|Centímetros cúbicos de cilindrada
+rpm|Revoluciones por minuto
+km/h|Kilómetros por hora
+Nm|Newton metro (torque)
+4x2|Tracción en dos ruedas
+AWD|Tracción integral en todas las ruedas
+GNC|Gas natural comprimido
+TDI|Diésel turbo de inyección directa (VW)
+SUV|Vehículo utilitario deportivo
+## espectaculos
+@¿Qué es {k}?||2
+el Teatro Colón|Una de las óperas más famosas del mundo, en Buenos Aires
+el Teatro Cervantes|El Teatro Nacional argentino
+el Teatro San Martín|El gran complejo teatral público porteño
+el Teatro del Libertador|El teatro principal de Córdoba
+el Teatro Argentino|El gran teatro de La Plata
+el Teatro Independencia|El teatro principal de Mendoza
+el Teatro El Círculo|El teatro principal de Rosario
+la Scala de Milán|Un teatro de ópera famoso de Italia
+la Ópera de Sídney|Un teatro con techos en forma de velas
+el Royal Albert Hall|Una sala de conciertos circular de Londres
+el Carnegie Hall|Una sala de conciertos famosa de Nueva York
+el Teatro Bolshói|Un teatro de ballet y ópera de Moscú
+el Palacio Garnier|La antigua ópera de París
+el Coliseo de Roma|Un anfiteatro romano para espectáculos públicos
+el Teatro de Epidauro|Un teatro griego antiguo con acústica perfecta
+@¿Qué género es {k}?||2
+el musical|Teatro con canciones y baile
+la ópera|Teatro cantado con orquesta
+la zarzuela|Teatro cantado y hablado de origen español
+la opereta|Ópera ligera y cómica
+el sainete|Pieza cómica breve de costumbres
+el vodevil|Comedia ligera con canciones
+la pantomima|Representación solo con gestos
+la tragedia|Obra con final desgraciado
+la comedia|Obra con humor y final feliz
+el drama|Obra seria de conflictos
+el stand-up|Humor de una persona contando historias al público
+el teatro de títeres|Obra con muñecos manejados por titiriteros
+el teatro negro|Escena oscura con objetos que brillan bajo luz negra
+la revista|Espectáculo de números de humor, baile y vedettes
+## naturaleza
+@¿Qué es {k}?||2
+un glaciar|Una masa de hielo que avanza lentamente
+un fiordo|Un valle glaciar inundado por el mar
+un delta|La desembocadura de un río en varios brazos
+un estuario|La desembocadura ancha donde se mezcla agua dulce y salada
+un archipiélago|Un grupo de islas
+un istmo|Una franja de tierra que une dos territorios
+un cabo|Una punta de tierra que entra en el mar
+un golfo|Una gran entrada del mar en la tierra
+una meseta|Una llanura elevada
+una quebrada|Un paso estrecho entre montañas
+un salar|Un desierto de sal
+un oasis|Un lugar con agua y vegetación en el desierto
+un atolón|Una isla de coral con forma de anillo
+un cañón|Un valle profundo con paredes empinadas
+un volcán dormido|Un volcán sin actividad reciente que puede despertar
+un géiser|Un chorro de agua caliente que sale del suelo
+una cascada|Una caída de agua en un río
+un humedal|Una zona inundada parte del año, como un estero
+una dolina|Un hundimiento del terreno por disolución de rocas
+una morena|Rocas y sedimentos arrastrados por un glaciar
+## historietas
+@¿Cómo se llama el villano archienemigo de {k}?||2
+Batman|El Guasón
+Superman|Lex Luthor
+Spider-Man|El Duende Verde
+los X-Men|Magneto
+los Vengadores|Thanos
+los 4 Fantásticos|El Doctor Doom
+Flash|El Flash Reverso
+Sherlock Holmes|El profesor Moriarty
+Hijitus|El Profesor Neurus
+Popeye|Brutus
+los Pitufos|Gargamel
+Bob Esponja|Plankton
+el Correcaminos|El Coyote
+Piolín|Silvestre
+## cuerpo
+@¿Qué estudia o trata {k}?||3
+la cardiología|El corazón
+la neumología|Los pulmones
+la gastroenterología|El aparato digestivo
+la dermatología|La piel
+la oftalmología|Los ojos
+la traumatología|Huesos, músculos y articulaciones
+la pediatría|Los niños
+la geriatría|Los adultos mayores
+la oncología|El cáncer
+la hematología|La sangre
+la nefrología|Los riñones
+la endocrinología|Las glándulas y hormonas
+la neurología|El sistema nervioso
+la psiquiatría|Los trastornos mentales
+la otorrinolaringología|Oído, nariz y garganta
+la odontología|Los dientes
+la urología|Las vías urinarias
+la reumatología|Las enfermedades de las articulaciones
+la alergología|Las alergias
+la infectología|Las infecciones
+## espacio
+@¿Qué objeto es {k}?||2
+Ceres|Un planeta enano en el cinturón de asteroides
+Eris|Un planeta enano más allá de Neptuno
+Haumea|Un planeta enano alargado más allá de Neptuno
+Makemake|Un planeta enano del cinturón de Kuiper
+Vesta|Uno de los asteroides más grandes
+Halley|Un cometa periódico de 76 años
+Hale-Bopp|Un gran cometa visible en 1997
+Oumuamua|Un objeto que vino de fuera del sistema solar
+Sagitario A*|El agujero negro del centro de la Vía Láctea
+M87*|El primer agujero negro fotografiado
+la Nebulosa de Orión|Una zona de formación de estrellas visible a simple vista
+las Pléyades|Un cúmulo de estrellas jóvenes en Tauro
+Alfa Centauri|El sistema estelar más cercano al Sol
+Proxima b|Un planeta que orbita la estrella más cercana
+Kepler-22b|Un exoplaneta en la zona habitable de su estrella
+la ISS|La Estación Espacial Internacional
+Tiangong|La estación espacial china
+Starlink|Una red de miles de satélites de internet
+## inventos
+@¿Qué objeto cotidiano se inventó primero, según la historia: {k}?||3
+el lápiz o la birome|El lápiz
+la cuchara o el tenedor|La cuchara
+los anteojos o el reloj de bolsillo|Los anteojos
+el paraguas o el impermeable de goma|El paraguas
+el jabón o la pasta dental en tubo|El jabón
+la vela o la lámpara de aceite|La lámpara de aceite
+el botón o el cierre relámpago|El botón
+el ladrillo o el cemento portland|El ladrillo
+el barco a vela o la máquina de vapor|El barco a vela
+el abanico o el ventilador eléctrico|El abanico
+@¿Qué hizo posible {k}?||2
+la imprenta|Copiar libros en grandes cantidades
+el telescopio|Ver astros lejanos
+el microscopio|Ver microorganismos y células
+la brújula|Orientarse en el mar sin ver la costa
+la máquina de vapor|La Revolución industrial
+la electricidad doméstica|Iluminar y usar aparatos en las casas
+el teléfono|Hablar a distancia con la voz
+la radio|Transmitir sonido sin cables a todos
+la televisión|Ver imágenes transmitidas a distancia
+internet|Conectar computadoras de todo el mundo
+la vacuna|Prevenir enfermedades infecciosas
+la anestesia|Operar sin dolor
+la penicilina|Curar infecciones bacterianas
+la heladera|Conservar alimentos fríos en casa
+el avión|Cruzar océanos en horas
+el GPS|Saber la ubicación exacta por satélite
+el código de barras|Leer precios y productos automáticamente
+el chip o circuito integrado|Achicar las computadoras
+## argentina
+@¿Qué prócer o personaje histórico argentino es conocido por {k}?||2
+crear la bandera|Manuel Belgrano
+cruzar los Andes|José de San Martín
+fundar escuelas y escribir Facundo|Domingo F. Sarmiento
+redactar las Bases para la Constitución|Juan Bautista Alberdi
+dirigir la Gazeta de Buenos Ayres en 1810|Mariano Moreno
+presidir la Primera Junta|Cornelio Saavedra
+defender la frontera norte con sus gauchos|Martín Miguel de Güemes
+fundar la Armada argentina|Guillermo Brown
+ser el primer presidente argentino|Bernardino Rivadavia
+vencer en la batalla de Caseros|Justo José de Urquiza
+gobernar Buenos Aires durante dos décadas en el siglo XIX|Juan Manuel de Rosas
+liderar la Revolución del Parque en 1890|Leandro N. Alem
+fundar la ciudad de La Plata|Dardo Rocha
+explorar la Patagonia y donar tierras para parques|Francisco P. Moreno
+ser la primera mujer en votar en Argentina|Julieta Lanteri
+crear la Fundación Eva Perón|Eva Perón
+crear el sistema de huellas digitales|Juan Vucetich
+hacer el primer vuelo sobre la cordillera en 1918|Luis Candelaria
+cruzar el Río de la Plata en globo|Jorge Newbery
+@¿En qué ciudad nació {k}?||3
+Manuel Belgrano|Buenos Aires
+José de San Martín|Yapeyú
+Domingo F. Sarmiento|San Juan
+Juan Bautista Alberdi|San Miguel de Tucumán
+Martín Miguel de Güemes|Salta
+Lionel Messi|Rosario
+Diego Maradona|Lanús
+Jorge Luis Borges|Buenos Aires
+Julio Cortázar|Bruselas
+Ernesto "Che" Guevara|Rosario
+Quino|Mendoza
+Mercedes Sosa|San Miguel de Tucumán
+Carlos Gardel|Toulouse, según la mayoría de los historiadores
+Juan Domingo Perón|Lobos
+Raúl Alfonsín|Chascomús
+Astor Piazzolla|Mar del Plata
+René Favaloro|La Plata
+## mitologia
+@¿Qué criatura del folclore latinoamericano es {k}?||3
+el Pombero|Un duende del litoral que protege a los pájaros
+el Lobizón|El séptimo hijo varón que se transforma en lobo
+el Familiar|Un perro negro que custodia ingenios azucareros
+la Telesita|Una joven santiagueña que baila hasta morir en una fiesta
+el Kurupí|Un ser guaraní de la fertilidad y la selva
+el Yasí Yateré|Un duendecito rubio que silba a la siesta
+la Salamanca|Una cueva donde se hacen pactos con el diablo
+la Mulánima|Un alma en pena con forma de mula
+el Chupacabras|Una criatura que ataca al ganado en leyendas modernas
+la Llorona|Una mujer que llora buscando a sus hijos
+el Sombrerón|Un ser de sombrero enorme del folclore centroamericano
+el Coquena|Un protector de las vicuñas en la Puna
+el Ucumar|Un ser parecido a un oso del noroeste
+la Difunta Correa|Una figura de devoción popular de San Juan
+## refranes
+@Completá el refrán: «{k}…»||2
+A Dios rogando|y con el mazo dando
+Antes se agarra al mentiroso|que al rengo
+Cada maestrito|con su librito
+Cuando una puerta se cierra|otra se abre
+Dios aprieta|pero no ahorca
+Donde hubo fuego|cenizas quedan
+El que siembra vientos|cosecha tempestades
+El que tiene padrino|se bautiza
+Es más fácil decirlo|que hacerlo
+Más vale ser cabeza de ratón|que cola de león
+No hay mal|que por bien no venga
+Nunca es tarde|si la dicha es buena
+Pueblo chico|infierno grande
+Quien a hierro mata|a hierro muere
+Quien calla|otorga
+Quien no arriesga|no gana
+Roma no se hizo|en un día
+Ser como el perro del hortelano|que ni come ni deja comer
+Lo que natura no da|Salamanca no presta
+A otro perro|con ese hueso
 ''';
