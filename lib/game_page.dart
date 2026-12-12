@@ -14,6 +14,7 @@ import 'main.dart';
 import 'pacman_page.dart';
 import 'state.dart';
 import 'tetris_page.dart';
+import 'board4_page.dart';
 import 'chess_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -30,6 +31,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
       'tut' => TuttiPage(peerId: peerId, mid: mid),
       'quiz' => TriviaPage(peerId: peerId, mid: mid),
       'chess' => ChessPage(peerId: peerId, mid: mid),
+      'dam4' || 'lin4' => Board4Page(type: '$type', peerId: peerId, mid: mid),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
     }),

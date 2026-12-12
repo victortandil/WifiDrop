@@ -15,7 +15,7 @@ import 'main.dart';
 
 const _bg = [Color(0xFF2E2E2C), Color(0xFF4A4A47), Color(0xFF3A3A38)];
 const _cpu = 'cpu';
-const _colors4 = [Color(0xFFC8303C), Color(0xFF3F7FC6), Color(0xFFD4A52A), Color(0xFF4A9A5C)];
+const _colors4 = [Color(0xFFF8FAFC), Color(0xFFC8303C), Color(0xFF1F2937), Color(0xFF2F6FD0)]; // blancas, rojas, negras, azules
 const _colors2 = [Color(0xFFF8FAFC), Color(0xFF1F2937)];
 
 /// Ajedrez: clásico de 2 o en cruz de 4 (con la compu ocupando lugares libres).
@@ -44,6 +44,9 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   Chess? _g;
   int? _sel;
   List<int> _targets = [];
+  List<int> _danger = []; // piezas propias que quedarían en peligro (se marcan en rojo)
+  int _dangerTo = -1;
+  bool _help = true; // modo ayuda: avisa si una jugada deja piezas para que las coman
   bool _thinking = false;
   int _confetti = 0;
   bool _endShown = false;
@@ -119,6 +122,9 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         if (_room!.players.length > 2) _mode = 4;
       }
     }
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _help = p.getBool('chess_help') ?? true);
+    });
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
     if (_host) _loadSave();
   }
@@ -246,7 +252,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         _thinking = false;
       });
     }
-    if (_targets.isNotEmpty || (_clockMin > 0 && g != null && !g.over)) setState(() {});
+    if (_targets.isNotEmpty || _danger.isNotEmpty || (_clockMin > 0 && g != null && !g.over)) setState(() {});
     // se terminó el tiempo de quien juega (lo decide el anfitrión)
     if (g != null && _host && _clockMin > 0 && !g.over && _remaining(g.turn) <= 0) {
       final outBefore = g.out.length;
@@ -371,6 +377,21 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       var promo = Chess.queen;
       if (g.isPromotion(_sel!, sq)) promo = await _askPromo() ?? Chess.queen;
       final from = _sel!;
+      // ¿esta jugada deja alguna pieza para que la coman? avisar y pedir confirmación
+      final risky = _help ? g.newlyHanging(from, sq) : const <int>[];
+      if (_help && risky.isNotEmpty) {
+        setState(() {
+          _danger = [for (final i in risky) i == sq ? from : i];
+          _dangerTo = sq;
+        });
+        final ok = await _askRisky(g, from, sq, risky);
+        if (!mounted) return;
+        setState(() {
+          _danger = [];
+          _dangerTo = -1;
+        });
+        if (ok != true || _g != g || g.turn != _mySeat) return;
+      }
       if (_host) {
         _doMove(_mySeat, from, sq, promo);
       } else {
@@ -403,6 +424,39 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         _targets = [];
       });
     }
+  }
+
+  static const _pieceNames = ['', 'el peón', 'el caballo', 'el alfil', 'la torre', 'la dama', 'el rey'];
+
+  Future<bool?> _askRisky(Chess g, int from, int to, List<int> risky) {
+    final names = <String>[];
+    for (final i in risky) {
+      final n = _pieceNames[Chess.typeOf(g.board[i == to ? from : i])];
+      if (!names.contains(n)) names.add(n);
+    }
+    final list = names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} y ${names.last}';
+    HapticFeedback.mediumImpact();
+    _audio.play('shake', volume: .5);
+    return showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (ctx) => AlertDialog(
+        alignment: Alignment.bottomCenter,
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 40),
+        title: const Text('¡Cuidado!', style: TextStyle(fontWeight: FontWeight.w900)),
+        content: Text('Si movés ahí, te pueden comer $list en la próxima jugada. ${risky.length == 1 ? 'Está marcada' : 'Están marcadas'} en rojo.\n\n¿Querés mover igual?', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, false), icon: const Icon(Icons.close_rounded), label: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w800))),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Mover igual', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Vista previa fuera de turno: movimientos que tendría si le tocara.
@@ -519,6 +573,25 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
         elevation: 0,
         title: const Text('AJEDREZ', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 3)),
         actions: [
+          if (g != null)
+            IconButton(
+              iconSize: 30,
+              tooltip: _help ? 'Modo ayuda activado: te aviso si dejás piezas para que te las coman' : 'Modo ayuda desactivado',
+              onPressed: () async {
+                setState(() => _help = !_help);
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(
+                    behavior: SnackBarBehavior.floating,
+                    duration: const Duration(seconds: 2),
+                    content: Text(_help ? '🛟 Modo ayuda activado: te aviso si una jugada deja piezas en peligro' : 'Modo ayuda desactivado'),
+                  ));
+                try {
+                  (await SharedPreferences.getInstance()).setBool('chess_help', _help);
+                } catch (_) {}
+              },
+              icon: Icon(_help ? Icons.health_and_safety_rounded : Icons.health_and_safety_outlined, color: _help ? const Color(0xFF4ADE80) : Colors.white54),
+            ),
           IconButton(
             iconSize: 28,
             onPressed: () async {
@@ -601,7 +674,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
       const SizedBox(height: 6),
       Text(
         _mode == 4
-            ? 'Juegan de a uno por turno (rojo, azul, amarillo, verde). Los peones coronan al llegar al borde contrario. Quien recibe mate o pierde el rey queda afuera: gana el último en pie.'
+            ? 'Juegan de a uno por turno (blancas, rojas, negras, azules). Los peones coronan al llegar al borde contrario. Quien recibe mate o pierde el rey queda afuera: gana el último en pie.'
             : 'Reglas normales: enroque, captura al paso, coronación, jaque mate y tablas.',
         textAlign: TextAlign.center,
         style: const TextStyle(color: Colors.white70),
@@ -709,7 +782,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
                     },
                     child: CustomPaint(
                       size: Size(side, side),
-                      painter: _BoardPainter(g, _quarter, _sel, _targets, _col, _tick, _anim.isAnimating || _anim.value > 0 && _anim.value < 1 ? _fx : null, _anim.value),
+                      painter: _BoardPainter(g, _quarter, _sel, _targets, _col, _tick, _danger, _dangerTo, _anim.isAnimating || _anim.value > 0 && _anim.value < 1 ? _fx : null, _anim.value),
                     ),
                   );
                 }),
@@ -825,9 +898,11 @@ class _BoardPainter extends CustomPainter {
   final List<int> targets;
   final Color Function(int) col;
   final int tick;
+  final List<int> danger;
+  final int dangerTo;
   final _MoveFx? fx;
   final double t;
-  _BoardPainter(this.g, this.quarter, this.sel, this.targets, this.col, this.tick, this.fx, this.t);
+  _BoardPainter(this.g, this.quarter, this.sel, this.targets, this.col, this.tick, this.danger, this.dangerTo, this.fx, this.t);
 
   (int, int) _disp(int r, int c) {
     var rr = r, cc = c;
@@ -867,6 +942,7 @@ class _BoardPainter extends CustomPainter {
       if (i == sel) color = Color.lerp(color, const Color(0xFF7FC97F), .7)!;
       final rect = rectOf(i);
       canvas.drawRect(rect, Paint()..color = color);
+      if (danger.contains(i)) color = Color.lerp(color, const Color(0xFFEF4444), .75)!;
       if (checked.contains(i)) {
         canvas.drawRect(rect, Paint()..shader = RadialGradient(colors: [const Color(0xEEFF2222), const Color(0x00FF2222)]).createShader(rect));
       }
@@ -881,6 +957,22 @@ class _BoardPainter extends CustomPainter {
       _drawPiece(canvas, rect, Chess.typeOf(p), col(Chess.ownerOf(p)));
     }
     if (fx != null) _paintFx(canvas, fx, rectOf, cell);
+    // piezas en peligro: anillo rojo que late; y la casilla a la que se quiere mover
+    final beat = .5 + .5 * sin(tick * .9);
+    for (final d in danger) {
+      canvas.drawRect(rectOf(d).deflate(cell * .04), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * (.07 + .04 * beat)
+        ..color = const Color(0xFFDC2626));
+    }
+    if (dangerTo >= 0) {
+      final r = rectOf(dangerTo);
+      canvas.drawCircle(r.center, cell * .3, Paint()..color = const Color(0x55DC2626));
+      canvas.drawCircle(r.center, cell * .3, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .06
+        ..color = const Color(0xFFDC2626));
+    }
     // movimientos posibles: puntos y anillos (que laten)
     final pulse = .85 + .15 * sin(tick * .6);
     for (final t in targets) {

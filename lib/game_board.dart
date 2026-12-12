@@ -20,6 +20,8 @@ const gameThemes = <String, List<Color>>{
   'tut': [Color(0xFF3B0A2A), Color(0xFFDB2777), Color(0xFFF59E0B)],
   'quiz': [Color(0xFF12052E), Color(0xFF7C3AED), Color(0xFF0E7490)],
   'chess': [Color(0xFF1C1208), Color(0xFF5B3A1A), Color(0xFF1E293B)],
+  'dam4': [Color(0xFF2A1A0E), Color(0xFF8B5A2B), Color(0xFF3A2614)],
+  'lin4': [Color(0xFF0B1240), Color(0xFF1D4ED8), Color(0xFF7C3AED)],
   'tank': [Color(0xFF0B1410), Color(0xFF166534), Color(0xFF84CC16)],
   'bomb': [Color(0xFF120B1F), Color(0xFF6D28D9), Color(0xFFF97316)],
   'ship': [Color(0xFF02010A), Color(0xFF312E81), Color(0xFF22D3EE)],
@@ -29,7 +31,7 @@ const gameThemes = <String, List<Color>>{
   'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'dam4': '⚪🔴', 'lin4': '🔴🔵', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -46,7 +48,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -54,7 +56,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -141,6 +143,7 @@ class _GameBoardState extends State<GameBoard> {
       'tut' => _tutPreview(),
       'quiz' => _quizPreview(),
       'chess' => _chessPreview(),
+      'dam4' || 'lin4' => _board4Preview(),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => _arcadePreview(),
       _ => _ppt(),
     };
@@ -210,6 +213,26 @@ class _GameBoardState extends State<GameBoard> {
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
         ),
+      ]),
+    );
+  }
+
+  Widget _board4Preview() {
+    final four = ((g.x['players'] as List?)?.length ?? 2) > 2;
+    final dam = g.type == 'dam4';
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: dam ? const [Color(0xFFF1DDBA), Color(0xFF9C6B3C)] : const [Color(0xFF3B82F6), Color(0xFF1E3A8A)]),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('⚪ 🔴 ⚫ 🔵', style: TextStyle(fontSize: 30)),
+        const SizedBox(height: 6),
+        Text(g.over ? 'Partida terminada' : '${dam ? 'Damas' : 'Cuatro en línea'}${four ? ' de a 4' : ''}',
+            style: TextStyle(color: dam ? const Color(0xFF3E2A14) : Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
       ]),
     );
   }

@@ -10,6 +10,7 @@ import 'live_room.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
+import 'board4_page.dart';
 import 'chess_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -30,8 +31,8 @@ class GamesPage extends StatelessWidget {
     ('tet', 'Hasta 4: tus líneas le caen a otro'),
     ('tut', 'Hasta 8 · letra al azar, 49 categorías'),
     ('ttt', 'Tres en línea, rapidito'),
-    ('c4', 'Las fichas caen: cuatro seguidas'),
-    ('dam', 'Comer es obligatorio; la dama vuela'),
+    ('lin4', 'Hasta 4 · las fichas caen: cuatro seguidas'),
+    ('dam4', 'Hasta 4 · clásicas o en cruz; comer es obligatorio'),
     ('bn', 'Hundí la flota escondida'),
     ('ahg', 'Adiviná la palabra letra por letra'),
     ('ppt', 'Piedra, papel o tijera'),
@@ -43,6 +44,7 @@ class GamesPage extends StatelessWidget {
         'tut' => 'tutti',
         'quiz' => 'quiz',
         'chess' => 'chess',
+        'dam4' || 'lin4' => 'board4',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -57,6 +59,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
       case 'chess':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'dam4' || 'lin4':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => Board4Page(type: type, peerId: 'cpu', mid: '', solo: true)));
       case 'quiz':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto':
@@ -69,7 +73,7 @@ class GamesPage extends StatelessWidget {
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
-        'chess' => 3,
+        'chess' || 'dam4' || 'lin4' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };

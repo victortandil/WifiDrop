@@ -457,6 +457,28 @@ class Chess {
     return best;
   }
 
+  /// Piezas propias que quedarían para ser comidas si se juega [from]→[to] y antes no
+  /// lo estaban (o arriesgan más). Devuelve las casillas como quedan después de mover.
+  List<int> newlyHanging(int from, int to) {
+    final seat = ownerOf(board[from]);
+    if (seat < 0) return const [];
+    final before = <int, int>{};
+    for (var i = 0; i < board.length; i++) {
+      if (ownerOf(board[i]) == seat) before[i] = _risk(i, seat);
+    }
+    final u = _apply(from, to, queen);
+    final res = <int>[];
+    for (var i = 0; i < board.length; i++) {
+      if (ownerOf(board[i]) != seat) continue;
+      final r = _risk(i, seat);
+      if (r == 0) continue;
+      final was = i == to ? before[from]! : (before[i] ?? 0);
+      if (r > was) res.add(i);
+    }
+    _undo(u);
+    return res;
+  }
+
   bool _onBack(int seat, int r, int c) {
     if (players == 2) return r == (seat == 0 ? 7 : 0);
     return switch (seat) { 0 => r == 13, 1 => c == 0, 2 => r == 0, _ => c == 13 };

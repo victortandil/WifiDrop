@@ -27,6 +27,10 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
           if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
           if (appState.peers[peerId]?.has('pacman') ?? false) ('pac', 'En vivo: gana el que hace más puntos'),
           if (appState.peers[peerId]?.has('chess') ?? false) ('chess', 'Ajedrez clásico o en cruz de 4'),
+          if (appState.peers[peerId]?.has('board4') ?? false) ...[
+            ('dam4', 'En vivo: damas de a 2 o de a 4'),
+            ('lin4', 'En vivo: cuatro en línea de a 2 o de a 4'),
+          ],
           if (appState.peers[peerId]?.has('quiz') ?? false) ('quiz', 'Preguntas de 38 categorías: ¿quién sabe más?'),
           if (appState.peers[peerId]?.has('tutti') ?? false) ('tut', 'Letra al azar; el primero que completa canta ¡basta!'),
           if (appState.peers[peerId]?.has('arcade') ?? false) ...[

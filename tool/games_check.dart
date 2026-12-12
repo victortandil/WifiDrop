@@ -5,6 +5,7 @@ import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_ai.dart';
 import 'package:wifidrop/pacman.dart';
 import 'package:wifidrop/tetris.dart';
+import 'package:wifidrop/board4.dart';
 import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -389,6 +390,11 @@ void main() {
   expect('ajedrez: sin tiempo en el de 2 gana el otro', to2.over && to2.winner == 1);
   final easy = Chess(2);
   expect('ajedrez: la compu fácil y la difícil juegan', easy.bestMove(0, Random(1), level: 0) != null && easy.bestMove(0, Random(1), level: 2) != null);
+  // modo ayuda: avisar si la dama queda donde la come el alfil
+  final hg = Chess(2)
+    ..play(0, 52, 36)
+    ..play(1, 11, 27);
+  expect('ajedrez: aviso de pieza en peligro (dama a g4 sí, a f3 no)', hg.newlyHanging(59, 38).contains(38) && hg.newlyHanging(59, 45).isEmpty);
   // deshacer: volver a antes de mi última jugada (las de la compu también se van)
   final ud = Chess(4);
   final ur = Random(5);
@@ -416,6 +422,68 @@ void main() {
   expect('ajedrez de 4: difícil contra 3 fáciles · ganó $hardWins de $games4, siguió en pie en $hardAlive', hardAlive >= games4 ~/ 2);
   final pw = Chess(4);
   expect('ajedrez de 4: el peón rojo corona en el borde amarillo', pw.isPromotion(12 * 14 + 4, 0 * 14 + 4) && !pw.isPromotion(12 * 14 + 4, 5 * 14 + 4));
+
+  // ---------- damas y cuatro en línea de 2 y de 4 ----------
+  final d4 = Damas4(4);
+  expect('damas de 4: 12 fichas cada uno', [for (var k = 0; k < 4; k++) d4.count(k)].every((n) => n == 12));
+  expect('damas de 4: todos pueden mover al empezar', [for (var k = 0; k < 4; k++) d4.moves(k).length].every((n) => n > 0));
+  final d2 = Damas4(2);
+  expect('damas de 2: 12 fichas y 7 jugadas al empezar', d2.count(0) == 12 && d2.count(1) == 12 && d2.moves(0).length == 7);
+  // comer es obligatorio y se sigue comiendo
+  final dc = Damas4(2)..board = List.filled(64, 0);
+  dc.board[6 * 8 + 1] = Damas4.p(0, Damas4.man);
+  dc.board[5 * 8 + 2] = Damas4.p(1, Damas4.man);
+  dc.board[3 * 8 + 4] = Damas4.p(1, Damas4.man);
+  dc.board[0 * 8 + 1] = Damas4.p(1, Damas4.man);
+  final dm = dc.moves(0);
+  expect('damas: comer es obligatorio', dm.length == 1 && dm.first.$3 == 5 * 8 + 2);
+  dc.apply(0, [6 * 8 + 1, 4 * 8 + 3]);
+  expect('damas: sigue comiendo con la misma ficha', dc.turn == 0 && dc.lock == 4 * 8 + 3);
+  dc.apply(0, [4 * 8 + 3, 2 * 8 + 5]);
+  expect('damas: después de comer dos, le toca al otro', dc.turn == 1 && dc.count(1) == 1);
+  final dk = Damas4(4)..board = [for (final v in Damas4(4).board) v < 0 ? -1 : 0];
+  dk.board[1 * 14 + 4] = Damas4.p(0, Damas4.man);
+  dk.board[12 * 14 + 5] = Damas4.p(2, Damas4.man);
+  dk.apply(0, [1 * 14 + 4, 0 * 14 + 5]);
+  expect('damas de 4: la blanca corona en el borde de enfrente', Damas4.typeOf(dk.board[5]) == Damas4.king);
+  var dEnded = 0, dSame = true;
+  for (var k = 0; k < 6; k++) {
+    final g = Damas4(k.isEven ? 4 : 2);
+    final r = Random(40 + k);
+    for (var ply = 0; ply < 900 && !g.over; ply++) {
+      g.apply(g.turn, g.cpu(g.turn, r, level: k % 3)!);
+    }
+    if (g.over) dEnded++;
+    final re = TurnGame.replay('dam4', g.players, g.history) as Damas4;
+    if (re.board.join(',') != g.board.join(',') || re.winner != g.winner) dSame = false;
+  }
+  expect('damas: partidas de la compu terminan ($dEnded de 6) y se rearman igual', dEnded >= 5 && dSame);
+  final l2 = Linea4(2);
+  for (final c in [0, 0, 1, 1, 2, 2]) {
+    l2.apply(l2.turn, [c]);
+  }
+  expect('cuatro en línea: la compu gana o tapa en la columna justa', l2.cpu(0, Random(1))!.first == 3 && l2.cpu(1, Random(1))!.first == 3);
+  l2.apply(0, [3]);
+  expect('cuatro en línea: cuatro de costado gana', l2.winner == 0 && l2.line.length == 4);
+  final l4 = Linea4(4);
+  expect('cuatro en línea de 4: tablero de 9×8', l4.cols == 9 && l4.rows == 8);
+  var lEnded = 0;
+  for (var k = 0; k < 6; k++) {
+    final g = Linea4(k.isEven ? 4 : 2);
+    final r = Random(70 + k);
+    for (var ply = 0; ply < 200 && !g.over; ply++) {
+      g.apply(g.turn, g.cpu(g.turn, r, level: k % 3)!);
+    }
+    if (g.over) lEnded++;
+  }
+  expect('cuatro en línea: partidas de la compu terminan ($lEnded de 6)', lEnded == 6);
+  final lu = Linea4(4);
+  final lr = Random(9);
+  for (var k = 0; k < 7; k++) {
+    lu.apply(lu.turn, lu.cpu(lu.turn, lr)!);
+  }
+  final cutL = lu.lastTurnStart(0);
+  expect('cuatro en línea: deshacer vuelve a mi turno', TurnGame.replay('lin4', 4, lu.history.sublist(0, cutL)).turn == 0);
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

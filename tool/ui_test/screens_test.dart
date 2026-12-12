@@ -30,6 +30,7 @@ import 'package:wifidrop/games_page.dart';
 import 'package:wifidrop/arcade.dart';
 import 'package:wifidrop/arcade_games.dart';
 import 'package:wifidrop/arcade_page.dart';
+import 'package:wifidrop/board4_page.dart';
 import 'package:wifidrop/chess_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
@@ -324,6 +325,14 @@ void main() {
             ChessPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
           }));
+    }
+    for (final type in ['dam4', 'lin4']) {
+      for (final mode in ['', '2', '4', '4a']) {
+        testWidgets('$type $mode $k', (t) => shot(t, '${k}_29_${type}_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+              Board4Page.demo = mode;
+              nav.push(MaterialPageRoute(builder: (_) => Board4Page(type: type, peerId: 'cpu', mid: '', solo: true)));
+            }));
+      }
     }
     for (final mode in ['setup', 'spin', 'question', 'reveal', 'end', 'sudden']) {
       testWidgets('sabelotodo $mode $k', (t) => shot(t, '${k}_27_quiz_$mode', s, (nav) async {
