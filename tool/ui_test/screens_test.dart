@@ -21,6 +21,7 @@ import 'package:wifidrop/tools_page.dart';
 import 'package:wifidrop/games.dart';
 import 'package:wifidrop/game_fx.dart';
 import 'package:wifidrop/game_page.dart';
+import 'package:wifidrop/tetris_page.dart';
 import 'package:wifidrop/remote_desktop_page.dart';
 import 'package:wifidrop/cleaner_page.dart';
 import 'package:wifidrop/diagnostics_page.dart';
@@ -41,6 +42,7 @@ Future<void> _font(String family, String path) async {
 void main() {
   setUpAll(() async {
     GameAudio.disabled = true;
+    TetrisPage.demo = true;
     TestWidgetsFlutterBinding.ensureInitialized();
     final tmp = Directory.systemTemp.createTempSync('wd_ui');
     PathProviderPlatform.instance = _FakePaths(tmp.path);
@@ -274,6 +276,12 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => GamePage(peerId: 'pc1', mid: msg.id)));
           }));
     }
+    testWidgets('tetris $k', (t) => shot(t, '${k}_22_tetris', s, (nav) async {
+          final g = Game(type: 'tet', a: appState.me.id, b: 'pc1', aName: 'Yo', bName: 'Victor PC');
+          final msg = ChatMessage('🎮 Tetris', mine: true, game: g.toJson());
+          appState.chats['pc1'] = [msg];
+          nav.push(MaterialPageRoute(builder: (_) => TetrisPage(peerId: 'pc1', mid: msg.id)));
+        }));
     testWidgets('sincronizar $k', (t) => shot(t, '${k}_8_sincronizar', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
         }));

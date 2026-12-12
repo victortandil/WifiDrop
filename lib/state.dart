@@ -429,6 +429,11 @@ class AppState extends ChangeNotifier {
   final _chatStore = JsonStore('chats.json');
   final _textIn = StreamController<Peer>.broadcast();
   final _gameOut = StreamController<(String, ChatMessage)>.broadcast();
+  final _tetrisIn = StreamController<(String, Map<String, dynamic>)>.broadcast();
+
+  /// Tetris de a dos: lo que manda el otro mientras juega (peerId, datos).
+  Stream<(String, Map<String, dynamic>)> get tetrisLive => _tetrisIn.stream;
+  void receiveTetris(String peerId, Map<String, dynamic> live) => _tetrisIn.add((peerId, live));
 
   /// Jugadas que este equipo contestó solo (disparo recibido, letra del ahorcado): hay que mandarlas.
   Stream<(String, ChatMessage)> get gameReplies => _gameOut.stream;

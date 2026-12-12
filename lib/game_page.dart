@@ -7,13 +7,15 @@ import 'game_fx.dart';
 import 'games.dart';
 import 'main.dart';
 import 'state.dart';
+import 'tetris_page.dart';
 import 'widgets.dart';
 
 /// Abre la partida [mid] con [peerId] a pantalla completa.
 Future<void> openGame(BuildContext context, String peerId, String mid, {bool replace = false}) {
+  final type = appState.chats[peerId]?.where((x) => x.id == mid).firstOrNull?.game?['type'];
   final route = PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (_, a, b) => GamePage(peerId: peerId, mid: mid),
+    pageBuilder: (_, a, b) => type == 'tet' ? TetrisPage(peerId: peerId, mid: mid) : GamePage(peerId: peerId, mid: mid),
     transitionsBuilder: (_, a, b, child) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),

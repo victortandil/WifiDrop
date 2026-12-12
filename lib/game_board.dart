@@ -15,9 +15,10 @@ const gameThemes = <String, List<Color>>{
   'dam': [Color(0xFF1C1210), Color(0xFF6B3A16), Color(0xFFA16207)],
   'bn': [Color(0xFF031E2B), Color(0xFF0E6488), Color(0xFF1E3A8A)],
   'ahg': [Color(0xFF052E1B), Color(0xFF166534), Color(0xFF0F766E)],
+  'tet': [Color(0xFF050816), Color(0xFF312E81), Color(0xFF86198F)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -34,6 +35,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
+  if (g.type == 'tet') return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -41,6 +43,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
+  if (g.type == 'tet') return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -122,8 +125,53 @@ class _GameBoardState extends State<GameBoard> {
       'dam' => _dam(),
       'bn' => _bn(),
       'ahg' => _ahg(),
+      'tet' => _tet(),
       _ => _ppt(),
     };
+  }
+
+  // ---------------- tetris (vista previa; se juega en TetrisPage) ----------------
+  Widget _tet() {
+    const colors = [Color(0xFF22D3EE), Color(0xFFC084FC), Color(0xFFFDE047), Color(0xFF4ADE80), Color(0xFFFB7185)];
+    const art = ['..T....I', '.TTT...I', 'SS..O..I', '.SSOO.LI', 'ZZ.OOLLL'];
+    final pts = (g.x['pts'] as Map?) ?? const {};
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [Colors.white.withValues(alpha: .16), Colors.white.withValues(alpha: .04)]),
+        border: Border.all(color: const Color(0xFF22D3EE).withValues(alpha: .7), width: 1.5),
+        boxShadow: [BoxShadow(color: const Color(0xFFE879F9).withValues(alpha: .35), blurRadius: 24)],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final row in art)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var k = 0; k < row.length; k++)
+              Container(
+                width: 22,
+                height: 22,
+                margin: const EdgeInsets.all(1.5),
+                decoration: row[k] == '.'
+                    ? null
+                    : BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Colors.white.withValues(alpha: .8), colors['TISOZL'.indexOf(row[k]) % colors.length]],
+                        ),
+                        boxShadow: [BoxShadow(color: colors['TISOZL'.indexOf(row[k]) % colors.length].withValues(alpha: .7), blurRadius: 8)],
+                      ),
+              ),
+          ]),
+        const SizedBox(height: 10),
+        Text(
+          g.over ? 'Vos ${pts[me] ?? 0} · ${g.nameOf(g.other(me))} ${pts[g.other(me)] ?? 0}' : 'De a dos, en vivo',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ]),
+    );
   }
 
   // ---------------- ta-te-ti ----------------

@@ -51,6 +51,8 @@ class Game {
         return List.filled(128, ''); // 0-63 disparos al mar de a · 64-127 al mar de b
       case 'ahg':
         return []; // letras de la palabra a medida que se descubren
+      case 'tet':
+        return []; // se juega en vivo (TetrisPage); acá queda sólo el resultado
       default:
         return List.filled(2, '');
     }
@@ -63,6 +65,7 @@ class Game {
     'dam': 'Damas',
     'bn': 'Batalla naval',
     'ahg': 'Ahorcado',
+    'tet': 'Tetris',
   };
   static const maxErrors = 6;
   static const fleetSizes = [4, 3, 3, 2, 2];
@@ -226,6 +229,14 @@ class Game {
   }
 
   String other(String id) => id == a ? b : a;
+
+  /// Tetris: terminó porque [loser] llegó arriba. Guarda los puntos de los dos.
+  void finishTetris(String loser, Map<String, int> scores) {
+    if (over) return;
+    winner = other(loser);
+    x['pts'] = scores;
+    seq++;
+  }
 
   // ---------------- damas ----------------
   // Reglas: los peones avanzan en diagonal y comen sólo hacia adelante; la dama (al coronar)

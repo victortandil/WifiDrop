@@ -24,6 +24,7 @@ Future<void> startGame(BuildContext context, String peerId) async {
           ('dam', 'Comer es obligatorio; la dama vuela'),
           ('bn', 'Barcos escondidos en un mar de 8×8'),
           ('ahg', 'Vos elegís la palabra, el otro adivina'),
+          if (appState.peers[peerId]?.has('tetris') ?? false) ('tet', 'En vivo: las líneas que hacés le llegan al otro'),
         ])
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

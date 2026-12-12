@@ -1,5 +1,6 @@
 // Prueba de los juegos: turnos, ganadores, empates y jugadas inválidas.
 import 'package:wifidrop/games.dart';
+import 'package:wifidrop/tetris.dart';
 
 void main() {
   var ok = true;
@@ -115,6 +116,67 @@ void main() {
     hl.resolve('A');
   }
   expect('ahorcado: 6 errores → gana A y se ve la palabra', hl.winner == 'A' && hl.board.join() == 'SOL');
+
+  // ---------- tetris ----------
+  var tt = Tetris(seed: 1);
+  expect('tetris: arranca con pieza y 5 próximas', !tt.over && tt.next.length == 5);
+  var moves = 0;
+  while (tt.move(-1)) {
+    moves++;
+  }
+  expect('tetris: no se sale por la izquierda', moves <= 3 && tt.current.every((c) => c.$1 >= 0));
+  tt = Tetris(seed: 2);
+  tt.piece = 'I';
+  tt.rot = 0;
+  tt.px = 3;
+  tt.py = -1;
+  for (var x = 0; x < 10; x++) {
+    if (x < 3 || x > 6) tt.cells[19 * 10 + x] = 'G';
+  }
+  tt.hardDrop();
+  expect('tetris: la I acostada cae al fondo y borra la línea', tt.lines == 1 && tt.cells.sublist(190).every((c) => c.isEmpty));
+  tt = Tetris(seed: 3);
+  for (var y = 16; y < 20; y++) {
+    for (var x = 0; x < 9; x++) {
+      tt.cells[y * 10 + x] = 'G';
+    }
+  }
+  tt.piece = 'I';
+  tt.rot = 1;
+  tt.px = 7;
+  tt.py = 0;
+  tt.hardDrop();
+  expect('tetris: TETRIS (4 líneas) manda 4 de basura', tt.lines == 4 && tt.lastSent == 4 && tt.garbageSent == 4);
+  tt = Tetris(seed: 5);
+  tt.pendingGarbage = 2;
+  tt.hardDrop();
+  final bottom = tt.cells.sublist(180);
+  expect('tetris: la basura sube desde abajo con un agujero por fila', bottom.where((c) => c == 'G').length == 18);
+  tt = Tetris(seed: 6);
+  tt.pendingGarbage = 3;
+  for (var x = 0; x < 10; x++) {
+    if (x != 4) tt.cells[19 * 10 + x] = 'G';
+    if (x != 4) tt.cells[18 * 10 + x] = 'G';
+  }
+  tt.piece = 'I';
+  tt.rot = 1;
+  tt.px = 2;
+  tt.py = 0;
+  tt.hardDrop();
+  expect('tetris: hacer líneas descuenta la basura que venía', tt.pendingGarbage == 2 && tt.garbageSent == 0);
+  tt = Tetris(seed: 7);
+  for (var i = 0; i < 40; i++) {
+    tt.cells[i] = 'G';
+  }
+  tt.hardDrop();
+  expect('tetris: lleno hasta arriba → perdió', tt.over);
+  tt = Tetris(seed: 8);
+  tt.piece = 'T';
+  tt.rot = 0;
+  tt.px = 8; // contra la pared derecha
+  expect('tetris: gira contra la pared corriéndose', tt.rotate() || tt.rotate());
+  expect('tetris: guardar cambia la pieza una vez por turno', tt.holdPiece() && !tt.holdPiece());
+  expect('tetris: foto de 200 casillas', tt.snapshot().length == 200);
 
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');

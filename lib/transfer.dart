@@ -787,6 +787,15 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      if (req.method == 'POST' && path == '/api/tetris') {
+        // Tetris de a dos: estado en vivo (tablero, puntos, basura mandada). No se guarda.
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (state.onlyPaired && (verifiedId == null || verifiedId != from.id)) return await _json(req, 403, {'error': 'pairing'});
+        state.receiveTetris(from.id, body);
+        return await _json(req, 200, {'ok': true});
+      }
+
       if (req.method == 'POST' && path == '/api/react') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final from = _peerFrom(body['from'], req);
@@ -1767,6 +1776,9 @@ class TransferClient {
   /// Partida o jugada de un juego del chat.
   Future<bool> sendGame(Peer p, String mid, Map<String, dynamic> game) =>
       _postJson(p, '/api/game', {'mid': mid, 'game': Game.wire(game)});
+
+  /// Tetris de a dos: estado en vivo.
+  Future<bool> sendTetris(Peer p, Map<String, dynamic> live) => _postJson(p, '/api/tetris', live);
 
   /// Reacción a un mensaje (vacío = quitarla).
   Future<bool> sendReaction(Peer p, String mid, String emoji, {Map<String, dynamic>? group}) =>
