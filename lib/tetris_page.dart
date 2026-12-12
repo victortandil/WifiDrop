@@ -900,8 +900,13 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           onTapDown: (_) => tap(),
           child: _glass(pad: pad, glow: color ?? _neonA, child: Icon(icon, color: Colors.white, size: size)),
         );
-    return Padding(
+    return LayoutBuilder(
+      builder: (context, box) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+      width: max(330, box.maxWidth - 28),
       child: Row(children: [
         Joystick(
           size: 160,
@@ -941,6 +946,9 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           ),
         ),
       ]),
+      ),
+      ),
+      ),
     );
   }
 

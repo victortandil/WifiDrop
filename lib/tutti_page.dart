@@ -778,6 +778,7 @@ class _TuttiPageState extends State<TuttiPage> with WidgetsBindingObserver {
                   onTap: onTap,
                   child: Ink(
                     height: 62,
+                    width: double.infinity,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: colors),
                       borderRadius: BorderRadius.circular(24),
