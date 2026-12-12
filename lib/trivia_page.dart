@@ -868,7 +868,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
               PopIn(k: 'trofeo', child: Text(solo || rank.first.$1 == _me ? '🏆' : '🎉', style: const TextStyle(fontSize: 70))),
               _neon(solo ? '${rank.isEmpty ? 0 : rank.first.$2} PUNTOS' : (rank.first.$1 == _me ? '¡GANASTE!' : 'GANÓ ${_name(rank.first.$1).toUpperCase()}'), 32, const Color(0xFFFDE047)),
               const SizedBox(height: 20),
-              if (!solo) _podium(rank),
+              if (!solo) FittedBox(fit: BoxFit.scaleDown, child: _podium(rank)),
               if (!solo)
                 for (var i = 3; i < rank.length; i++)
                   Text('${i + 1}º  ${_name(rank[i].$1)}  ${rank[i].$2}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
