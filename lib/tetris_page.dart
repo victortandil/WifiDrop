@@ -632,10 +632,15 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
           child: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
+              // vidrio ahumado: deja ver el fondo borroso pero las fichas resaltan
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Colors.white.withValues(alpha: .14), Colors.white.withValues(alpha: .03)],
+                colors: [
+                  const Color(0xFF1B2150).withValues(alpha: .62),
+                  const Color(0xFF0A0C24).withValues(alpha: .72),
+                  const Color(0xFF2A0F45).withValues(alpha: .62),
+                ],
               ),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: glow.withValues(alpha: .75), width: 1.6),
