@@ -49,6 +49,11 @@ Future<void> runSelfTest(String mode) async {
   final realMe = appState.me;
   w('secure=${self.secure} has(show)=${self.has('show')}');
   if (mode == 'update') {
+    // la copia ya instalada (reabierta por el instalador) sólo avisa que arrancó
+    if (Platform.resolvedExecutable.toLowerCase().contains('program files')) {
+      w('ACTUALIZACION: la versión instalada abrió bien');
+      return;
+    }
     appState.me = realMe;
     await UpdateCheck.run(appState);
     w('buscando actualización: última publicada ${appState.latestVersion ?? '(igual o más vieja que esta)'}');

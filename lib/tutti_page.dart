@@ -315,7 +315,8 @@ class _TuttiPageState extends State<TuttiPage> with WidgetsBindingObserver {
     if (used.length > Tutti.letters.length - Tutti.rounds) used = {};
     // la sala nueva arranca sin estas letras
     for (final o in _room!.others) {
-      for (final m in appState.chats[o]?.where((x) => x.id == res.$1) ?? const <dynamic>[]) {
+      for (final m in [...?appState.chats[o]?.where((x) => x.id == res.$1)]) {
+        if (m.game == null) continue;
         final g = Game.fromJson(m.game!);
         g.x['used'] = used.toList();
         appState.updateGame(m, g.toJson());
