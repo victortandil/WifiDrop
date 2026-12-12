@@ -167,7 +167,7 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
   /// Traduce una tecla a lo que entiende la otra PC: texto o combinación ("ctrl+c").
   static Map<String, dynamic>? keyMessage(LogicalKeyboardKey key, String? character,
       {bool ctrl = false, bool alt = false, bool shift = false, bool meta = false}) {
-    const modifiers = {
+    final modifiers = {
       LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.controlRight, LogicalKeyboardKey.altLeft,
       LogicalKeyboardKey.altRight, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftRight,
       LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.metaRight,
