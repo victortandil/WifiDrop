@@ -521,7 +521,7 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: SizedBox(
-          width: max(330, MediaQuery.sizeOf(context).width - 32),
+          width: max(g.iconB != null ? 380 : 330, MediaQuery.sizeOf(context).width - 32),
           child: Row(children: [
             Joystick(size: 160, color: accent, onMove: _move),
             const Spacer(),

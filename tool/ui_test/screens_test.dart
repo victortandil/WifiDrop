@@ -387,10 +387,11 @@ void main() {
               } else {
                 guest.setGhost('yo', jsonDecode(jsonEncode(g.ghostOf('yo'))) as Map<String, dynamic>);
               }
-              final rec = PictureRecorder();
-              g.paint(Canvas(rec), const Size(400, 500), 'yo', (id) => id);
-              guest.paint(Canvas(rec), const Size(400, 500), 'b', (id) => id);
-              rec.endRecording();
+              for (final (who, view) in [('yo', g), ('b', guest)]) {
+                final rec = PictureRecorder();
+                view.paint(Canvas(rec), const Size(400, 500), who, (id) => id);
+                rec.endRecording();
+              }
             }
           }
           final rank = g.ranking();
