@@ -46,6 +46,8 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   List<int> _targets = [];
   List<int> _danger = []; // piezas propias que quedarían en peligro (se marcan en rojo)
   int _dangerTo = -1;
+  bool _paused = false; // el reloj no corre mientras se lee el aviso del modo ayuda
+  bool _asking = false;
   bool _help = true; // modo ayuda: avisa si una jugada deja piezas para que las coman
   bool _thinking = false;
   int _confetti = 0;
@@ -217,7 +219,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   double _remaining(int s) {
     if (_clockMin == 0 || s >= _left.length) return 0;
     final g = _g;
-    return max(0, _left[s] - (g != null && !g.over && g.turn == s ? _elapsed : 0));
+    return max(0, _left[s] - (g != null && !g.over && g.turn == s && !_paused ? _elapsed : 0));
   }
 
   /// Descuenta el tiempo usado por quien estaba jugando y arranca el del siguiente.
@@ -254,13 +256,32 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
     }
     if (_targets.isNotEmpty || _danger.isNotEmpty || (_clockMin > 0 && g != null && !g.over)) setState(() {});
     // se terminó el tiempo de quien juega (lo decide el anfitrión)
-    if (g != null && _host && _clockMin > 0 && !g.over && _remaining(g.turn) <= 0) {
+    // si el aviso quedó abierto pero la partida cambió (por la red), se cierra solo
+    if (_asking && (g == null || g.over || g.turn != _mySeat)) {
+      _asking = false;
+      Navigator.of(context, rootNavigator: true).maybePop(false);
+    }
+    // ya no queda ninguna persona en juego: termina (no se queda jugando la compu sola)
+    if (g != null && _host && !g.over && _seats.isNotEmpty && ![for (var k = 0; k < g.players; k++) if (g.alive[k] && _seats[k] != _cpu) k].isNotEmpty) {
+      g.endNow('no queda nadie más que la compu');
+      _finish();
+      _send();
+      _save();
+      setState(() {});
+      return;
+    }
+    if (g != null && _host && _clockMin > 0 && !g.over && !_paused && _remaining(g.turn) <= 0) {
       final outBefore = g.out.length;
       final s = g.turn;
       _left[s] = 0;
       final prev = List.of(g.board);
       if (g.timeout(s)) {
         _animate(prev);
+        if (_seats[s] == _me) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo')));
+        }
         _turnStart = DateTime.now();
         _afterMove(false, outBefore);
         _send();
@@ -384,7 +405,14 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
           _danger = [for (final i in risky) i == sq ? from : i];
           _dangerTo = sq;
         });
+        // el reloj se detiene mientras leés el aviso
+        _commitClockPreview();
+        _paused = true;
+        _asking = true;
         final ok = await _askRisky(g, from, sq, risky);
+        _asking = false;
+        _paused = false;
+        _turnStart = DateTime.now();
         if (!mounted) return;
         setState(() {
           _danger = [];
@@ -741,8 +769,11 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   Widget _playing(Chess g) {
     final mySeat = _mySeat;
     final myTurn = !g.over && g.turn == mySeat;
+    final out = mySeat >= 0 && !g.alive[mySeat];
     final status = g.over
-        ? (g.winner == null || g.winner! < 0 ? '🤝 Tablas · ${g.endReason}' : (_seats[g.winner!] == _me ? '🏆 ¡Ganaste!' : '🏆 Ganó ${_name(_seats[g.winner!])}'))
+        ? (g.winner == null || g.winner! < 0
+            ? '🤝 Tablas · ${g.endReason}'
+            : (_seats[g.winner!] == _me ? '🏆 ¡Ganaste!' : '${out ? '😵 Quedaste afuera · ' : '🏆 '}Ganó ${_name(_seats[g.winner!])}'))
         : (myTurn ? (g.inCheck(mySeat) ? '⚠️ ¡Jaque! Te toca' : '👉 Te toca') : 'Juega ${_name(_seats[g.turn])}${_seats[g.turn] == _cpu ? '…' : ''}');
     return Column(children: [
       // jugadores

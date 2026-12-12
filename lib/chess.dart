@@ -23,6 +23,7 @@ class Chess {
   final List<int> movers = []; // quién hizo cada jugada del historial
   int quiet = 0; // medias jugadas sin captura ni peón (regla de 50)
   int lastFrom = -1, lastTo = -1;
+  final Map<int, int> reps = {}; // cuántas veces se vio cada posición (para tablas por repetición)
 
   Chess(this.players) : size = players == 4 ? 14 : 8 {
     alive = List.filled(players, true);
@@ -317,7 +318,53 @@ class Chess {
     quiet = wasCapture || wasPawn ? 0 : quiet + 1;
     if (capturedKing && victimOwner >= 0) _eliminate(victimOwner, 'perdió el rey');
     _next();
+    if (!over) {
+      final h = _posKey();
+      final n = (reps[h] ?? 0) + 1;
+      reps[h] = n;
+      if (n >= 3) _endByLeader('posición repetida tres veces');
+    }
     return true;
+  }
+
+  int _posKey() => Object.hashAll([...board, turn]);
+
+  /// Material de [seat] (sin el rey).
+  int material(int seat) {
+    var m = 0;
+    for (final p in board) {
+      if (ownerOf(p) == seat) m += values[typeOf(p)];
+    }
+    return m;
+  }
+
+  /// Termina la partida: en el de 2 son tablas; en el de 4 gana quien tiene más material
+  /// (si hay empate arriba, tablas).
+  void _endByLeader(String why) {
+    endReason = why;
+    if (players == 2) {
+      winner = -1;
+      return;
+    }
+    var best = -1, top = -1;
+    var tie = false;
+    for (var s = 0; s < players; s++) {
+      if (!alive[s]) continue;
+      final m = material(s);
+      if (m > top) {
+        top = m;
+        best = s;
+        tie = false;
+      } else if (m == top) {
+        tie = true;
+      }
+    }
+    winner = tie ? -1 : best;
+  }
+
+  /// Ya no queda ninguna persona en juego: se cierra la partida.
+  void endNow(String why) {
+    if (!over) _endByLeader(why);
   }
 
   /// Se le terminó el tiempo a [seat]: en el de 2 pierde; en el de 4 queda afuera.
@@ -364,6 +411,10 @@ class Chess {
         endReason = quiet >= 100 ? 'tablas por 50 jugadas' : 'tablas: solo quedan los reyes';
         return;
       }
+      if (players == 4 && (_onlyKings() || quiet >= 50 * aliveCount)) {
+        _endByLeader(_onlyKings() ? 'solo quedan los reyes' : 'muchas jugadas sin capturas ni peones');
+        return;
+      }
       var t = turn;
       do {
         t = (t + 1) % players;
@@ -397,7 +448,7 @@ class Chess {
       var bestScore = -1 << 30;
       for (final m in moves) {
         final u = _apply(m.$1, m.$2, queen);
-        final s = -_search(1 - seat, depth, -1 << 30, 1 << 30) + r.nextInt(level == 0 ? 60 : 8);
+        final s = -_search(1 - seat, depth, -1 << 30, 1 << 30) + r.nextInt(level == 0 ? 60 : 8) - 40 * (reps[_posKeyAfter(seat)] ?? 0);
         _undo(u);
         if (s > bestScore) {
           bestScore = s;
@@ -428,10 +479,12 @@ class Chess {
         final after = _exposure(seat, skip: m.$2);
         s -= level == 2 ? max(0, after - riskBefore ~/ 2) : after ~/ 2;
       }
+      // no repetir posiciones (así no se queda dando vueltas con los reyes)
+      s -= 90 * (reps[_posKeyAfter(seat)] ?? 0);
       // jaques y mates a los demás
       for (var o = 0; o < players; o++) {
         if (o == seat || !alive[o] || !inCheck(o)) continue;
-        s += 30;
+        s += 12;
         if (level == 2 && legal(o).isEmpty) s += 3000;
       }
       // posición: centro, desarrollo, peones que avanzan
@@ -477,6 +530,15 @@ class Chess {
     }
     _undo(u);
     return res;
+  }
+
+  /// Clave de la posición después de una jugada de [seat] (le tocaría al siguiente vivo).
+  int _posKeyAfter(int seat) {
+    var t = seat;
+    do {
+      t = (t + 1) % players;
+    } while (!alive[t] && t != seat);
+    return Object.hashAll([...board, t]);
   }
 
   bool _onBack(int seat, int r, int c) {

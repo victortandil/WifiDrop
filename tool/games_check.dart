@@ -395,6 +395,30 @@ void main() {
     ..play(0, 52, 36)
     ..play(1, 11, 27);
   expect('ajedrez: aviso de pieza en peligro (dama a g4 sí, a f3 no)', hg.newlyHanging(59, 38).contains(38) && hg.newlyHanging(59, 45).isEmpty);
+  // tablas por repetición (caballos que van y vienen)
+  final rp = Chess(2);
+  for (var k = 0; k < 3; k++) {
+    rp
+      ..play(0, 62, 45)
+      ..play(1, 6, 21)
+      ..play(0, 45, 62)
+      ..play(1, 21, 6);
+  }
+  expect('ajedrez: tablas por posición repetida tres veces', rp.over && rp.winner == -1 && rp.endReason.contains('repetida'));
+  // de 4 sin personas: las partidas de la compu siempre terminan
+  var ends4 = 0;
+  for (var k = 0; k < 3; k++) {
+    final cg = Chess(4);
+    final rr = Random(300 + k);
+    for (var ply = 0; ply < 3000 && !cg.over; ply++) {
+      final m = cg.bestMove(cg.turn, rr, level: 0)!;
+      cg.play(cg.turn, m.$1, m.$2);
+    }
+    if (cg.over) ends4++;
+  }
+  expect('ajedrez de 4: las partidas de la compu sola terminan ($ends4 de 3)', ends4 == 3);
+  final en = Chess(4)..endNow('prueba');
+  expect('ajedrez de 4: cerrar la partida cuando no quedan personas', en.over);
   // deshacer: volver a antes de mi última jugada (las de la compu también se van)
   final ud = Chess(4);
   final ur = Random(5);

@@ -32,6 +32,13 @@ abstract class TurnGame {
     return g;
   }
 
+  /// Ya no queda ninguna persona en juego: cerrar la partida.
+  void endNow(String why) {
+    if (over) return;
+    winner = -1;
+    endReason = why;
+  }
+
   /// Índice donde empieza mi último turno (para deshacer). -1 si no jugué.
   int lastTurnStart(int seat) {
     for (var i = movers.length - 1; i >= 0; i--) {
@@ -225,6 +232,26 @@ class Damas4 extends TurnGame {
     lock = -1;
     _next();
     return true;
+  }
+
+  @override
+  void endNow(String why) {
+    if (over) return;
+    var best = -1, top = -1;
+    var tie = false;
+    for (var s = 0; s < players; s++) {
+      if (!alive[s]) continue;
+      final m = material(s);
+      if (m > top) {
+        top = m;
+        best = s;
+        tie = false;
+      } else if (m == top) {
+        tie = true;
+      }
+    }
+    winner = tie ? -1 : best;
+    endReason = why;
   }
 
   void _eliminate(int seat, String why) {

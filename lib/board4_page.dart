@@ -171,6 +171,12 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         _thinking = false;
       });
     }
+    if (g != null && _host && !g.over && _seats.isNotEmpty && ![for (var k = 0; k < g.players; k++) if (g.alive[k] && _seats[k] != _cpu) k].isNotEmpty) {
+      g.endNow('no queda nadie más que la compu');
+      _finish();
+      _send();
+      setState(() {});
+    }
     if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && g.over)) setState(() {});
     if (_room != null && _host && _tick % 8 == 0) _send();
   }
@@ -592,7 +598,9 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
     final myTurn = !g.over && g.turn == mySeat;
     final locked = g is Damas4 && g.lock >= 0;
     final status = g.over
-        ? (g.winner == null || g.winner! < 0 ? '🤝 Empate · ${g.endReason}' : (_seats[g.winner!] == _me ? '🏆 ¡Ganaste!' : '🏆 Ganó ${_name(_seats[g.winner!])}'))
+        ? (g.winner == null || g.winner! < 0
+            ? '🤝 Empate · ${g.endReason}'
+            : (_seats[g.winner!] == _me ? '🏆 ¡Ganaste!' : '${mySeat >= 0 && !g.alive[mySeat] ? '😵 Quedaste afuera · ' : '🏆 '}Ganó ${_name(_seats[g.winner!])}'))
         : (myTurn ? (locked ? '⚡ ¡Seguí comiendo!' : '👉 Te toca') : 'Juega ${_name(_seats[g.turn])}${_seats[g.turn] == _cpu ? '…' : ''}');
     final animOn = _anim.isAnimating || (_anim.value > 0 && _anim.value < 1);
     final Widget board;
