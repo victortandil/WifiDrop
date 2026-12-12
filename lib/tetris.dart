@@ -54,7 +54,7 @@ class Tetris {
   static const kinds = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
 
   /// Tablero: '' vacío, una letra de pieza, o 'G' (basura).
-  final List<String> cells = List.filled(w * h, '');
+  final List<String> cells = List.filled(w * h, '', growable: true);
   final Random _rnd;
   final List<String> _bag = [];
   final List<String> next = [];
