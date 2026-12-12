@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'arcade.dart' show Arcade;
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
@@ -20,6 +19,11 @@ extension on TCat {
 
 const _bg = [Color(0xFF12052E), Color(0xFF4C1D95), Color(0xFF0E7490)];
 const _optColors = [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFFF59E0B), Color(0xFF22C55E)];
+// un color bien distinto por jugador (hasta 8)
+const _playerColors = [
+  Color(0xFFFDE047), Color(0xFF4ADE80), Color(0xFFF472B6), Color(0xFF67E8F9),
+  Color(0xFFFB923C), Color(0xFFC4B5FD), Color(0xFFF8FAFC), Color(0xFFA3E635),
+];
 const _optIcons = [Icons.change_history_rounded, Icons.diamond_rounded, Icons.circle, Icons.square_rounded];
 
 /// Sabelotodo: preguntas y respuestas de 38 categorías, solo o de 2 a 8 en vivo.
@@ -54,6 +58,15 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   final Map<String, int> _outAt = {};
   int _best = 0; // mejor racha en supervivencia solo
   bool _newBest = false;
+  int _level = 0; // 0 mezclado · 1 media y difícil · 2 solo difícil
+  // comodines: cada uno una vez por partida
+  final Set<String> _myLL = {}; // los que ya usé: 5050 · time · x2
+  final Set<int> _hidden = {}; // opciones escondidas por mi 50/50
+  bool _myX2 = false;
+  double _extra = 0; // segundos agregados a esta pregunta (comodín de tiempo)
+  final Set<String> _x2 = {}; // quiénes juegan doble en esta pregunta
+  final Map<String, Set<String>> _llBy = {}; // anfitrión: comodines usados por jugador
+  double get _qSecs => _secs + _extra;
 
   // estado del juego (el anfitrión lo arma; los invitados lo reciben)
   String _phase = 'setup'; // setup · wait · spin · question · reveal · end
@@ -75,7 +88,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   bool get _host => widget.solo || TriviaPage.demo.isNotEmpty || (_room?.isHost ?? true);
   List<String> get _players => TriviaPage.demo.isNotEmpty && TriviaPage.demo != 'setup' ? [_me, 'pc1', 'pc2'] : (widget.solo || _room == null ? [_me] : _room!.players);
   String _name(String id) => id == _me ? 'Vos' : (TriviaPage.demo.isNotEmpty ? (id == 'pc1' ? 'Victor' : 'Ana') : (_room?.name(id) ?? 'Jugador'));
-  Color _color(String id) => Arcade.playerColors[max(0, _players.indexOf(id)) % 4];
+  Color _color(String id) => _playerColors[max(0, _players.indexOf(id)) % _playerColors.length];
 
   Game? get _game {
     final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
@@ -90,6 +103,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     });
     _audio.startMusic();
+    _loadSeen();
     if (TriviaPage.demo.isNotEmpty) {
       _demo();
       return;
@@ -175,7 +189,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   // ---------------- anfitrión ----------------
   void _start() {
     _secs = _mode == 'rayo' ? 10 : 20;
-    _qs = TriviaBank.pick(_chosen, _sudden ? 500 : _rounds, _rnd);
+    _qs = TriviaBank.pick(_chosen, _sudden ? 500 : _rounds, _rnd, minD: _level + 1);
+    _saveSeen();
+    _llBy.clear();
+    _myLL.clear();
     if (_qs.isEmpty) return;
     _out.clear();
     _outAt.clear();
@@ -195,6 +212,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       return;
     }
     _q = _qs[_i];
+    _extra = 0;
+    _x2.clear();
+    _hidden.clear();
+    _myX2 = false;
     _correct = -1;
     _answers.clear();
     _answered.clear();
@@ -223,8 +244,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       // dificultad × (menos aciertos, más puntos) × rapidez
       final base = q.d * 100;
       final rarity = active.length > 1 ? 1 + (active.length - right.length) / active.length : 1.0;
-      final speed = 1 + .2 * max(0, (_secs - a.$2) / _secs);
-      final pts = (base * rarity * speed / 10).round() * 10;
+      final speed = 1 + .2 * max(0, (_qSecs - a.$2) / _qSecs);
+      final pts = (base * rarity * speed * (_x2.contains(p) ? 2 : 1) / 10).round() * 10;
       _last[p] = pts;
       _total[p] = (_total[p] ?? 0) + pts;
     }
@@ -255,6 +276,25 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
           (_sudden ? (_outAt[rank[0].$1] ?? -1) == (_outAt[rank[1].$1] ?? -1) && rank[0].$2 == rank[1].$2 : rank[0].$2 == rank[1].$2);
       _room!.record(tie ? 'empate' : rank.first.$1, {for (final (p, s) in rank) p: s});
     }
+  }
+
+  static bool _seenLoaded = false;
+
+  /// Preguntas ya vistas en este aparato, para no repetir entre partidas.
+  Future<void> _loadSeen() async {
+    if (_seenLoaded) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      TriviaBank.seen.addAll(p.getStringList('quiz_seen') ?? const []);
+      _seenLoaded = true;
+    } catch (_) {}
+  }
+
+  Future<void> _saveSeen() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList('quiz_seen', TriviaBank.seen.toList());
+    } catch (_) {}
   }
 
   /// Supervivencia solo: guarda la mejor racha.
@@ -290,7 +330,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       }
     }
     if (_phase == 'question') {
-      _left = max(0, _secs - _since);
+      _left = max(0, _qSecs - _since);
       if (_host) {
         if (_myPick != null) _answers[_me] = (_myPick!, _myTime);
         _answered
@@ -321,14 +361,45 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   }
 
   void _pick(int o) {
-    if (_phase != 'question' || _myPick != null || _out.contains(_me)) return;
+    if (_phase != 'question' || _myPick != null || _out.contains(_me) || _hidden.contains(o)) return;
     HapticFeedback.mediumImpact();
     _audio.play('place', volume: .6);
     setState(() {
       _myPick = o;
-      _myTime = _secs - _left;
+      _myTime = _qSecs - _left;
     });
     if (!_host) _room?.sendHost({'ev': 'qa', 'i': _i, 'o': o, 't': _myTime});
+  }
+
+  /// Anfitrión: registra el comodín de un jugador (una vez por partida cada uno).
+  void _applyLL(String who, String k) {
+    final used = _llBy.putIfAbsent(who, () => {});
+    if (!used.add(k)) return;
+    if (k == 'time') _extra += 10;
+    if (k == 'x2') _x2.add(who);
+    _send();
+  }
+
+  void _useLL(String k) {
+    if (_phase != 'question' || _myPick != null || _myLL.contains(k) || _out.contains(_me) || _q == null) return;
+    HapticFeedback.mediumImpact();
+    _audio.play('powerup', volume: .7);
+    setState(() {
+      _myLL.add(k);
+      if (k == '5050') {
+        final h = _q!.h.isNotEmpty ? _q!.h : ([0, 1, 2, 3]..remove(_correct >= 0 ? _correct : 0)).take(2).toList();
+        _hidden.addAll(h);
+      }
+      if (k == 'x2') _myX2 = true;
+    });
+    if (_host) {
+      _applyLL(_me, k);
+    } else {
+      // se reenvía un par de veces por si se pierde
+      for (final ms in const [0, 400, 1200]) {
+        Future.delayed(Duration(milliseconds: ms), () => _room?.sendHost({'ev': 'll', 'k': k, 'i': _i}));
+      }
+    }
   }
 
   void _revealFx() {
@@ -367,6 +438,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       'pts': _last,
       'tot': _total,
       'mode': _mode,
+      'xs': _extra,
+      'x2': _x2.toList(),
       'secs': _secs,
       'out': _outAt,
     });
@@ -376,6 +449,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     final (src, d) = e;
     if (!mounted) return;
     if (_host) {
+      if (d['ev'] == 'll' && _phase == 'question' && d['i'] == _i) {
+        _applyLL(src, '${d['k']}');
+        return;
+      }
       if (d['ev'] == 'qa' && _phase == 'question' && d['i'] == _i && !_answers.containsKey(src)) {
         _answers[src] = ((d['o'] as num).toInt(), (d['t'] as num).toDouble());
         _send();
@@ -389,6 +466,10 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     _i = i;
     _n = (d['n'] as num).toInt();
     _mode = '${d['mode'] ?? 'normal'}';
+    _extra = (d['xs'] as num?)?.toDouble() ?? 0;
+    _x2
+      ..clear()
+      ..addAll([for (final x in (d['x2'] as List? ?? const [])) '$x']);
     _secs = (d['secs'] as num?)?.toDouble() ?? 20;
     final out = d['out'] as Map? ?? const {};
     _out
@@ -399,6 +480,9 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       ..addAll({for (final e in out.entries) '${e.key}': (e.value as num).toInt()});
     if (d['q'] is Map) _q = TQ.fromJson(d['q'] as Map);
     if (newQ) {
+      _hidden.clear();
+      _myX2 = false;
+      if (i == 0) _myLL.clear();
       _myPick = null;
       _answers.clear();
       _correct = -1;
@@ -416,8 +500,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
     }
     if (ph == 'question') {
       // alinear el reloj con el del anfitrión
-      final left = (d['left'] as num?)?.toDouble() ?? _secs;
-      _phaseAt = DateTime.now().subtract(Duration(milliseconds: ((_secs - left) * 1000).round()));
+      final left = (d['left'] as num?)?.toDouble() ?? _qSecs;
+      _phaseAt = DateTime.now().subtract(Duration(milliseconds: ((_qSecs - left) * 1000).round()));
     }
     if (ph == 'spin' && _phase != 'spin') _go('spin');
     if (ph == 'reveal' && _phase != 'reveal') {
@@ -455,7 +539,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       setState(() => _go('setup'));
       return;
     }
-    final res = await createRoom('quiz', _room!.others);
+    final res = await createRoom('quiz', _room!.others, rematchOf: widget.mid);
     if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 
@@ -557,6 +641,16 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
               Expanded(child: _modeCard(id, emoji, name, hint)),
           ]),
           const SizedBox(height: 14),
+          _label('DIFICULTAD'),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final (k, name) in const [(0, '🎲 Mezclada'), (1, '🔥🔥 Media y difícil'), (2, '🔥🔥🔥 Solo difícil')])
+              ChoiceChip(
+                label: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                selected: _level == k,
+                onSelected: (_) => setState(() => _level = k),
+              ),
+          ]),
+          const SizedBox(height: 14),
           if (!_sudden) _label('PREGUNTAS'),
           if (!_sudden)
             Wrap(spacing: 8, children: [
@@ -579,6 +673,9 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
             for (var i = 0; i < TriviaBank.cats.length; i++)
               _catChip(TriviaBank.cats[i], counts[TriviaBank.cats[i].id] ?? 0, i),
           ]),
+          const SizedBox(height: 16),
+          Text('Incluye preguntas traducidas y adaptadas de OpenTriviaQA (CC BY-SA 4.0).',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 11)),
         ]),
       ),
       Padding(
@@ -722,7 +819,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
               child: Stack(children: [
                 Container(height: 14, color: Colors.white.withValues(alpha: .15)),
                 FractionallySizedBox(
-                  widthFactor: reveal ? 0 : (_left / _secs).clamp(0, 1),
+                  widthFactor: reveal ? 0 : (_left / _qSecs).clamp(0, 1),
                   child: Container(
                     height: 14,
                     decoration: BoxDecoration(
@@ -766,7 +863,8 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
+      if (!reveal && !_out.contains(_me)) _lifelines(),
       // opciones
       Expanded(
         child: LayoutBuilder(builder: (context, box) {
@@ -788,63 +886,68 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   Widget _option(TQ q, int o, bool reveal, List<String> players) {
     final col = _optColors[o];
     final mine = _myPick == o;
+    final hidden = _hidden.contains(o) && !reveal;
     final isRight = reveal && o == _correct;
-    final isWrongPick = reveal && mine && o != _correct;
-    final dim = reveal && !isRight && !mine;
     final pickers = reveal ? [for (final p in players) if (_answers[p]?.$1 == o) p] : <String>[];
+    final isWrongPicked = reveal && !isRight && pickers.isNotEmpty;
+    final dim = (reveal && !isRight && pickers.isEmpty) || hidden;
+    final List<Color> grad = isRight
+        ? const [Color(0xFF4ADE80), Color(0xFF15803D)]
+        : isWrongPicked
+            ? const [Color(0xFFF87171), Color(0xFF991B1B)]
+            : [Color.lerp(col, Colors.white, .15)!.withValues(alpha: dim ? .22 : 1), Color.lerp(col, Colors.black, .25)!.withValues(alpha: dim ? .22 : 1)];
     Widget tile = AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isRight
-              ? const [Color(0xFF4ADE80), Color(0xFF15803D)]
-              : [Color.lerp(col, Colors.white, .15)!.withValues(alpha: dim ? .25 : 1), Color.lerp(col, Colors.black, .25)!.withValues(alpha: dim ? .25 : 1)],
-        ),
-        border: Border.all(color: mine || isRight ? Colors.white : Colors.white.withValues(alpha: .25), width: mine || isRight ? 3 : 1),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: grad),
+        border: Border.all(color: (mine && !reveal) || isRight ? Colors.white : Colors.white.withValues(alpha: .25), width: (mine && !reveal) || isRight ? 3 : 1),
         boxShadow: [
-          if (!dim) BoxShadow(color: (isRight ? const Color(0xFF4ADE80) : col).withValues(alpha: mine || isRight ? .7 : .35), blurRadius: mine || isRight ? 22 : 10, offset: const Offset(0, 4)),
+          if (!dim) BoxShadow(color: grad.first.withValues(alpha: mine || isRight ? .7 : .35), blurRadius: mine || isRight ? 22 : 10, offset: const Offset(0, 4)),
         ],
       ),
       child: Row(children: [
         Container(
-          width: 38,
-          height: 38,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .22)),
-          child: Icon(isRight ? Icons.check_rounded : (isWrongPick ? Icons.close_rounded : _optIcons[o]), color: Colors.white, size: 22),
+          child: Icon(isRight ? Icons.check_rounded : (isWrongPicked ? Icons.close_rounded : _optIcons[o]), color: Colors.white, size: 22),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
-          child: Text(q.o[o],
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withValues(alpha: dim ? .55 : 1), fontWeight: FontWeight.w900, fontSize: 18)),
-        ),
-        // fichas de quién eligió esta
-        for (final p in pickers.take(4))
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: PopIn(
-              k: 'pk$_i$p$o',
-              child: CircleAvatar(
-                radius: 13,
-                backgroundColor: _color(p),
-                child: Text(_name(p).characters.first, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(q.o[o],
+                maxLines: pickers.isEmpty ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: dim ? .5 : 1),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                  decoration: hidden ? TextDecoration.lineThrough : null,
+                  decorationThickness: 2,
+                )),
+            // quién eligió esta opción, con nombre completo y su color
+            if (pickers.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [for (final p in pickers) Padding(padding: const EdgeInsets.only(right: 4), child: _nameTag(p, isRight))]),
+                ),
               ),
-            ),
-          ),
+          ]),
+        ),
+        if (isRight) PopIn(k: 'okb$_i', child: _badge('✓ CORRECTA', const Color(0xFF14532D))),
       ]),
     );
-    // la equivocada tiembla
-    if (isWrongPick) {
+    // la equivocada que alguien eligió tiembla
+    if (isWrongPicked) {
       tile = TweenAnimationBuilder<double>(
-        key: ValueKey('sh$_i'),
+        key: ValueKey('sh$_i$o'),
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 600),
-        builder: (context, v, child) => Transform.translate(offset: Offset(sin(v * 30) * 10 * (1 - v), 0), child: child),
+        builder: (context, v, child) => Transform.translate(offset: Offset(sin(v * 30) * 9 * (1 - v), 0), child: child),
         child: tile,
       );
     }
@@ -855,7 +958,7 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 700),
         curve: Curves.elasticOut,
-        builder: (context, v, child) => Transform.scale(scale: .9 + .1 * v, child: child),
+        builder: (context, v, child) => Transform.scale(scale: .92 + .08 * v, child: child),
         child: tile,
       );
     }
@@ -869,15 +972,15 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
       child: Stack(clipBehavior: Clip.none, children: [
         Positioned.fill(
           child: GestureDetector(
-            onTap: _phase == 'question' && _myPick == null ? () => _pick(o) : null,
-            child: AnimatedScale(scale: mine && !reveal ? 1.03 : 1, duration: const Duration(milliseconds: 150), child: tile),
+            onTap: _phase == 'question' && _myPick == null && !hidden ? () => _pick(o) : null,
+            child: AnimatedScale(scale: mine && !reveal ? 1.03 : (hidden ? .94 : 1), duration: const Duration(milliseconds: 150), child: tile),
           ),
         ),
         // puntos que vuelan
         if (reveal && mine && (_last[_me] ?? 0) > 0)
           Positioned(
             right: 20,
-            top: -10,
+            top: -12,
             child: TweenAnimationBuilder<double>(
               key: ValueKey('pts$_i'),
               tween: Tween(begin: 0, end: 1),
@@ -887,6 +990,74 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
             ),
           ),
       ]),
+    );
+  }
+
+  /// Ficha con el nombre de un jugador en su color, con ✓ o ✗.
+  Widget _nameTag(String p, bool right) => PopIn(
+        k: 'tag$_i$p',
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
+          decoration: BoxDecoration(
+            color: _color(p),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Colors.black.withValues(alpha: .35)),
+            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 2))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(right ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 15, color: right ? const Color(0xFF166534) : const Color(0xFF991B1B)),
+            const SizedBox(width: 3),
+            Text(_name(p), style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12.5)),
+            if (_x2.contains(p)) const Text(' ×2', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
+          ]),
+        ),
+      );
+
+  Widget _badge(String s, Color c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)),
+        child: Text(s, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: .5)),
+      );
+
+  /// Comodines: 50/50, +10 segundos y puntos dobles (uno de cada uno por partida).
+  Widget _lifelines() {
+    Widget b(String k, String label, String hint) {
+      final used = _myLL.contains(k);
+      final can = !used && _myPick == null && _phase == 'question' && !_out.contains(_me);
+      final active = (k == 'x2' && _myX2) || (k == '5050' && _hidden.isNotEmpty);
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Opacity(
+            opacity: can || active ? 1 : .35,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: can ? () => _useLL(k) : null,
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: active ? const LinearGradient(colors: [Color(0xFFFDE047), Color(0xFFF59E0B)]) : null,
+                    color: active ? null : Colors.white.withValues(alpha: .12),
+                    border: Border.all(color: Colors.white.withValues(alpha: .5)),
+                  ),
+                  child: Column(children: [
+                    Text(label, style: TextStyle(color: active ? Colors.black : Colors.white, fontWeight: FontWeight.w900, fontSize: 17)),
+                    Text(hint, style: TextStyle(color: active ? Colors.black87 : Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: Row(children: [b('5050', '½', '50/50'), b('time', '+10″', 'más tiempo'), b('x2', '×2', 'puntos dobles')]),
     );
   }
 
@@ -938,39 +1109,57 @@ class _TriviaPageState extends State<TriviaPage> with WidgetsBindingObserver {
   Widget _scoreStrip(List<String> players) {
     final right = [for (final p in players) if (_answers[p]?.$1 == _correct) p].length;
     final rank = [for (final p in players) (p, _total[p] ?? 0)]..sort((a, b) => b.$2.compareTo(a.$2));
-    final best = max(1, rank.isEmpty ? 1 : rank.first.$2);
+    final q = _q!;
+    final title = players.length > 1
+        ? 'Acertaron $right de ${players.length}${right == 1 ? ' · ¡puntaje alto!' : ''}'
+        : (_myPick == _correct ? '¡Correcto!' : 'Era: ${q.o[_correct]}');
     return _glass(
       Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(players.length > 1 ? 'Acertaron $right de ${players.length}${right == 1 ? ' · ¡puntaje alto!' : ''}' : (_myPick == _correct ? '¡Correcto!' : 'La respuesta era: ${_q!.o[_correct]}'),
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
-        const SizedBox(height: 8),
-        for (final (p, s) in rank.take(4))
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(children: [
-              SizedBox(width: 70, child: Text('${_out.contains(p) ? '💀' : ''}${_name(p)}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
-              Expanded(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: s / best),
-                  duration: const Duration(milliseconds: 900),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, v, child) => FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: max(.04, v),
-                    child: Container(height: 12, decoration: BoxDecoration(color: _color(p), borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: _color(p), blurRadius: 6)])),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 90,
-                child: Text('$s${(_last[p] ?? 0) > 0 ? ' (+${_last[p]})' : ''}',
-                    textAlign: TextAlign.right, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5)),
-              ),
-            ]),
-          ),
+        Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+        const SizedBox(height: 6),
+        LayoutBuilder(builder: (context, box) {
+          final two = rank.length > 3;
+          final w = two ? (box.maxWidth - 6) / 2 : box.maxWidth;
+          return Wrap(spacing: 6, runSpacing: 4, children: [
+            for (var k = 0; k < rank.length; k++) SizedBox(width: w, child: _resultRow(k + 1, rank[k].$1, rank[k].$2, q)),
+          ]);
+        }),
       ]),
-      pad: 12,
+      pad: 10,
+    );
+  }
+
+  /// Una fila por jugador: puesto, nombre, qué eligió (✓/✗) y puntos.
+  Widget _resultRow(int pos, String p, int total, TQ q) {
+    final a = _answers[p];
+    final ok = a != null && a.$1 == _correct;
+    final pick = a == null ? 'no respondió' : q.o[a.$1];
+    final gained = _last[p] ?? 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: (ok ? const Color(0xFF14532D) : const Color(0xFF450A0A)).withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(10),
+        border: Border(left: BorderSide(color: _color(p), width: 5)),
+      ),
+      child: Row(children: [
+        Text('$posº', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, fontSize: 12)),
+        const SizedBox(width: 5),
+        Flexible(
+          flex: 3,
+          child: Text('${_out.contains(p) ? '💀' : ''}${_name(p)}${_x2.contains(p) ? ' ×2' : ''}',
+              overflow: TextOverflow.ellipsis, style: TextStyle(color: _color(p), fontWeight: FontWeight.w900, fontSize: 13)),
+        ),
+        const SizedBox(width: 4),
+        Icon(ok ? Icons.check_rounded : Icons.close_rounded, size: 15, color: ok ? const Color(0xFF4ADE80) : const Color(0xFFF87171)),
+        Flexible(
+          flex: 4,
+          child: Text(pick, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 12, fontStyle: a == null ? FontStyle.italic : null)),
+        ),
+        const SizedBox(width: 4),
+        Text(gained > 0 ? '+$gained ' : '', style: const TextStyle(color: Color(0xFFFDE047), fontWeight: FontWeight.w900, fontSize: 12)),
+        Text('$total', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+      ]),
     );
   }
 

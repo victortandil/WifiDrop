@@ -1,0 +1,2483 @@
+// Tablas de datos para Sabelotodo: cada fila da una o dos preguntas.
+// Ver TriviaBank._tables para el formato.
+
+const tablesData = r'''
+## literatura
+@¿Quién escribió «{k}»?|¿Cuál de estas obras escribió {v}?|2
+Cien años de soledad|Gabriel García Márquez|1|lat
+El amor en los tiempos del cólera|Gabriel García Márquez|2|lat
+Crónica de una muerte anunciada|Gabriel García Márquez|2|lat
+La casa de los espíritus|Isabel Allende|2|lat
+La ciudad y los perros|Mario Vargas Llosa|2|lat
+Conversación en La Catedral|Mario Vargas Llosa|3|lat
+La fiesta del Chivo|Mario Vargas Llosa|3|lat
+Pedro Páramo|Juan Rulfo|2|lat
+El llano en llamas|Juan Rulfo|3|lat
+La muerte de Artemio Cruz|Carlos Fuentes|3|lat
+El laberinto de la soledad|Octavio Paz|3|lat
+Rayuela|Julio Cortázar|1|arg
+Bestiario|Julio Cortázar|2|arg
+Historias de cronopios y de famas|Julio Cortázar|2|arg
+Ficciones|Jorge Luis Borges|1|arg
+El Aleph|Jorge Luis Borges|1|arg
+El hacedor|Jorge Luis Borges|3|arg
+El túnel|Ernesto Sabato|1|arg
+Sobre héroes y tumbas|Ernesto Sabato|2|arg
+Abaddón el exterminador|Ernesto Sabato|3|arg
+La invención de Morel|Adolfo Bioy Casares|2|arg
+El juguete rabioso|Roberto Arlt|2|arg
+Los siete locos|Roberto Arlt|2|arg
+Martín Fierro|José Hernández|1|arg
+Facundo|Domingo F. Sarmiento|1|arg
+Amalia|José Mármol|3|arg
+Don Segundo Sombra|Ricardo Güiraldes|2|arg
+Adán Buenosayres|Leopoldo Marechal|3|arg
+El beso de la mujer araña|Manuel Puig|2|arg
+Boquitas pintadas|Manuel Puig|3|arg
+Respiración artificial|Ricardo Piglia|3|arg
+Plata quemada|Ricardo Piglia|3|arg
+Operación masacre|Rodolfo Walsh|2|arg
+Santa Evita|Tomás Eloy Martínez|3|arg
+Cuentos de amor, de locura y de muerte|Horacio Quiroga|2|arg
+Cuentos de la selva|Horacio Quiroga|1|arg
+Las viudas de los jueves|Claudia Piñeiro|3|arg
+Nuestra parte de noche|Mariana Enriquez|3|arg
+Distancia de rescate|Samanta Schweblin|3|arg
+El entenado|Juan José Saer|3|arg
+Don Quijote de la Mancha|Miguel de Cervantes|1|esp
+Novelas ejemplares|Miguel de Cervantes|3|esp
+La vida es sueño|Pedro Calderón de la Barca|2|esp
+Fuenteovejuna|Lope de Vega|2|esp
+La Celestina|Fernando de Rojas|3|esp
+Bodas de sangre|Federico García Lorca|2|esp
+Romancero gitano|Federico García Lorca|2|esp
+Platero y yo|Juan Ramón Jiménez|2|esp
+La colmena|Camilo José Cela|3|esp
+Niebla|Miguel de Unamuno|3|esp
+Luces de bohemia|Ramón del Valle-Inclán|3|esp
+Campos de Castilla|Antonio Machado|3|esp
+Rimas|Gustavo Adolfo Bécquer|2|esp
+Hamlet|William Shakespeare|1|ing
+Macbeth|William Shakespeare|1|ing
+Otelo|William Shakespeare|2|ing
+El rey Lear|William Shakespeare|2|ing
+Sueño de una noche de verano|William Shakespeare|2|ing
+Orgullo y prejuicio|Jane Austen|2|ing
+Sentido y sensibilidad|Jane Austen|3|ing
+Jane Eyre|Charlotte Brontë|2|ing
+Cumbres borrascosas|Emily Brontë|2|ing
+Oliver Twist|Charles Dickens|2|ing
+Grandes esperanzas|Charles Dickens|2|ing
+Canción de Navidad|Charles Dickens|2|ing
+Frankenstein|Mary Shelley|1|ing
+Drácula|Bram Stoker|1|ing
+El retrato de Dorian Gray|Oscar Wilde|2|ing
+1984|George Orwell|1|ing
+Rebelión en la granja|George Orwell|1|ing
+Un mundo feliz|Aldous Huxley|2|ing
+El señor de las moscas|William Golding|3|ing
+El señor de los anillos|J. R. R. Tolkien|1|ing
+El hobbit|J. R. R. Tolkien|1|ing
+Ulises|James Joyce|3|ing
+La señora Dalloway|Virginia Woolf|3|ing
+Robinson Crusoe|Daniel Defoe|2|ing
+Los viajes de Gulliver|Jonathan Swift|2|ing
+La isla del tesoro|Robert Louis Stevenson|2|ing
+El extraño caso del doctor Jekyll y míster Hyde|Robert Louis Stevenson|2|ing
+El libro de la selva|Rudyard Kipling|2|ing
+Alicia en el país de las maravillas|Lewis Carroll|1|ing
+Peter Pan|J. M. Barrie|2|ing
+La guerra de los mundos|H. G. Wells|2|ing
+La máquina del tiempo|H. G. Wells|2|ing
+Moby Dick|Herman Melville|2|usa
+Las aventuras de Tom Sawyer|Mark Twain|2|usa
+Las aventuras de Huckleberry Finn|Mark Twain|2|usa
+El gran Gatsby|F. Scott Fitzgerald|2|usa
+El viejo y el mar|Ernest Hemingway|2|usa
+Por quién doblan las campanas|Ernest Hemingway|3|usa
+Adiós a las armas|Ernest Hemingway|3|usa
+Las uvas de la ira|John Steinbeck|3|usa
+De ratones y hombres|John Steinbeck|3|usa
+El guardián entre el centeno|J. D. Salinger|2|usa
+Matar a un ruiseñor|Harper Lee|2|usa
+Fahrenheit 451|Ray Bradbury|2|usa
+Crónicas marcianas|Ray Bradbury|2|usa
+Yo, robot|Isaac Asimov|2|usa
+Fundación|Isaac Asimov|2|usa
+Dune|Frank Herbert|2|usa
+It|Stephen King|2|usa
+El resplandor|Stephen King|2|usa
+Mujercitas|Louisa May Alcott|2|usa
+La cabaña del tío Tom|Harriet Beecher Stowe|3|usa
+Hojas de hierba|Walt Whitman|3|usa
+Lolita|Vladimir Nabokov|3|usa
+Guerra y paz|León Tolstói|2|rus
+Ana Karénina|León Tolstói|2|rus
+Crimen y castigo|Fiódor Dostoievski|2|rus
+Los hermanos Karamázov|Fiódor Dostoievski|2|rus
+El idiota|Fiódor Dostoievski|3|rus
+Almas muertas|Nikolái Gógol|3|rus
+Doctor Zhivago|Borís Pasternak|3|rus
+El maestro y Margarita|Mijaíl Bulgákov|3|rus
+Los miserables|Victor Hugo|1|fra
+Nuestra Señora de París|Victor Hugo|2|fra
+Los tres mosqueteros|Alejandro Dumas|1|fra
+El conde de Montecristo|Alejandro Dumas|2|fra
+Madame Bovary|Gustave Flaubert|2|fra
+Rojo y negro|Stendhal|3|fra
+Germinal|Émile Zola|3|fra
+El extranjero|Albert Camus|2|fra
+La peste|Albert Camus|2|fra
+El principito|Antoine de Saint-Exupéry|1|fra
+La vuelta al mundo en ochenta días|Julio Verne|1|fra
+Viaje al centro de la Tierra|Julio Verne|1|fra
+De la Tierra a la Luna|Julio Verne|2|fra
+Cándido|Voltaire|3|fra
+La metamorfosis|Franz Kafka|1|eur
+El proceso|Franz Kafka|2|eur
+La montaña mágica|Thomas Mann|3|eur
+Siddhartha|Hermann Hesse|2|eur
+El lobo estepario|Hermann Hesse|3|eur
+El perfume|Patrick Süskind|2|eur
+La historia interminable|Michael Ende|2|eur
+Momo|Michael Ende|2|eur
+El nombre de la rosa|Umberto Eco|2|eur
+La divina comedia|Dante Alighieri|1|eur
+El decamerón|Giovanni Boccaccio|3|eur
+El diario de Ana Frank|Ana Frank|1|eur
+La Odisea|Homero|1|ant
+La Ilíada|Homero|1|ant
+La Eneida|Virgilio|2|ant
+Edipo rey|Sófocles|2|ant
+Antígona|Sófocles|2|ant
+Las metamorfosis|Ovidio|3|ant
+La república|Platón|2|ant
+Ensayo sobre la ceguera|José Saramago|2|eur
+Memorial del convento|José Saramago|3|eur
+El alquimista|Paulo Coelho|1|lat
+Libro del desasosiego|Fernando Pessoa|3|eur
+Veinte poemas de amor y una canción desesperada|Pablo Neruda|1|lat
+Canto general|Pablo Neruda|2|lat
+Desolación|Gabriela Mistral|3|lat
+Azul...|Rubén Darío|3|lat
+Versos sencillos|José Martí|2|lat
+Los de abajo|Mariano Azuela|3|lat
+Doña Bárbara|Rómulo Gallegos|3|lat
+Yo el Supremo|Augusto Roa Bastos|3|lat
+La tregua|Mario Benedetti|2|lat
+Como agua para chocolate|Laura Esquivel|2|lat
+Harry Potter y la piedra filosofal|J. K. Rowling|1|ing
+Las crónicas de Narnia|C. S. Lewis|1|ing
+Charlie y la fábrica de chocolate|Roald Dahl|1|ing
+Matilda|Roald Dahl|2|ing
+Juego de tronos|George R. R. Martin|2|usa
+El código Da Vinci|Dan Brown|2|usa
+Asesinato en el Orient Express|Agatha Christie|2|ing
+Estudio en escarlata|Arthur Conan Doyle|2|ing
+El perro de los Baskerville|Arthur Conan Doyle|2|ing
+Colmillo blanco|Jack London|2|usa
+La llamada de lo salvaje|Jack London|3|usa
+Corazón|Edmondo De Amicis|2|eur
+Sandokán: Los tigres de Mompracem|Emilio Salgari|2|eur
+Heidi|Johanna Spyri|2|eur
+Bambi|Felix Salten|3|eur
+Las aventuras de Pinocho|Carlo Collodi|2|eur
+## arte
+@¿Quién pintó «{k}»?|¿Cuál de estas obras pintó {v}?|2
+La Gioconda|Leonardo da Vinci|1|ren
+La última cena|Leonardo da Vinci|1|ren
+La dama del armiño|Leonardo da Vinci|3|ren
+El nacimiento de Venus|Sandro Botticelli|2|ren
+La primavera|Sandro Botticelli|3|ren
+La creación de Adán|Miguel Ángel|1|ren
+El juicio final de la Capilla Sixtina|Miguel Ángel|2|ren
+La escuela de Atenas|Rafael|2|ren
+Venus de Urbino|Tiziano|3|ren
+El jardín de las delicias|El Bosco|2|fla
+El matrimonio Arnolfini|Jan van Eyck|3|fla
+Los cazadores en la nieve|Pieter Brueghel el Viejo|3|fla
+La ronda de noche|Rembrandt|2|bar
+La lección de anatomía del doctor Tulp|Rembrandt|3|bar
+La joven de la perla|Johannes Vermeer|2|bar
+La lechera|Johannes Vermeer|3|bar
+Las meninas|Diego Velázquez|1|bar
+La rendición de Breda|Diego Velázquez|3|bar
+La vocación de san Mateo|Caravaggio|3|bar
+Las tres Gracias|Pedro Pablo Rubens|3|bar
+El entierro del conde de Orgaz|El Greco|2|bar
+La maja desnuda|Francisco de Goya|2|esp
+El tres de mayo de 1808|Francisco de Goya|2|esp
+Saturno devorando a su hijo|Francisco de Goya|2|esp
+La libertad guiando al pueblo|Eugène Delacroix|2|rom
+La balsa de la Medusa|Théodore Géricault|3|rom
+El caminante sobre el mar de nubes|Caspar David Friedrich|3|rom
+Lluvia, vapor y velocidad|William Turner|3|rom
+Impresión, sol naciente|Claude Monet|2|imp
+Los nenúfares|Claude Monet|1|imp
+Baile en el Moulin de la Galette|Pierre-Auguste Renoir|2|imp
+La clase de danza|Edgar Degas|2|imp
+Almuerzo sobre la hierba|Édouard Manet|2|imp
+Un domingo en la Grande Jatte|Georges Seurat|3|imp
+La noche estrellada|Vincent van Gogh|1|post
+Los girasoles|Vincent van Gogh|1|post
+Los comedores de papas|Vincent van Gogh|3|post
+Los jugadores de cartas|Paul Cézanne|3|post
+¿De dónde venimos? ¿Qué somos? ¿Adónde vamos?|Paul Gauguin|3|post
+El grito|Edvard Munch|1|mod
+El beso|Gustav Klimt|1|mod
+La danza|Henri Matisse|2|mod
+Guernica|Pablo Picasso|1|mod
+Las señoritas de Avignon|Pablo Picasso|2|mod
+La persistencia de la memoria|Salvador Dalí|1|mod
+El hijo del hombre|René Magritte|2|mod
+La traición de las imágenes|René Magritte|2|mod
+Composición con rojo, amarillo y azul|Piet Mondrian|2|mod
+Cuadrado negro|Kazimir Malévich|3|mod
+Las dos Fridas|Frida Kahlo|2|lat
+El hombre controlador del universo|Diego Rivera|3|lat
+Nighthawks|Edward Hopper|3|mod
+Latas de sopa Campbell|Andy Warhol|1|mod
+Número 5, 1948|Jackson Pollock|3|mod
+La familia presidencial|Fernando Botero|3|lat
+Juanito Laguna va a la ciudad|Antonio Berni|2|arg
+Manifestación|Antonio Berni|2|arg
+Sin pan y sin trabajo|Ernesto de la Cárcova|2|arg
+La vuelta del malón|Ángel Della Valle|3|arg
+Un alto en el campo|Prilidiano Pueyrredón|3|arg
+Día de trabajo (La Boca)|Benito Quinquela Martín|2|arg
+El despertar de la criada|Eduardo Sívori|3|arg
+@¿En qué museo está «{k}»?||3
+La Gioconda|Museo del Louvre
+Las meninas|Museo del Prado
+El jardín de las delicias|Museo del Prado
+La noche estrellada|MoMA de Nueva York
+La ronda de noche|Rijksmuseum de Ámsterdam
+La joven de la perla|Mauritshuis de La Haya
+El nacimiento de Venus|Galería Uffizi de Florencia
+Guernica|Museo Reina Sofía de Madrid
+El beso de Klimt|Galería Belvedere de Viena
+La persistencia de la memoria|MoMA de Nueva York
+@¿A qué movimiento artístico pertenece {k}?||2
+Claude Monet|Impresionismo
+Pierre-Auguste Renoir|Impresionismo
+Edgar Degas|Impresionismo
+Salvador Dalí|Surrealismo
+René Magritte|Surrealismo
+Joan Miró|Surrealismo
+Pablo Picasso|Cubismo
+Georges Braque|Cubismo
+Juan Gris|Cubismo
+Henri Matisse|Fauvismo
+André Derain|Fauvismo
+Caravaggio|Barroco
+Rembrandt|Barroco
+Diego Velázquez|Barroco
+Andy Warhol|Arte pop
+Roy Lichtenstein|Arte pop
+Jackson Pollock|Expresionismo abstracto
+Mark Rothko|Expresionismo abstracto
+Edvard Munch|Expresionismo
+Ernst Ludwig Kirchner|Expresionismo
+Gustav Klimt|Modernismo vienés (Secesión)
+Umberto Boccioni|Futurismo
+Kazimir Malévich|Suprematismo
+Piet Mondrian|Neoplasticismo
+Julio Le Parc|Arte cinético
+Leonardo da Vinci|Renacimiento
+Sandro Botticelli|Renacimiento
+Eugène Delacroix|Romanticismo
+Gustave Courbet|Realismo
+Georges Seurat|Puntillismo
+## musica
+@¿Quién compuso «{k}»?|¿Cuál de estas obras compuso {v}?|2
+La flauta mágica|Wolfgang Amadeus Mozart|2|clas
+Pequeña serenata nocturna|Wolfgang Amadeus Mozart|2|clas
+Réquiem en re menor|Wolfgang Amadeus Mozart|3|clas
+Las bodas de Fígaro|Wolfgang Amadeus Mozart|2|clas
+Novena sinfonía (Oda a la alegría)|Ludwig van Beethoven|1|clas
+Para Elisa|Ludwig van Beethoven|1|clas
+Sonata Claro de luna|Ludwig van Beethoven|2|clas
+Quinta sinfonía|Ludwig van Beethoven|1|clas
+Las cuatro estaciones|Antonio Vivaldi|1|bar
+Tocata y fuga en re menor|Johann Sebastian Bach|2|bar
+Conciertos de Brandeburgo|Johann Sebastian Bach|2|bar
+El Mesías|Georg Friedrich Händel|2|bar
+Música acuática|Georg Friedrich Händel|3|bar
+Canon en re mayor|Johann Pachelbel|2|bar
+El lago de los cisnes|Piotr Ilich Chaikovski|1|rom
+El cascanueces|Piotr Ilich Chaikovski|1|rom
+Obertura 1812|Piotr Ilich Chaikovski|3|rom
+El danubio azul|Johann Strauss II|2|rom
+Marcha nupcial (Sueño de una noche de verano)|Felix Mendelssohn|3|rom
+La cabalgata de las valquirias|Richard Wagner|2|rom
+Danzas húngaras|Johannes Brahms|3|rom
+Canción de cuna (Wiegenlied)|Johannes Brahms|3|rom
+Nocturnos para piano|Frédéric Chopin|2|rom
+Sueño de amor|Franz Liszt|3|rom
+Ave María (Ellens dritter Gesang)|Franz Schubert|3|rom
+Sinfonía del Nuevo Mundo|Antonín Dvořák|3|rom
+Cuadros de una exposición|Modest Músorgski|3|rom
+El vuelo del moscardón|Nikolái Rimski-Kórsakov|2|rom
+Scheherezade|Nikolái Rimski-Kórsakov|3|rom
+Peer Gynt|Edvard Grieg|3|rom
+La traviata|Giuseppe Verdi|2|ope
+Aida|Giuseppe Verdi|2|ope
+Rigoletto|Giuseppe Verdi|3|ope
+Nabucco|Giuseppe Verdi|3|ope
+Tosca|Giacomo Puccini|2|ope
+La bohème|Giacomo Puccini|2|ope
+Madama Butterfly|Giacomo Puccini|2|ope
+Turandot|Giacomo Puccini|2|ope
+Carmen|Georges Bizet|1|ope
+El barbero de Sevilla|Gioachino Rossini|2|ope
+Guillermo Tell|Gioachino Rossini|3|ope
+Bolero|Maurice Ravel|1|mod
+Claro de luna (Suite bergamasque)|Claude Debussy|2|mod
+Gymnopédies|Erik Satie|3|mod
+La consagración de la primavera|Ígor Stravinski|2|mod
+El pájaro de fuego|Ígor Stravinski|3|mod
+Pedro y el lobo|Serguéi Prokófiev|2|mod
+Carmina Burana|Carl Orff|2|mod
+Rhapsody in Blue|George Gershwin|2|mod
+Los planetas|Gustav Holst|3|mod
+Concierto de Aranjuez|Joaquín Rodrigo|2|mod
+El amor brujo|Manuel de Falla|3|mod
+Adiós Nonino|Astor Piazzolla|1|arg
+Libertango|Astor Piazzolla|1|arg
+Verano porteño|Astor Piazzolla|2|arg
+Misa Criolla|Ariel Ramírez|2|arg
+Alfonsina y el mar|Ariel Ramírez|2|arg
+Estancia|Alberto Ginastera|3|arg
+Malambo (Danzas argentinas)|Alberto Ginastera|3|arg
+Se equivocó la paloma|Carlos Guastavino|3|arg
+La cumparsita|Gerardo Matos Rodríguez|2|tango
+Por una cabeza|Carlos Gardel|2|tango
+Volver|Carlos Gardel|1|tango
+Mi Buenos Aires querido|Carlos Gardel|2|tango
+El día que me quieras|Carlos Gardel|2|tango
+Cambalache|Enrique Santos Discépolo|2|tango
+Uno|Mariano Mores|3|tango
+El choclo|Ángel Villoldo|3|tango
+La Puñalada|Pintín Castellanos|3|tango
+Gracias a la vida|Violeta Parra|2|fol
+Luna tucumana|Atahualpa Yupanqui|2|fol
+Los ejes de mi carreta|Atahualpa Yupanqui|2|fol
+Zamba de mi esperanza|Luis Profili|3|fol
+Balderrama|Gustavo "Cuchi" Leguizamón|3|fol
+Zamba para olvidar|Daniel Toro|3|fol
+Sólo le pido a Dios|León Gieco|1|rock
+Ojos de cielo|Víctor Heredia|3|rock
+Mariposa tecknicolor|Fito Páez|2|rock
+El amor después del amor|Fito Páez|2|rock
+Rasguña las piedras|Charly García|2|rock
+Los dinosaurios|Charly García|2|rock
+Muchacha (ojos de papel)|Luis Alberto Spinetta|2|rock
+Seguir viviendo sin tu amor|Luis Alberto Spinetta|2|rock
+De música ligera|Gustavo Cerati|1|rock
+Crimen|Gustavo Cerati|2|rock
+Flaca|Andrés Calamaro|2|rock
+@¿Qué cantante o banda hizo famosa la canción «{k}»?||2
+Bohemian Rhapsody|Queen
+We Will Rock You|Queen
+Imagine|John Lennon
+Hey Jude|The Beatles
+Let It Be|The Beatles
+Yesterday|The Beatles
+(I Can't Get No) Satisfaction|The Rolling Stones
+Thriller|Michael Jackson
+Billie Jean|Michael Jackson
+Like a Prayer|Madonna
+Smells Like Teen Spirit|Nirvana
+Hotel California|Eagles
+Stairway to Heaven|Led Zeppelin
+Another Brick in the Wall|Pink Floyd
+Sweet Child O' Mine|Guns N' Roses
+With or Without You|U2
+Wonderwall|Oasis
+Rolling in the Deep|Adele
+Despacito|Luis Fonsi
+La bamba|Ritchie Valens
+Hips Don't Lie|Shakira
+Livin' la vida loca|Ricky Martin
+Matador|Los Fabulosos Cadillacs
+Persiana americana|Soda Stereo
+Mil horas|Los Abuelos de la Nada
+Un vestido y un amor|Fito Páez
+Tren al sur|Los Prisioneros
+Lamento boliviano|Los Enanitos Verdes
+Rezo por vos|Charly García y Luis Alberto Spinetta
+Ji ji ji|Patricio Rey y sus Redonditos de Ricota
+Spaghetti del rock|Divididos
+El revelde|La Renga
+Juguetes perdidos|Patricio Rey y sus Redonditos de Ricota
+Arrancacorazones|Attaque 77
+Costumbres argentinas|Los Abuelos de la Nada
+La rubia tarada|Sumo
+Ella usó mi cabeza como un revólver|Soda Stereo
+Mi enfermedad|Los Fabulosos Cadillacs
+Me voy|Julieta Venegas
+Corazón espinado|Santana con Maná
+Labios compartidos|Maná
+@¿De qué instrumento se trata? Pista: {k}||2
+Tiene 88 teclas blancas y negras|Piano
+Instrumento de fuelle típico del tango|Bandoneón
+Cuerdas, se toca con arco y se apoya en el hombro|Violín
+Cuerdas, se toca con arco sentado y entre las piernas|Violonchelo
+Viento metal con vara deslizante|Trombón
+Viento metal con tres pistones y sonido brillante|Trompeta
+Viento madera de una sola caña, usado en el jazz y es de metal|Saxofón
+Viento madera de doble caña, de sonido nasal|Oboe
+Flauta andina de caña con muescas|Quena
+Pequeña guitarra andina de diez cuerdas|Charango
+Tambor grande del folklore hecho con tronco ahuecado|Bombo legüero
+Cuerdas pulsadas, 47 cuerdas en su versión de concierto|Arpa
+Instrumento de viento de varios tubos atados, andino|Sikus
+Cuatro cuerdas, pequeño, de origen hawaiano|Ukelele
+Viento metal enorme y de sonido muy grave|Tuba
+Placas de madera que se golpean con baquetas|Xilofón
+Placas metálicas que se golpean, sonido dulce|Metalofón
+Viento madera negro con una caña simple|Clarinete
+Caja de madera que se toca sentado arriba de ella|Cajón peruano
+Viento con lengüetas que se sopla y aspira, de bolsillo|Armónica
+## cine
+@¿Quién dirigió «{k}»?|¿Cuál de estas películas dirigió {v}?|2
+Tiburón|Steven Spielberg|2|usa
+E.T., el extraterrestre|Steven Spielberg|1|usa
+Jurassic Park|Steven Spielberg|1|usa
+La lista de Schindler|Steven Spielberg|2|usa
+Titanic|James Cameron|1|usa
+Avatar|James Cameron|1|usa
+Terminator|James Cameron|2|usa
+El padrino|Francis Ford Coppola|2|usa
+Apocalypse Now|Francis Ford Coppola|3|usa
+Taxi Driver|Martin Scorsese|2|usa
+Buenos muchachos|Martin Scorsese|3|usa
+El lobo de Wall Street|Martin Scorsese|2|usa
+Pulp Fiction|Quentin Tarantino|2|usa
+Kill Bill|Quentin Tarantino|2|usa
+Bastardos sin gloria|Quentin Tarantino|3|usa
+Origen|Christopher Nolan|2|usa
+Interestelar|Christopher Nolan|2|usa
+Oppenheimer|Christopher Nolan|2|usa
+El caballero de la noche|Christopher Nolan|2|usa
+Psicosis|Alfred Hitchcock|1|cla
+Vértigo|Alfred Hitchcock|2|cla
+Los pájaros|Alfred Hitchcock|2|cla
+2001: Odisea del espacio|Stanley Kubrick|2|cla
+El resplandor (película)|Stanley Kubrick|2|cla
+La naranja mecánica|Stanley Kubrick|2|cla
+El ciudadano|Orson Welles|2|cla
+Tiempos modernos|Charles Chaplin|1|cla
+El gran dictador|Charles Chaplin|2|cla
+La guerra de las galaxias (1977)|George Lucas|1|usa
+Volver al futuro|Robert Zemeckis|2|usa
+Forrest Gump|Robert Zemeckis|2|usa
+Gladiador|Ridley Scott|2|usa
+Alien, el octavo pasajero|Ridley Scott|2|usa
+Blade Runner|Ridley Scott|2|usa
+El club de la pelea|David Fincher|2|usa
+Pecados capitales (Seven)|David Fincher|3|usa
+El señor de los anillos|Peter Jackson|1|usa
+Sueños de libertad|Frank Darabont|3|usa
+Parásitos|Bong Joon-ho|2|asia
+El viaje de Chihiro|Hayao Miyazaki|2|asia
+Mi vecino Totoro|Hayao Miyazaki|2|asia
+Los siete samuráis|Akira Kurosawa|2|asia
+Rashomon|Akira Kurosawa|3|asia
+La dolce vita|Federico Fellini|2|eur
+La vida es bella|Roberto Benigni|2|eur
+Cinema Paradiso|Giuseppe Tornatore|3|eur
+El séptimo sello|Ingmar Bergman|3|eur
+Amélie|Jean-Pierre Jeunet|2|eur
+Todo sobre mi madre|Pedro Almodóvar|2|eur
+Hable con ella|Pedro Almodóvar|3|eur
+Los otros|Alejandro Amenábar|3|eur
+Mar adentro|Alejandro Amenábar|3|eur
+El laberinto del fauno|Guillermo del Toro|2|lat
+La forma del agua|Guillermo del Toro|2|lat
+Roma|Alfonso Cuarón|2|lat
+Gravedad|Alfonso Cuarón|2|lat
+Birdman|Alejandro González Iñárritu|2|lat
+El renacido|Alejandro González Iñárritu|2|lat
+Amores perros|Alejandro González Iñárritu|2|lat
+Ciudad de Dios|Fernando Meirelles|3|lat
+El secreto de sus ojos|Juan José Campanella|1|arg
+El hijo de la novia|Juan José Campanella|2|arg
+Luna de Avellaneda|Juan José Campanella|2|arg
+Relatos salvajes|Damián Szifron|1|arg
+Nueve reinas|Fabián Bielinsky|2|arg
+El aura|Fabián Bielinsky|3|arg
+La historia oficial|Luis Puenzo|2|arg
+Argentina, 1985|Santiago Mitre|2|arg
+El clan|Pablo Trapero|2|arg
+Leonera|Pablo Trapero|3|arg
+La ciénaga|Lucrecia Martel|2|arg
+Zama|Lucrecia Martel|3|arg
+Camila|María Luisa Bemberg|2|arg
+La Patagonia rebelde|Héctor Olivera|2|arg
+No habrá más penas ni olvido|Héctor Olivera|3|arg
+Esperando la carroza|Alejandro Doria|2|arg
+Un lugar en el mundo|Adolfo Aristarain|2|arg
+Martín (Hache)|Adolfo Aristarain|3|arg
+Tango feroz|Marcelo Piñeyro|2|arg
+Plata quemada (película)|Marcelo Piñeyro|3|arg
+Kamchatka|Marcelo Piñeyro|3|arg
+El ciudadano ilustre|Mariano Cohn y Gastón Duprat|2|arg
+Medianeras|Gustavo Taretto|3|arg
+Juan Moreira (1973)|Leonardo Favio|3|arg
+La hora de los hornos|Fernando Solanas|3|arg
+Esperando al mesías|Daniel Burman|3|arg
+@¿En qué año se estrenó «{k}»?||3
+El cantante de jazz, primera película sonora|1927
+Lo que el viento se llevó|1939
+Casablanca|1942
+Psicosis|1960
+2001: Odisea del espacio|1968
+El padrino|1972
+Tiburón|1975
+La guerra de las galaxias|1977
+E.T., el extraterrestre|1982
+Volver al futuro|1985
+Jurassic Park|1993
+Titanic|1997
+Matrix|1999
+Avatar|2009
+El secreto de sus ojos|2009
+Relatos salvajes|2014
+Argentina, 1985|2022
+La historia oficial|1985
+Toy Story, primera película hecha toda por computadora|1995
+El rey león (animada)|1994
+## geografia
+@¿En qué país está la ciudad de {k}?|¿Cuál de estas ciudades está en {v}?|2
+Toronto|Canadá|2|am
+Montreal|Canadá|2|am
+Vancouver|Canadá|2|am
+Chicago|Estados Unidos|1|am
+Los Ángeles|Estados Unidos|1|am
+Miami|Estados Unidos|1|am
+Guadalajara|México|2|am
+Monterrey|México|2|am
+Cancún|México|1|am
+Medellín|Colombia|1|am
+Cartagena de Indias|Colombia|2|am
+Cali|Colombia|2|am
+Guayaquil|Ecuador|2|am
+Cusco|Perú|1|am
+Arequipa|Perú|2|am
+Santa Cruz de la Sierra|Bolivia|2|am
+Cochabamba|Bolivia|2|am
+Valparaíso|Chile|1|am
+Viña del Mar|Chile|1|am
+Punta Arenas|Chile|2|am
+Antofagasta|Chile|2|am
+Punta del Este|Uruguay|1|am
+Colonia del Sacramento|Uruguay|2|am
+Salto|Uruguay|3|am
+Encarnación|Paraguay|2|am
+Ciudad del Este|Paraguay|2|am
+Río de Janeiro|Brasil|1|am
+San Pablo|Brasil|1|am
+Salvador de Bahía|Brasil|2|am
+Florianópolis|Brasil|1|am
+Porto Alegre|Brasil|2|am
+Manaos|Brasil|2|am
+Maracaibo|Venezuela|2|am
+Barcelona|España|1|eu
+Sevilla|España|1|eu
+Valencia|España|1|eu
+Bilbao|España|2|eu
+Málaga|España|2|eu
+Oporto|Portugal|2|eu
+Marsella|Francia|2|eu
+Lyon|Francia|2|eu
+Niza|Francia|2|eu
+Burdeos|Francia|2|eu
+Milán|Italia|1|eu
+Venecia|Italia|1|eu
+Florencia|Italia|1|eu
+Nápoles|Italia|1|eu
+Turín|Italia|2|eu
+Múnich|Alemania|1|eu
+Hamburgo|Alemania|2|eu
+Fráncfort|Alemania|2|eu
+Colonia|Alemania|2|eu
+Manchester|Reino Unido|1|eu
+Liverpool|Reino Unido|1|eu
+Edimburgo|Reino Unido|2|eu
+Glasgow|Reino Unido|3|eu
+Ámsterdam|Países Bajos|1|eu
+Róterdam|Países Bajos|2|eu
+Amberes|Bélgica|3|eu
+Ginebra|Suiza|2|eu
+Zúrich|Suiza|2|eu
+Salzburgo|Austria|2|eu
+Cracovia|Polonia|2|eu
+San Petersburgo|Rusia|2|eu
+Estambul|Turquía|1|eu
+Tesalónica|Grecia|3|eu
+Bombay|India|2|as
+Calcuta|India|2|as
+Shanghái|China|1|as
+Hong Kong|China|1|as
+Osaka|Japón|2|as
+Kioto|Japón|2|as
+Busan|Corea del Sur|2|as
+Dubái|Emiratos Árabes Unidos|1|as
+La Meca|Arabia Saudita|2|as
+Jerusalén|Israel|2|as
+Alejandría|Egipto|2|af
+Casablanca|Marruecos|1|af
+Marrakech|Marruecos|2|af
+Ciudad del Cabo|Sudáfrica|1|af
+Johannesburgo|Sudáfrica|2|af
+Lagos|Nigeria|2|af
+Zanzíbar|Tanzania|3|af
+Sídney|Australia|1|oc
+Melbourne|Australia|1|oc
+Auckland|Nueva Zelanda|2|oc
+@¿En qué país desemboca el río {k}?||3
+Sena|Francia
+Loira|Francia
+Támesis|Reino Unido
+Tíber|Italia
+Po|Italia
+Ebro|España
+Guadalquivir|España
+Tajo|Portugal
+Volga|Rusia
+Yangtsé|China
+Río Amarillo|China
+Mekong|Vietnam
+Orinoco|Venezuela
+Magdalena|Colombia
+São Francisco|Brasil
+Misisipi|Estados Unidos
+San Lorenzo|Canadá
+Zambeze|Mozambique
+Níger|Nigeria
+@¿En qué país está {k}?|¿Qué atractivo natural está en {v}?|2
+El Gran Cañón del Colorado|Estados Unidos|1
+El Salto Ángel|Venezuela|2
+El monte Kilimanjaro|Tanzania|2
+El monte Fuji|Japón|1
+La Gran Barrera de Coral|Australia|1
+Uluru o Ayers Rock|Australia|2
+El salar de Uyuni|Bolivia|1
+El desierto de Atacama|Chile|1
+Las islas Galápagos|Ecuador|1
+El lago Baikal|Rusia|2
+Los fiordos de Geiranger|Noruega|3
+La bahía de Ha Long|Vietnam|2
+Los Alpes Dolomitas|Italia|3
+La Capadocia|Turquía|2
+Los cenotes de Yucatán|México|2
+La isla de Pascua|Chile|1
+Las Torres del Paine|Chile|2
+Los Lençóis Maranhenses|Brasil|3
+La selva Negra|Alemania|2
+Los acantilados de Moher|Irlanda|3
+El Serengueti|Tanzania|2
+El delta del Okavango|Botsuana|3
+@¿Cuál es el gentilicio de quien nace en {k}?||2
+Brasil|brasileño
+Costa Rica|costarricense
+Estados Unidos|estadounidense
+Bélgica|belga
+Dinamarca|danés
+Suecia|sueco
+Finlandia|finlandés
+Países Bajos|neerlandés
+Grecia|griego
+Marruecos|marroquí
+Egipto|egipcio
+India|indio
+Israel|israelí
+Irán|iraní
+Afganistán|afgano
+Nueva Zelanda|neozelandés
+Puerto Rico|puertorriqueño
+Honduras|hondureño
+Nicaragua|nicaragüense
+El Salvador|salvadoreño
+Panamá|panameño
+Guatemala|guatemalteco
+Mónaco|monegasco
+Chipre|chipriota
+Madagascar|malgache
+Croacia|croata
+Vietnam|vietnamita
+Tailandia|tailandés
+Kenia|keniano
+Mar del Plata|marplatense
+Bahía Blanca|bahiense
+Santiago del Estero|santiagueño
+Rosario|rosarino
+Mendoza|mendocino
+Neuquén|neuquino
+Salta|salteño
+Tucumán|tucumano
+Jujuy|jujeño
+Corrientes|correntino
+Entre Ríos|entrerriano
+La Plata|platense
+Córdoba (Argentina)|cordobés
+Buenos Aires (ciudad)|porteño
+Tierra del Fuego|fueguino
+Santa Fe|santafesino
+Chaco|chaqueño
+Misiones|misionero
+Catamarca|catamarqueño
+San Luis|puntano
+San Juan|sanjuanino
+La Rioja (Argentina)|riojano
+Formosa|formoseño
+La Pampa|pampeano
+Río Negro|rionegrino
+Chubut|chubutense
+Santa Cruz (Argentina)|santacruceño
+## historia
+@¿En qué año ocurrió: {k}?||2
+La llegada de Colón a América|1492|1
+La Revolución de Mayo|1810|1
+La declaración de la independencia argentina|1816|1
+El cruce de los Andes de San Martín|1817|2
+La Revolución francesa (toma de la Bastilla)|1789|2
+La independencia de Estados Unidos|1776|2
+La caída del Muro de Berlín|1989|2
+El inicio de la Primera Guerra Mundial|1914|2
+El inicio de la Segunda Guerra Mundial|1939|2
+El fin de la Segunda Guerra Mundial|1945|2
+La llegada del hombre a la Luna|1969|1
+La guerra de Malvinas|1982|1
+La vuelta de la democracia a la Argentina|1983|1
+La sanción de la Constitución argentina|1853|2
+La caída de Constantinopla|1453|3
+La caída del Imperio romano de Occidente|476|3
+La batalla de Waterloo|1815|3
+La Revolución rusa|1917|2
+La disolución de la Unión Soviética|1991|2
+Los atentados a las Torres Gemelas|2001|1
+El hundimiento del Titanic|1912|2
+El descubrimiento de la penicilina|1928|3
+La batalla de Caseros|1852|3
+La fundación de Buenos Aires por Juan de Garay|1580|3
+La primera fundación de Buenos Aires por Pedro de Mendoza|1536|3
+La creación del Virreinato del Río de la Plata|1776|3
+Las invasiones inglesas a Buenos Aires (primera)|1806|3
+El primer voto femenino en elecciones nacionales argentinas|1951|3
+La sanción de la Ley Sáenz Peña|1912|3
+La Reforma Universitaria de Córdoba|1918|3
+La creación de la bandera por Belgrano|1812|2
+La batalla de Tucumán|1812|3
+La batalla de Salta|1813|3
+La Asamblea del Año XIII|1813|2
+La batalla de Maipú|1818|3
+La batalla de Ayacucho|1824|3
+La conquista de Tenochtitlan por Cortés|1521|3
+La primera vuelta al mundo (regreso de Elcano)|1522|3
+La Reforma protestante de Lutero|1517|3
+La coronación de Carlomagno|800|3
+La batalla de Hastings|1066|3
+La Revolución cubana|1959|2
+La crisis de los misiles en Cuba|1962|3
+El golpe de Estado de 1976 en Argentina|1976|2
+El Cordobazo|1969|3
+El primer viaje de Yuri Gagarin al espacio|1961|2
+La creación de la ONU|1945|3
+El atentado a la AMIA|1994|2
+La reforma de la Constitución argentina|1994|2
+La crisis argentina del "corralito"|2001|2
+@¿Quién fue {k}?||2
+Cleopatra|Última reina del Egipto ptolemaico
+Julio César|General y dictador romano
+Alejandro Magno|Rey de Macedonia que conquistó un gran imperio
+Carlomagno|Rey de los francos y emperador en el año 800
+Gengis Kan|Fundador del Imperio mongol
+Juana de Arco|Heroína francesa de la Guerra de los Cien Años
+Marco Polo|Viajero veneciano que llegó a China
+Hernán Cortés|Conquistador del Imperio azteca
+Francisco Pizarro|Conquistador del Imperio inca
+Fernando de Magallanes|Navegante que inició la primera vuelta al mundo
+Isabel I de Inglaterra|Reina inglesa que venció a la Armada Invencible
+Napoleón Bonaparte|Emperador de los franceses
+Simón Bolívar|Libertador de Venezuela, Colombia, Ecuador, Perú y Bolivia
+José de San Martín|Libertador de Argentina, Chile y Perú
+Manuel Belgrano|Creador de la bandera argentina
+Mariano Moreno|Secretario de la Primera Junta
+Cornelio Saavedra|Presidente de la Primera Junta
+Juan Manuel de Rosas|Gobernador de Buenos Aires y caudillo federal
+Justo José de Urquiza|Vencedor en Caseros y primer presidente constitucional
+Domingo Faustino Sarmiento|Presidente y gran impulsor de la educación
+Abraham Lincoln|Presidente de EE. UU. que abolió la esclavitud
+Winston Churchill|Primer ministro británico en la Segunda Guerra
+Mahatma Gandhi|Líder de la independencia de la India
+Nelson Mandela|Primer presidente negro de Sudáfrica
+Martin Luther King|Líder por los derechos civiles en EE. UU.
+Eva Perón|Primera dama y líder política argentina
+Hipólito Yrigoyen|Primer presidente argentino elegido con voto secreto
+Raúl Alfonsín|Presidente del regreso de la democracia en 1983
+Martín Miguel de Güemes|Caudillo salteño que defendió la frontera norte
+Juana Azurduy|Heroína altoperuana de la independencia
+Tupac Amaru II|Líder de una gran rebelión indígena en Perú en 1780
+Lautaro|Líder mapuche que enfrentó a los españoles
+Atahualpa|Último emperador inca
+Moctezuma II|Emperador azteca al llegar Cortés
+## ciencia
+@¿Qué científico se asocia con {k}?|¿Por qué es famoso {v}?|2
+La teoría de la relatividad|Albert Einstein|1
+Las leyes del movimiento y la gravitación universal|Isaac Newton|1
+La teoría de la evolución por selección natural|Charles Darwin|1
+Las leyes de la herencia con arvejas|Gregor Mendel|2
+El descubrimiento de la penicilina|Alexander Fleming|2
+La pasteurización y la vacuna antirrábica|Louis Pasteur|2
+El descubrimiento del radio y el polonio|Marie Curie|2
+La tabla periódica de los elementos|Dmitri Mendeléyev|2
+El modelo heliocéntrico|Nicolás Copérnico|2
+Las leyes de las órbitas elípticas de los planetas|Johannes Kepler|3
+El descubrimiento del electrón|J. J. Thomson|3
+El modelo atómico con núcleo|Ernest Rutherford|3
+El modelo atómico con niveles de energía|Niels Bohr|3
+El principio de incertidumbre|Werner Heisenberg|3
+La ecuación de onda de la mecánica cuántica|Erwin Schrödinger|3
+La constante y la teoría cuántica de la radiación|Max Planck|3
+El descubrimiento de los rayos X|Wilhelm Röntgen|2
+El descubrimiento de la radiactividad|Henri Becquerel|3
+Las leyes del electromagnetismo|James Clerk Maxwell|3
+La inducción electromagnética|Michael Faraday|3
+El principio de flotación|Arquímedes|1
+La ley de conservación de la masa|Antoine Lavoisier|3
+El bacilo de la tuberculosis|Robert Koch|3
+La primera vacuna, contra la viruela|Edward Jenner|2
+La estructura de doble hélice del ADN|Watson y Crick|2
+La deriva continental|Alfred Wegener|3
+La expansión del universo|Edwin Hubble|3
+La radiación de los agujeros negros|Stephen Hawking|2
+La ley de la palanca y el tornillo para elevar agua|Arquímedes|2
+El método científico experimental con péndulos y planos inclinados|Galileo Galilei|2
+La clasificación de los seres vivos con nombre en latín|Carl Linneo|3
+La teoría celular de los animales|Theodor Schwann|3
+La ley de los gases a temperatura constante|Robert Boyle|3
+La fisión nuclear|Lise Meitner y Otto Hahn|3
+El primer reactor nuclear|Enrico Fermi|3
+La hormona de la hipófisis y el azúcar (Nobel 1947)|Bernardo Houssay|3
+Los azúcares nucleótidos (Nobel 1970)|Luis Federico Leloir|3
+Los anticuerpos monoclonales (Nobel 1984)|César Milstein|3
+La identificación por huellas dactilares|Juan Vucetich|2
+Los fósiles de la pampa y la paleontología argentina|Florentino Ameghino|3
+El by-pass coronario|René Favaloro|2
+@¿Qué mide {k}?||2
+El termómetro|La temperatura
+El barómetro|La presión atmosférica
+El anemómetro|La velocidad del viento
+El higrómetro|La humedad del aire
+El pluviómetro|La lluvia caída
+El sismógrafo|Los movimientos sísmicos
+El odómetro|La distancia recorrida
+El voltímetro|La diferencia de potencial eléctrico
+El amperímetro|La intensidad de corriente
+El dinamómetro|La fuerza
+El cronómetro|El tiempo
+El densímetro|La densidad de un líquido
+El fotómetro|La intensidad de la luz
+El tensiómetro|La presión arterial
+El decibelímetro|El nivel de sonido
+El altímetro|La altura
+El taquímetro|Ángulos y distancias en topografía
+@¿Qué magnitud se mide en {k}?|¿En qué unidad se mide {v}?|2
+Newtons|Fuerza
+Julios|Energía
+Vatios|Potencia
+Pascales|Presión
+Voltios|Tensión eléctrica
+Amperios|Corriente eléctrica
+Ohmios|Resistencia eléctrica
+Hercios|Frecuencia
+Kelvin|Temperatura absoluta
+Candelas|Intensidad luminosa
+Moles|Cantidad de sustancia
+Decibeles|Intensidad del sonido
+Años luz|Distancias astronómicas
+Calorías|Energía de los alimentos
+Nudos|Velocidad de barcos y aviones
+Quilates|Pureza del oro o peso de gemas
+Culombios|Carga eléctrica
+Teslas|Campo magnético
+Lúmenes|Flujo luminoso
+@¿Qué estudia la {k}?|¿Cómo se llama la ciencia que estudia {v}?|2
+Botánica|Las plantas
+Zoología|Los animales
+Entomología|Los insectos
+Ornitología|Las aves
+Ictiología|Los peces
+Herpetología|Los reptiles y anfibios
+Micología|Los hongos
+Microbiología|Los microorganismos
+Genética|La herencia biológica
+Ecología|La relación de los seres vivos con su ambiente
+Geología|La composición y estructura de la Tierra
+Sismología|Los terremotos
+Vulcanología|Los volcanes
+Meteorología|El tiempo atmosférico
+Climatología|El clima a largo plazo
+Oceanografía|Los océanos
+Paleontología|Los fósiles
+Arqueología|Las culturas antiguas por sus restos
+Antropología|El ser humano y sus culturas
+Astronomía|Los astros
+Cosmología|El origen y la evolución del universo
+Etimología|El origen de las palabras
+Cartografía|La elaboración de mapas
+Hidrología|Las aguas
+Edafología|Los suelos
+Citología|Las células
+Histología|Los tejidos
+Virología|Los virus
+Toxicología|Los venenos
+Psicología|La mente y el comportamiento
+Sociología|La sociedad
+Demografía|La población
+Numismática|Las monedas
+Filatelia (como afición)|Los sellos postales
+Heráldica|Los escudos de armas
+Caligrafía|La escritura bella
+## inventos
+@¿Quién inventó {k}?|¿Qué inventó {v}?|2
+El teléfono|Alexander Graham Bell|1
+La lámpara incandescente práctica|Thomas Edison|1
+El fonógrafo|Thomas Edison|2
+La radio (telegrafía sin hilos)|Guglielmo Marconi|2
+La corriente alterna|Nikola Tesla|2
+La pila eléctrica|Alessandro Volta|2
+La dinamita|Alfred Nobel|2
+La imprenta de tipos móviles|Johannes Gutenberg|1
+El avión|Hermanos Wright|1
+El automóvil a nafta|Karl Benz|2
+El motor diésel|Rudolf Diesel|2
+La máquina de vapor mejorada|James Watt|2
+El telégrafo y su código|Samuel Morse|2
+El cinematógrafo|Hermanos Lumière|2
+El pararrayos|Benjamin Franklin|2
+La vacuna contra la viruela|Edward Jenner|2
+El bolígrafo|Ladislao Biro|1
+La dactiloscopia (huellas)|Juan Vucetich|2
+La transfusión con sangre citratada|Luis Agote|3
+El stent balón-expandible|Julio Palmaz|3
+El corazón artificial (implantado en 1969)|Domingo Liotta|3
+El sistema Braille|Louis Braille|2
+El globo aerostático|Hermanos Montgolfier|2
+El submarino eléctrico Peral|Isaac Peral|3
+El autogiro|Juan de la Cierva|3
+La World Wide Web|Tim Berners-Lee|2
+El primer celular de mano|Martin Cooper|3
+El horno de microondas|Percy Spencer|3
+El aire acondicionado moderno|Willis Carrier|3
+El marcapasos implantable|Wilson Greatbatch|3
+El velcro|George de Mestral|3
+La calculadora mecánica Pascalina|Blaise Pascal|3
+El reloj de péndulo|Christiaan Huygens|3
+El barómetro|Evangelista Torricelli|3
+El termómetro de mercurio|Daniel Fahrenheit|3
+El estetoscopio|René Laennec|3
+La televisión mecánica|John Logie Baird|3
+El motor a reacción|Frank Whittle|3
+La máquina analítica|Charles Babbage|3
+El código QR|Masahiro Hara|3
+El láser|Theodore Maiman|3
+La radio de transistores (el transistor)|Bardeen, Brattain y Shockley|3
+El ascensor seguro|Elisha Otis|3
+Los jeans con remaches|Levi Strauss y Jacob Davis|2
+El cierre relámpago|Whitcomb Judson|3
+La lavadora eléctrica|Alva Fisher|3
+La máquina de coser práctica|Isaac Singer|3
+El neumático con cámara de aire|John Boyd Dunlop|3
+La fotografía|Joseph Niépce|3
+El pasteurizado|Louis Pasteur|2
+## cuerpo
+@¿En qué parte del cuerpo está {k}?||2
+El fémur|En el muslo
+La tibia|En la pierna
+El húmero|En el brazo
+El cúbito|En el antebrazo
+La clavícula|En el hombro
+El omóplato|En la espalda, a la altura del hombro
+La rótula|En la rodilla
+El esternón|En el centro del pecho
+El coxis|Al final de la columna
+El calcáneo|En el talón
+El atlas|En el cuello, primera vértebra
+El estribo|En el oído medio
+La mandíbula|En la cara, abajo
+Las falanges|En los dedos
+El metatarso|En el pie
+El carpo|En la muñeca
+El páncreas|Detrás del estómago
+El apéndice|En el comienzo del intestino grueso
+La tiroides|En el cuello
+La hipófisis|En la base del cerebro
+El diafragma|Debajo de los pulmones
+La vesícula biliar|Debajo del hígado
+El bíceps|En el brazo, adelante
+El tríceps|En el brazo, atrás
+Los gemelos|En la pantorrilla
+El cuádriceps|En el muslo, adelante
+El trapecio|En la espalda alta y el cuello
+Los aductores|En la cara interna del muslo
+El glúteo mayor|En la cola
+La córnea|En el ojo
+El tímpano|En el oído
+La epiglotis|En la garganta
+Las amígdalas|En la garganta
+Los alvéolos|En los pulmones
+Las nefronas|En los riñones
+@¿A qué sistema o aparato pertenece {k}?||2
+El estómago|Aparato digestivo
+El esófago|Aparato digestivo
+El intestino delgado|Aparato digestivo
+El hígado|Aparato digestivo
+La tráquea|Aparato respiratorio
+Los bronquios|Aparato respiratorio
+Los pulmones|Aparato respiratorio
+El corazón|Aparato circulatorio
+Las arterias|Aparato circulatorio
+Las venas|Aparato circulatorio
+Los riñones|Aparato urinario
+La vejiga|Aparato urinario
+Los uréteres|Aparato urinario
+El cerebro|Sistema nervioso
+La médula espinal|Sistema nervioso
+Los nervios|Sistema nervioso
+La tiroides|Sistema endocrino
+La hipófisis|Sistema endocrino
+Las glándulas suprarrenales|Sistema endocrino
+El bazo|Sistema linfático e inmune
+Los ganglios linfáticos|Sistema linfático e inmune
+Los huesos|Sistema óseo
+Los músculos|Sistema muscular
+La piel|Sistema tegumentario
+@¿Qué función cumple {k}?||3
+La insulina|Bajar el azúcar en sangre
+La adrenalina|Preparar el cuerpo ante el peligro
+La melatonina|Regular el sueño
+La hemoglobina|Transportar oxígeno
+Los glóbulos blancos|Defender de infecciones
+Las plaquetas|Coagular la sangre
+La bilis|Ayudar a digerir grasas
+La saliva|Empezar la digestión y humedecer la comida
+La mielina|Acelerar los impulsos nerviosos
+El cerebelo|Coordinar el equilibrio y los movimientos
+El hipocampo|Formar recuerdos
+Los riñones|Filtrar la sangre
+La tiroides|Regular el metabolismo
+El diafragma|Permitir la respiración
+Las válvulas cardíacas|Impedir que la sangre vuelva atrás
+La retina|Captar la luz
+El tímpano|Vibrar con el sonido
+Los cilios de la tráquea|Barrer polvo y mucosidad
+La vesícula biliar|Almacenar la bilis
+El colágeno|Dar firmeza a piel, tendones y huesos
+@¿Qué médico se ocupa de {k}?|¿De qué se ocupa un {v}?|2
+El corazón|Cardiólogo
+La piel|Dermatólogo
+Los ojos|Oftalmólogo
+Los niños|Pediatra
+Los dientes|Odontólogo
+Los huesos y articulaciones|Traumatólogo
+Los riñones|Nefrólogo
+El sistema nervioso|Neurólogo
+Las hormonas y glándulas|Endocrinólogo
+El oído, la nariz y la garganta|Otorrinolaringólogo
+El aparato digestivo|Gastroenterólogo
+Los pulmones|Neumonólogo
+La salud de la mujer y el embarazo|Ginecólogo
+Los adultos mayores|Geriatra
+El cáncer|Oncólogo
+La sangre|Hematólogo
+Las vías urinarias|Urólogo
+La mente y las emociones|Psiquiatra
+Las alergias|Alergista
+Los pies|Podólogo
+## animales
+@¿Cómo se llama la cría de {k}?|¿De qué animal es la cría llamada «{v}»?|2
+el caballo|potrillo
+el burro|pollino
+la vaca|ternero
+la oveja|cordero
+la cabra|cabrito
+el cerdo|lechón
+el perro|cachorro
+el gato|gatito
+el conejo|gazapo
+el pato|patito
+la gallina|pollito
+el león|cachorro de león
+el ciervo|cervato
+la ballena|ballenato
+el águila|aguilucho
+la paloma|pichón
+el lobo|lobezno
+el oso|osezno
+el jabalí|jabato
+la liebre|lebrato
+la rana|renacuajo
+la mariposa|oruga
+@¿Cómo se llama el grupo de {k}?||2
+lobos|Manada
+peces|Cardumen
+abejas|Enjambre
+pájaros|Bandada
+ovejas|Rebaño
+cerdos|Piara
+perros de caza|Jauría
+vacas|Vacada
+caballos|Caballada
+leones|Manada
+hormigas|Colonia
+mulas|Recua
+gansos|Parvada
+ciervos|Manada
+langostas|Plaga
+@¿Qué tipo de animal es {k}?||2
+el delfín|Mamífero
+la ballena|Mamífero
+el murciélago|Mamífero
+el ornitorrinco|Mamífero
+la foca|Mamífero
+el tiburón|Pez
+el caballito de mar|Pez
+la anguila|Pez
+la raya|Pez
+el pingüino|Ave
+el avestruz|Ave
+el kiwi|Ave
+el ñandú|Ave
+la salamandra|Anfibio
+el sapo|Anfibio
+el ajolote|Anfibio
+la tortuga|Reptil
+el cocodrilo|Reptil
+la iguana|Reptil
+el yacaré|Reptil
+la víbora de la cruz|Reptil
+la araña|Arácnido
+el escorpión|Arácnido
+la garrapata|Arácnido
+el cangrejo|Crustáceo
+la langosta de mar|Crustáceo
+el camarón|Crustáceo
+el pulpo|Molusco
+el caracol|Molusco
+el calamar|Molusco
+la medusa|Cnidario
+la estrella de mar|Equinodermo
+la lombriz de tierra|Anélido
+la mariposa|Insecto
+el escarabajo|Insecto
+@¿Dónde vive naturalmente {k}?||2
+el canguro|Australia
+el koala|Australia
+el ornitorrinco|Australia
+el kiwi|Nueva Zelanda
+el panda gigante|China
+el tigre de Bengala|India
+el orangután|Borneo y Sumatra
+el lémur|Madagascar
+la jirafa|África
+el hipopótamo|África
+la cebra|África
+el oso polar|El Ártico
+el pingüino emperador|La Antártida
+el yaguareté|Sudamérica y Centroamérica
+el guanaco|Sudamérica
+el bisonte americano|Norteamérica
+el dromedario|Norte de África y Medio Oriente
+el camello bactriano|Asia central
+el dragón de Komodo|Indonesia
+@¿Qué come principalmente {k}?||2
+el oso panda|Bambú
+el koala|Hojas de eucalipto
+el oso hormiguero|Hormigas y termitas
+la ballena azul|Kril
+el colibrí|Néctar
+el buitre|Carroña
+la jirafa|Hojas de acacia
+el gusano de seda|Hojas de morera
+el mosquito hembra|Sangre
+la vaca|Pasto
+el flamenco|Pequeños crustáceos y algas
+el castor|Corteza y ramas
+## espacio
+@¿Qué planeta tiene la luna {k}?|¿Cuál de estas es una luna de {v}?|3
+Fobos|Marte
+Deimos|Marte
+Ío|Júpiter
+Europa|Júpiter
+Ganímedes|Júpiter
+Calisto|Júpiter
+Titán|Saturno
+Encélado|Saturno
+Mimas|Saturno
+Rea|Saturno
+Titania|Urano
+Oberón|Urano
+Miranda|Urano
+Tritón|Neptuno
+Caronte|Plutón
+@¿Cuál es el planeta número {k} desde el Sol?|¿Qué lugar ocupa {v} desde el Sol?|2
+1|Mercurio
+2|Venus
+3|Tierra
+4|Marte
+5|Júpiter
+6|Saturno
+7|Urano
+8|Neptuno
+@¿En qué constelación está la estrella {k}?||3
+Betelgeuse|Orión
+Rigel|Orión
+Sirio|Can Mayor
+Aldebarán|Tauro
+Antares|Escorpio
+Vega|Lira
+Altair|Águila
+Deneb|Cisne
+Polaris (estrella polar)|Osa Menor
+Arturo|Boyero
+Canopus|Carina (Quilla)
+Espiga|Virgo
+Régulo|Leo
+Acrux|Cruz del Sur
+@¿Qué hizo la misión o nave {k}?||3
+Sputnik 1|Fue el primer satélite artificial (1957)
+Vostok 1|Llevó a Gagarin, el primer humano en órbita
+Apolo 11|Llevó a los primeros humanos a la Luna
+Apolo 13|Volvió a salvo tras una explosión
+Voyager 1|Es la sonda que llegó más lejos, al espacio interestelar
+Hubble|Telescopio espacial en órbita desde 1990
+James Webb|Telescopio infrarrojo lanzado en 2021
+Curiosity|Rover que explora Marte desde 2012
+Perseverance|Rover de Marte que llevó un helicóptero
+New Horizons|Fotografió Plutón de cerca en 2015
+Cassini|Estudió Saturno y sus anillos hasta 2017
+Rosetta|Se posó con un módulo sobre un cometa
+Juno|Estudia Júpiter desde 2016
+Luna 9|Primer aterrizaje suave en la Luna (1966)
+Chang'e 4|Primera llegada a la cara oculta de la Luna
+SAOCOM 1A|Satélite argentino de radar para el agro
+ARSAT-1|Primer satélite geoestacionario argentino
+## comida
+@¿De qué país es típico el plato {k}?|¿Cuál de estos platos es típico de {v}?|2
+Paella|España|1|eu
+Gazpacho|España|2|eu
+Tortilla de papas|España|1|eu
+Fabada asturiana|España|3|eu
+Pizza napolitana|Italia|1|eu
+Risotto|Italia|2|eu
+Lasaña|Italia|1|eu
+Ossobuco|Italia|3|eu
+Tiramisú|Italia|2|eu
+Croissant|Francia|1|eu
+Ratatouille|Francia|2|eu
+Crème brûlée|Francia|2|eu
+Quiche lorraine|Francia|3|eu
+Fondue|Suiza|2|eu
+Strudel de manzana|Austria|2|eu
+Goulash|Hungría|2|eu
+Moussaka|Grecia|2|eu
+Souvlaki|Grecia|3|eu
+Bacalhau à Brás|Portugal|3|eu
+Pastel de nata|Portugal|2|eu
+Fish and chips|Reino Unido|1|eu
+Salchicha con chucrut|Alemania|2|eu
+Pierogi|Polonia|3|eu
+Borscht|Ucrania|3|eu
+Smørrebrød|Dinamarca|3|eu
+Sushi|Japón|1|as
+Ramen|Japón|1|as
+Tempura|Japón|2|as
+Kimchi|Corea del Sur|2|as
+Bibimbap|Corea del Sur|3|as
+Pato laqueado|China|2|as
+Dim sum|China|2|as
+Pad thai|Tailandia|2|as
+Pho|Vietnam|2|as
+Curry de pollo tikka masala|India|2|as
+Biryani|India|3|as
+Kebab|Turquía|2|as
+Baklava|Turquía|2|as
+Cuscús|Marruecos|2|af
+Tajín|Marruecos|3|af
+Tacos|México|1|am
+Mole poblano|México|2|am
+Chiles en nogada|México|3|am
+Ceviche|Perú|1|am
+Lomo saltado|Perú|2|am
+Ají de gallina|Perú|3|am
+Feijoada|Brasil|1|am
+Pão de queijo|Brasil|2|am
+Arepas|Venezuela|1|am
+Pabellón criollo|Venezuela|3|am
+Bandeja paisa|Colombia|2|am
+Ajiaco|Colombia|3|am
+Pastel de choclo|Chile|2|am
+Curanto|Chile|3|am
+Chivito|Uruguay|2|am
+Sopa paraguaya|Paraguay|2|am
+Chipá|Paraguay|2|am
+Salteñas|Bolivia|2|am
+Hamburguesa|Estados Unidos|1|am
+Hot dog|Estados Unidos|1|am
+Poutine|Canadá|3|am
+Locro|Argentina|1|am
+Matambre a la pizza|Argentina|2|am
+@¿Qué ingrediente principal tiene {k}?||2
+el guacamole|Palta
+el hummus|Garbanzos
+la polenta|Harina de maíz
+la humita|Choclo
+el gazpacho|Tomate
+el pesto|Albahaca
+la mayonesa|Huevo y aceite
+el tofu|Soja
+el sushi|Arroz
+el dulce de membrillo|Membrillo
+el chipá|Almidón de mandioca y queso
+la tapioca|Mandioca
+el mazapán|Almendras
+la sidra|Manzana
+el sake|Arroz
+la cerveza|Cebada
+el tequila|Agave
+el ron|Caña de azúcar
+la chicha andina|Maíz
+el vodka (tradicional)|Cereales o papa
+el baba ganoush|Berenjena
+el tzatziki|Yogur y pepino
+el chucrut|Repollo
+el dulce de batata|Batata
+la mazamorra|Maíz blanco
+la natilla|Leche y huevo
+@¿Qué es {k}?||3
+el azafrán|Los estigmas secos de una flor
+la canela|La corteza de un árbol
+la pimienta negra|El fruto seco de una enredadera
+el clavo de olor|El capullo seco de una flor
+la vainilla|El fruto de una orquídea
+el jengibre|Un tallo subterráneo (rizoma)
+la nuez moscada|La semilla de un árbol
+el pimentón|Ají seco y molido
+el comino|Semillas de una planta parecida al perejil
+el orégano|Hojas secas de una hierba
+la cúrcuma|Un rizoma que da color amarillo
+el wasabi|Una raíz picante japonesa
+## deportes
+@¿En qué deporte se destacó {k}?|¿Cuál de estos deportistas se destacó en {v}?|2
+Lionel Messi|Fútbol|1
+Diego Maradona|Fútbol|1
+Pelé|Fútbol|1
+Emanuel Ginóbili|Básquet|1
+Luis Scola|Básquet|2
+Michael Jordan|Básquet|1
+LeBron James|Básquet|2
+Gabriela Sabatini|Tenis|1
+Guillermo Vilas|Tenis|1
+Juan Martín del Potro|Tenis|1
+Roger Federer|Tenis|1
+Rafael Nadal|Tenis|1
+Serena Williams|Tenis|2
+Juan Manuel Fangio|Automovilismo|1
+Carlos Reutemann|Automovilismo|2
+Ayrton Senna|Automovilismo|1
+Lewis Hamilton|Automovilismo|2
+Carlos Monzón|Boxeo|1
+Muhammad Ali|Boxeo|1
+Nicolino Locche|Boxeo|2
+Sergio "Maravilla" Martínez|Boxeo|2
+Luciana Aymar|Hockey sobre césped|1
+Hugo Porta|Rugby|2
+Agustín Pichot|Rugby|2
+Paula Pareto|Judo|1
+Usain Bolt|Atletismo|1
+Jeannette Campbell|Natación|3
+Michael Phelps|Natación|1
+Georgina Bardach|Natación|3
+Delfina Pignatiello|Natación|2
+Santiago Lange|Vela|2
+Carlos Espínola|Windsurf|3
+Adolfo Cambiaso|Polo|2
+Ángel Cabrera|Golf|2
+Roberto De Vicenzo|Golf|2
+Tiger Woods|Golf|1
+Nadia Comaneci|Gimnasia artística|2
+Simone Biles|Gimnasia artística|2
+Juan Curuchet|Ciclismo|2
+Lance Armstrong|Ciclismo|2
+Valentino Rossi|Motociclismo|2
+Marc Márquez|Motociclismo|2
+Kevin Benavides|Rally (Dakar en motos)|2
+Germán Chiaraviglio|Salto con garrocha|3
+Braian Toledo|Lanzamiento de jabalina|3
+Facundo Campazzo|Básquet|2
+Los Pumas|Rugby|1
+Las Leonas|Hockey sobre césped|1
+@¿Cuántos jugadores por equipo hay en cancha en {k}?||2
+Fútbol|11
+Básquet|5
+Vóley|6
+Rugby (union)|15
+Rugby seven|7
+Hockey sobre césped|11
+Hockey sobre hielo|6
+Hándbol|7
+Waterpolo|7
+Fútbol de salón (futsal)|5
+Béisbol|9
+Polo|4
+Pato|4
+@¿En qué ciudad se hicieron los Juegos Olímpicos de verano de {k}?|¿En qué año fueron los Juegos Olímpicos de {v}?|2
+1896|Atenas|3
+1936|Berlín|3
+1968|México|3
+1972|Múnich|3
+1976|Montreal|3
+1980|Moscú|3
+1984|Los Ángeles|3
+1988|Seúl|3
+1992|Barcelona|2
+1996|Atlanta|2
+2000|Sídney|2
+2008|Pekín|2
+2012|Londres|2
+2016|Río de Janeiro|1
+2021 (de 2020)|Tokio|2
+2024|París|1
+@¿En qué país se jugó el Mundial de fútbol de {k}?|¿En qué año fue el Mundial de {v}?|2
+1930|Uruguay|3
+1950|Brasil (el del Maracanazo)|3
+1958|Suecia|3
+1962|Chile|3
+1966|Inglaterra|3
+1970|México|2
+1974|Alemania Federal|3
+1978|Argentina|1
+1982|España|2
+1990|Italia|2
+1994|Estados Unidos|2
+1998|Francia|2
+2002|Corea del Sur y Japón|2
+2006|Alemania|2
+2010|Sudáfrica|2
+2014|Brasil|1
+2018|Rusia|1
+2022|Catar|1
+@¿Qué selección ganó el Mundial de {k}?||2
+1930|Uruguay|3
+1950|Uruguay|3
+1958|Brasil|3
+1966|Inglaterra|2
+1970|Brasil|2
+1974|Alemania Federal|3
+1978|Argentina|1
+1982|Italia|2
+1986|Argentina|1
+1990|Alemania Federal|2
+1994|Brasil|2
+1998|Francia|2
+2002|Brasil|2
+2006|Italia|2
+2010|España|2
+2014|Alemania|1
+2018|Francia|1
+2022|Argentina|1
+## tecnologia
+@¿Qué significa la sigla {k}?||2
+CPU|Unidad central de procesamiento
+RAM|Memoria de acceso aleatorio
+ROM|Memoria de solo lectura
+GPU|Unidad de procesamiento gráfico
+SSD|Unidad de estado sólido
+USB|Bus serie universal
+HTML|Lenguaje de marcado de hipertexto
+HTTP|Protocolo de transferencia de hipertexto
+URL|Localizador uniforme de recursos
+PDF|Formato de documento portátil
+GPS|Sistema de posicionamiento global
+LAN|Red de área local
+VPN|Red privada virtual
+IP|Protocolo de internet
+DNS|Sistema de nombres de dominio
+IA|Inteligencia artificial
+LED|Diodo emisor de luz
+LCD|Pantalla de cristal líquido
+NFC|Comunicación de campo cercano
+QR|Respuesta rápida
+SMS|Servicio de mensajes cortos
+OS|Sistema operativo
+BIOS|Sistema básico de entrada y salida
+@¿Qué empresa creó {k}?|¿Cuál de estos productos creó {v}?|2
+Windows|Microsoft|1
+Word y Excel|Microsoft|1
+Xbox|Microsoft|2
+Android|Google|1
+Chrome|Google|1
+YouTube (la compró en 2006)|Google|2
+iPhone|Apple|1
+macOS|Apple|2
+PlayStation|Sony|1
+Walkman|Sony|2
+Game Boy|Nintendo|2
+Mario Bros.|Nintendo|1
+Galaxy|Samsung|1
+Instagram (la compró en 2012)|Facebook (Meta)|2
+WhatsApp (la compró en 2014)|Facebook (Meta)|2
+Kindle|Amazon|2
+Alexa|Amazon|2
+ChatGPT|OpenAI|1
+Claude|Anthropic|2
+Photoshop|Adobe|2
+Acrobat y PDF|Adobe|3
+Minecraft|Mojang|2
+Fortnite|Epic Games|2
+Mercado Pago|Mercado Libre|1
+Java (lenguaje)|Sun Microsystems|3
+@¿Qué extensión suele tener un archivo de {k}?||2
+imagen fotográfica comprimida|.jpg
+imagen con transparencia|.png
+animación corta en bucle|.gif
+música comprimida|.mp3
+video común|.mp4
+documento de Word|.docx
+planilla de Excel|.xlsx
+presentación de PowerPoint|.pptx
+documento portátil para imprimir|.pdf
+texto plano|.txt
+archivo comprimido|.zip
+programa de Windows|.exe
+página web|.html
+instalador de Android|.apk
+hoja de estilos web|.css
+## mitologia
+@¿Cómo se llama en Roma el dios griego {k}?|¿Cuál es el nombre griego del dios romano {v}?|2
+Zeus|Júpiter
+Hera|Juno
+Poseidón|Neptuno
+Hades|Plutón
+Ares|Marte
+Afrodita|Venus
+Atenea|Minerva
+Artemisa|Diana
+Hermes|Mercurio
+Hefesto|Vulcano
+Dionisio|Baco
+Deméter|Ceres
+Hestia|Vesta
+Cronos|Saturno
+Eros|Cupido
+Perséfone|Proserpina
+Gea|Terra
+Helios|Sol
+Selene|Luna
+Eos|Aurora
+@¿De qué era dios o diosa {k}?||2
+Zeus|El cielo y el rayo
+Poseidón|El mar
+Hades|El inframundo
+Ares|La guerra
+Afrodita|El amor y la belleza
+Atenea|La sabiduría
+Apolo|La luz, la música y la poesía
+Artemisa|La caza
+Hermes|Los mensajeros y viajeros
+Hefesto|La fragua y el fuego
+Dionisio|El vino y la fiesta
+Deméter|La agricultura
+Hestia|El hogar
+Eolo|Los vientos
+Nike|La victoria
+Hipnos|El sueño
+Tánatos|La muerte
+Némesis|La venganza
+Tyche|La fortuna
+Pan|Los pastores y la naturaleza
+Ra|El sol (Egipto)
+Anubis|Los muertos y el embalsamamiento (Egipto)
+Thot|La escritura y la sabiduría (Egipto)
+Osiris|El más allá (Egipto)
+Thor|El trueno (nórdico)
+Odín|La sabiduría y la guerra (nórdico)
+Freyja|El amor y la fertilidad (nórdico)
+Inti|El sol (inca)
+Pachamama|La tierra (andina)
+Tláloc|La lluvia (azteca)
+@¿Qué criatura de la mitología es {k}?||2
+Mitad hombre y mitad caballo|Centauro
+Mitad hombre y mitad toro|Minotauro
+Caballo alado|Pegaso
+Gigante de un solo ojo|Cíclope
+Ave que renace de sus cenizas|Fénix
+León con cabeza humana (Egipto)|Esfinge
+Cuerpo de león con cabeza y alas de águila|Grifo
+Serpiente de muchas cabezas|Hidra
+Perro de tres cabezas|Cerbero
+Mujer con serpientes en vez de pelo|Medusa
+Mitad mujer y mitad ave que cantaba a los marineros|Sirena (griega)
+Mitad hombre y mitad cabra|Sátiro
+Caballo con un cuerno|Unicornio
+Monstruo con partes de león, cabra y serpiente|Quimera
+Reptil que mata con la mirada|Basilisco
+Calamar gigante de las leyendas nórdicas|Kraken
+Espíritu de la naturaleza en forma de joven mujer|Ninfa
+Hombre que se convierte en lobo|Lobizón u hombre lobo
+@¿Qué héroe o personaje mitológico hizo esto: {k}?||3
+Realizó doce trabajos|Hércules
+Mató a la Medusa|Perseo
+Mató al Minotauro|Teseo
+Buscó el vellocino de oro|Jasón
+Volvió a Ítaca tras diez años|Ulises
+Era vulnerable solo en el talón|Aquiles
+Robó el fuego para los humanos|Prometeo
+Abrió la caja de todos los males|Pandora
+Voló con alas de cera cerca del sol|Ícaro
+Construyó el laberinto de Creta|Dédalo
+Se enamoró de su reflejo|Narciso
+Bajó al inframundo a buscar a Eurídice|Orfeo
+Sostiene el cielo sobre sus hombros|Atlas
+Empuja eternamente una roca cuesta arriba|Sísifo
+Convertía en oro lo que tocaba|Midas
+Resolvió el enigma de la esfinge|Edipo
+Huyó de Troya y llegó al Lacio|Eneas
+Fundó Roma según la leyenda|Rómulo
+## cultura
+@¿En qué ciudad está {k}?|¿Qué monumento o edificio famoso está en {v}?|2
+La Torre Eiffel|París|1
+El Arco de Triunfo|París|2
+El Museo del Louvre|París|1
+El Coliseo|Roma|1
+La Fontana di Trevi|Roma|2
+El Big Ben|Londres|1
+El Palacio de Buckingham|Londres|2
+La Torre de Londres|Londres|2
+La Sagrada Familia|Barcelona|1
+El Parque Güell|Barcelona|2
+La Alhambra|Granada|2
+El Museo del Prado|Madrid|2
+La Puerta de Brandeburgo|Berlín|2
+La Puerta de Alcalá|Madrid|3
+El Partenón|Atenas|1
+La Torre de Pisa|Pisa|1
+El Duomo de Brunelleschi|Florencia|3
+La Basílica de San Marcos|Venecia|2
+La Plaza Roja|Moscú|2
+Santa Sofía|Estambul|2
+La Estatua de la Libertad|Nueva York|1
+El Empire State|Nueva York|2
+El puente Golden Gate|San Francisco|1
+La Casa Blanca|Washington|1
+El Cristo Redentor|Río de Janeiro|1
+El Pan de Azúcar|Río de Janeiro|2
+La Ópera de Sídney|Sídney|1
+La Ciudad Prohibida|Pekín|2
+El Taj Mahal|Agra|2
+Burj Khalifa|Dubái|1
+Las Torres Petronas|Kuala Lumpur|2
+El Obelisco|Buenos Aires|1
+El Teatro Colón|Buenos Aires|1
+El Monumento a la Bandera|Rosario|1
+La Casa Histórica de la Independencia|San Miguel de Tucumán|1
+La Manzana Jesuítica|Córdoba|2
+El Cerro de la Gloria|Mendoza|2
+La Catedral de La Plata|La Plata|2
+El Palacio Legislativo|Montevideo|3
+La Moneda|Santiago de Chile|2
+El Zócalo|Ciudad de México|2
+La Sirenita de bronce|Copenhague|2
+El Manneken Pis|Bruselas|2
+El Atomium|Bruselas|3
+La Torre de Belém|Lisboa|3
+Los canales y la casa de Ana Frank|Ámsterdam|2
+El Kremlin|Moscú|2
+La Acrópolis|Atenas|1
+El Castillo de Praga|Praga|3
+@¿Qué idioma oficial se habla en {k}?||2
+Brasil|Portugués
+Portugal|Portugués
+Mozambique|Portugués
+Angola|Portugués
+Austria|Alemán
+Bélgica (en Flandes)|Neerlandés
+Países Bajos|Neerlandés
+Senegal|Francés
+Egipto|Árabe
+Irán|Persa
+Israel|Hebreo
+Grecia|Griego
+Turquía|Turco
+Japón|Japonés
+Corea del Sur|Coreano
+Vietnam|Vietnamita
+Tailandia|Tailandés
+Kenia|Suajili e inglés
+Etiopía|Amhárico
+Islandia|Islandés
+Hungría|Húngaro
+Finlandia|Finés y sueco
+Paraguay|Español y guaraní
+Bolivia|Español y lenguas originarias como quechua y aimara
+@¿Qué celebración es {k}?||2
+el Día de Muertos|Fiesta mexicana que honra a los difuntos con altares
+el Año Nuevo chino|Fiesta del calendario lunar con dragones y faroles
+Diwali|Fiesta hindú de las luces
+Holi|Fiesta hindú de los colores
+Janucá|Fiesta judía de las luces que dura ocho días
+Ramadán|Mes musulmán de ayuno
+el Inti Raymi|Fiesta inca del sol en el solsticio
+el Oktoberfest|Fiesta de la cerveza de Múnich
+San Fermín|Fiesta de Pamplona con encierros de toros
+La Tomatina|Fiesta de Buñol en la que se tiran tomates
+Thanksgiving|Día de Acción de Gracias en EE. UU.
+el carnaval de Oruro|Carnaval boliviano con la Diablada
+la Fiesta de la Pachamama|Ofrenda andina a la Madre Tierra en agosto
+la Fiesta Nacional de la Vendimia|Celebración mendocina de la cosecha de uva
+el Día de la Tradición|Homenaje argentino al gaucho el 10 de noviembre
+## palabras
+@¿Cuál es un sinónimo de «{k}»?||2
+abundante|copioso
+diminuto|minúsculo
+astuto|sagaz
+terco|testarudo
+valiente|audaz
+miedoso|temeroso
+alegre|jovial
+triste|apesadumbrado
+generoso|desprendido
+tacaño|avaro
+honesto|íntegro
+mentiroso|embustero
+rápido|raudo
+lento|parsimonioso
+antiguo|vetusto
+nuevo|flamante
+bello|hermoso
+feo|horrendo
+tonto|necio
+oscuro|lóbrego
+claro|diáfano
+cansado|exhausto
+enojado|iracundo
+tranquilo|sereno
+famoso|célebre
+pobre|indigente
+rico|acaudalado
+ruido|estruendo
+silencio|mutismo
+comienzo|inicio
+final|desenlace
+error|equivocación
+regalo|obsequio
+miedo|pavor
+alegría|regocijo
+tristeza|congoja
+enemigo|adversario
+amigo|compañero
+casa|vivienda
+camino|sendero
+lluvia|precipitación
+ayudar|auxiliar
+mirar|contemplar
+caminar|andar
+hablar|conversar
+odiar|aborrecer
+querer|amar
+destruir|demoler
+construir|edificar
+esconder|ocultar
+empezar|comenzar
+terminar|concluir
+@¿Cuál es el antónimo de «{k}»?||2
+generoso|avaro
+valiente|cobarde
+alegre|triste
+abundante|escaso
+antiguo|moderno
+oscuro|luminoso
+fácil|difícil
+cerca|lejos
+entrada|salida
+amigo|enemigo
+verdad|mentira
+victoria|derrota
+paz|guerra
+orden|caos
+ganar|perder
+comprar|vender
+encender|apagar
+aceptar|rechazar
+amar|odiar
+construir|destruir
+recordar|olvidar
+aparecer|desaparecer
+sumar|restar
+subir|bajar
+nacer|morir
+humilde|soberbio
+optimista|pesimista
+activo|pasivo
+dulce|amargo
+duro|blando
+grueso|delgado
+máximo|mínimo
+superior|inferior
+interior|exterior
+anterior|posterior
+presente|ausente
+público|privado
+legal|ilegal
+visible|invisible
+temprano|tarde
+@¿Qué significa la palabra «{k}»?||3
+efímero|Que dura poco
+ubicuo|Que está en todas partes
+inefable|Que no se puede expresar con palabras
+lacónico|Breve, de pocas palabras
+prístino|Puro, original
+perenne|Que dura siempre o mucho
+pusilánime|Falto de ánimo, cobarde
+melifluo|Excesivamente dulce o delicado
+acérrimo|Muy tenaz o extremo
+baladí|De poca importancia
+conspicuo|Ilustre, notable
+denodado|Esforzado, valiente
+exiguo|Escaso
+fehaciente|Que prueba algo de forma indudable
+inexorable|Que no se puede evitar ni detener
+inocuo|Que no hace daño
+idóneo|Adecuado
+jactancioso|Que presume de sí mismo
+loable|Digno de alabanza
+mendaz|Mentiroso
+nimio|Insignificante
+obsoleto|Anticuado, que ya no se usa
+perspicaz|Que entiende con agudeza
+quimera|Ilusión imposible
+recóndito|Muy escondido
+sosegado|Tranquilo
+taciturno|Callado y melancólico
+ufano|Orgulloso, satisfecho
+vehemente|Apasionado, impetuoso
+zalamero|Que halaga en exceso
+abnegado|Que se sacrifica por otros
+belicoso|Inclinado a la pelea
+cándido|Ingenuo, sin malicia
+diligente|Cuidadoso y rápido para hacer las cosas
+elocuente|Que habla con facilidad y convence
+furtivo|Que se hace a escondidas
+garrulo|Que habla demasiado
+hosco|Áspero, poco sociable
+ínfulas|Aires de importancia
+lúgubre|Triste, fúnebre
+mezquino|Tacaño, ruin
+nefasto|Desgraciado, funesto
+onomatopeya|Palabra que imita un sonido
+paupérrimo|Muy pobre
+rimbombante|Ostentoso, aparatoso
+somnoliento|Con sueño
+tozudo|Terco
+ecuánime|Imparcial, equilibrado
+## refranes
+@Completá el refrán: «{k}…»||2
+A buen hambre|no hay pan duro
+A caballo regalado|no se le miran los dientes
+A Dios rogando|y con el mazo dando
+A falta de pan|buenas son tortas
+A palabras necias|oídos sordos
+Al mal tiempo|buena cara
+Al pan, pan|y al vino, vino
+Cada oveja|con su pareja
+Camarón que se duerme|se lo lleva la corriente
+Cría cuervos|y te sacarán los ojos
+Cuando el río suena|agua trae
+De tal palo|tal astilla
+Del dicho al hecho|hay mucho trecho
+Dime con quién andas|y te diré quién eres
+Donde manda capitán|no manda marinero
+El hábito|no hace al monje
+El que mucho abarca|poco aprieta
+El que no llora|no mama
+El que parte y reparte|se queda con la mejor parte
+El que se fue a Sevilla|perdió su silla
+En boca cerrada|no entran moscas
+En casa de herrero|cuchillo de palo
+Más vale pájaro en mano|que cien volando
+Más vale tarde|que nunca
+Más vale solo|que mal acompañado
+No hay mal|que dure cien años
+No hay peor ciego|que el que no quiere ver
+No por mucho madrugar|amanece más temprano
+Ojos que no ven|corazón que no siente
+Perro que ladra|no muerde
+Quien siembra vientos|recoge tempestades
+Zapatero|a tus zapatos
+A rey muerto|rey puesto
+Agua que no has de beber|déjala correr
+Al que madruga|Dios lo ayuda
+Barriga llena|corazón contento
+Cada loco|con su tema
+Del árbol caído|todos hacen leña
+Dios los cría|y ellos se juntan
+El que avisa|no traiciona
+En el país de los ciegos|el tuerto es rey
+Hijo de tigre|overo ha de ser
+La curiosidad|mató al gato
+Lo que no mata|engorda
+Muerto el perro|se acabó la rabia
+Ojo por ojo|diente por diente
+Poderoso caballero|es don Dinero
+Quien ríe último|ríe mejor
+Quien bien te quiere|te hará llorar
+Siempre que llovió|paró
+Tanto va el cántaro a la fuente|que al final se rompe
+Una golondrina|no hace verano
+A lo hecho|pecho
+Ladrón que roba a ladrón|tiene cien años de perdón
+No hay que buscarle|la quinta pata al gato
+Las paredes|oyen
+Más sabe el diablo por viejo|que por diablo
+El que con lobos anda|a aullar se enseña
+No dejes para mañana|lo que puedas hacer hoy
+Genio y figura|hasta la sepultura
+Gato con guantes|no caza ratones
+Aunque la mona se vista de seda|mona se queda
+Por la boca|muere el pez
+El que busca|encuentra
+Desgraciado en el juego|afortunado en amores
+Mal de muchos|consuelo de tontos
+Cuentas claras|conservan la amistad
+Al que le quepa el sayo|que se lo ponga
+Los últimos|serán los primeros
+Más vale maña|que fuerza
+Entre bueyes|no hay cornadas
+Quien tiene un amigo|tiene un tesoro
+Querer es|poder
+## argentina
+@¿Qué se conmemora el {k} en Argentina?|¿Qué día se conmemora {v}?|2
+25 de mayo|La Revolución de Mayo|1
+9 de julio|La Declaración de la Independencia|1
+20 de junio|El Día de la Bandera (paso a la inmortalidad de Belgrano)|1
+17 de agosto|El paso a la inmortalidad de San Martín|2
+2 de abril|El Día del Veterano y de los Caídos en Malvinas|1
+24 de marzo|El Día de la Memoria por la Verdad y la Justicia|1
+12 de octubre|El Día del Respeto a la Diversidad Cultural|2
+20 de noviembre|El Día de la Soberanía Nacional|2
+11 de septiembre|El Día del Maestro|1
+21 de septiembre|El Día del Estudiante|1
+10 de noviembre|El Día de la Tradición|2
+17 de junio|El paso a la inmortalidad de Güemes|3
+1 de mayo|El Día del Trabajador|1
+8 de diciembre|El Día de la Inmaculada Concepción|2
+@¿Qué apodo tenía o tiene {k}?||3
+Domingo F. Sarmiento|El padre del aula
+José de San Martín|El Libertador o el Padre de la Patria
+Juan Facundo Quiroga|El Tigre de los Llanos
+Ángel Vicente Peñaloza|El Chacho
+Hipólito Yrigoyen|El Peludo
+Juan Manuel de Rosas|El Restaurador de las Leyes
+Eva Perón|Evita
+Carlos Gardel|El Zorzal Criollo
+Diego Maradona|El Pibe de Oro
+Lionel Messi|La Pulga
+Juan Manuel Fangio|El Chueco
+Carlos Monzón|Escopeta
+Ubaldo Fillol|El Pato
+Hugo Gatti|El Loco
+Gabriel Batistuta|Batigol
+Sergio Agüero|El Kun
+Emanuel Ginóbili|Manu
+Aníbal Troilo|Pichuco
+Roberto Goyeneche|El Polaco
+Mercedes Sosa|La Negra
+Luis Alberto Spinetta|El Flaco
+Ricardo Bochini|El Bocha
+@¿Qué es o fue {k}?||2
+el Cabildo de Buenos Aires|La sede del gobierno colonial porteño
+la Casa Rosada|La sede del Poder Ejecutivo
+el Congreso de la Nación|La sede del Poder Legislativo
+la Pirámide de Mayo|El monumento más antiguo de la ciudad de Buenos Aires
+la Casa de Tucumán|El lugar donde se declaró la independencia
+el Monumento a la Bandera|Un memorial en Rosario donde se izó la bandera
+el Cerro de la Gloria|Un monumento al Ejército de los Andes en Mendoza
+la Quebrada de Humahuaca|Un valle jujeño Patrimonio de la Humanidad
+la Manzana Jesuítica|Un conjunto de edificios jesuitas en Córdoba
+las Misiones Jesuíticas Guaraníes|Ruinas de reducciones en Misiones
+Cueva de las Manos|Pinturas rupestres en Santa Cruz
+Ischigualasto|Un parque con fósiles de dinosaurios en San Juan
+la Trochita|Un tren a vapor de trocha angosta en Chubut
+el Tren a las Nubes|Un tren turístico salteño que llega a 4.200 m
+el Camino de los Siete Lagos|Una ruta escénica entre San Martín de los Andes y Villa La Angostura
+la Ruta 40|La ruta más larga del país, paralela a los Andes
+## provincias
+@¿En qué provincia está {k}?|¿Qué ciudad o lugar está en {v}?|2
+Mar del Plata|Buenos Aires|1
+Tandil|Buenos Aires|1
+Bahía Blanca|Buenos Aires|1
+Olavarría|Buenos Aires|2
+Junín (la cabecera de partido bonaerense)|Buenos Aires|3
+Pergamino|Buenos Aires|2
+San Nicolás de los Arroyos|Buenos Aires|2
+Carmen de Patagones|Buenos Aires|3
+Villa Carlos Paz|Córdoba|1
+Río Cuarto|Córdoba|1
+San Francisco (la del este cordobés)|Córdoba|3
+Mina Clavero|Córdoba|2
+Capilla del Monte|Córdoba|2
+Jesús María|Córdoba|2
+Cosquín|Córdoba|1
+Rosario|Santa Fe|1
+Venado Tuerto|Santa Fe|2
+Esperanza|Santa Fe|3
+Rafaela|Santa Fe|2
+Paraná|Entre Ríos|1
+Concepción del Uruguay|Entre Ríos|2
+Federación|Entre Ríos|2
+Victoria (la de las termas y el puente a Rosario)|Entre Ríos|3
+Corrientes (ciudad)|Corrientes|1
+Paso de los Libres|Corrientes|2
+Mercedes (la puerta del Iberá)|Corrientes|3
+Posadas|Misiones|1
+El Soberbio|Misiones|3
+San Ignacio (las ruinas jesuíticas)|Misiones|2
+Resistencia|Chaco|1
+Clorinda|Formosa|2
+Santiago del Estero (ciudad)|Santiago del Estero|1
+La Banda|Santiago del Estero|3
+San Miguel de Tucumán|Tucumán|1
+Concepción (la del sur tucumano)|Tucumán|3
+Salta (ciudad)|Salta|1
+Cachi|Salta|2
+Iruya|Salta|2
+Tartagal|Salta|3
+San Salvador de Jujuy|Jujuy|1
+La Quiaca|Jujuy|2
+San Fernando del Valle de Catamarca|Catamarca|1
+Tinogasta|Catamarca|3
+Anillaco|La Rioja|3
+Villa Unión (la de Talampaya)|La Rioja|3
+San Juan (ciudad)|San Juan|1
+Barreal|San Juan|3
+Rodeo|San Juan|3
+San Luis (ciudad)|San Luis|1
+Potrero de los Funes|San Luis|2
+Mendoza (ciudad)|Mendoza|1
+Uspallata|Mendoza|2
+Tunuyán|Mendoza|3
+Santa Rosa|La Pampa|1
+Neuquén (ciudad)|Neuquén|1
+Junín de los Andes|Neuquén|2
+Chos Malal|Neuquén|3
+Villa Pehuenia|Neuquén|3
+Viedma|Río Negro|1
+General Roca|Río Negro|2
+Las Grutas|Río Negro|2
+Rawson|Chubut|2
+Puerto Pirámides|Chubut|3
+Gaiman, con sus casas de té galesas|Chubut|2
+Trevelin|Chubut|3
+Río Gallegos|Santa Cruz|1
+Puerto San Julián|Santa Cruz|3
+Los Antiguos|Santa Cruz|3
+Perito Moreno (la ciudad)|Santa Cruz|3
+Tolhuin|Tierra del Fuego|3
+## futbol
+@¿Qué apodo tiene el club {k}?|¿Qué club se conoce como «{v}»?|2
+Boca Juniors|Xeneize|1
+River Plate|Millonario|1
+Racing Club|La Academia|1
+Independiente|El Rojo|1
+San Lorenzo|El Ciclón|1
+Huracán|El Globo|1
+Vélez Sarsfield|El Fortín|2
+Argentinos Juniors|El Bicho|2
+Estudiantes de La Plata|El Pincha|2
+Gimnasia y Esgrima La Plata|El Lobo|2
+Newell's Old Boys|La Lepra|2
+Rosario Central|El Canalla|2
+Lanús|El Granate|2
+Banfield|El Taladro|2
+Talleres de Córdoba|La T|2
+Belgrano de Córdoba|El Pirata|2
+Instituto|La Gloria|3
+Colón|El Sabalero|2
+Unión de Santa Fe|El Tatengue|3
+Godoy Cruz|El Tomba|2
+Atlético Tucumán|El Decano|2
+San Martín de Tucumán|El Santo|3
+Platense|El Calamar|2
+Chacarita Juniors|El Funebrero|3
+Ferro Carril Oeste|El Verdolaga|3
+Atlanta|El Bohemio|3
+Tigre|El Matador|2
+Quilmes|El Cervecero|2
+Arsenal de Sarandí|El Arse|3
+Defensa y Justicia|El Halcón|2
+Sarmiento de Junín|El Verde|3
+Aldosivi|El Tiburón|3
+Olimpo de Bahía Blanca|El Aurinegro|3
+Central Córdoba de Santiago|El Ferroviario|3
+@¿En qué ciudad tiene su sede el club {k}?||2
+Newell's Old Boys|Rosario
+Rosario Central|Rosario
+Talleres|Córdoba
+Belgrano|Córdoba
+Colón|Santa Fe
+Unión|Santa Fe
+Godoy Cruz|Mendoza
+Atlético Tucumán|San Miguel de Tucumán
+Estudiantes|La Plata
+Gimnasia y Esgrima|La Plata
+Aldosivi|Mar del Plata
+Olimpo|Bahía Blanca
+Patronato|Paraná
+Sarmiento|Junín
+Central Córdoba|Santiago del Estero
+Gimnasia y Esgrima de Jujuy|San Salvador de Jujuy
+@¿Cómo se llama el estadio de {k}?||3
+Boca Juniors|La Bombonera (Alberto J. Armando)
+River Plate|El Monumental
+Racing Club|El Cilindro (Presidente Perón)
+Independiente|Libertadores de América
+San Lorenzo|El Nuevo Gasómetro (Pedro Bidegain)
+Huracán|Tomás Adolfo Ducó
+Vélez Sarsfield|José Amalfitani
+Rosario Central|El Gigante de Arroyito
+Newell's Old Boys|Marcelo Bielsa (el Coloso del Parque)
+Estudiantes|Jorge Luis Hirschi (UNO)
+Talleres|Mario Alberto Kempes
+Gimnasia y Esgrima La Plata|Juan Carmelo Zerillo (el Bosque)
+Lanús|La Fortaleza (Ciudad de Lanús)
+Banfield|Florencio Sola
+Colón|Brigadier López (el Cementerio de los Elefantes)
+## autos
+@¿Qué marca fabrica el modelo {k}?|¿Cuál de estos modelos es de {v}?|2
+Corolla|Toyota|1
+Hilux|Toyota|1
+Etios|Toyota|2
+Gol|Volkswagen|1
+Golf|Volkswagen|1
+Amarok|Volkswagen|2
+Vento|Volkswagen|2
+Fiesta|Ford|1
+Focus|Ford|2
+Ranger|Ford|1
+Falcon|Ford|1
+Mustang|Ford|1
+Corsa|Chevrolet|1
+Onix|Chevrolet|2
+Cruze|Chevrolet|2
+Camaro|Chevrolet|2
+S10|Chevrolet|2
+Clio|Renault|1
+Kangoo|Renault|2
+Sandero|Renault|2
+Duster|Renault|2
+12 (el "Doce")|Renault|2
+208|Peugeot|1
+504|Peugeot|1
+Partner|Peugeot|2
+C3|Citroën|2
+2CV|Citroën|2
+Uno|Fiat|1
+Palio|Fiat|1
+Cronos|Fiat|1
+128|Fiat|2
+600 ("Fitito")|Fiat|1
+Civic|Honda|1
+Fit|Honda|2
+Sentra|Nissan|2
+Frontier|Nissan|2
+Tucson|Hyundai|2
+Model 3|Tesla|2
+911|Porsche|2
+Testarossa|Ferrari|2
+Aventador|Lamborghini|3
+Escarabajo|Volkswagen|1
+Torino|IKA (Industrias Kaiser Argentina)|2
+Rastrojero|IAME|3
+@¿De qué país es la marca {k}?|¿Cuál de estas marcas de autos es de {v}?|2
+Toyota|Japón|1
+Honda|Japón|1
+Nissan|Japón|1
+Mazda|Japón|2
+Subaru|Japón|2
+Mitsubishi|Japón|2
+Suzuki|Japón|2
+Hyundai|Corea del Sur|2
+Kia|Corea del Sur|2
+Volkswagen|Alemania|1
+BMW|Alemania|1
+Mercedes-Benz|Alemania|1
+Audi|Alemania|1
+Porsche|Alemania|2
+Opel|Alemania|2
+Fiat|Italia|1
+Ferrari|Italia|1
+Lamborghini|Italia|1
+Alfa Romeo|Italia|2
+Maserati|Italia|2
+Renault|Francia|1
+Peugeot|Francia|1
+Citroën|Francia|1
+Ford|Estados Unidos|1
+Chevrolet|Estados Unidos|1
+Tesla|Estados Unidos|1
+Jeep|Estados Unidos|2
+Dodge|Estados Unidos|2
+Volvo|Suecia|2
+Saab|Suecia|3
+Škoda|República Checa|3
+SEAT|España|2
+Rolls-Royce|Reino Unido|2
+Jaguar|Reino Unido|2
+Aston Martin|Reino Unido|2
+Mini|Reino Unido|2
+Land Rover|Reino Unido|2
+BYD|China|2
+Chery|China|3
+Lada|Rusia|3
+@¿Qué indica en el tablero del auto la luz o el instrumento {k}?||3
+con forma de aceitera|Baja presión de aceite
+con forma de batería|Falla de carga de la batería
+con forma de termómetro en agua|Temperatura del motor alta
+con forma de surtidor|Reserva de combustible
+"ABS"|Falla del sistema antibloqueo de frenos
+con un signo de exclamación en un círculo|Freno de mano puesto o problema de frenos
+con forma de motor|Falla del motor o de emisiones
+con una persona y un cinturón|Cinturón de seguridad sin abrochar
+con forma de espiral (en motores diésel)|Precalentamiento de bujías
+## naturaleza
+@¿En qué provincia está el parque nacional {k}?|¿Qué parque nacional está en {v}?|2
+Lanín|Neuquén|1
+Los Arrayanes|Neuquén|2
+Los Alerces|Chubut|2
+Lago Puelo|Chubut|2
+Los Glaciares|Santa Cruz|1
+Perito Moreno (parque)|Santa Cruz|3
+Monte León|Santa Cruz|3
+Tierra del Fuego|Tierra del Fuego|1
+Iguazú|Misiones|1
+El Palmar|Entre Ríos|2
+Pre-Delta|Entre Ríos|3
+Chaco|Chaco|2
+Río Pilcomayo|Formosa|3
+Calilegua|Jujuy|2
+Los Cardones|Salta|2
+El Rey|Salta|3
+Baritú|Salta|3
+Talampaya|La Rioja|2
+El Leoncito|San Juan|2
+San Guillermo|San Juan|3
+Sierra de las Quijadas|San Luis|2
+Quebrada del Condorito|Córdoba|2
+Lihué Calel|La Pampa|2
+Campos del Tuyú|Buenos Aires|3
+Ciervo de los Pantanos|Buenos Aires|3
+Iberá|Corrientes|1
+Mburucuyá|Corrientes|3
+Copo|Santiago del Estero|3
+Aconquija|Tucumán|3
+@¿Qué es {k}?||2
+el zonda|Un viento cálido y seco de Cuyo
+el pampero|Un viento frío y seco del sudoeste
+la sudestada|Un viento húmedo del sudeste que trae lluvias
+el puelche|Un viento que cruza los Andes en la Patagonia norte
+la helada|El congelamiento del rocío por frío nocturno
+la escarcha|Hielo fino sobre superficies al amanecer
+la garúa|Una lluvia muy fina
+el granizo|Precipitación de bolitas de hielo
+la neblina|Una niebla poco espesa
+la canícula|La época más calurosa del año
+el veranito de San Juan|Unos días templados en pleno invierno
+la ola polar|Un período de frío extremo
+la ciclogénesis|La formación de un ciclón o baja presión
+@¿Qué tipo de planta o árbol es {k}?||3
+el ombú|Una hierba gigante de la pampa
+el ceibo|El árbol de la flor nacional
+el quebracho colorado|Un árbol de madera durísima del Chaco
+el algarrobo|Un árbol de vainas dulces del norte y centro
+el lapacho|Un árbol de flores rosas del norte
+el jacarandá|Un árbol de flores violetas
+el palo borracho|Un árbol de tronco abultado y espinoso
+el pehuén o araucaria|Un árbol andino de piñones comestibles
+el alerce patagónico|Un árbol milenario de los bosques andinos
+el arrayán|Un árbol de corteza color canela
+la lenga|Un árbol patagónico cuyas hojas se ponen rojas en otoño
+el cardón|Un cactus gigante del noroeste
+la yerba mate|Un árbol cuya hoja se usa para el mate
+el caldén|Un árbol típico de La Pampa
+el tala|Un árbol espinoso de la pampa y el espinal
+el sauce criollo|Un árbol nativo de las orillas de ríos
+el irupé|Una planta acuática de hojas enormes
+el camalote|Una planta acuática flotante del litoral
+la jarilla|Un arbusto resinoso de las zonas áridas
+el coirón|Un pasto duro de la estepa patagónica
+## historietas
+@¿Quién creó a {k}?|¿Cuál de estos personajes creó {v}?|2
+Mafalda|Quino|1|arg
+Patoruzú|Dante Quinterno|1|arg
+Isidoro Cañones|Dante Quinterno|2|arg
+Clemente|Caloi|2|arg
+Inodoro Pereyra|Roberto Fontanarrosa|2|arg
+Boogie el aceitoso|Roberto Fontanarrosa|2|arg
+Hijitus|Manuel García Ferré|2|arg
+Anteojito|Manuel García Ferré|2|arg
+Petete|Manuel García Ferré|2|arg
+Larguirucho|Manuel García Ferré|3|arg
+Don Fulgencio|Lino Palacio|3|arg
+Ramona|Lino Palacio|3|arg
+El Eternauta|Héctor G. Oesterheld|2|arg
+Mort Cinder|Héctor G. Oesterheld|3|arg
+Nippur de Lagash|Robin Wood|3|arg
+Gaturro|Nik|1|arg
+Macanudo|Liniers|2|arg
+Diógenes y el Linyera|Tabaré y Jorge Guinzburg|3|arg
+Mickey Mouse|Walt Disney y Ub Iwerks|1|usa
+Superman|Jerry Siegel y Joe Shuster|2|usa
+Batman|Bob Kane y Bill Finger|2|usa
+Spider-Man|Stan Lee y Steve Ditko|1|usa
+Los 4 Fantásticos|Stan Lee y Jack Kirby|2|usa
+Capitán América|Joe Simon y Jack Kirby|3|usa
+Snoopy y Charlie Brown|Charles M. Schulz|2|usa
+Garfield|Jim Davis|2|usa
+Calvin y Hobbes|Bill Watterson|2|usa
+Popeye|E. C. Segar|3|usa
+Los Simpson|Matt Groening|1|usa
+Bob Esponja|Stephen Hillenburg|2|usa
+Tintín|Hergé|2|eur
+Astérix|René Goscinny y Albert Uderzo|2|eur
+Los Pitufos|Peyo|2|eur
+Lucky Luke|Morris|3|eur
+Mortadelo y Filemón|Francisco Ibáñez|2|eur
+Corto Maltés|Hugo Pratt|3|eur
+Goku (Dragon Ball)|Akira Toriyama|1|jap
+Astro Boy|Osamu Tezuka|2|jap
+Naruto|Masashi Kishimoto|2|jap
+Luffy (One Piece)|Eiichirō Oda|2|jap
+Doraemon|Fujiko F. Fujio|2|jap
+Sailor Moon|Naoko Takeuchi|3|jap
+Pikachu (Pokémon)|Satoshi Tajiri|2|jap
+@¿Cuál es la identidad secreta de {k}?|¿Qué superhéroe es {v}?|2
+Superman|Clark Kent|1
+Batman|Bruce Wayne|1
+Spider-Man|Peter Parker|1
+Iron Man|Tony Stark|1
+Capitán América|Steve Rogers|2
+Hulk|Bruce Banner|2
+La Mujer Maravilla|Diana Prince|2
+Flash|Barry Allen|2
+Linterna Verde|Hal Jordan|3
+Aquaman|Arthur Curry|3
+Pantera Negra|T'Challa|2
+Daredevil|Matt Murdock|3
+Ant-Man|Scott Lang|3
+Doctor Strange|Stephen Strange|2
+Batichica|Barbara Gordon|3
+Robin|Dick Grayson|3
+Wolverine|Logan|2
+Viuda Negra|Natasha Romanoff|2
+Supergirl|Kara Zor-El|3
+Ojo de Halcón|Clint Barton|3
+@¿De qué historieta o dibujo es el personaje {k}?||2
+Susanita|Mafalda
+Felipe|Mafalda
+Manolito|Mafalda
+Miguelito|Mafalda
+Isidorito|Patoruzito
+Upa|Patoruzú
+Mendieta|Inodoro Pereyra
+Pucho|Hijitus
+Profesor Neurus|Hijitus
+Pablo Mármol|Los Picapiedra
+Bam-Bam|Los Picapiedra
+Súper Sónico|Los Supersónicos
+Shaggy|Scooby-Doo
+Patricio Estrella|Bob Esponja
+Calamardo|Bob Esponja
+Milhouse|Los Simpson
+Señor Burns|Los Simpson
+Obélix|Astérix
+Milú|Tintín
+Capitán Haddock|Tintín
+Papá Pitufo|Los Pitufos
+Gargamel|Los Pitufos
+Linus|Peanuts (Snoopy)
+Woodstock|Peanuts (Snoopy)
+Odie|Garfield
+Olivia|Popeye
+Brutus|Popeye
+Vegeta|Dragon Ball
+Nobita|Doraemon
+Sasuke|Naruto
+## espectaculos
+@¿En qué obra aparece el personaje {k}?||3
+Papageno|La flauta mágica
+Fígaro|El barbero de Sevilla
+Cio-Cio-San|Madama Butterfly
+Violetta Valéry|La traviata
+Mimí|La bohème
+Radamés|Aida
+Odette|El lago de los cisnes
+Clara|El cascanueces
+Giselle|Giselle
+Christine Daaé|El fantasma de la ópera
+Jean Valjean|Los miserables
+Grizabella|Cats
+Mamá Cora|Esperando la carroza
+La nona|La nona
+Bernarda Alba|La casa de Bernarda Alba
+Segismundo|La vida es sueño
+Vladimir y Estragón|Esperando a Godot
+Nora Helmer|Casa de muñecas
+Willy Loman|La muerte de un viajante
+Blanche DuBois|Un tranvía llamado Deseo
+@¿Quién escribió la obra de teatro {k}?|¿Cuál de estas obras de teatro escribió {v}?|2
+Romeo y Julieta|William Shakespeare|1
+Hamlet (obra de teatro)|William Shakespeare|1
+Sueño de una noche de verano (comedia)|William Shakespeare|2
+La casa de Bernarda Alba|Federico García Lorca|2
+Yerma|Federico García Lorca|3
+La vida es sueño (drama)|Pedro Calderón de la Barca|2
+Don Juan Tenorio|José Zorrilla|3
+Casa de muñecas|Henrik Ibsen|2
+Un enemigo del pueblo|Henrik Ibsen|3
+La gaviota|Antón Chéjov|3
+El jardín de los cerezos|Antón Chéjov|3
+Esperando a Godot|Samuel Beckett|2
+La cantante calva|Eugène Ionesco|3
+Tartufo|Molière|2
+El avaro|Molière|2
+La muerte de un viajante|Arthur Miller|3
+Un tranvía llamado Deseo|Tennessee Williams|3
+Edipo rey (tragedia)|Sófocles|2
+Medea|Eurípides|3
+M'hijo el dotor|Florencio Sánchez|3
+Barranca abajo|Florencio Sánchez|3
+La nona|Roberto Cossa|2
+Stéfano|Armando Discépolo|3
+El campo|Griselda Gambaro|3
+Esperando la carroza|Jacobo Langsner|3
+Las de Barranco|Gregorio de Laferrère|3
+@¿Qué es {k} en un teatro?||2
+el telón|La cortina que cubre el escenario
+la platea|La zona de butacas frente al escenario
+el palco|Un balcón privado para pocos espectadores
+el pullman|Las butacas de los pisos altos al frente
+el camarín|La sala donde se preparan los artistas
+el foso de la orquesta|El lugar bajo y delante del escenario para los músicos
+la tramoya|La maquinaria para cambiar decorados
+el proscenio|La parte del escenario más cercana al público
+la bambalina|Una tira de tela que oculta la parte alta del escenario
+el apuntador|Quien sopla el texto a los actores
+el utilero|Quien prepara los objetos de escena
+el escenógrafo|Quien diseña los decorados
+el boletero|Quien vende las entradas
+el acomodador|Quien guía al público hasta su butaca
+el bis|La repetición de un número pedida por el público
+''';

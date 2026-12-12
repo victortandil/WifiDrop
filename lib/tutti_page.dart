@@ -311,7 +311,7 @@ class _TuttiPageState extends State<TuttiPage> with WidgetsBindingObserver {
       return;
     }
     if (_room == null) return;
-    final res = await createRoom('tut', _room!.others);
+    final res = await createRoom('tut', _room!.others, rematchOf: widget.mid);
     if (res == null) return;
     var used = {..._usedBefore, ..._letters};
     if (used.length > Tutti.letters.length - Tutti.rounds) used = {};

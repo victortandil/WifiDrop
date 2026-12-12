@@ -367,7 +367,7 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
     }
     final g = _game;
     if (g == null || _room == null) return;
-    final res = await createRoom('pac', _room!.others);
+    final res = await createRoom('pac', _room!.others, rematchOf: widget.mid);
     if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 

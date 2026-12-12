@@ -430,6 +430,10 @@ class AppState extends ChangeNotifier {
   final _textIn = StreamController<Peer>.broadcast();
   final _gameOut = StreamController<(String, ChatMessage)>.broadcast();
   final _tetrisIn = StreamController<(String, Map<String, dynamic>)>.broadcast();
+  final _rematchIn = StreamController<(String, String, String)>.broadcast();
+
+  /// Revancha recibida: (chat de quien la propone, partida nueva, partida anterior).
+  Stream<(String, String, String)> get rematchIn => _rematchIn.stream;
 
   /// Tetris de a dos: lo que manda el otro mientras juega (peerId, datos).
   Stream<(String, Map<String, dynamic>)> get tetrisLive => _tetrisIn.stream;
@@ -1122,6 +1126,8 @@ class AppState extends ChangeNotifier {
     } else {
       target = ChatMessage('🎮 ${Game.names[game['type']] ?? 'Juego'}', mine: false, id: mid, game: game);
       _push(from.id, target);
+      final re = (game['x'] as Map?)?['re'];
+      if (re is String && re.isNotEmpty) _rematchIn.add((from.id, mid, re));
     }
     // flota propia nueva y respuesta automática a disparos / letras
     final g = Game.fromJson(target.game!);

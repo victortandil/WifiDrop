@@ -499,7 +499,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       return;
     }
     if (_room == null) return;
-    final res = await createRoom('tet', _room!.others);
+    final res = await createRoom('tet', _room!.others, rematchOf: widget.mid);
     if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 

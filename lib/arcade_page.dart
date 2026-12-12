@@ -335,7 +335,7 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
       return;
     }
     if (_room == null) return;
-    final res = await createRoom(widget.type, _room!.others);
+    final res = await createRoom(widget.type, _room!.others, rematchOf: widget.mid);
     if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
 

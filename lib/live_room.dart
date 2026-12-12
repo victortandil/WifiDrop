@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+
+import 'game_page.dart';
 import 'games.dart';
 import 'main.dart';
 import 'state.dart';
@@ -100,12 +103,13 @@ class LiveRoom {
 
 /// Crea una partida en vivo con varios equipos y la manda a cada uno.
 /// Devuelve el id de la partida y el chat donde quedó (el del primer invitado).
-Future<(String, String)?> createRoom(String type, List<String> ids) async {
+Future<(String, String)?> createRoom(String type, List<String> ids, {String? rematchOf}) async {
   if (ids.isEmpty) return null;
   final me = appState.me;
   final g = Game(type: type, a: me.id, b: ids.first, aName: me.name, bName: appState.chatName(ids.first));
   g.x['players'] = [me.id, ...ids];
   g.x['names'] = {me.id: me.name, for (final i in ids) i: appState.chatName(i)};
+  if (rematchOf != null) g.x['re'] = rematchOf;
   String? mid;
   for (final id in ids) {
     final m = appState.addOutgoingGame(id, g.toJson(), mid: mid);
@@ -114,4 +118,56 @@ Future<(String, String)?> createRoom(String type, List<String> ids) async {
     if (p == null || !await client.sendGame(p, m.id, g.toJson())) appState.setMsgStatus(m, MsgStatus.failed);
   }
   return (mid!, ids.first);
+}
+
+
+/// Envuelve la pantalla de un juego: si quien jugó con vos propone la revancha
+/// de esta partida, pregunta acá mismo si querés jugarla (sin volver al chat).
+class RematchWatch extends StatefulWidget {
+  final String mid;
+  final Widget child;
+  const RematchWatch({super.key, required this.mid, required this.child});
+
+  @override
+  State<RematchWatch> createState() => _RematchWatchState();
+}
+
+class _RematchWatchState extends State<RematchWatch> {
+  StreamSubscription? _sub;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = appState.rematchIn.listen((e) async {
+      final (peer, newMid, old) = e;
+      if (old != widget.mid || _asking || !mounted || widget.mid.isEmpty) return;
+      _asking = true;
+      final name = appState.chatName(peer);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          icon: const Text('🔁', style: TextStyle(fontSize: 40)),
+          title: Text('$name quiere la revancha'),
+          content: const Text('¿Jugás otra partida?'),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            OutlinedButton.icon(onPressed: () => Navigator.pop(c, false), icon: const Icon(Icons.close_rounded), label: const Text('Ahora no')),
+            FilledButton.icon(onPressed: () => Navigator.pop(c, true), icon: const Icon(Icons.play_arrow_rounded), label: const Text('¡Dale!')),
+          ],
+        ),
+      );
+      _asking = false;
+      if (ok == true && mounted) openGame(context, peer, newMid, replace: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

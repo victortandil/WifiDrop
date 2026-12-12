@@ -1,18 +1,34 @@
 import 'dart:math';
 
+import 'trivia_otqa.dart';
+import 'trivia_tables.dart';
+
 
 /// Una pregunta de Sabelotodo: texto, 4 opciones (la correcta es [c]) y dificultad 1 a 3.
 class TQ {
   final String cat, q;
   final List<String> o;
   final int c, d;
-  const TQ(this.cat, this.q, this.o, this.c, this.d);
+
+  /// Dos opciones incorrectas que esconde el comodín 50/50.
+  final List<int> h;
+  const TQ(this.cat, this.q, this.o, this.c, this.d, [this.h = const []]);
+
+  /// Identificador estable (no cambia entre aperturas de la app).
+  String get id {
+    var x = 0x811c9dc5;
+    for (final u in (q + o[c < 0 ? 0 : c]).codeUnits) {
+      x = ((x ^ u) * 0x01000193) & 0xFFFFFFFF;
+    }
+    return x.toRadixString(36);
+  }
 
   Map<String, dynamic> toJson() => {'k': cat, 'q': q, 'o': o, 'c': c, 'd': d};
-  factory TQ.fromJson(Map j) => TQ('${j['k']}', '${j['q']}', [for (final x in j['o'] as List) '$x'], (j['c'] as num?)?.toInt() ?? -1, (j['d'] as num).toInt());
+  factory TQ.fromJson(Map j) => TQ('${j['k']}', '${j['q']}', [for (final x in j['o'] as List) '$x'], (j['c'] as num?)?.toInt() ?? -1, (j['d'] as num).toInt(),
+      [for (final x in (j['h'] as List? ?? const [])) (x as num).toInt()]);
 
   /// La misma pregunta sin decir cuál es la correcta (para mandarla a los jugadores).
-  Map<String, dynamic> toPublic() => {'k': cat, 'q': q, 'o': o, 'd': d};
+  Map<String, dynamic> toPublic() => {'k': cat, 'q': q, 'o': o, 'd': d, 'h': h};
 }
 
 class TCat {
@@ -67,8 +83,9 @@ class TriviaBank {
 
   static TCat cat(String id) => cats.firstWhere((c) => c.id == id, orElse: () => cats.first);
 
-  /// Tope de preguntas por categoría, para que estén niveladas.
-  static const maxPerCat = 90;
+  /// Tope de preguntas por categoría, para que estén niveladas: las generadas
+  /// (capitales, cálculo…) no pasan a la categoría escrita a mano más grande.
+  static int maxPerCat = 300;
 
   static List<TQ>? _all;
 
@@ -83,16 +100,19 @@ class TriviaBank {
     return m;
   }
 
-  // ids de preguntas ya salidas en esta sesión (para no repetir)
-  static final _seen = <String>{};
+  /// Preguntas ya salidas (la página las guarda en el aparato para no repetir entre partidas).
+  static final seen = <String>{};
 
   /// [n] preguntas al azar de [catIds] (vacío = todas), con las opciones mezcladas,
   /// alternando categorías y sin repetir las que ya salieron (mientras haya).
-  static List<TQ> pick(Set<String> catIds, int n, Random r) {
-    final pool = all().where((q) => catIds.isEmpty || catIds.contains(q.cat)).toList();
-    var fresh = pool.where((q) => !_seen.contains(q.q + q.o[q.c])).toList();
+  static List<TQ> pick(Set<String> catIds, int n, Random r, {int minD = 1}) {
+    var pool = all().where((q) => (catIds.isEmpty || catIds.contains(q.cat)) && q.d >= minD).toList();
+    if (pool.length < n) pool = all().where((q) => catIds.isEmpty || catIds.contains(q.cat)).toList();
+    var fresh = pool.where((q) => !seen.contains(q.id)).toList();
     if (fresh.length < n) {
-      _seen.removeWhere((k) => pool.any((q) => q.q + q.o[q.c] == k));
+      // ya salieron casi todas: se olvidan las de este grupo y se empieza de nuevo
+      final ids = {for (final q in pool) q.id};
+      seen.removeWhere(ids.contains);
       fresh = pool;
     }
     // repartir entre categorías para que no salgan cinco de lo mismo seguidas
@@ -109,7 +129,10 @@ class TriviaBank {
       i++;
     }
     for (final q in out) {
-      _seen.add(q.q + q.o[q.c]);
+      seen.add(q.id);
+    }
+    while (seen.length > 12000) {
+      seen.remove(seen.first);
     }
     return [for (final q in out) shuffled(q, r)];
   }
@@ -117,7 +140,9 @@ class TriviaBank {
   /// Mezcla las opciones manteniendo cuál es la correcta.
   static TQ shuffled(TQ q, Random r) {
     final idx = [0, 1, 2, 3]..shuffle(r);
-    return TQ(q.cat, q.q, [for (final i in idx) q.o[i]], idx.indexOf(q.c), q.d);
+    final c = idx.indexOf(q.c);
+    final wrong = [0, 1, 2, 3]..remove(c)..shuffle(r);
+    return TQ(q.cat, q.q, [for (final i in idx) q.o[i]], c, q.d, wrong.take(2).toList());
   }
 
   // ---------------- armado ----------------
@@ -125,6 +150,8 @@ class TriviaBank {
     final out = <TQ>[];
     final r = Random(20261212);
     _curated(out);
+    _tables(out, Random(31));
+    _sequences(out, Random(41));
     _countries(out, r);
     _provinces(out, r);
     _elements(out, r);
@@ -146,9 +173,141 @@ class TriviaBank {
     return capped;
   }
 
+  static final handWritten = <String>{};
+
+  /// Tablas de datos "clave|valor": cada fila da una pregunta (y otra al revés),
+  /// con opciones incorrectas sacadas de la misma tabla, así son del mismo tipo.
+  /// "@pregunta con {k}|pregunta al revés con {v}|dificultad" define la plantilla;
+  /// cada fila: clave|valor[|dificultad[|grupo]] (el grupo hace las opciones más parecidas).
+  static void _tables(List<TQ> out, Random r) {
+    String cat = 'cultura';
+    var fwd = '', rev = '';
+    var d0 = 2;
+    final rows = <List<String>>[];
+    void flush() {
+      if (rows.isEmpty) return;
+      for (final row in rows) {
+        final k = row[0], v = row[1];
+        final d = (row.length > 2 ? int.tryParse(row[2]) : null) ?? d0;
+        final g = row.length > 3 ? row[3] : '';
+        final sameG = [for (final o in rows) if (g.isNotEmpty && o.length > 3 && o[3] == g) o];
+        if (fwd.isNotEmpty) {
+          final near = [for (final o in sameG) if (o[1] != v) o[1]];
+          final all = [for (final o in rows) if (o[1] != v) o[1]];
+          final w = _wrong(v, near, all, r);
+          if (w.length == 3) out.add(TQ(cat, fwd.replaceAll('{k}', k).replaceAll('{v}', v), [v, ...w], 0, d));
+        }
+        if (rev.isNotEmpty) {
+          // al revés, las opciones no pueden tener el mismo valor (sería otra respuesta válida)
+          final near = [for (final o in sameG) if (o[1] != v && o[0] != k) o[0]];
+          final all = [for (final o in rows) if (o[1] != v && o[0] != k) o[0]];
+          final w = _wrong(k, near, all, r);
+          if (w.length == 3) out.add(TQ(cat, rev.replaceAll('{k}', k).replaceAll('{v}', v), [k, ...w], 0, min(3, d)));
+        }
+      }
+      handWritten.add(cat);
+      rows.clear();
+    }
+
+    for (final ln in tablesData.split('\n')) {
+      if (ln.trim().isEmpty) continue;
+      if (ln.startsWith('## ')) {
+        flush();
+        cat = ln.substring(3).trim();
+        continue;
+      }
+      if (ln.startsWith('@')) {
+        flush();
+        final p = ln.substring(1).split('|');
+        fwd = p[0].trim();
+        rev = p.length > 1 ? p[1].trim() : '';
+        d0 = p.length > 2 ? int.tryParse(p[2].trim()) ?? 2 : 2;
+        continue;
+      }
+      final p = [for (final x in ln.split('|')) x.trim()];
+      if (p.length >= 2) rows.add(p);
+    }
+    flush();
+  }
+
+  /// Series de números: ¿qué número sigue?
+  static void _sequences(List<TQ> out, Random r) {
+    final made = <String>{};
+    for (var i = 0; i < 400 && made.length < 220; i++) {
+      final kind = i % 8;
+      late List<int> seq;
+      late int next;
+      late int d;
+      switch (kind) {
+        case 0: // suma fija
+          final a = 1 + r.nextInt(30), s = 2 + r.nextInt(12);
+          seq = [for (var k = 0; k < 5; k++) a + s * k];
+          next = a + s * 5;
+          d = 1;
+        case 1: // resta fija
+          final a = 80 + r.nextInt(120), s = 3 + r.nextInt(12);
+          seq = [for (var k = 0; k < 5; k++) a - s * k];
+          next = a - s * 5;
+          d = 1;
+        case 2: // multiplica
+          final a = 1 + r.nextInt(5), m = 2 + r.nextInt(2);
+          seq = [for (var k = 0; k < 5; k++) a * pow(m, k).toInt()];
+          next = a * pow(m, 5).toInt();
+          d = 2;
+        case 3: // diferencias crecientes
+          final a = 1 + r.nextInt(10), s = 1 + r.nextInt(4);
+          seq = [a];
+          for (var k = 1; k < 6; k++) {
+            seq.add(seq.last + s * k);
+          }
+          next = seq.removeLast();
+          d = 2;
+        case 4: // cuadrados desde n
+          final a = 1 + r.nextInt(8);
+          seq = [for (var k = 0; k < 5; k++) (a + k) * (a + k)];
+          next = (a + 5) * (a + 5);
+          d = 2;
+        case 5: // tipo Fibonacci
+          final a = 1 + r.nextInt(5), b = a + 1 + r.nextInt(5);
+          seq = [a, b];
+          for (var k = 0; k < 4; k++) {
+            seq.add(seq[seq.length - 1] + seq[seq.length - 2]);
+          }
+          next = seq.removeLast();
+          d = 3;
+        case 6: // alterna +a, -b
+          final a = 20 + r.nextInt(30), up = 4 + r.nextInt(8), down = 1 + r.nextInt(up - 1);
+          seq = [a];
+          for (var k = 0; k < 5; k++) {
+            seq.add(seq.last + (k.isEven ? up : -down));
+          }
+          next = seq.removeLast();
+          d = 3;
+        default: // por 2 más 1
+          final a = 1 + r.nextInt(6);
+          seq = [a];
+          for (var k = 0; k < 5; k++) {
+            seq.add(seq.last * 2 + 1);
+          }
+          next = seq.removeLast();
+          d = 3;
+      }
+      final key = seq.join(',');
+      if (!made.add(key)) continue;
+      final opts = <int>{next};
+      final step = (seq.last - seq[seq.length - 2]).abs();
+      for (final x in [next + 1, next - 1, next + 2, seq.last + step, next + step, next - 2, next * 2]..shuffle(r)) {
+        if (opts.length >= 4) break;
+        if (x >= 0 && x != seq.last) opts.add(x);
+      }
+      if (opts.length < 4) continue;
+      out.add(TQ('acertijos', '¿Qué número sigue? ${seq.join(', ')}, …', [for (final x in opts) fmt(x)], 0, d));
+    }
+  }
+
   static void _curated(List<TQ> out) {
     String cat = 'cultura';
-    for (final ln in _curatedData.split('\n')) {
+    for (final ln in [..._curatedData.split('\n'), ...otqaData.split('\n')]) {
       if (ln.startsWith('## ')) {
         cat = ln.substring(3).split('|').first;
         continue;
@@ -156,6 +315,7 @@ class TriviaBank {
       final p = ln.split('|');
       if (p.length != 6) continue;
       out.add(TQ(cat, p[1], p.sublist(2), 0, int.parse(p[0])));
+      handWritten.add(cat);
     }
   }
 
@@ -190,11 +350,13 @@ class TriviaBank {
       }
       if (cur != '-') {
         final curs = {for (final o in rows) if (o[3] != '-' && o[3] != 'euro') o[3]}.toList();
-        out.add(TQ('monedas', '¿Cuál es la moneda de $name?', [cur, ..._wrong(cur, cur == 'euro' ? ['libra esterlina', 'franco suizo', 'corona sueca'] : [], [...curs, 'euro'], r)], 0, min(3, tier + (cur == 'euro' ? 0 : 1))));
+        final nearCur = cur == 'euro' ? ['libra esterlina', 'franco suizo', 'corona sueca', 'corona noruega', 'zloty'] : {for (final x in rows) if (x[2] == cont && x[3] != '-' && x[3] != cur) x[3]}.toList();
+        out.add(TQ('monedas', '¿Cuál es la moneda de $name?', [cur, ..._wrong(cur, nearCur, [...curs, 'euro'], r)], 0, min(3, tier + (cur == 'euro' ? 0 : 1))));
       }
       if (lang != '-') {
         final langs = {for (final o in rows) if (o[4] != '-') o[4]}.toList();
-        out.add(TQ('idiomas', '¿Qué idioma se habla principalmente en $name?', [lang, ..._wrong(lang, const [], langs, r)], 0, tier));
+        final nearLang = {for (final x in rows) if (x[2] == cont && x[4] != '-' && x[4] != lang) x[4]}.toList();
+        out.add(TQ('idiomas', '¿Qué idioma se habla principalmente en $name?', [lang, ..._wrong(lang, nearLang, langs, r)], 0, tier));
       }
     }
   }
@@ -2457,6 +2619,156 @@ Samoa|Apia|Oceanía|-|-|3''';
 3|¿Cuál está bien escrita?|Ahuyentar|Ahullentar|Auyentar|Ahuyentár
 3|¿Cuál está bien escrita?|Cohibido|Coibido|Cohivido|Cohibído
 3|¿Cuál está bien escrita?|Zigzag|Sigsag|Zigzág|Sicsac
+2|¿Cuál está bien escrita?|Absorber|Avsorber|Absorver|Avcorber
+1|¿Cuál está bien escrita?|Acceso|Asceso|Acseso|Aceco
+1|¿Cuál está bien escrita?|Acción|Asción|Acsion|Acsión
+3|¿Cuál está bien escrita?|Adolescencia|Adolesencia|Adolescensia|Adolessencia
+3|¿Cuál está bien escrita?|Advertencia|Adbertensia|Advertensia|Adbertencia
+2|¿Cuál está bien escrita?|Ahuecar|Auecar|Ahuesar|Auesar
+2|¿Cuál está bien escrita?|Ambiguo|Anbiguo|Amviguo|Anviguo
+3|¿Cuál está bien escrita?|Ampliación|Anpliasión|Ampliasión|Anpliación
+2|¿Cuál está bien escrita?|Árbitro|Arbitro|Arvitro|Árvitro
+1|¿Cuál está bien escrita?|Atrás|Atras|Atrac|Atrác
+2|¿Cuál está bien escrita?|Avellana|Aveyana|Abeyana|Abellana
+3|¿Cuál está bien escrita?|Avergonzado|Avergoncado|Avergonsado|Abergonzado
+1|¿Cuál está bien escrita?|Bahía|Baía|Vaía|Vahía
+2|¿Cuál está bien escrita?|Ballena|Bayena|Vallena|Vayena
+1|¿Cuál está bien escrita?|Bastón|Bacton|Vastón|Bactón
+1|¿Cuál está bien escrita?|Bebé|Vebe|Vebé|Bevé
+3|¿Cuál está bien escrita?|Biblioteca|Vivlioteca|Viblioteca|Bivlioteca
+3|¿Cuál está bien escrita?|Bienvenido|Vienbenido|Vienvenido|Bienbenido
+2|¿Cuál está bien escrita?|Bisabuelo|Vicabuelo|Bisavuelo|Visabuelo
+2|¿Cuál está bien escrita?|Bisiesto|Visiesto|Visiecto|Biciesto
+2|¿Cuál está bien escrita?|Bolsillo|Volcillo|Bolsiyo|Volsillo
+2|¿Cuál está bien escrita?|Bombilla|Bomvilla|Vombilla|Bonbiya
+2|¿Cuál está bien escrita?|Bostezo|Boctezo|Vostezo|Bosteso
+1|¿Cuál está bien escrita?|Búho|Vúho|Vuho|Búo
+1|¿Cuál está bien escrita?|Buzón|Vuzón|Busón|Bucón
+2|¿Cuál está bien escrita?|Caballero|Savallero|Cavallero|Cabayero
+1|¿Cuál está bien escrita?|Cabeza|Cabesa|Saveza|Caveza
+2|¿Cuál está bien escrita?|Cacería|Caceria|Saceria|Sacería
+2|¿Cuál está bien escrita?|Calabaza|Salabaca|Calabasa|Calavaza
+2|¿Cuál está bien escrita?|Calavera|Calabera|Salavera|Salabera
+2|¿Cuál está bien escrita?|Callejón|Cayejon|Cayejón|Sallejón
+2|¿Cuál está bien escrita?|Calvicie|Salbicie|Calbicie|Calvisie
+2|¿Cuál está bien escrita?|Cansancio|Sansancio|Sancancio|Cansansio
+2|¿Cuál está bien escrita?|Canción|Cansión|Cancion|Cansion
+2|¿Cuál está bien escrita?|Cerveza|Cerbeza|Cerveca|Serveza
+2|¿Cuál está bien escrita?|Cicatriz|Cicatris|Sicatriz|Cisatris
+2|¿Cuál está bien escrita?|Coherente|Soherente|Coerente|Soerente
+2|¿Cuál está bien escrita?|Colección|Solección|Colessión|Colecsión
+3|¿Cuál está bien escrita?|Conciencia|Consiencia|Conciensia|Consiensia
+3|¿Cuál está bien escrita?|Conducción|Sonducción|Sondución|Conducsión
+3|¿Cuál está bien escrita?|Contagioso|Sontagioso|Contagioco|Contajioso
+3|¿Cuál está bien escrita?|Convivencia|Convivensia|Convibencia|Conbivencia
+2|¿Cuál está bien escrita?|Corazón|Corasón|Coracon|Sorazón
+2|¿Cuál está bien escrita?|Cosecha|Cosesha|Cosesa|Sosecha
+2|¿Cuál está bien escrita?|Creencia|Creensia|Sreensia|Sreencia
+2|¿Cuál está bien escrita?|Decisión|Decición|Desición|Desisión
+2|¿Cuál está bien escrita?|Desayuno|Decayuno|Decalluno|Desalluno
+3|¿Cuál está bien escrita?|Desahuciar|Decauciar|Desahusiar|Decahuciar
+1|¿Cuál está bien escrita?|Desvío|Desbío|Desvio|Decvío
+3|¿Cuál está bien escrita?|Diccionario|Dicionario|Dicsionario|Discionario
+2|¿Cuál está bien escrita?|Dirección|Direcsión|Direcsion|Diresción
+3|¿Cuál está bien escrita?|Disciplina|Dissiplina|Dicsiplina|Dicciplina
+3|¿Cuál está bien escrita?|Efervescencia|Eferbescencia|Eferbescensia|Efervessencia
+2|¿Cuál está bien escrita?|Ejército|Ejersito|Ejercito|Ejérsito
+2|¿Cuál está bien escrita?|Elección|Elecsion|Elesción|Elecsión
+2|¿Cuál está bien escrita?|Embarazo|Enbaraco|Emvarazo|Embaraso
+2|¿Cuál está bien escrita?|Enhebrar|Enhevrar|Enevrar|Enebrar
+1|¿Cuál está bien escrita?|Envase|Enbace|Envace|Enbase
+3|¿Cuál está bien escrita?|Equivocación|Equivocasión|Equibocación|Equivosacion
+1|¿Cuál está bien escrita?|Escena|Essena|Ecsena|Eccena
+3|¿Cuál está bien escrita?|Excavación|Excabación|Ecccavación|Excavasión
+2|¿Cuál está bien escrita?|Excursión|Excurción|Exsursión|Eccursión
+2|¿Cuál está bien escrita?|Exhalar|Eshalar|Ecshalar|Exalar
+2|¿Cuál está bien escrita?|Exhibir|Exhivir|Eshibir|Ecshivir
+1|¿Cuál está bien escrita?|Éxito|Ésito|Éccito|Écsito
+3|¿Cuál está bien escrita?|Expectativa|Expectatiba|Ecpectativa|Expestativa
+2|¿Cuál está bien escrita?|Extinguir|Estinguir|Ecctinguir|Ecstinguir
+3|¿Cuál está bien escrita?|Fascinante|Fassinante|Faccinante|Fasinante
+1|¿Cuál está bien escrita?|Faisán|Faican|Faicán|Faisan
+2|¿Cuál está bien escrita?|Festivo|Fectibo|Fectivo|Festibo
+2|¿Cuál está bien escrita?|Flexible|Flecsivle|Flexivle|Flesible
+2|¿Cuál está bien escrita?|Génesis|Genesic|Génesic|Génecis
+2|¿Cuál está bien escrita?|Girasol|Giracol|Jirasol|Jiracol
+1|¿Cuál está bien escrita?|Hábil|Ábil|Havil|Hávil
+1|¿Cuál está bien escrita?|Hacha|Hasha|Acha|Asha
+1|¿Cuál está bien escrita?|Halcón|Alcón|Halsón|Halson
+1|¿Cuál está bien escrita?|Hamaca|Amaca|Hamasa|Amasa
+2|¿Cuál está bien escrita?|Hebilla|Ebilla|Hevilla|Hebiya
+3|¿Cuál está bien escrita?|Helicóptero|Elicóptero|Helicoptero|Helisóptero
+1|¿Cuál está bien escrita?|Hervir|Erbir|Herbir|Ervir
+2|¿Cuál está bien escrita?|Hipótesis|Hipótesic|Ipótecis|Hipótecis
+1|¿Cuál está bien escrita?|Hollín|Hoyín|Oyín|Ollín
+1|¿Cuál está bien escrita?|Hombro|Ombro|Homvro|Omvro
+2|¿Cuál está bien escrita?|Horizonte|Horiconte|Oriconte|Horisonte
+2|¿Cuál está bien escrita?|Huésped|Huecped|Huécped|Uésped
+1|¿Cuál está bien escrita?|Huevo|Huebo|Uebo|Uevo
+2|¿Cuál está bien escrita?|Huracán|Urasán|Uracán|Hurasán
+3|¿Cuál está bien escrita?|Imaginación|Imaginasión|Imajinación|Imaginacion
+2|¿Cuál está bien escrita?|Inyección|Inllección|Inyeción|Inyecsión
+1|¿Cuál está bien escrita?|Jabalí|Javali|Javalí|Jabali
+1|¿Cuál está bien escrita?|Jazmín|Jasmín|Jasmin|Jacmín
+2|¿Cuál está bien escrita?|Jengibre|Jenjibre|Jenjivre|Jengivre
+1|¿Cuál está bien escrita?|Lápiz|Lápis|Lapic|Lápic
+2|¿Cuál está bien escrita?|Llovizna|Yovizna|Llovicna|Llobizna
+1|¿Cuál está bien escrita?|Lluvia|Yuvia|Llubia|Yubia
+1|¿Cuál está bien escrita?|Maíz|Mais|Maíc|Maís
+2|¿Cuál está bien escrita?|Majestad|Majectad|Magectad|Magestad
+2|¿Cuál está bien escrita?|Maravilla|Marabiya|Marabilla|Maraviya
+2|¿Cuál está bien escrita?|Mayúscula|Mallúscula|Mayúcula|Mayússula
+2|¿Cuál está bien escrita?|Mensaje|Mencage|Mencaje|Mensage
+1|¿Cuál está bien escrita?|Mezcla|Mescla|Mezsla|Mecsla
+3|¿Cuál está bien escrita?|Microscopio|Misroscopio|Misrosopio|Microssopio
+1|¿Cuál está bien escrita?|Música|Musisa|Músisa|Múcica
+1|¿Cuál está bien escrita?|Obvio|Ovvio|Ovbio|Obbio
+2|¿Cuál está bien escrita?|Ojeroso|Ogeroco|Ogeroso|Ojeroco
+1|¿Cuál está bien escrita?|Óvalo|Obalo|Ovalo|Óbalo
+2|¿Cuál está bien escrita?|Oxígeno|Oxigeno|Oxíjeno|Osígeno
+1|¿Cuál está bien escrita?|Pasaje|Pacage|Pacaje|Pasage
+3|¿Cuál está bien escrita?|Paréntesis|Paréntecis|Paréntesic|Parentesic
+2|¿Cuál está bien escrita?|Pellizco|Pellicco|Peyizco|Pellisco
+2|¿Cuál está bien escrita?|Percibir|Percivir|Persivir|Persibir
+2|¿Cuál está bien escrita?|Pescado|Pessado|Peccado|Pecsado
+2|¿Cuál está bien escrita?|Población|Povlación|Povlacion|Poblasión
+3|¿Cuál está bien escrita?|Precaución|Presaución|Precaucion|Precausión
+2|¿Cuál está bien escrita?|Prohibir|Prohivir|Proivir|Proibir
+2|¿Cuál está bien escrita?|Provincia|Provinsia|Probincia|Probinsia
+2|¿Cuál está bien escrita?|Quebrar|Quevrar|Kevrar|Kebrar
+3|¿Cuál está bien escrita?|Rascacielos|Rassacielos|Rascasielos|Racacielos
+1|¿Cuál está bien escrita?|Razón|Razon|Racón|Rasón
+2|¿Cuál está bien escrita?|Recibir|Resibir|Recivir|Resivir
+1|¿Cuál está bien escrita?|Revés|Rebéc|Revéc|Rebés
+2|¿Cuál está bien escrita?|Sabiduría|Saviduría|Cabiduría|Cabiduria
+3|¿Cuál está bien escrita?|Salvavidas|Salbavidas|Salvabidac|Salvabidas
+1|¿Cuál está bien escrita?|Selva|Selba|Celba|Celva
+2|¿Cuál está bien escrita?|Serrucho|Cerucho|Cerrucho|Serrusho
+2|¿Cuál está bien escrita?|Silbido|Silvido|Cilbido|Cilvido
+3|¿Cuál está bien escrita?|Sinvergüenza|Sinbergüenza|Sinverguensa|Sinvergüensa
+3|¿Cuál está bien escrita?|Sobrevivir|Sobrebivir|Covrevivir|Sovrevivir
+2|¿Cuál está bien escrita?|Sollozo|Soyozo|Solloso|Coyozo
+2|¿Cuál está bien escrita?|Subrayar|Subrallar|Suvrayar|Cuvrayar
+2|¿Cuál está bien escrita?|Sumergir|Sumerjir|Cumergir|Cumerjir
+2|¿Cuál está bien escrita?|Suspiro|Sucpiro|Cuspiro|Cucpiro
+2|¿Cuál está bien escrita?|Trayecto|Trayesto|Trallesto|Trallecto
+1|¿Cuál está bien escrita?|Vacío|Bacío|Vacio|Vasío
+2|¿Cuál está bien escrita?|Vagabundo|Vagavundo|Bagavundo|Bagabundo
+2|¿Cuál está bien escrita?|Vajilla|Vajiya|Vagilla|Bajilla
+2|¿Cuál está bien escrita?|Vehículo|Vehísulo|Behículo|Vehiculo
+1|¿Cuál está bien escrita?|Vejez|Veges|Vejes|Bejez
+1|¿Cuál está bien escrita?|Veloz|Beloc|Beloz|Velos
+1|¿Cuál está bien escrita?|Verbo|Berbo|Vervo|Bervo
+2|¿Cuál está bien escrita?|Vértebra|Bértebra|Bertebra|Vértevra
+1|¿Cuál está bien escrita?|Viaje|Viage|Biage|Biaje
+1|¿Cuál está bien escrita?|Vicio|Visio|Bicio|Bisio
+2|¿Cuál está bien escrita?|Vivienda|Vibienda|Bibienda|Bivienda
+1|¿Cuál está bien escrita?|Volcán|Volsán|Bolcán|Volsan
+1|¿Cuál está bien escrita?|Voz|Bos|Boz|Voc
+2|¿Cuál está bien escrita?|Zanahoria|Sanahoria|Canahoria|Sanaoria
+2|¿Cuál está bien escrita?|Zapallo|Zapayo|Sapayo|Sapallo
+1|¿Cuál está bien escrita?|Zigzag|Cigzag|Zigsag|Sigzag
+2|¿Cuál está bien escrita?|Zoológico|Soológico|Zoológiso|Zoologico
 ## palabras|Sinónimos y antónimos|🔤
 1|¿Cuál es un sinónimo de "rápido"?|Veloz|Lento|Pesado|Tranquilo
 1|¿Cuál es un sinónimo de "contento"?|Alegre|Triste|Enojado|Cansado

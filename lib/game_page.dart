@@ -9,6 +9,7 @@ import 'game_board.dart';
 import 'game_card.dart';
 import 'game_fx.dart';
 import 'games.dart';
+import 'live_room.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'state.dart';
@@ -22,14 +23,14 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
   final type = appState.chats[peerId]?.where((x) => x.id == mid).firstOrNull?.game?['type'];
   final route = PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (_, a, b) => switch (type) {
+    pageBuilder: (_, a, b) => RematchWatch(mid: mid, child: switch (type) {
       'tet' => TetrisPage(peerId: peerId, mid: mid),
       'pac' => PacmanPage(peerId: peerId, mid: mid),
       'tut' => TuttiPage(peerId: peerId, mid: mid),
       'quiz' => TriviaPage(peerId: peerId, mid: mid),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
-    },
+    }),
     transitionsBuilder: (_, a, b, child) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
@@ -276,7 +277,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
       _cpuSoon(900);
       return;
     }
-    final r = g.rematch();
+    final r = g.rematch()..x['re'] = widget.mid;
     if (r.type == 'ahg' && r.a == _me) {
       final w = await askWord(context);
       if (w == null) return;
