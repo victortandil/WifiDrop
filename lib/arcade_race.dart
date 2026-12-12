@@ -57,7 +57,7 @@ class RaceGame extends RaceBase {
   @override
   String get title => 'Carrera';
   @override
-  double get aspect => 10 / 16;
+  double get aspect => 10 / 15;
   @override
   List<Color> get colors => const [Color(0xFF0C0A1D), Color(0xFF1E3A8A), Color(0xFFF43F5E)];
   @override
@@ -65,7 +65,7 @@ class RaceGame extends RaceBase {
   @override
   IconData get iconA => Icons.local_fire_department_rounded;
   @override
-  double get length => 1500;
+  double get length => 1100;
 
   double x = 0, speed = 0, crashT = 0, turboT = 0, wheel = 0;
   int turbos = 3, coins = 0;
@@ -74,9 +74,13 @@ class RaceGame extends RaceBase {
   late List<(double, double)> coinsAt;
   late List<(double, double)> trees;
   late double _p1, _p2;
-  static const halfW = 3.4, maxV = 26.0;
+  static const halfW = 3.4, maxV = 18.0;
 
-  double center(double d) => sin(d / 60 + _p1) * 2.2 + sin(d / 23 + _p2) * .8;
+  /// Curvas más marcadas: una ondulación amplia y otra más cerrada.
+  double center(double d) => sin(d / 34 + _p1) * 4.2 + sin(d / 13 + _p2) * 1.6;
+
+  /// Ancho que se ve de pista (más grande = cámara más alta).
+  static const viewW = 16.0;
 
   @override
   void start(List<String> ids, int seed) {
@@ -107,7 +111,7 @@ class RaceGame extends RaceBase {
   }
 
   /// Coordenada de pantalla (para las chispas).
-  double _u(double wx, double d) => 5 + (wx - center(dist)) * .9;
+  double _u(double wx, double d) => viewW / 2 + (wx - (center(dist + 6) * .5 + center(dist) * .5));
 
   double trafficD(int i) => traffic[i].$1 + traffic[i].$3 * time;
 
@@ -128,12 +132,12 @@ class RaceGame extends RaceBase {
       crashT -= dt;
       speed = max(0, speed - 20 * dt);
     } else {
-      var target = maxV * (turboT > 0 ? 1.45 : 1);
-      if (p.y > .4) target = 6;
-      if (off) target = 9;
+      var target = maxV * (turboT > 0 ? 1.4 : 1);
+      if (p.y > .4) target = 5;
+      if (off) target = 7;
       speed = lerpD(speed, target, min(1, dt * (target > speed ? .9 : 2.5)));
       wheel = lerpD(wheel, p.x, min(1, dt * 8));
-      x += wheel * (5 + speed * .12) * dt;
+      x += wheel * (5.5 + speed * .15) * dt;
     }
     x = x.clamp(c - halfW - 2.5, c + halfW + 2.5);
     dist += speed * dt;
@@ -174,10 +178,12 @@ class RaceGame extends RaceBase {
 
   @override
   void paint(Canvas c, Size size, String me, String Function(String) name) {
-    final k = size.width / 10;
+    final k = size.width / viewW;
     final cam = dist;
-    double sy(double d) => size.height * .76 - (d - cam) * k;
-    double sx(double wx) => size.width / 2 + (wx - center(cam)) * k * .9;
+    double sy(double d) => size.height * .84 - (d - cam) * k;
+    // la cámara sigue la ruta un poco más adelante del auto, para ver venir las curvas
+    final look = center(cam + 6) * .5 + center(cam) * .5;
+    double sx(double wx) => size.width / 2 + (wx - look) * k;
     // pasto con franjas
     c.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF14532D));
     for (var band = (cam / 4).floor() - 6; band < (cam / 4).floor() + 6; band++) {
@@ -187,7 +193,7 @@ class RaceGame extends RaceBase {
     // ruta
     final left = Path(), right = Path();
     final steps = 40;
-    final dMin = cam - size.height * .3 / k, dMax = cam + size.height * .8 / k;
+    final dMin = cam - size.height * .2 / k, dMax = cam + size.height * .9 / k;
     final road = Path();
     for (var i = 0; i <= steps; i++) {
       final d = dMin + (dMax - dMin) * i / steps;
@@ -276,7 +282,7 @@ class RaceGame extends RaceBase {
       }
     }
     _car(c, me0, k, colorOf(local), crashT > 0 ? time * 12 : wheel * .25, glow: true);
-    fx.paint(c, k, oy: -cam - size.height * .76 / k);
+    fx.paint(c, k, oy: -cam - size.height * .84 / k);
   }
 
   void _car(Canvas c, Offset o, double k, Color col, double rot, {bool glow = false}) {

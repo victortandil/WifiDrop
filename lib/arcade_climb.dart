@@ -51,9 +51,10 @@ class ClimbGame extends RaceBase {
       rows.add(row);
       if (f > 1 && f < floors && r.next() < .5) pengs.add(_Peng(f, 2.0 + r.nextInt(W - 4), r.next() < .5 ? -1 : 1, 1.4 + f * .08));
     }
-    x = 6;
-    y = 0;
+    x = 6.5;
+    y = .25; // parado arriba del piso de abajo (con 0 lo atravesaba y se caía)
     vx = vy = 0;
+    ground = true;
     cam = 0;
     hurt = 0;
     dist = 0;

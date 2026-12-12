@@ -350,6 +350,31 @@ void main() {
     }
   });
 
+  test('juegos de acción: arranques y ajustes', () {
+    // escaladores: quieto al empezar no se cae
+    final cl = makeArcade('climb')..local = 'yo';
+    cl.start(['yo'], 5);
+    for (var i = 0; i < 90; i++) {
+      cl.update(1 / 30);
+    }
+    if ((cl.lives['yo'] ?? 0) != 3) problems.add('[climb] se cae al empezar (vidas ${cl.lives['yo']})');
+    // tanques: las mejoras caen en lugares a los que se llega
+    final tk = makeArcade('tank')..local = 'yo';
+    for (var seed = 0; seed < 30; seed++) {
+      tk.start(['yo'], seed);
+      final snap = tk.snapshot();
+      final tiles = '${snap['T']}';
+      for (var i = 0; i < 40; i++) {
+        tk.update(1 / 30);
+      }
+      for (final pw in (tk.snapshot()['P'] as List)) {
+        final x = ((pw as List)[0] as num).floor(), y = (pw[1] as num).floor();
+        final t = tiles[y * 13 + x];
+        if (t != '0' && t != '4') problems.add('[tank] mejora sobre casilla $t');
+      }
+    }
+  });
+
   test('juegos de acción: 90 s con jugadores al azar', () {
     for (final type in arcadeTypes) {
       for (final n in [1, 3]) {

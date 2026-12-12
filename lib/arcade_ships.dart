@@ -105,9 +105,9 @@ class ShipsGame extends Arcade {
     // bichos: entran a su lugar, se balancean y algunos bajan en picada
     _waveT = max(0, _waveT - dt);
     _diveT -= dt;
-    final speedUp = 1 + wave * .12;
+    final speedUp = 1 + wave * .06;
     if (_diveT <= 0 && aliens.isNotEmpty) {
-      _diveT = max(.6, 2.4 - wave * .2);
+      _diveT = max(1.6, 3.6 - wave * .2);
       final idle = aliens.where((a) => !a.diving).toList();
       if (idle.isNotEmpty) {
         final a = idle[_r.nextInt(idle.length)];
@@ -122,12 +122,12 @@ class ShipsGame extends Arcade {
     for (final a in aliens) {
       a.flap += dt;
       if (a.diving) {
-        a.dt += dt * speedUp * .45;
+        a.dt += dt * speedUp * .26;
         final t = a.dt;
         // curva: sale para el costado, baja hacia la nave y vuelve por arriba
         a.x = a.sx + sin(t * pi * 1.5) * 3 + (a.tx - a.sx) * min(1, t);
         a.y = a.sy + t * (H + 4);
-        if (_r.next() < dt * .9 && a.y < H - 4) shots.add(_Shot(a.x, a.y + .5, 9 + wave * .5, ''));
+        if (_r.next() < dt * .6 && a.y < H - 5) shots.add(_Shot(a.x, a.y + .5, 6.5 + wave * .3, ''));
         if (a.y > H + 1) {
           a.diving = false;
           a.y = -1;
@@ -136,7 +136,7 @@ class ShipsGame extends Arcade {
         final tx = a.hx + _sway, ty = a.hy + sin(time * 2 + a.hx) * .15;
         a.x = lerpD(a.x, tx, min(1, dt * 3));
         a.y = lerpD(a.y, ty, min(1, dt * 3));
-        if (_waveT <= 0 && _r.next() < dt * .04 * speedUp) shots.add(_Shot(a.x, a.y + .5, 8, ''));
+        if (_waveT <= 0 && _r.next() < dt * .025 * speedUp) shots.add(_Shot(a.x, a.y + .5, 6, ''));
       }
     }
     for (final sh in List.of(shots)) {

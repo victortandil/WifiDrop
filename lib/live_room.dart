@@ -70,7 +70,7 @@ class LiveRoom {
     }
   }
 
-  /// Sólo al anfitrión (por ejemplo, las teclas en Pac-Man).
+  /// Sólo al anfitrión (por ejemplo, las teclas en Mordisco).
   Future<void> sendHost(Map<String, dynamic> data) => _post(host, {...data, 'mid': mid});
 
   Future<void> _post(String id, Map<String, dynamic> body) async {

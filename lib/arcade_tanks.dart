@@ -373,8 +373,17 @@ class TanksGame extends Arcade {
     burst(t.x, t.y, const Color(0xFFFDE047), 14, 3);
     sfx('boom');
     if (t.bonus) {
-      powers.add(_Power(1 + _r.nextInt(11) + .5, 2 + _r.nextInt(8) + .5, _r.nextInt(5)));
-      sfx('coin');
+      // sólo donde se puede llegar: piso libre o arbusto, y lejos del núcleo
+      final free = [
+        for (var y = 1; y < 11; y++)
+          for (var x = 1; x < n - 1; x++)
+            if (tiles[y * n + x] == 0 || tiles[y * n + x] == 4) (x, y)
+      ];
+      if (free.isNotEmpty) {
+        final (px, py) = free[_r.nextInt(free.length)];
+        powers.add(_Power(px + .5, py + .5, _r.nextInt(5)));
+        sfx('coin');
+      }
     }
   }
 

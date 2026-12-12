@@ -1,6 +1,6 @@
 import 'dart:math';
 
-/// Pac-Man (lógica pura) para 1 a 4 jugadores en el mismo laberinto:
+/// Mordisco (lógica pura) para 1 a 4 jugadores en el mismo laberinto:
 /// 5 laberintos que se sortean, puntitos, pastillas de poder, 4 fantasmas con
 /// personalidad, frutita y niveles. Si dos jugadores se chocan rebotan, salvo que
 /// uno tenga la pastilla: ése se come al otro.
@@ -200,10 +200,10 @@ class Pacman {
       _respawn(p, shield: 0);
     }
     ghosts = [
-      Ghost('blinky', 9, 7, release: 0),
-      Ghost('pinky', 9, 9, release: 1.5),
-      Ghost('inky', 8, 9, release: 5),
-      Ghost('clyde', 10, 9, release: 9),
+      Ghost('rojo', 9, 7, release: 0),
+      Ghost('rosa', 9, 9, release: 1.5),
+      Ghost('celeste', 8, 9, release: 5),
+      Ghost('naranja', 10, 9, release: 9),
     ];
     ghosts[0].state = 'out';
     _modeT = 0;
@@ -221,8 +221,8 @@ class Pacman {
     p.shieldT = shield;
   }
 
-  double get _pacSpeed => 7.2 + .35 * min(level - 1, 6);
-  double get _ghostSpeed => 6.6 + .4 * min(level - 1, 6);
+  double get _pacSpeed => 7.0 + .3 * min(level - 1, 6);
+  double get _ghostSpeed => 4.9 + .35 * min(level - 1, 6); // arrancan lentos y apuran por nivel
   double get _frightLength => max(2.5, 7.0 - level * .8);
 
   bool get _chase {
@@ -393,17 +393,17 @@ class Pacman {
 
   (int, int) _target(Ghost g) {
     if (g.state == 'eaten') return exitTile;
-    final scatter = switch (g.name) { 'blinky' => (w - 2, -2), 'pinky' => (1, -2), 'inky' => (w - 1, h + 1), _ => (0, h + 1) };
+    final scatter = switch (g.name) { 'rojo' => (w - 2, -2), 'rosa' => (1, -2), 'celeste' => (w - 1, h + 1), _ => (0, h + 1) };
     final p = _nearest(g);
     if (!_chase || p == null) return scatter;
     final px = p.a.x, py = p.a.y, d = p.a.dir;
     switch (g.name) {
-      case 'pinky':
+      case 'rosa':
         return (px + d.$1 * 4, py + d.$2 * 4);
-      case 'inky':
+      case 'celeste':
         final b = ghosts[0];
         return ((px + d.$1 * 2) * 2 - b.x, (py + d.$2 * 2) * 2 - b.y);
-      case 'clyde':
+      case 'naranja':
         final dist = (g.x - px) * (g.x - px) + (g.y - py) * (g.y - py);
         return dist > 64 ? (px, py) : scatter;
       default:
@@ -426,7 +426,7 @@ class Pacman {
       return;
     }
     final tunnel = g.y == 9 && (g.x < 4 || g.x > w - 5);
-    var speed = g.state == 'eaten' ? 15.0 : (g.scared ? 4.2 : _ghostSpeed);
+    var speed = g.state == 'eaten' ? 14.0 : (g.scared ? 3.6 : _ghostSpeed);
     if (tunnel && g.state != 'eaten') speed *= .55;
     var move = speed * dt;
     while (move > 0) {

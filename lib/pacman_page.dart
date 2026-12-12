@@ -18,16 +18,16 @@ import 'pacman.dart';
 
 const _cyan = Color(0xFF22D3EE), _pink = Color(0xFFF472B6), _yellow = Color(0xFFFDE047);
 const ghostColors = {
-  'blinky': Color(0xFFFF3B5C),
-  'pinky': Color(0xFFFF8BD8),
-  'inky': Color(0xFF22E5FF),
-  'clyde': Color(0xFFFFB347),
+  'rojo': Color(0xFFFF3B5C),
+  'rosa': Color(0xFFFF8BD8),
+  'celeste': Color(0xFF22E5FF),
+  'naranja': Color(0xFFFFB347),
 };
 
 /// Color de cada jugador (1º amarillo, después verde, violeta y blanco).
 const pacColors = [_yellow, Color(0xFFA3E635), Color(0xFFC084FC), Color(0xFFF8FAFC)];
 
-/// Pac-Man solo (con récord) o de 2 a 4 en el mismo laberinto.
+/// Mordisco solo (con récord) o de 2 a 4 en el mismo laberinto.
 /// El anfitrión hace andar el juego y manda cómo está; los demás mandan sus movimientos.
 class PacmanPage extends StatefulWidget {
   final String peerId, mid;
@@ -449,7 +449,7 @@ class _PacmanPageState extends State<PacmanPage> with SingleTickerProviderStateM
         elevation: 0,
         title: ShaderMask(
           shaderCallback: (r) => const LinearGradient(colors: [_yellow, _pink]).createShader(r),
-          child: const Text('PAC-MAN', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 5, color: Colors.white)),
+          child: const Text('MORDISCO', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 5, color: Colors.white)),
         ),
         actions: [
           IconButton(
@@ -913,39 +913,70 @@ class _MazePainter extends CustomPainter {
     }
   }
 
+  /// Mordisco: bolita con antenitas, ojos grandes y una boca ovalada con dientes
+  /// que se abre y se cierra mientras come.
   void _pac(Canvas canvas, Offset o, double c, _PacV p) {
     if (p.shield && (time * 10).floor().isEven) return; // parpadea al reaparecer
-    final r = c * .46;
-    final color = pacColors[p.slot % 4];
-    final ang = switch (p.dir) { (1, 0) => 0.0, (0, 1) => pi / 2, (-1, 0) => pi, _ => -pi / 2 };
-    var mouth = p.moving ? (sin(time * 16).abs() * .75 + .04) : .35;
-    if (p.dying > 0) mouth = min(pi, .2 + p.dying * pi * 1.15);
     if (p.dying >= .98) return;
-    final rect = Rect.fromCircle(center: o, radius: r);
+    final color = pacColors[p.slot % 4];
+    final d = Offset(p.dir.$1.toDouble(), p.dir.$2.toDouble());
+    // al morir se achica girando
+    final r = c * .44 * (1 - p.dying * .8);
+    final chew = p.moving ? (sin(time * 16) + 1) / 2 : .25;
+    // al caminar se estira un poquito en la dirección en que va
+    final squash = p.moving ? .06 * sin(time * 16).abs() : 0.0;
     if (p.power > 0) {
-      // con la pastilla: aura blanca que late
       canvas.drawCircle(
           o,
-          r * (1.5 + .25 * sin(time * 12)),
+          r * (1.6 + .25 * sin(time * 12)),
           Paint()
             ..color = Colors.white.withValues(alpha: p.power < 2 && (time * 6).floor().isEven ? .15 : .45)
             ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .5));
     }
-    canvas.drawCircle(o, r * 1.3, Paint()
+    canvas.save();
+    canvas.translate(o.dx, o.dy);
+    if (p.dying > 0) canvas.rotate(p.dying * 8);
+    // antenitas con bolita en la punta (se mueven al caminar)
+    for (final s in [-1, 1]) {
+      final wob = sin(time * 9 + s) * r * .12;
+      final base = Offset(s * r * .35, -r * .8);
+      final tip = Offset(s * r * .62 + wob, -r * 1.45);
+      canvas.drawLine(base, tip, Paint()
+        ..color = Color.lerp(color, Colors.black, .25)!
+        ..strokeWidth = r * .14
+        ..strokeCap = StrokeCap.round);
+      canvas.drawCircle(tip, r * .16, Paint()..color = Colors.white);
+    }
+    // cuerpo
+    final body = Rect.fromCenter(center: Offset.zero, width: r * 2 * (1 + squash * d.dx.abs()), height: r * 2 * (1 + squash * d.dy.abs()));
+    canvas.drawOval(body.inflate(r * .3), Paint()
       ..color = color.withValues(alpha: .35)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .4));
-    canvas.drawArc(
-        rect,
-        ang + mouth,
-        2 * pi - 2 * mouth,
-        true,
+    canvas.drawOval(
+        body,
         Paint()
-          ..shader = RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .7)!, color, Color.lerp(color, Colors.black, .2)!])
-              .createShader(rect));
-    if (p.dying == 0) {
-      final eye = o + Offset.fromDirection(ang - pi / 2, r * .5) + Offset.fromDirection(ang, r * .1);
-      canvas.drawCircle(eye, r * .11, Paint()..color = const Color(0xFF1F1300));
+          ..shader = RadialGradient(center: const Alignment(-.3, -.45), colors: [Color.lerp(color, Colors.white, .7)!, color, Color.lerp(color, Colors.black, .25)!])
+              .createShader(body));
+    // ojos grandes que miran para donde va
+    final look = d * r * .1;
+    for (final s in [-1, 1]) {
+      final e = Offset(s * r * .36, -r * .3) + d * r * .12;
+      canvas.drawOval(Rect.fromCenter(center: e, width: r * .5, height: r * .58), Paint()..color = Colors.white);
+      canvas.drawCircle(e + look, r * .14, Paint()..color = const Color(0xFF1E1B4B));
+      canvas.drawCircle(e + look - Offset(r * .05, r * .05), r * .05, Paint()..color = Colors.white);
     }
+    // boca ovalada con dientes, corrida hacia adelante
+    final mouthC = Offset(0, r * .35) + d * r * .22;
+    final mw = r * (.75 + .1 * chew), mh = r * (.12 + .5 * chew);
+    final mouth = Rect.fromCenter(center: mouthC, width: mw, height: mh);
+    canvas.drawOval(mouth, Paint()..color = const Color(0xFF3B0A1E));
+    if (mh > r * .25) {
+      canvas.drawOval(Rect.fromCenter(center: mouthC + Offset(0, mh * .22), width: mw * .5, height: mh * .4), Paint()..color = const Color(0xFFF472B6));
+      for (final s in [-1, 1]) {
+        canvas.drawRect(Rect.fromLTWH(mouthC.dx + s * mw * .16 - mw * .07, mouth.top, mw * .14, mh * .22), Paint()..color = Colors.white);
+      }
+    }
+    canvas.restore();
   }
 
   void _ghost(Canvas canvas, Offset o, double c, _GhostV g) {
@@ -964,6 +995,16 @@ class _MazePainter extends CustomPainter {
         body.lineTo(x.clamp(o.dx - r, o.dx + r), y);
       }
       body.close();
+      // cuernitos
+      for (final sd in [-1, 1]) {
+        canvas.drawPath(
+            Path()
+              ..moveTo(o.dx + sd * r * .25, o.dy - r * .95)
+              ..lineTo(o.dx + sd * r * .62, o.dy - r * 1.35)
+              ..lineTo(o.dx + sd * r * .55, o.dy - r * .78)
+              ..close(),
+            Paint()..color = Color.lerp(color, Colors.white, .3)!);
+      }
       canvas.drawPath(body, Paint()
         ..color = color.withValues(alpha: .45)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, c * .35));
@@ -1003,7 +1044,17 @@ class _PacIcon extends CustomPainter {
   _PacIcon(this.color);
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawArc(Offset.zero & size, .6, 2 * pi - 1.2, true, Paint()..color = color);
+    final r = size.width / 2;
+    final o = Offset(r, r * 1.1);
+    canvas.drawCircle(o, r * .85, Paint()..color = color);
+    for (final s in [-1, 1]) {
+      canvas.drawCircle(o + Offset(s * r * .3, -r * .2), r * .2, Paint()..color = Colors.white);
+      canvas.drawCircle(o + Offset(s * r * .3, -r * .18), r * .09, Paint()..color = const Color(0xFF1E1B4B));
+      canvas.drawLine(o + Offset(s * r * .3, -r * .75), o + Offset(s * r * .5, -r * 1.05), Paint()
+        ..color = color
+        ..strokeWidth = r * .14);
+    }
+    canvas.drawOval(Rect.fromCenter(center: o + Offset(0, r * .35), width: r * .6, height: r * .25), Paint()..color = const Color(0xFF3B0A1E));
   }
 
   @override

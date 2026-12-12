@@ -75,7 +75,7 @@ class Game {
     'bn': 'Batalla naval',
     'ahg': 'Ahorcado',
     'tet': 'Tetris',
-    'pac': 'Pac-Man',
+    'pac': 'Mordisco',
     'tut': 'Tutti Frutti',
     'tank': 'Tanques',
     'bomb': 'Bombas',

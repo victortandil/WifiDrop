@@ -27,7 +27,7 @@ const gameThemes = <String, List<Color>>{
   'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '🟡👻', 'tut': '🍓🔤', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -258,7 +258,7 @@ class _GameBoardState extends State<GameBoard> {
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Text('🟡', style: TextStyle(fontSize: 34)),
+          const Text('😋', style: TextStyle(fontSize: 34)),
           for (var k = 0; k < 4; k++)
             Container(width: 8, height: 8, margin: const EdgeInsets.symmetric(horizontal: 7), decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFE4C4))),
           const Text('👻', style: TextStyle(fontSize: 34)),

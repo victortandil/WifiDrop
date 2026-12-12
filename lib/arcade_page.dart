@@ -274,9 +274,13 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
       if (!ArcadePage.demo) {
         if (g.shared && !wasOver && g.over) _end();
         if (!g.shared && g.finished(_me) && _phase == 'play') {
-          _phase = 'done';
-          _audio.play('good');
-          _checkRaceEnd();
+          if (_room == null) {
+            _end(); // solo: no hay a quién esperar
+          } else {
+            _phase = 'done';
+            _audio.play('good');
+            _checkRaceEnd();
+          }
         }
       }
     } else if (g.shared && _phase == 'play') {

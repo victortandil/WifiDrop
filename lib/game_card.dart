@@ -33,8 +33,6 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
             ('ship', 'Juntos contra los bichos espaciales'),
             ('race', 'Carrera de autos con tránsito'),
             ('climb', 'A ver quién llega arriba primero'),
-            ('circus', 'Saltá aros de fuego en monociclo'),
-            ('moto', 'Motocross con saltos'),
           ],
         ])
           Padding(
