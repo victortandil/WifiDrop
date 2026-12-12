@@ -380,6 +380,15 @@ void main() {
     expect('ajedrez: rearmar la partida desde las jugadas da lo mismo ($k)', again.board.join() == g.board.join() && again.turn == g.turn);
   }
   expect('ajedrez: varias partidas terminan ($finished de 6)', finished >= 2);
+  final to4 = Chess(4);
+  to4.play(0, 22 * 24 + 12, 20 * 24 + 12);
+  to4.timeout(1);
+  expect('ajedrez de 4: sin tiempo queda afuera y sigue el siguiente', !to4.alive[1] && to4.turn == 2 && Chess.replay(4, to4.history).turn == 2);
+  final to2 = Chess(2);
+  to2.timeout(0);
+  expect('ajedrez: sin tiempo en el de 2 gana el otro', to2.over && to2.winner == 1);
+  final easy = Chess(2);
+  expect('ajedrez: la compu fácil y la difícil juegan', easy.bestMove(0, Random(1), level: 0) != null && easy.bestMove(0, Random(1), level: 2) != null);
   final pw = Chess(4);
   expect('ajedrez de 4: el peón del sur corona en la base del norte', pw.isPromotion(22 * 24 + 8, 0 * 24 + 8) && !pw.isPromotion(22 * 24 + 8, 5 * 24 + 8));
 

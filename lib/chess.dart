@@ -316,6 +316,27 @@ class Chess {
     return true;
   }
 
+  /// Se le terminó el tiempo a [seat]: en el de 2 pierde; en el de 4 queda afuera.
+  /// Queda en el historial como [-1, asiento, 0] para poder rearmar la partida.
+  bool timeout(int seat) {
+    if (over || !alive[seat]) return false;
+    history.add([-1, seat, 0]);
+    if (players == 2) {
+      alive[seat] = false;
+      out.add(seat);
+      endReason = 'se le terminó el tiempo';
+      winner = 1 - seat;
+      return true;
+    }
+    _eliminate(seat, 'se le terminó el tiempo');
+    if (turn == seat) {
+      _next();
+    } else if (aliveCount <= 1) {
+      winner = alive.indexWhere((a) => a);
+    }
+    return true;
+  }
+
   void _eliminate(int seat, String why) {
     if (!alive[seat]) return;
     alive[seat] = false;
@@ -358,17 +379,20 @@ class Chess {
   // ---------------- compu ----------------
   /// Elige una jugada para [seat]: en el de 2 busca 3 jugadas adelante; en el de 4,
   /// mira capturas, jaques y qué piezas quedan colgadas.
-  (int, int)? bestMove(int seat, Random r) {
+  (int, int)? bestMove(int seat, Random r, {int level = 1}) {
     final moves = legal(seat);
     if (moves.isEmpty) return null;
+    // fácil: a veces juega cualquier cosa y casi no mira adelante
+    if (level == 0 && r.nextInt(3) == 0) return moves[r.nextInt(moves.length)];
     if (players == 2) {
+      final depth = level == 0 ? 0 : (level == 1 ? 2 : 3);
       moves.shuffle(r);
       moves.sort((a, b) => values[typeOf(board[b.$2])] - values[typeOf(board[a.$2])]);
       var best = moves.first;
       var bestScore = -1 << 30;
       for (final m in moves) {
         final u = _apply(m.$1, m.$2, queen);
-        final s = -_search(1 - seat, 2, -1 << 30, 1 << 30) + r.nextInt(8);
+        final s = -_search(1 - seat, depth, -1 << 30, 1 << 30) + r.nextInt(level == 0 ? 60 : 8);
         _undo(u);
         if (s > bestScore) {
           bestScore = s;
@@ -387,6 +411,16 @@ class Chess {
       final mover = typeOf(board[m.$1]);
       final u = _apply(m.$1, m.$2, queen);
       if (_attacked(m.$2, seat)) s -= values[mover] * 9 ~/ 10;
+      if (level == 2) {
+        // difícil: también cuida las otras piezas que quedan atacadas
+        var worst = 0;
+        for (var i = 0; i < board.length; i++) {
+          final q = board[i];
+          if (ownerOf(q) == seat && i != m.$2 && typeOf(q) != king && _attacked(i, seat)) worst = max(worst, values[typeOf(q)]);
+        }
+        s -= worst * 7 ~/ 10;
+      }
+      if (level == 0) s += r.nextInt(250);
       // dar jaque a alguien suma un poco
       for (var o = 0; o < players; o++) {
         if (o != seat && alive[o] && inCheck(o)) s += 40;
@@ -438,6 +472,10 @@ class Chess {
     final g = Chess(players);
     for (final m in moves) {
       final l = [for (final x in m as List) (x as num).toInt()];
+      if (l[0] < 0) {
+        g.timeout(l[1]);
+        continue;
+      }
       if (!g.play(g.turn, l[0], l[1], promo: l[2])) break;
     }
     return g;

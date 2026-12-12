@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chess.dart';
 import 'game_fx.dart';
@@ -46,6 +48,11 @@ class _ChessPageState extends State<ChessPage> {
   bool _thinking = false;
   int _confetti = 0;
   bool _endShown = false;
+  int _level = 1; // compu: 0 fácil · 1 normal · 2 difícil
+  int _clockMin = 0; // 0 = sin reloj
+  List<double> _left = []; // segundos que le quedan a cada asiento
+  DateTime _turnStart = DateTime.now();
+  Map<String, dynamic>? _saved; // partida guardada para seguir
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || ChessPage.demo.isNotEmpty || (_room?.isHost ?? true);
@@ -81,6 +88,9 @@ class _ChessPageState extends State<ChessPage> {
         g.play(g.turn, m.$1, m.$2);
       }
       _g = g;
+      _clockMin = 5;
+      _left = List.filled(_mode, 287.0);
+      _turnStart = DateTime.now();
       final mine = [for (final m in g.legal(0)) m.$1].toSet().toList()..sort();
       if (mine.isNotEmpty) {
         _sel = mine[mine.length ~/ 2];
@@ -97,10 +107,12 @@ class _ChessPageState extends State<ChessPage> {
       }
     }
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
+    if (_host) _loadSave();
   }
 
   @override
   void dispose() {
+    _save();
     _timer?.cancel();
     _sub?.cancel();
     _room?.dispose();
@@ -123,9 +135,84 @@ class _ChessPageState extends State<ChessPage> {
       _sel = null;
       _targets = [];
       _endShown = false;
+      _left = List.filled(_mode, _clockMin * 60.0);
+      _turnStart = DateTime.now();
+      _saved = null;
     });
     _audio.play('start');
     _send();
+    _save();
+  }
+
+  // ---------------- guardar y seguir después ----------------
+  String get _saveKey => widget.solo ? 'chess_solo' : 'chess_${widget.mid}';
+
+  Future<void> _loadSave() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_saveKey);
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = Chess.replay((j['mode'] as num).toInt(), j['moves'] as List);
+      if (g.over) return;
+      if (mounted && _g == null) setState(() => _saved = j);
+    } catch (_) {}
+  }
+
+  void _resume() {
+    final j = _saved!;
+    setState(() {
+      _mode = (j['mode'] as num).toInt();
+      _seats = [for (final x in j['seats'] as List) '$x'];
+      _level = (j['level'] as num?)?.toInt() ?? 1;
+      _clockMin = (j['clock'] as num?)?.toInt() ?? 0;
+      _left = [for (final x in (j['left'] as List? ?? List.filled(_mode, 0))) (x as num).toDouble()];
+      _g = Chess.replay(_mode, j['moves'] as List);
+      _turnStart = DateTime.now();
+      _saved = null;
+      _endShown = false;
+    });
+    _audio.play('start');
+    _send();
+  }
+
+  Future<void> _save() async {
+    final g = _g;
+    if (!_host || g == null || ChessPage.demo.isNotEmpty) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (g.over) {
+        await p.remove(_saveKey);
+        return;
+      }
+      _commitClockPreview();
+      await p.setString(_saveKey, jsonEncode({'mode': g.players, 'seats': _seats, 'moves': g.history, 'level': _level, 'clock': _clockMin, 'left': _left}));
+    } catch (_) {}
+  }
+
+  // ---------------- reloj ----------------
+  double get _elapsed => DateTime.now().difference(_turnStart).inMilliseconds / 1000;
+
+  /// Segundos que le quedan al asiento [s] (el que juega va descontando).
+  double _remaining(int s) {
+    if (_clockMin == 0 || s >= _left.length) return 0;
+    final g = _g;
+    return max(0, _left[s] - (g != null && !g.over && g.turn == s ? _elapsed : 0));
+  }
+
+  /// Descuenta el tiempo usado por quien estaba jugando y arranca el del siguiente.
+  void _commitClock() {
+    final g = _g;
+    if (_clockMin > 0 && g != null && g.turn < _left.length) _left[g.turn] = _remaining(g.turn);
+    _turnStart = DateTime.now();
+  }
+
+  void _commitClockPreview() {
+    final g = _g;
+    if (_clockMin > 0 && g != null && !g.over && g.turn < _left.length) {
+      _left[g.turn] = _remaining(g.turn);
+      _turnStart = DateTime.now();
+    }
   }
 
   void _loop() {
@@ -140,12 +227,24 @@ class _ChessPageState extends State<ChessPage> {
           _thinking = false;
           return;
         }
-        final m = g.bestMove(g.turn, _rnd);
+        final m = g.bestMove(g.turn, _rnd, level: _level);
         if (m != null) _doMove(g.turn, m.$1, m.$2, Chess.queen);
         _thinking = false;
       });
     }
-    if (_targets.isNotEmpty) setState(() {});
+    if (_targets.isNotEmpty || (_clockMin > 0 && g != null && !g.over)) setState(() {});
+    // se terminó el tiempo de quien juega (lo decide el anfitrión)
+    if (g != null && _host && _clockMin > 0 && !g.over && _remaining(g.turn) <= 0) {
+      final outBefore = g.out.length;
+      final s = g.turn;
+      _left[s] = 0;
+      if (g.timeout(s)) {
+        _turnStart = DateTime.now();
+        _afterMove(false, outBefore);
+        _send();
+        _save();
+      }
+    }
     if (_room != null && _host && _tick % 8 == 0) _send();
     if (_room != null && !_host && _tick % 8 == 0) _room!.sendHost({'ev': 'hi'});
   }
@@ -154,9 +253,14 @@ class _ChessPageState extends State<ChessPage> {
     final g = _g!;
     final capture = g.board[to] > 0 || (Chess.typeOf(g.board[from]) == Chess.pawn && from % g.size != to % g.size && from ~/ g.size != to ~/ g.size);
     final outBefore = g.out.length;
+    final turnBefore = g.turn;
+    final keep = _remaining(turnBefore);
     if (!g.play(seat, from, to, promo: promo)) return;
+    if (_clockMin > 0) _left[turnBefore] = keep;
+    _turnStart = DateTime.now();
     _afterMove(capture, outBefore);
     _send();
+    _save();
   }
 
   void _afterMove(bool capture, int outBefore) {
@@ -290,7 +394,7 @@ class _ChessPageState extends State<ChessPage> {
     final room = _room;
     final g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'cs', 'mode': g.players, 'seats': _seats, 'moves': g.history});
+    await room.send({'ev': 'cs', 'mode': g.players, 'seats': _seats, 'moves': g.history, 'clock': _clockMin, 'left': _left, 'el': (_elapsed * 1000).round()});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -313,6 +417,9 @@ class _ChessPageState extends State<ChessPage> {
     final moves = d['moves'] as List? ?? const [];
     final mode = (d['mode'] as num).toInt();
     final seats = [for (final x in d['seats'] as List) '$x'];
+    _clockMin = (d['clock'] as num?)?.toInt() ?? 0;
+    _left = [for (final x in (d['left'] as List? ?? const [])) (x as num).toDouble()];
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.players != mode || moves.length != g.history.length || !_sameStart(moves, g)) {
       final before = g?.history.length ?? 0;
@@ -447,7 +554,27 @@ class _ChessPageState extends State<ChessPage> {
         textAlign: TextAlign.center,
         style: const TextStyle(color: Colors.white70),
       ),
+      const SizedBox(height: 16),
+      if (cpus > 0) ...[
+        _lbl('COMPU'),
+        _choices([(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
+        const SizedBox(height: 12),
+      ],
+      _lbl('RELOJ POR JUGADOR'),
+      _choices([(0, 'Sin reloj'), (3, '⏱ 3 min'), (5, '⏱ 5 min'), (10, '⏱ 10 min')], _clockMin, (v) => _clockMin = v),
       const SizedBox(height: 22),
+      if (_saved != null) ...[
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFF5DEB3), width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+            onPressed: _resume,
+            icon: const Icon(Icons.restore_rounded),
+            label: Text('Seguir la partida guardada (${(_saved!['moves'] as List).length} jugadas)', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       SizedBox(
         height: 62,
         child: FilledButton.icon(
@@ -458,6 +585,25 @@ class _ChessPageState extends State<ChessPage> {
         ),
       ),
     ]);
+  }
+
+  Widget _lbl(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6, left: 4),
+        child: Text(t, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12)),
+      );
+
+  Widget _choices(List<(int, String)> opts, int value, void Function(int) set) => Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final (v, label) in opts)
+          ChoiceChip(
+            label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+            selected: value == v,
+            onSelected: (_) => setState(() => set(v)),
+          ),
+      ]);
+
+  String _fmtClock(double secs) {
+    final t = secs.ceil();
+    return '${t ~/ 60}:${(t % 60).toString().padLeft(2, '0')}';
   }
 
   /// Cuartos de vuelta para que mi tablero quede abajo.
@@ -586,6 +732,17 @@ class _ChessPageState extends State<ChessPage> {
               decoration: dead ? TextDecoration.lineThrough : null,
             )),
         if (dead) const Text(' ✖', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
+        if (_clockMin > 0 && !dead) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: _remaining(s) < 30 ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: .35),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(_fmtClock(_remaining(s)), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+        ],
         if (!dead && g.inCheck(s)) const Text(' ¡jaque!', style: TextStyle(color: Color(0xFFF87171), fontWeight: FontWeight.w900)),
       ]),
     );
