@@ -18,7 +18,7 @@ class GamesPage extends StatelessWidget {
   const GamesPage({super.key});
 
   static const _info = [
-    ('quiz', 'Hasta 8 · miles de preguntas, 34 categorías'),
+    ('quiz', 'Hasta 8 · miles de preguntas, 38 categorías'),
     ('pac', 'Hasta 4 en el mismo laberinto'),
     ('bomb', 'Hasta 4 · el último en pie gana'),
     ('tank', 'Hasta 4 · defiendan el núcleo'),
