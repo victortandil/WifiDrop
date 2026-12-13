@@ -62,6 +62,7 @@ class Game {
       case 'escoba':
       case 'truco':
       case 'conga':
+      case 'doble':
       case 'soli':
       case 'lin4':
       case 'tank':
@@ -97,6 +98,7 @@ class Game {
     'escoba': 'Escoba de 15',
     'truco': 'Truco',
     'conga': 'La Conga',
+    'doble': 'Doble Cara',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',

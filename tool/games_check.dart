@@ -12,6 +12,7 @@ import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
+import 'package:wifidrop/doble.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -736,6 +737,53 @@ void main() {
       if (re.scores.join(',') != g.scores.join(',') || re.winner != g.winner) cSame = false;
     }
     expect('conga: partidas de la compu terminan ($cEnded de 8), no se pierden cartas y se rearman igual', cEnded == 8 && cSame && cCards);
+  }
+
+  // ---------- doble cara ----------
+  {
+    final d = Doble(2, 3);
+    final lc = List.filled(54, 0), dc = List.filled(54, 0);
+    for (var i = 0; i < 112; i++) {
+      lc[d.light[i]]++;
+      dc[d.dark[i]]++;
+    }
+    expect('doble: 112 cartas, 2 de cada una por color y 4 de cada comodín en los dos lados',
+        lc.sublist(0, 52).every((x) => x == 2) && lc[52] == 4 && lc[53] == 4 && dc.sublist(0, 52).every((x) => x == 2) && dc[52] == 4 && dc[53] == 4);
+    expect('doble: se empieza del lado claro con un número', !d.darkSide && Doble.kindOf(d.topFace) <= 8 && d.hands.every((h) => h.length == 7));
+    var dEnded = 0, dSame = true, dCards = true, dFlipped = 0, dRules = true;
+    for (var k = 0; k < 12; k++) {
+      final g = Doble(2 + k % 3, 500 + k, target: k % 4 == 0 ? 250 : 0);
+      final r = Random(k);
+      for (var ply = 0; ply < 30000 && !g.over; ply++) {
+        final s = g.roundOver ? 0 : g.turn;
+        final mv = g.cpu(s, r, level: k % 3);
+        // nunca tirar algo que no pega con el color ni con el número
+        if (mv[0] == 0 && !g.roundOver) {
+          final f = g.face(mv[1]), t = g.topFace;
+          if (!(Doble.isWild(f) || Doble.colorOf(f) == g.color || (!Doble.isWild(t) && Doble.kindOf(f) == Doble.kindOf(t)))) dRules = false;
+        }
+        if (!g.apply(s, mv)) break;
+        if (!g.roundOver) {
+          final total = g.hands.fold<int>(0, (a, h) => a + h.length) + g.pile.length + g.deckLeft;
+          if (total != 112) dCards = false;
+        }
+      }
+      if (g.over) dEnded++;
+      if (g.flips > 0) dFlipped++;
+      final re = Doble.replay(g.players, g.seed, g.target, g.history);
+      if (re.scores.join(',') != g.scores.join(',') || re.winner != g.winner || re.flips != g.flips) dSame = false;
+    }
+    expect('doble: partidas terminan ($dEnded de 12), se volteó en $dFlipped, no se pierden cartas, se respetan las reglas y se rearman igual',
+        dEnded == 12 && dCards && dSame && dRules && dFlipped > 0);
+    // +5 del lado oscuro: el siguiente roba 5 y pierde el turno
+    final e = Doble(3, 9);
+    e.darkSide = true;
+    final c5 = e.hands[e.turn].first;
+    e.dark[c5] = 9; // +5 rosa
+    e.color = 0;
+    final who = e.turn, nx = (who + 1) % 3, before5 = e.hands[nx].length;
+    e.apply(who, [0, c5, 0]);
+    expect('doble: +5 hace robar 5 y saltea', e.hands[nx].length == before5 + 5 && e.turn == (who + 2) % 3);
   }
 
   // ---------- sabelotodo ----------
