@@ -12,6 +12,7 @@ import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'neon_button.dart';
+import 'palitos.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
 import 'truco.dart';
@@ -144,6 +145,7 @@ class _TrucoPageState extends State<TrucoPage> {
     if (!_cached) {
       _cached = true;
       precacheSpanish(context);
+      precachePalitos(context);
     }
   }
 
@@ -640,7 +642,7 @@ class _TrucoPageState extends State<TrucoPage> {
           child: Column(children: [
             Text(_teamName(t), style: TextStyle(color: _teamCols[t == _myTeam ? 0 : 1], fontWeight: FontWeight.w900)),
             const SizedBox(height: 2),
-            SizedBox(height: 34, child: CustomPaint(painter: _Fosforos(g.score[t], g.target), size: const Size(150, 34))),
+            SizedBox(height: 30, child: FittedBox(child: Palitos(points: g.score[t], target: g.target, size: 30))),
             Text('${g.score[t]}${g.target == 30 ? (g.score[t] >= 15 ? ' (buenas)' : ' (malas)') : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
           ]),
         );
@@ -1008,54 +1010,4 @@ class _TrucoPageState extends State<TrucoPage> {
     );
     if (pick != null) _act([1, pick]);
   }
-}
-
-/// Tantos con fósforos: de a 5 (cuatro palitos y uno cruzado), como en la mesa.
-class _Fosforos extends CustomPainter {
-  final int points, target;
-  _Fosforos(this.points, this.target);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final groups = (target / 5).ceil();
-    final gw = size.width / groups;
-    final stick = Paint()
-      ..color = const Color(0xFFF5DEB3)
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round;
-    final head = Paint()..color = const Color(0xFFDC2626);
-    for (var g = 0; g < groups; g++) {
-      final n = (points - g * 5).clamp(0, 5);
-      final x0 = g * gw + gw * .12, w = gw * .7, y0 = 4.0, y1 = size.height - 4;
-      // marco tenue del cuadrado
-      if (n == 0) {
-        canvas.drawRect(Rect.fromLTRB(x0, y0, x0 + w, y1), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = Colors.white12);
-        continue;
-      }
-      final lines = [
-        (Offset(x0, y0), Offset(x0, y1)),
-        (Offset(x0, y0), Offset(x0 + w, y0)),
-        (Offset(x0 + w, y0), Offset(x0 + w, y1)),
-        (Offset(x0, y1), Offset(x0 + w, y1)),
-        (Offset(x0, y1), Offset(x0 + w, y0)),
-      ];
-      for (var k = 0; k < n; k++) {
-        final (a, b) = lines[k];
-        canvas.drawLine(a, b, stick);
-        canvas.drawCircle(b, 2.6, head);
-      }
-    }
-    // línea de malas/buenas
-    if (target == 30) {
-      canvas.drawLine(Offset(size.width / 2, 0), Offset(size.width / 2, size.height), Paint()
-        ..color = const Color(0x88FDE68A)
-        ..strokeWidth = 1);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Fosforos old) => old.points != points;
 }

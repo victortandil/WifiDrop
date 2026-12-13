@@ -13,6 +13,7 @@ import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'neon_button.dart';
+import 'palitos.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
 
@@ -126,6 +127,7 @@ class _EscobaPageState extends State<EscobaPage> {
     if (!_cached) {
       _cached = true;
       precacheSpanish(context);
+      precachePalitos(context);
     }
   }
 
@@ -510,6 +512,14 @@ class _EscobaPageState extends State<EscobaPage> {
       ),
       const SizedBox(height: 6),
       Text('Mazo: ${g.deckLeft} · Mano ${g.round + 1} · a ${g.target}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
+      if (_mySeat >= 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Vos  ', style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 12)),
+            Palitos(points: g.scores[_mySeat], target: g.target, size: 20),
+          ]),
+        ),
       // mesa
       Expanded(
         child: Stack(alignment: Alignment.center, children: [
@@ -665,6 +675,8 @@ class _EscobaPageState extends State<EscobaPage> {
         Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(_name(s), style: TextStyle(color: col, fontWeight: FontWeight.w900, fontSize: 13)),
           Text('${g.scores[s]} pts${g.escobas[s] > 0 ? ' · 🧹${g.escobas[s]}' : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+          const SizedBox(height: 2),
+          Palitos(points: g.scores[s], target: g.target, size: 15),
         ]),
       ]),
     );

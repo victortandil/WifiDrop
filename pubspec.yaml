@@ -1,7 +1,7 @@
 name: wifidrop
 description: Compartir archivos y textos entre dispositivos de la misma red WiFi.
 publish_to: 'none'
-version: 2.48.0+92
+version: 2.48.1+93
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -47,3 +47,4 @@ flutter:
     - assets/cards_es/
     - assets/chips/
     - assets/doble/
+    - assets/palitos/
