@@ -742,7 +742,7 @@ class _DoblePageState extends State<DoblePage> {
                       duration: const Duration(milliseconds: 780),
                       curve: Curves.easeOutCubic,
                       builder: (_, v, c) => Transform.translate(
-                        offset: Offset(0, (g.lastActor == _mySeat ? 240 : -220) * (1 - v - sin(v * pi) * 26),
+                        offset: Offset(0, (g.lastActor == _mySeat ? 240 : -220) * (1 - v) - sin(v * pi) * 26),
                         child: Transform.rotate(angle: (1 - v) * 1.4 + .04, child: Transform.scale(scale: 1 + .25 * (1 - v), child: c)),
                       ),
                       child: DobleCard(face: g.topFace, dark: g.darkSide, w: cw),

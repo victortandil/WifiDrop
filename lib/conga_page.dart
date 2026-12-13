@@ -589,7 +589,7 @@ class _CongaPageState extends State<CongaPage> {
                             // la carta tirada viene desde quien la tiró
                             final fromMe = g.lastActor == _mySeat;
                             return Transform.translate(
-                              offset: Offset(0, (fromMe ? 220 : -200) * (1 - v - sin(v * pi) * 26),
+                              offset: Offset(0, (fromMe ? 220 : -200) * (1 - v) - sin(v * pi) * 26),
                               child: Transform.rotate(angle: (1 - v) * 1.2 + .05, child: c),
                             );
                           },
