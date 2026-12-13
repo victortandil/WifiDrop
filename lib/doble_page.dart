@@ -880,8 +880,11 @@ class _DoblePageState extends State<DoblePage> {
       final w = min(72.0, max(44.0, (box.maxWidth - 16) / max(1, n * .62 + .4)));
       final step = n <= 1 ? 0.0 : min(w * .82, (box.maxWidth - 16 - w) / (n - 1));
       final total = step * (n - 1) + w;
+      // en abanico: las de los costados un poco más abajo e inclinadas
+      final half = max(1.0, (n - 1) / 2);
+      final turn = n <= 1 ? 0.0 : min(.07, .5 / (n - 1));
       return SizedBox(
-        height: w * 1.5 + 26,
+        height: w * 1.5 + 40,
         child: Stack(clipBehavior: Clip.none, children: [
           for (var k = 0; k < n; k++)
             AnimatedPositioned(
@@ -889,8 +892,11 @@ class _DoblePageState extends State<DoblePage> {
               duration: const Duration(milliseconds: 300),
               curve: Curves.easeOutCubic,
               left: (box.maxWidth - total) / 2 + k * step,
-              top: myTurn && g.canPlay(me, hand[k]) ? 2 : 22,
-              child: SwipeCard(
+              top: (myTurn && g.canPlay(me, hand[k]) ? 2 : 22) + (pow((k - (n - 1) / 2) / half, 2) * 14).toDouble(),
+              child: Transform.rotate(
+                angle: (k - (n - 1) / 2) * turn,
+                origin: Offset(0, w * 1.3),
+                child: SwipeCard(
                 enabled: myTurn && g.canPlay(me, hand[k]),
                 onPlay: () => _tapCard(hand[k]),
                 onTap: () => _tapCard(hand[k]),
@@ -909,6 +915,7 @@ class _DoblePageState extends State<DoblePage> {
                   ),
                   child: DobleCard(face: g.face(hand[k]), dark: g.darkSide, w: w, glow: myTurn && g.canPlay(me, hand[k]), dim: myTurn && !g.canPlay(me, hand[k])),
                 ),
+              ),
               ),
             ),
         ]),

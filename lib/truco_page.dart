@@ -151,6 +151,9 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       }
     } else {
       _loadSave();
+      _loadProfile().then((v) {
+        if (mounted) setState(() => _known = v);
+      });
     }
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
   }
@@ -179,6 +182,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   // ---------------- lo que la compu recuerda de mí entre partidas ----------------
   List<int> _profile = List.filled(6, 0); // lo que se sabía al empezar esta partida
   List<int> _liesNow = [];
+  List<int>? _known; // para mostrar en el armado
 
   Future<List<int>> _loadProfile() async {
     try {
@@ -747,6 +751,67 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
           ChoiceChip(label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)), selected: value == v, onSelected: (_) => setState(() => set(v))),
       ]);
 
+  /// Lo que la compu recuerda de mí (en normal y difícil lo usa para decidir).
+  Widget _knownPanel() {
+    final v = _known ?? List.filled(6, 0);
+    final empty = v.every((x) => x == 0);
+    String pct(int lies, int seen) => '${((lies + 1) / (seen + 4) * 100).round()}%';
+    Widget row(String icon, String text) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(icon, style: const TextStyle(fontSize: 16)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.3))),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (empty)
+          row('🤔', 'Todavía no te conoce. Jugá unas manos y va a aprender si mentís o si cantás solo cuando tenés.')
+        else ...[
+          row('🃏', 'Truco: mentiste en ${v[1]} de ${v[0]} cantos que se vieron. Cree que mentís el ${pct(v[1], v[0])} de las veces.'),
+          row('🎯', 'Envido: mentiste en ${v[3]} de ${v[2]}. Cree que mentís el ${pct(v[3], v[2])} de las veces.'),
+          row('🏳️', 'Dijiste «no quiero» ${v[5]} de ${v[4]} veces que te cantaron.'),
+        ],
+        if (!empty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _forget,
+              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFCA5A5), size: 20),
+              label: const Text('Que se olvide de mí', style: TextStyle(color: Color(0xFFFCA5A5), fontWeight: FontWeight.w800)),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _forget() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Borrar lo que sabe de vos?'),
+        content: const Text('La compu va a olvidar si mentís o no y empieza a conocerte de cero.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Borrar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove('truco_perfil');
+    } catch (_) {}
+    if (mounted) setState(() => _known = List.filled(6, 0));
+  }
+
   Widget _lbl(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 6, left: 4, top: 14),
         child: Text(t, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12)),
@@ -776,6 +841,8 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
         _lbl('ESTILO DE LA COMPU'),
         _chips(const [(0, '😇 Prudente'), (1, '🃏 Normal'), (2, '🤥 Mentirosa')], _style, (v) => _style = v),
+        _lbl('LO QUE LA COMPU SABE DE VOS'),
+        _knownPanel(),
       ],
       _lbl('SE JUEGA A'),
       _chips(const [(15, '15 (sin buenas)'), (30, '30 (malas y buenas)')], _target, (v) => _target = v),

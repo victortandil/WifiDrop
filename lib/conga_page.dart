@@ -723,8 +723,11 @@ class _CongaPageState extends State<CongaPage> {
       final w = min(74.0, (box.maxWidth - 20) / (n * .78 + .3));
       final step = w * .78;
       final total = step * (n - 1) + w;
+      // en abanico: las de los costados un poco más abajo e inclinadas
+      final half = max(1.0, (n - 1) / 2);
+      final turn = n <= 1 ? 0.0 : min(.07, .5 / (n - 1));
       return SizedBox(
-        height: w * 1.55 + 30,
+        height: w * 1.55 + 44,
         child: Stack(clipBehavior: Clip.none, children: [
           for (var k = 0; k < n; k++)
             AnimatedPositioned(
@@ -732,8 +735,12 @@ class _CongaPageState extends State<CongaPage> {
               duration: const Duration(milliseconds: 320),
               curve: Curves.easeOutCubic,
               left: (box.maxWidth - total) / 2 + k * step,
-              top: _sel == order[k].$1 ? 0 : 16,
-              child: _handCard(g, order[k].$1, order[k].$2, w, myTurn),
+              top: (_sel == order[k].$1 ? 0 : 16) + (pow((k - (n - 1) / 2) / half, 2) * 14).toDouble(),
+              child: Transform.rotate(
+                angle: (k - (n - 1) / 2) * turn,
+                origin: Offset(0, w * 1.3),
+                child: _handCard(g, order[k].$1, order[k].$2, w, myTurn),
+              ),
             ),
         ]),
       );
