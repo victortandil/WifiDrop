@@ -23,6 +23,7 @@ class FeltMat extends StatelessWidget {
           image: DecorationImage(
             image: AssetImage('assets/cards_es/tapete.webp'),
             fit: BoxFit.fill,
+            scale: 3.2,
             centerSlice: Rect.fromLTRB(200, 200, 1144, 556),
           ),
         ),

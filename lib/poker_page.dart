@@ -49,6 +49,9 @@ class _PokerPageState extends State<PokerPage> {
   Set<int> _discard = {};
   Map<String, dynamic>? _saved;
   int _lastHand = -1;
+  int _clockSec = 0; // tiempo por jugada
+  DateTime _turnStart = DateTime.now();
+  double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || PokerPage.demo.isNotEmpty || (_room?.isHost ?? true);
@@ -186,6 +189,13 @@ class _PokerPageState extends State<PokerPage> {
     _tick++;
     final g = _g;
     if (g == null) return;
+    // se terminó el tiempo: paso si se puede; si no, me retiro (en el cambio, me quedo con todas)
+    if (_host && !g.over && !g.handOver && _clockSec > 0 && _seats[g.turn] != _cpu && _left <= 0) {
+      final s = g.turn;
+      if (_seats[s] == _me) _toast('⏱ Se te terminó el tiempo');
+      _doMove(s, g.drawPhase ? [3, 0] : (g.toCall == 0 ? [1] : [0]));
+      return;
+    }
     if (_host && !g.over && !_thinking) {
       if (g.handOver) {
         // la mano terminó: se ve el resultado un rato y sigue la próxima
@@ -218,10 +228,15 @@ class _PokerPageState extends State<PokerPage> {
     final g = _g!;
     final before = g.history.length;
     if (!g.apply(seat, m)) return;
+    _turnStart = DateTime.now();
     if (g.history.length > before) _after(seat, m);
     _send();
     _save();
   }
+
+  void _toast(String t) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(t)));
 
   void _after(int seat, List<int> m) {
     final g = _g!;
@@ -271,6 +286,7 @@ class _PokerPageState extends State<PokerPage> {
     }
     final before = g.history.length;
     if (!g.apply(_mySeat, m)) return;
+    _turnStart = DateTime.now();
     if (g.history.length > before) _after(_mySeat, m);
     final n = g.history.length - 1;
     for (final ms in const [0, 600, 1800]) {
@@ -285,7 +301,7 @@ class _PokerPageState extends State<PokerPage> {
   Future<void> _send() async {
     final room = _room, g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'st', 'v': g.variant, 'n': g.players, 'seed': g.seed, 'seats': _seats, 'moves': g.history});
+    await room.send({'ev': 'st', 'v': g.variant, 'n': g.players, 'seed': g.seed, 'seats': _seats, 'moves': g.history, 'clockS': _clockSec, 'el': DateTime.now().difference(_turnStart).inMilliseconds});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -307,6 +323,8 @@ class _PokerPageState extends State<PokerPage> {
     if (d['ev'] != 'st' || src != _room!.host) return;
     final moves = d['moves'] as List? ?? const [];
     final seed = (d['seed'] as num).toInt();
+    _clockSec = (d['clockS'] as num?)?.toInt() ?? 0;
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.seed != seed || moves.length != g.history.length) {
       final grew = g != null && g.seed == seed && moves.length == g.history.length + 1;
@@ -445,9 +463,11 @@ class _PokerPageState extends State<PokerPage> {
         _lbl('COMPU (${_players - humans})'),
         _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
       ],
+      _lbl('TIEMPO POR JUGADA'),
+      _chips(const [(0, 'Sin límite'), (15, '⏱ 15 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min')], _clockSec, (v) => _clockSec = v),
       const Padding(
         padding: EdgeInsets.only(top: 12, left: 4),
-        child: Text('Todos empiezan con 1000 fichas. Ciegas de 10/20 que se duplican cada 8 manos. Gana el último que queda con fichas.',
+        child: Text('Si se te acaba el tiempo, pasás (o te retirás si hay que igualar). Todos empiezan con 1000 fichas. Ciegas de 10/20 que se duplican cada 8 manos. Gana el último que queda con fichas.',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
       ),
       const SizedBox(height: 20),
@@ -651,7 +671,7 @@ class _PokerPageState extends State<PokerPage> {
             const SizedBox(width: 6),
             Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(_seatName(s), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-              Text(out ? 'Afuera' : '${g.chips[s]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 12)),
+              Text(out ? 'Afuera' : '${g.chips[s]}${turn && _clockSec > 0 ? '  ⏱${_left.ceil()}' : ''}', style: TextStyle(color: turn && _clockSec > 0 && _left < 6 ? const Color(0xFFF87171) : const Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 12)),
             ]),
             if (g.dealer == s) ...[
               const SizedBox(width: 6),
@@ -743,6 +763,7 @@ class _PokerPageState extends State<PokerPage> {
         Text('${g.chips[me]}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
         if (g.dealer == me) const Text('  · D', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w900)),
         if (g.bet[me] > 0 && !g.handOver) Text('  · apostaste ${g.bet[me]}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        if (_clockSec > 0 && !g.handOver && g.turn == me) Text('  ⏱ ${_left.ceil()} s', style: TextStyle(color: _left < 6 ? const Color(0xFFF87171) : Colors.white, fontWeight: FontWeight.w900)),
       ]);
 
   Widget _actions(Poker g, int me) {

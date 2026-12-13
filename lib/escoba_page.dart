@@ -49,6 +49,9 @@ class _EscobaPageState extends State<EscobaPage> {
   int _confetti = 0;
   int _escobaFlash = 0; // momento del último «¡Escoba!»
   Map<String, dynamic>? _saved;
+  int _clockSec = 0; // tiempo por jugada
+  DateTime _turnStart = DateTime.now();
+  double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || EscobaPage.demo.isNotEmpty || (_room?.isHost ?? true);
@@ -195,6 +198,17 @@ class _EscobaPageState extends State<EscobaPage> {
     _tick++;
     final g = _g;
     if (g == null) return;
+    // se terminó el tiempo: la compu juega por esa persona
+    if (_host && !g.over && !g.roundOver && _clockSec > 0 && _seats[g.turn] != _cpu && _left <= 0) {
+      final s = g.turn;
+      if (_seats[s] == _me) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo: la compu jugó por vos')));
+      }
+      _doMove(s, g.cpu(s, _rnd, level: 1));
+      return;
+    }
     if (_host && !g.over && !_thinking) {
       if (g.roundOver) {
         if (!_waitingNext) {
@@ -225,6 +239,7 @@ class _EscobaPageState extends State<EscobaPage> {
   void _doMove(int seat, List<int> m) {
     final g = _g!;
     if (!g.apply(seat, m)) return;
+    _turnStart = DateTime.now();
     _after(m);
     _send();
     _save();
@@ -271,6 +286,7 @@ class _EscobaPageState extends State<EscobaPage> {
       return;
     }
     if (!g.apply(_mySeat, m)) return;
+    _turnStart = DateTime.now();
     _after(m);
     final n = g.history.length - 1;
     for (final ms in const [0, 600, 1800]) {
@@ -308,7 +324,7 @@ class _EscobaPageState extends State<EscobaPage> {
   Future<void> _send() async {
     final room = _room, g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'st', 'n': g.players, 'seed': g.seed, 't': g.target, 'seats': _seats, 'moves': g.history});
+    await room.send({'ev': 'st', 'n': g.players, 'seed': g.seed, 't': g.target, 'seats': _seats, 'moves': g.history, 'clockS': _clockSec, 'el': DateTime.now().difference(_turnStart).inMilliseconds});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -330,6 +346,8 @@ class _EscobaPageState extends State<EscobaPage> {
     if (d['ev'] != 'st' || src != _room!.host) return;
     final moves = d['moves'] as List? ?? const [];
     final seed = (d['seed'] as num).toInt();
+    _clockSec = (d['clockS'] as num?)?.toInt() ?? 0;
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.seed != seed || moves.length != g.history.length) {
       final grew = g != null && g.seed == seed && moves.length == g.history.length + 1;
@@ -435,6 +453,8 @@ class _EscobaPageState extends State<EscobaPage> {
         _lbl('COMPU (${_players - humans})'),
         _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
       ],
+      _lbl('TIEMPO POR JUGADA'),
+      _chips(const [(0, 'Sin límite'), (15, '⏱ 15 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min')], _clockSec, (v) => _clockSec = v),
       _lbl('SE JUEGA A'),
       _chips(const [(15, '15 puntos'), (21, '21 puntos'), (30, '30 puntos')], _target, (v) => _target = v),
       const SizedBox(height: 22),
@@ -525,7 +545,7 @@ class _EscobaPageState extends State<EscobaPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(14), border: Border.all(color: myTurn ? _gold : Colors.white24)),
           child: Text(
-            myTurn ? (_sel == null ? '👉 Elegí una carta de tu mano' : 'Suma: $selSum de 15${valid ? ' ✓' : ''}') : 'Juega ${_name(g.turn)}…',
+            '${myTurn ? (_sel == null ? '👉 Elegí una carta de tu mano' : 'Suma: $selSum de 15${valid ? ' ✓' : ''}') : 'Juega ${_name(g.turn)}…'}${_clockSec > 0 ? '  ⏱ ${_left.ceil()}' : ''}',
             style: TextStyle(color: myTurn ? const Color(0xFFFDE68A) : Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
           ),
         ),
