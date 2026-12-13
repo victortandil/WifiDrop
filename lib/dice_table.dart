@@ -14,18 +14,35 @@ import 'game_fx.dart';
 class DiceStyle {
   final String name;
   final Color body, pip, one;
-  const DiceStyle(this.name, this.body, this.pip, this.one);
+  /// 1 = opaco; menos = de cristal (se ven las caras de atrás).
+  final double alpha;
+  /// Brillo: cuánto refleja y qué tan chico es el reflejo.
+  final double spec, shine;
+  final bool metal, pearl, neon;
+  const DiceStyle(this.name, this.body, this.pip, this.one, {this.alpha = 1, this.spec = .55, this.shine = 36, this.metal = false, this.pearl = false, this.neon = false});
   static const dice = [
     DiceStyle('Marfil', Color(0xFFF5F1E6), Color(0xFF1C1917), Color(0xFFB91C1C)),
     DiceStyle('Rojo', Color(0xFFCD1E2D), Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
     DiceStyle('Negro', Color(0xFF26262B), Color(0xFFF5F5F5), Color(0xFFE6B422)),
     DiceStyle('Azul', Color(0xFF1E5AD2), Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
+    DiceStyle('Rubí', Color(0xFFE11D48), Color(0xFFFFFFFF), Color(0xFFFFFFFF), alpha: .58, spec: .9, shine: 60),
+    DiceStyle('Esmeralda', Color(0xFF10B981), Color(0xFFFFFFFF), Color(0xFFFFFFFF), alpha: .58, spec: .9, shine: 60),
+    DiceStyle('Zafiro', Color(0xFF3B82F6), Color(0xFFFFFFFF), Color(0xFFFFFFFF), alpha: .58, spec: .9, shine: 60),
+    DiceStyle('Ámbar', Color(0xFFF59E0B), Color(0xFFFFFFFF), Color(0xFFFFFFFF), alpha: .6, spec: .9, shine: 60),
+    DiceStyle('Oro', Color(0xFFD4A62A), Color(0xFF3B2A05), Color(0xFF7F1D1D), spec: 1.1, shine: 18, metal: true),
+    DiceStyle('Plata', Color(0xFFC3C9D2), Color(0xFF111827), Color(0xFF1D4ED8), spec: 1.1, shine: 18, metal: true),
+    DiceStyle('Nácar', Color(0xFFF8F5F0), Color(0xFF1E293B), Color(0xFFBE185D), spec: .8, shine: 30, pearl: true),
+    DiceStyle('Neón', Color(0xFF14121F), Color(0xFF22D3EE), Color(0xFFF472B6), spec: .7, shine: 50, neon: true),
   ];
   static const felts = [
     ('Verde', [Color(0xFF178046), Color(0xFF0C522C), Color(0xFF07331B)]),
     ('Azul', [Color(0xFF1D4ED8), Color(0xFF1E3A8A), Color(0xFF0F1D4A)]),
     ('Bordó', [Color(0xFF9F1239), Color(0xFF6B0F26), Color(0xFF3B0716)]),
     ('Negro', [Color(0xFF3F3F46), Color(0xFF1F1F23), Color(0xFF0A0A0C)]),
+    ('Violeta', [Color(0xFF7C3AED), Color(0xFF4C1D95), Color(0xFF2A0F55)]),
+    ('Turquesa', [Color(0xFF0D9488), Color(0xFF115E59), Color(0xFF07332F)]),
+    ('Naranja', [Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFF4A1A08)]),
+    ('Gris', [Color(0xFF6B7280), Color(0xFF374151), Color(0xFF1F2937)]),
   ];
 }
 
@@ -433,61 +450,113 @@ const _pips = {
   6: [(-1.0, -1.0), (-1.0, 0.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 0.0), (1.0, 1.0)],
 };
 
+/// Color de un punto de la superficie según el material.
+Color _shade(DiceStyle st, V3 n, V3 lu, V3 hv, {double alphaMul = 1, double dark = 1}) {
+  final dif = max(0.0, n.dot(lu));
+  final sp = pow(max(0.0, n.dot(hv)), st.shine).toDouble() * st.spec;
+  var r = st.body.r, g = st.body.g, b = st.body.b;
+  if (st.pearl) {
+    // nácar: un tornasolado suave que cambia con la inclinación
+    final h = (n.x * 140 + n.y * 90 + 200) % 360;
+    final ir = HSVColor.fromAHSV(1, h, .22, 1).toColor();
+    r = r * .75 + ir.r * .25;
+    g = g * .75 + ir.g * .25;
+    b = b * .75 + ir.b * .25;
+  }
+  double k;
+  double sr, sg, sb;
+  if (st.metal) {
+    // metal: poco difuso, reflejo del «cielo» arriba y brillo del mismo color
+    final env = .35 + .45 * max(0.0, -n.y) + .25 * n.z;
+    k = .2 + .35 * dif + .45 * env;
+    sr = 1 * .4 + r * .6;
+    sg = 1 * .4 + g * .6;
+    sb = 1 * .4 + b * .6;
+  } else {
+    k = .42 + .1 * n.z + .55 * dif;
+    sr = sg = sb = 1;
+  }
+  k *= dark;
+  return Color.from(
+    alpha: (st.alpha + (1 - st.alpha) * min(1.0, sp)) * alphaMul,
+    red: (r * k + sr * sp).clamp(0.0, 1.0),
+    green: (g * k + sg * sp).clamp(0.0, 1.0),
+    blue: (b * k + sb * sp).clamp(0.0, 1.0),
+  );
+}
+
 /// Dibuja un dado (malla con luz + puntos) con una proyección dada.
 void _drawDie(Canvas canvas, double size, V3 p, Quat q, DiceStyle style, Offset Function(V3) proj, V3 cam) {
   final mesh = _Mesh.of(size);
   const light = V3(-.45, -.55, .7);
   final lu = light.unit;
   final hv = (lu + const V3(0, 0, 1)).unit;
+  final glass = style.alpha < 1;
   final wp = [for (final v in mesh.pos) p + q.rot(v)];
   final wn = [for (final n in mesh.nrm) q.rot(n)];
   final sp = [for (final x in wp) proj(x)];
-  final br = style.body.r * 255, bg = style.body.g * 255, bb = style.body.b * 255;
-  final col = <Color>[];
-  for (final n in wn) {
-    final dif = max(0.0, n.dot(lu));
-    final spec = pow(max(0.0, n.dot(hv)), 36).toDouble() * .55;
-    final k = .42 + .1 * n.z + .55 * dif;
-    col.add(Color.fromARGB(255, (br * k + 255 * spec).clamp(0, 255).toInt(), (bg * k + 255 * spec).clamp(0, 255).toInt(), (bb * k + 255 * spec).clamp(0, 255).toInt()));
-  }
-  final pts = <Offset>[], cols = <Color>[];
+  final front = <Offset>[], fcol = <Color>[], back = <Offset>[], bcol = <Color>[];
+  final colF = [for (final n in wn) _shade(style, n, lu, hv)];
   for (var t = 0; t < mesh.tri.length; t += 3) {
     final a = mesh.tri[t], b = mesh.tri[t + 1], c = mesh.tri[t + 2];
     final n = wn[a] + wn[b] + wn[c];
-    if (n.dot(cam - wp[a]) <= 0) continue;
-    pts
-      ..add(sp[a])
-      ..add(sp[b])
-      ..add(sp[c]);
-    cols
-      ..add(col[a])
-      ..add(col[b])
-      ..add(col[c]);
-  }
-  if (pts.isNotEmpty) canvas.drawVertices(ui.Vertices(VertexMode.triangles, pts, colors: cols), BlendMode.dst, Paint());
-  final half = size / 2;
-  for (final e in _faceAxes.entries) {
-    final (fn, fu, fv) = e.value;
-    final n = q.rot(fn);
-    final center = p + n * half;
-    if (n.dot((cam - center).unit) < .08) continue;
-    final u = q.rot(fu), v = q.rot(fv);
-    final lit = (.45 + .55 * max(0.0, n.dot(lu))).clamp(0.0, 1.0);
-    final one = e.key == 1;
-    final pr = size * (one ? .13 : .085);
-    final gap = size * .235;
-    for (final (ox, oy) in _pips[e.key]!) {
-      final pc = center + u * (ox * gap) + v * (oy * gap);
-      final path = Path();
-      for (var k = 0; k <= 14; k++) {
-        final a = k / 14 * pi * 2;
-        final o = proj(pc + u * (cos(a) * pr) + v * (sin(a) * pr));
-        k == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
+    final vis = n.dot(cam - wp[a]) > 0;
+    if (vis) {
+      front.addAll([sp[a], sp[b], sp[c]]);
+      fcol.addAll([colF[a], colF[b], colF[c]]);
+    } else if (glass) {
+      // las caras de atrás se ven a través del cristal, más oscuras
+      back.addAll([sp[a], sp[b], sp[c]]);
+      for (final k in [a, b, c]) {
+        bcol.add(_shade(style, -wn[k], lu, hv, dark: .55, alphaMul: .9));
       }
-      final base = one ? style.one : style.pip;
-      canvas.drawPath(path, Paint()..color = Color.lerp(Colors.black, base, lit)!);
     }
   }
+  final half = size / 2;
+  void pips(bool backSide) {
+    for (final e in _faceAxes.entries) {
+      final (fn, fu, fv) = e.value;
+      final n = q.rot(fn);
+      final center = p + n * half;
+      final facing = n.dot((cam - center).unit);
+      if (backSide ? facing > -.08 : facing < .08) continue;
+      final u = q.rot(fu), v = q.rot(fv);
+      final lit = backSide ? .5 : (.45 + .55 * max(0.0, n.dot(lu))).clamp(0.0, 1.0);
+      final one = e.key == 1;
+      final pr = size * (one ? .13 : .085);
+      final gap = size * .235;
+      for (final (ox, oy) in _pips[e.key]!) {
+        final pc = center + u * (ox * gap) + v * (oy * gap);
+        final path = Path();
+        for (var k = 0; k <= 14; k++) {
+          final a = k / 14 * pi * 2;
+          final o = proj(pc + u * (cos(a) * pr) + v * (sin(a) * pr));
+          k == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
+        }
+        final base = one ? style.one : style.pip;
+        if (style.neon && !backSide) {
+          // los puntos brillan
+          canvas.drawPath(
+            path,
+            Paint()
+              ..color = base.withValues(alpha: .8)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, size * .06),
+          );
+          canvas.drawPath(path, Paint()..color = Color.lerp(base, Colors.white, .35)!);
+        } else {
+          final c = style.neon ? base : Color.lerp(Colors.black, base, lit)!;
+          canvas.drawPath(path, Paint()..color = backSide ? c.withValues(alpha: .45) : c);
+        }
+      }
+    }
+  }
+
+  if (back.isNotEmpty) {
+    canvas.drawVertices(ui.Vertices(VertexMode.triangles, back, colors: bcol), BlendMode.dst, Paint());
+    pips(true);
+  }
+  if (front.isNotEmpty) canvas.drawVertices(ui.Vertices(VertexMode.triangles, front, colors: fcol), BlendMode.dst, Paint());
+  pips(false);
 }
 
 class _BoxPainter extends CustomPainter {
@@ -552,7 +621,7 @@ class _BoxPainter extends CustomPainter {
       canvas.drawOval(
         Rect.fromCenter(center: c, width: rad * 2, height: rad * 1.85),
         Paint()
-          ..color = Colors.black.withValues(alpha: .42 * (1 - .55 * hgt / w.depth))
+          ..color = (style.alpha < 1 ? Color.lerp(Colors.black, style.body, .45)! : Colors.black).withValues(alpha: .42 * (1 - .55 * hgt / w.depth))
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 + hgt * .08),
       );
     }

@@ -334,7 +334,7 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
-    for (final mode in ['', '1']) {
+    for (final mode in ['', '1', '2', '3', '4']) {
       testWidgets('generala $mode $k', (t) => shot(t, '${k}_37_generala_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
             GeneralaPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const GeneralaPage(peerId: 'cpu', mid: '', solo: true)));

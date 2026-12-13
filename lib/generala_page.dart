@@ -76,9 +76,12 @@ class _GeneralaPageState extends State<GeneralaPage> {
     super.initState();
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     _audio.load();
-    _loadStyle();
     final demo = GeneralaPage.demo;
+    if (demo.isEmpty) _loadStyle();
     if (demo.isNotEmpty) {
+      // '2' cristal, '3' oro, '4' neón
+      _diceStyle = const {'2': 4, '3': 8, '4': 11}[demo] ?? 0;
+      _felt = const {'2': 3, '3': 1, '4': 4}[demo] ?? 0;
       _seats = [_me, _cpu];
       final g = Generala(2);
       g.apply(0, [0, 0, 5, 5, 2, 5, 3]);
