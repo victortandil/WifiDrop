@@ -387,6 +387,26 @@ class Truco {
     tricks.last.add((seat, card));
     lastEvent = '';
     if (tricks.last.length < players) {
+      // ¿la mano ya está decidida? (nadie del otro equipo puede ganar ni empatar esta baza,
+      // y con esta baza se define la mano): entonces termina ya, sin tirar las cartas que quedan
+      final t = tricks.last;
+      final top = t.map((e) => power(e.$2)).reduce(max);
+      final topTeams = t.where((e) => power(e.$2) == top).map((e) => team(e.$1)).toSet();
+      if (topTeams.length == 1) {
+        final tt = topTeams.first;
+        final playedSeats = t.map((e) => e.$1).toSet();
+        final canAnswer = [for (var p = 0; p < players; p++) if (!playedSeats.contains(p) && team(p) != tt) p].any((p) => hands[p].any((c) => power(c) >= top));
+        if (!canAnswer) {
+          trickWinner.add(tt);
+          final result = _decided();
+          if (result >= 0) {
+            events.add('La mano ya estaba decidida');
+            _endHand(result, trucoLevel);
+            return;
+          }
+          trickWinner.removeLast();
+        }
+      }
       turn = next(seat);
       resumeTurn = turn;
       return;
@@ -491,12 +511,22 @@ class Truco {
     final bluff = r.nextDouble() < [.08, .18, .26][level];
     // responder un canto
     if (pending != 0 && responder == seat) {
+      final opp = 1 - team(seat);
       if (pending <= faltaEnvido) {
+        // si el «no quiero» le da la partida al otro, perdido por perdido: quiero
+        if (score[opp] + _envRejected() >= target) return [2];
         final opts = envidoOptions(seat);
         if (env >= 31 && opts.isNotEmpty && level > 0 && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
         final need = pending == faltaEnvido ? 30 : (envCalls.length > 1 ? 28 : 25);
         return [env >= need - (level == 0 ? 2 : 0) || (bluff && pending == envido) ? 2 : 3];
       }
+      // truco: si el «no quiero» le da la partida al otro, perdido por perdido: quiero (o subo)
+      if (score[opp] + (pending - 3) >= target) {
+        if (trucoOption(seat) > 0 && level > 0 && (bluff || str > .55)) return [1, trucoOption(seat)];
+        return [2];
+      }
+      // si la mano ya es nuestra seguro, nunca «no quiero»: quiero y si se puede, subo
+      if (_sureWin(seat)) return trucoOption(seat) > 0 ? [1, trucoOption(seat)] : [2];
       // truco: "el envido está primero"
       if (pending == truco && canEnvido(seat) && env >= 27) return [1, env >= 30 ? realEnvido : envido];
       final need = [0, 0, 0, 0, .55, .7, .85][pending];
@@ -511,6 +541,21 @@ class Truco {
     final lateHand = !firstTrick;
     if (to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && (to == truco || level == 2)) || (lateHand && level > 0 && r.nextDouble() < .08))) return [1, to];
     return [0, _pickCard(seat, level, r)];
+  }
+
+  /// Desde lo que sabe este jugador (sus cartas y las tiradas): ¿su equipo ya tiene la mano ganada?
+  bool _sureWin(int seat) {
+    final my = team(seat);
+    if (!trickWinner.contains(my)) return false;
+    final t = tricks.last;
+    if (t.isEmpty) return false;
+    final top = t.map((e) => power(e.$2)).reduce(max);
+    if (t.where((e) => power(e.$2) == top).any((e) => team(e.$1) != my)) return false;
+    // la carta más alta que todavía podría aparecer
+    final seen = {for (var p = 0; p < players; p++) ...played[p], ...hands[seat]};
+    final deck = [for (var i = 0; i < 48; i++) if (esNumber(i) != 8 && esNumber(i) != 9) i];
+    final unseenMax = deck.where((c) => !seen.contains(c)).map(power).fold<int>(0, max);
+    return top > unseenMax;
   }
 
   int _pickCard(int seat, int level, Random r) {

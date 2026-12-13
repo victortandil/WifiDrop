@@ -697,6 +697,31 @@ void main() {
     if (re.score.join(',') != g.score.join(',') || re.winner != g.winner) trSame = false;
   }
   expect('truco: partidas de la compu terminan ($trEnded de 12), los puntos solo suben y se rearman igual', trEnded == 12 && trMono && trSame);
+  // mano decidida: gana la primera y tira el as de espadas en la segunda -> termina ahí
+  {
+    final d = Truco(2, 77);
+    final m = d.mano, o = 1 - d.mano;
+    d.hands[m] = [tc(1, 1), tc(1, 0), tc(4, 2)];
+    d.hands[o] = [tc(4, 0), tc(5, 3), tc(6, 1)];
+    final s0 = d.score[d.team(m)];
+    d.apply(m, [0, tc(1, 1)]);
+    d.apply(o, [0, tc(4, 0)]);
+    d.apply(m, [0, tc(1, 0)]);
+    expect('truco: si la mano ya está decidida, termina sin tirar las cartas que quedan', d.handOver && d.score[d.team(m)] == s0 + 1 && d.hands[o].length == 2);
+  }
+  // perdido por perdido: si el no quiero le da la partida al otro, la compu quiere
+  {
+    final p = Truco(2, 78, target: 15);
+    final caller = p.turn;
+    p.score[p.team(caller)] = 14;
+    p.apply(caller, [1, Truco.truco]);
+    var allQuiero = true;
+    for (var k = 0; k < 20; k++) {
+      final mv = p.cpu(p.responder, Random(k), level: k % 3);
+      if (mv[0] == 3) allQuiero = false;
+    }
+    expect('truco: con el último punto en juego la compu no dice no quiero', allQuiero);
+  }
   // no quiero al truco: 1 punto para quien cantó
   final tq = Truco(2, 5);
   final who = tq.turn;
