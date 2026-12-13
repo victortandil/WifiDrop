@@ -664,7 +664,10 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
             offset: Offset(0, dir * 320 * leave),
             child: Opacity(
               opacity: (1 - leave * .9).clamp(0, 1),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // en pantallas chicas se achica todo junto para que entre
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('${_name(who)} levanta', style: TextStyle(color: _seatCols[who % 4], fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(blurRadius: 6)])),
                 const SizedBox(height: 8),
                 // en abanico: la carta tirada adelante y las que levanta abiertas como en la mano
@@ -674,9 +677,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
                   final h = w * 1.55;
                   final step = n <= 1 ? 0.0 : min(.24, 1.2 / (n - 1));
                   final gap = n <= 1 ? 0.0 : min(w * .5, w * 2.6 / (n - 1));
-                  return FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
+                  return SizedBox(
                       width: w + gap * (n - 1) + w * .9,
                       height: h * 1.3,
                       child: Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
@@ -709,7 +710,6 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
                             );
                           }),
                       ]),
-                    ),
                   );
                 }),
                 const SizedBox(height: 8),
@@ -718,6 +718,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
                   child: Text('= 15${escoba ? '  ·  ¡limpió la mesa!' : ''}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 20)),
                 ),
               ]),
+              ),
             ),
           ),
         );
