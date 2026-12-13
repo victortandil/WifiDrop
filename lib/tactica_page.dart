@@ -933,14 +933,12 @@ class _MapPainter extends CustomPainter {
       );
     }
     for (var c = 0; c < TacticaMap.conts.length; c++) {
-      final ps = TacticaMap.inCont(c).map((i) => TacticaMap.paises[i]).toList();
-      final cx = ps.map((p) => p.x).reduce((a, b) => a + b) / ps.length;
-      final cy = ps.map((p) => p.y).reduce(min);
+      final (cx, cy) = TacticaMap.labels[c];
       final tp = TextPainter(
         text: TextSpan(text: '${TacticaMap.conts[c].toUpperCase()} +${TacticaMap.bonus[c]}', style: TextStyle(fontFamily: 'Roboto', color: _contCols[c].withValues(alpha: .7), fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 2)),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(cx - tp.width / 2, max(2, cy - 46)));
+      tp.paint(canvas, Offset((cx - tp.width / 2).clamp(2, 998 - tp.width), cy - tp.height / 2));
     }
     // rutas
     final land = Paint()
