@@ -99,7 +99,9 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   StreamSubscription? _accSub;
   bool _hasSensor = false, _rolling = false;
   DateTime _lastSensor = DateTime(2000);
-  V3? _sensor;
+  V3? _sensor, _sensorAvg;
+  double _shake = 0; // cuánto se está sacudiendo (m/s² fuera de lo normal)
+  double _rollStart = 0, _lastShakeAt = -10, _stable = 0;
   double _lastSoundAt = -1, _lastBuzzAt = -1;
   int _soundFlip = 0;
   final List<double> _recentSounds = [];
@@ -121,7 +123,12 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
       _accSub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
         _hasSensor = true;
         _lastSensor = DateTime.now();
-        _sensor = V3(e.x, e.y, e.z);
+        final v = V3(e.x, e.y, e.z);
+        _sensor = v;
+        // sacudida = cuánto se aparta la lectura de su promedio reciente (la gravedad sola no cuenta)
+        final avg = _sensorAvg ?? v;
+        _shake = _shake * .7 + (v - avg).len * .3;
+        _sensorAvg = avg * .92 + v * .08;
       }, onError: (_) {}, cancelOnError: false);
     } catch (_) {}
   }
@@ -208,6 +215,8 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   void _startRoll() {
     if (_rolling) return;
     _rolling = true;
+    _stable = 0;
+    _rollStart = _world?.time ?? 0;
     widget.onRollStart?.call();
   }
 
@@ -219,24 +228,39 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
     }
     final dt = ((now - _last).inMicroseconds / 1e6).clamp(0.0, 1 / 20);
     _last = now;
-    // solo cuando me toca tirar los dados sienten el teléfono; si no, gravedad normal
+    // el tiro empieza recién cuando se sacude de verdad (no por la inclinación ni por un dado que se acomoda)
+    final shaking = _sensorOk && _shake > 2.4;
+    if (shaking) _lastShakeAt = w.time;
+    if (widget.armed && !_rolling && shaking) _startRoll();
+    // los dados sienten el teléfono solo mientras dura mi tiro; si no, quedan como sobre una mesa plana
     final sens = _sensor;
-    if (widget.armed && _sensorOk && sens != null && _drag < 0) {
+    if (widget.armed && _rolling && _sensorOk && sens != null && _drag < 0) {
       w.setSensor(sens.x, sens.y, sens.z, gain: widget.gain);
     } else if (_drag < 0) {
       w.accel = const V3(0, 0, -9.81 * DiceWorld.pxPerMeter);
     }
+    w.noWake = !_rolling;
     if (_drag >= 0) _dragStep(w);
     w.step(dt);
     _sounds(w);
-    if (widget.armed && !_rolling) {
-      // ¿empezó un tiro? (algún dado libre se mueve en serio)
-      if (w.dice.any((d) => !d.held && !d.asleep && (d.v.len > 260 || d.w.len > 6))) _startRoll();
-    }
-    if (_rolling && w.allAsleep) {
-      _rolling = false;
-      HapticFeedback.selectionClick();
-      widget.onSettled?.call(w.faces());
+    if (_rolling) {
+      // termina cuando ningún dado puede darse vuelta solo: cada uno con una cara bien arriba,
+      // sin girar y a lo sumo deslizándose despacio (por si el teléfono no está del todo derecho)
+      final calm = w.time - _lastShakeAt > .35 && w.time - _rollStart > .5 && _drag < 0;
+      final settled = w.dice.every((d) => d.held || d.asleep || (w.flatness(d) > .97 && d.w.len < 1.5 && d.v.len < 140 && d.contact));
+      _stable = calm && settled ? _stable + dt : 0;
+      if (_stable > .45 || (calm && w.allAsleep)) {
+        _rolling = false;
+        for (final d in w.dice) {
+          if (!d.held) {
+            d.asleep = true;
+            d.v = V3.zero;
+            d.w = V3.zero;
+          }
+        }
+        HapticFeedback.selectionClick();
+        widget.onSettled?.call(w.faces());
+      }
     }
     setState(() {});
   }

@@ -83,6 +83,8 @@ class DiceWorld {
   V3 accel = const V3(0, 0, -9.81 * pxPerMeter); // aceleración relativa a la caja
   double restitution = .38, friction = .42, dieRestitution = .3;
   double time = 0;
+  /// Si es true, mover el teléfono no despierta a los dados (entre tiros).
+  bool noWake = false;
   final List<Hit> hits = [];
   V3 _lastAccel = const V3(0, 0, -9.81 * pxPerMeter);
 
@@ -207,7 +209,7 @@ class DiceWorld {
   /// Avanza dt segundos (se parte en pasos chicos para que no atraviese nada).
   void step(double dt) {
     // si el teléfono se movió, se despiertan
-    if ((accel - _lastAccel).len > 1.2 * pxPerMeter) {
+    if (!noWake && (accel - _lastAccel).len > 1.2 * pxPerMeter) {
       for (final d in dice) {
         if (!d.held) {
           d.asleep = false;
