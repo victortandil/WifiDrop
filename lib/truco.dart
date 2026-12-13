@@ -37,6 +37,9 @@ class Truco {
   String lastEvent = '';
   List<String> events = []; // lo que pasó en la mano (para mostrar)
   List<int> envValues = []; // envido de cada asiento (se muestra al querer)
+  /// Último envido resuelto: quién ganó (-1 si no se quiso), puntos, equipo que se los llevó
+  /// y el número de jugada en que se resolvió (para mostrarlo en pantalla).
+  int envWinner = -1, envPts = 0, envTeamWon = -1, envAt = -1;
   List<int> florPts = [0, 0];
   final List<List<int>> history = [];
   final List<int> movers = [];
@@ -302,6 +305,10 @@ class Truco {
     envDone = true;
     final caller = envTeam;
     if (!yes) {
+      envWinner = -1;
+      envPts = _envRejected();
+      envTeamWon = caller;
+      envAt = history.length;
       score[caller] += _envRejected();
       events.add('No quiso: +${_envRejected()} para ${caller == 0 ? 'Nosotros' : 'Ellos'}');
     } else {
@@ -312,6 +319,10 @@ class Truco {
       }
       final pts = _envAccepted();
       score[team(best)] += pts;
+      envWinner = best;
+      envPts = pts;
+      envTeamWon = team(best);
+      envAt = history.length;
       events.add('Envido: ${[for (var s = 0; s < players; s++) '${_who(s)} ${envValues[s]}'].join(' · ')} → +$pts');
       lastEvent = 'Envido: gana ${_who(best)} con ${envValues[best]}';
     }
@@ -443,9 +454,15 @@ class Truco {
     return s / 1.6 + won * .35 - lost * .35;
   }
 
-  List<int> cpu(int seat, Random r, {int level = 1}) {
-    final env = envidoOf(allCards(seat));
-    final str = _strength(seat);
+  /// La compu decide. [partnerEnv] y [partnerTruco]: lo que le contestó su compañero
+  /// («¿tenés envido?», «¿tenés para el truco?»); null si no preguntó.
+  double strengthOf(int seat) => _strength(seat);
+
+  List<int> cpu(int seat, Random r, {int level = 1, bool? partnerEnv, bool? partnerTruco}) {
+    final own = envidoOf(allCards(seat));
+    // si el compañero dice que tiene, la pareja juega con eso (cuenta como un envido de 29)
+    final env = partnerEnv == true ? max(own, 29) : (partnerEnv == false ? own - 1 : own);
+    final str = _strength(seat) + (partnerTruco == true ? .3 : (partnerTruco == false ? -.15 : 0));
     final bluff = r.nextDouble() < [.05, .1, .14][level];
     // responder un canto
     if (pending != 0 && responder == seat) {

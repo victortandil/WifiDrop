@@ -12,6 +12,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'neon_button.dart';
 
 const _cpu = 'cpu';
 const _lightCols = [Color(0xFF1565C0), Color(0xFFD32F2F), Color(0xFF43A047), Color(0xFFFBC02D)];
@@ -738,10 +739,10 @@ class _DoblePageState extends State<DoblePage> {
                     TweenAnimationBuilder<double>(
                       key: ValueKey('top${g.history.length}_${g.top}'),
                       tween: Tween(begin: g.lastPlayed == g.top ? 0 : 1, end: 1),
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutBack,
+                      duration: const Duration(milliseconds: 780),
+                      curve: Curves.easeOutCubic,
                       builder: (_, v, c) => Transform.translate(
-                        offset: Offset(0, (g.lastActor == _mySeat ? 240 : -220) * (1 - v)),
+                        offset: Offset(0, (g.lastActor == _mySeat ? 240 : -220) * (1 - v - sin(v * pi) * 26),
                         child: Transform.rotate(angle: (1 - v) * 1.4 + .04, child: Transform.scale(scale: 1 + .25 * (1 - v), child: c)),
                       ),
                       child: DobleCard(face: g.topFace, dark: g.darkSide, w: cw),
@@ -847,18 +848,7 @@ class _DoblePageState extends State<DoblePage> {
     Widget btn(String label, IconData icon, Color color, VoidCallback? onTap, {Color fg = Colors.white}) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: fg,
-                disabledBackgroundColor: Colors.black26,
-                minimumSize: const Size(0, 54),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              icon: Icon(icon, size: 24),
-              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-            ),
+            child: NeonButton(label: label, icon: icon, color: color, onTap: onTap, loud: color == const Color(0xFFEC4899), height: 56),
           ),
         );
     if (g.over) {

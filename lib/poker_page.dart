@@ -11,6 +11,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'neon_button.dart';
 import 'casino_chips.dart';
 import 'playing_cards.dart';
 import 'poker.dart';
@@ -824,21 +825,7 @@ class _PokerPageState extends State<PokerPage> {
     Widget big(String label, IconData icon, Color color, VoidCallback? onTap) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: color == _gold ? Colors.black : Colors.white,
-                disabledBackgroundColor: Colors.white10,
-                minimumSize: const Size(0, 58),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 24),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-              ]),
-            ),
+            child: NeonButton(label: label, icon: icon, color: color, onTap: onTap, loud: color == _gold, height: 56),
           ),
         );
     if (g.over) {

@@ -11,6 +11,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'neon_button.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
 import 'truco.dart';
@@ -48,6 +49,16 @@ class _TrucoPageState extends State<TrucoPage> {
   int _confetti = 0;
   String _bubble = '';
   int _bubbleSeat = -1, _bubbleAt = -100;
+  int _envTick = -100; // cuándo se resolvió el último envido (para el cartel)
+  // señas entre compañeros (de a 4): solo las ve la pareja
+  (int, String)? _question; // (quién me pregunta, 'e' envido / 't' truco)
+  final Map<String, bool> _answers = {}; // 'asiento:e' -> lo que le contestó su compañero
+  final Set<String> _asked = {};
+  final Set<String> _seenSig = {};
+  int _sigId = 0, _waitAsk = -1, _sigHand = -1;
+  DateTime _askAt = DateTime.now();
+  String _teamBubble = '';
+  int _teamBubbleSeat = -1, _teamBubbleAt = -100;
   DateTime _turnStart = DateTime.now();
   Map<String, dynamic>? _saved;
 
@@ -235,16 +246,40 @@ class _TrucoPageState extends State<TrucoPage> {
             if (mounted && _g == g && g.history.length == n && g.handOver && !g.over) _doMove(0, [-1]);
           });
         }
-      } else if (_seats[g.actor] == _cpu) {
+      } else if (_seats[g.actor] == _cpu && _tick - _envTick >= 14) {
+        final who = g.actor;
+        if (_waitAsk >= 0) {
+          if (DateTime.now().difference(_askAt).inSeconds < 12) {
+            setState(() {});
+            return;
+          }
+          _waitAsk = -1;
+        }
+        if (g.players == 4 && _seats[_partner(who)] != _cpu && g.pending == 0 && g.turn == who) {
+          final ke = '${g.handNo}:$who:e', kt = '${g.handNo}:$who:t';
+          String? ask;
+          if (g.canEnvido(who) && g.envCalls.isEmpty && !_asked.contains(ke)) {
+            ask = 'e';
+          } else if (g.trucoOption(who) == Truco.truco && !_asked.contains(kt)) {
+            ask = 't';
+          }
+          if (ask != null) {
+            _asked.add(ask == 'e' ? ke : kt);
+            _waitAsk = who;
+            _askAt = DateTime.now();
+            _signal({'k': ask == 'e' ? 'qe' : 'qt', 'from': who, 'to': _partner(who)});
+            setState(() {});
+            return;
+          }
+        }
         _thinking = true;
         final n = g.history.length;
-        final who = g.actor;
         Future.delayed(Duration(milliseconds: 900 + _rnd.nextInt(900)), () {
           if (!mounted || _g != g || g.history.length != n || g.over || g.handOver || g.actor != who) {
             _thinking = false;
             return;
           }
-          _doMove(who, g.cpu(who, _rnd, level: _level));
+          _doMove(who, g.cpu(who, _rnd, level: _level, partnerEnv: _answers['$who:e'], partnerTruco: _answers['$who:t']));
           _thinking = false;
         });
       }
@@ -264,6 +299,11 @@ class _TrucoPageState extends State<TrucoPage> {
 
   void _after(int seat, List<int> m) {
     final g = _g!;
+    if (g.envAt == g.history.length) {
+      _envTick = _tick;
+      Future.delayed(const Duration(milliseconds: 700), () => _audio.play(g.envTeamWon == _myTeam ? 'good' : 'bad', volume: .7));
+    }
+    if (m[0] == -1) _question = null;
     switch (m[0]) {
       case 0:
         _audio.play('place', volume: .7);
@@ -295,6 +335,73 @@ class _TrucoPageState extends State<TrucoPage> {
     _bubble = text;
     _bubbleSeat = seat;
     _bubbleAt = _tick;
+  }
+
+  // ---------------- señas entre compañeros ----------------
+  int _partner(int s) => (s + 2) % 4;
+  bool _sameTeam(int a, int b) => a >= 0 && b >= 0 && a % 2 == b % 2;
+
+  void _teamSay(int seat, String text) {
+    _teamBubble = text;
+    _teamBubbleSeat = seat;
+    _teamBubbleAt = _tick;
+  }
+
+  void _signal(Map<String, dynamic> m) {
+    final msg = {'ev': 'sig', 'id': '${_me}_${_sigId++}', ...m};
+    _onSignal(msg);
+    _room?.send(msg);
+  }
+
+  bool _cpuSays(Truco g, int s, String k) => k == 'qe' ? Truco.envidoOf(g.allCards(s)) >= 27 : g.strengthOf(s) >= .6;
+
+  void _onSignal(Map d) {
+    final g = _g;
+    if (g == null || !_seenSig.add('${d['id']}')) return;
+    if (_sigHand != g.handNo) {
+      _sigHand = g.handNo;
+      _answers.clear();
+    }
+    final k = '${d['k']}';
+    final from = (d['from'] as num).toInt(), to = (d['to'] as num).toInt();
+    final me = _mySeat;
+    if (k == 'qe' || k == 'qt') {
+      final txt = k == 'qe' ? '¿Tenés envido?' : '¿Tenés para el truco?';
+      if (to == me) {
+        _question = (from, k == 'qe' ? 'e' : 't');
+        _audio.play('tap', volume: .6);
+        HapticFeedback.mediumImpact();
+      }
+      if (_sameTeam(from, me) && from != me) _teamSay(from, '🤝 $txt');
+      if (_host && to < _seats.length && _seats[to] == _cpu) {
+        Future.delayed(const Duration(milliseconds: 1100), () {
+          if (mounted && _g == g) _signal({'k': k == 'qe' ? 'ae' : 'at', 'from': to, 'to': from, 'y': _cpuSays(g, to, k)});
+        });
+      }
+    } else {
+      final yes = d['y'] == true;
+      _answers['$to:${k == 'ae' ? 'e' : 't'}'] = yes;
+      if (_sameTeam(from, me)) {
+        _teamSay(from, yes ? (k == 'ae' ? '👍 Sí, tengo envido' : '👍 Sí, tengo para el truco') : '👎 No, no tengo');
+        if (from != me) _audio.play(yes ? 'good' : 'bad', volume: .4);
+      }
+      if (_waitAsk == to) _waitAsk = -1;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _answer(bool yes) {
+    final q = _question;
+    if (q == null) return;
+    _question = null;
+    _signal({'k': q.$2 == 'e' ? 'ae' : 'at', 'from': _mySeat, 'to': q.$1, 'y': yes});
+  }
+
+  void _ask(String k) {
+    final me = _mySeat;
+    if (me < 0) return;
+    _asked.add('${_g!.handNo}:$me:$k');
+    _signal({'k': k == 'e' ? 'qe' : 'qt', 'from': me, 'to': _partner(me)});
   }
 
   void _finish() {
@@ -350,6 +457,11 @@ class _TrucoPageState extends State<TrucoPage> {
   void _onLive((String, Map<String, dynamic>) e) {
     final (src, d) = e;
     if (!mounted) return;
+    if (_host && d['ev'] == 'sig') {
+      if (!_seenSig.contains('${d['id']}')) _room?.send(Map<String, dynamic>.from(d)); // reenviar a los demás
+      _onSignal(d);
+      return;
+    }
     if (_host) {
       if (d['ev'] == 'mv' && _g != null) {
         final g = _g!;
@@ -364,6 +476,10 @@ class _TrucoPageState extends State<TrucoPage> {
           _send();
         }
       }
+      return;
+    }
+    if (d['ev'] == 'sig') {
+      _onSignal(d);
       return;
     }
     if (d['ev'] != 'st' || src != _room!.host) return;
@@ -589,12 +705,19 @@ class _TrucoPageState extends State<TrucoPage> {
           child: TweenAnimationBuilder<double>(
             key: ValueKey('p${g.handNo}_$s$k'),
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeOutBack,
-            builder: (_, v, c) => Transform.translate(
-              offset: Offset(a.x * 120 * (1 - v), a.y * 160 * (1 - v)),
-              child: Transform.rotate(angle: (1 - v) * .6 + (k - 1) * .05, child: c),
-            ),
+            duration: const Duration(milliseconds: 820),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, c) {
+              // sale de la mano del jugador, sube un poco, gira y se apoya en la mesa
+              final lift = sin(v * pi) * 26;
+              return Transform.translate(
+                offset: Offset(a.x * w * .42 * (1 - v), a.y * h * .5 * (1 - v) - lift),
+                child: Transform.rotate(
+                  angle: (1 - v) * (a.x == 0 ? .9 : 1.6) * (s.isEven ? 1 : -1) + (k - 1) * .05,
+                  child: Transform.scale(scale: 1 + .35 * (1 - v) + .08 * sin(v * pi), child: c),
+                ),
+              );
+            },
             child: SpanishCard(id: played[k], up: true, w: cw, selected: won),
           ),
         ));
@@ -624,6 +747,32 @@ class _TrucoPageState extends State<TrucoPage> {
         ),
       ));
     }
+    // señas de la pareja (solo las vemos nosotros)
+    if (_tick - _teamBubbleAt < 14 && _teamBubbleSeat >= 0 && _teamBubbleSeat < g.players) {
+      final a = _spot(g, _teamBubbleSeat);
+      children.add(Align(
+        alignment: Alignment(a.x * .6, a.y * .3 + (a.y > 0 ? .55 : .15)),
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey('tb$_teamBubbleAt'),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutBack,
+          builder: (_, v, c) => Opacity(opacity: v.clamp(0, 1), child: Transform.scale(scale: .6 + .4 * v, child: c)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xE60B1730),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _teamCols[0], width: 1.6),
+              boxShadow: [BoxShadow(color: _teamCols[0].withValues(alpha: .5), blurRadius: 12)],
+            ),
+            child: Text(_teamBubble, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+          ),
+        ),
+      ));
+    }
+    // cómo salió el envido: los tantos de cada uno y quién se llevó los puntos
+    if (_tick - _envTick < 18 && g.envAt >= 0) children.add(Align(alignment: const Alignment(0, -.15), child: _envPanel(g)));
     // resultado de la mano
     if (g.handOver) {
       children.add(Align(
@@ -646,6 +795,56 @@ class _TrucoPageState extends State<TrucoPage> {
     return Stack(clipBehavior: Clip.none, children: children);
   }
 
+  Widget _envPanel(Truco g) {
+    final rejected = g.envWinner < 0;
+    final mine = g.envTeamWon == _myTeam;
+    final col = mine ? _teamCols[0] : _teamCols[1];
+    // orden de la ronda, desde la mano
+    final order = [for (var k = 0; k < g.players; k++) (g.mano + k) % g.players];
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('env$_envTick'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeOutBack,
+      builder: (_, v, c) => Opacity(opacity: v.clamp(0, 1), child: Transform.scale(scale: .7 + .3 * v, child: c)),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 18),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xF00B1020),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: col, width: 2),
+          boxShadow: [BoxShadow(color: col.withValues(alpha: .55), blurRadius: 22)],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('ENVIDO', style: TextStyle(color: col, fontWeight: FontWeight.w900, letterSpacing: 4, fontSize: 13)),
+          const SizedBox(height: 6),
+          if (rejected)
+            Text('No quisieron', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16))
+          else
+            for (final s in order)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1.5),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(
+                    width: 120,
+                    child: Text(_name(s), style: TextStyle(color: _teamCols[s % 2 == _myTeam ? 0 : 1], fontWeight: s == g.envWinner ? FontWeight.w900 : FontWeight.w600, fontSize: 15)),
+                  ),
+                  Text('${g.envValues[s]}', style: TextStyle(color: Colors.white, fontWeight: s == g.envWinner ? FontWeight.w900 : FontWeight.w500, fontSize: s == g.envWinner ? 22 : 16)),
+                  SizedBox(width: 30, child: s == g.envWinner ? const Text(' 👑', style: TextStyle(fontSize: 18)) : null),
+                ]),
+              ),
+          const SizedBox(height: 6),
+          Text(
+            rejected ? '+${g.envPts} para ${_teamName(g.envTeamWon)}' : 'Gana ${_name(g.envWinner)} con ${g.envValues[g.envWinner]} · +${g.envPts} para ${_teamName(g.envTeamWon)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 16),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _myHand(Truco g, int me) {
     final canPlay = g.canPlay(me);
     return SizedBox(
@@ -664,21 +863,10 @@ class _TrucoPageState extends State<TrucoPage> {
   }
 
   Widget _actions(Truco g, int me) {
-    Widget btn(String label, Color color, VoidCallback? onTap, {Color fg = Colors.white}) => Expanded(
+    Widget btn(String label, Color color, VoidCallback? onTap, {Color fg = Colors.white, IconData? icon}) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: fg,
-                disabledBackgroundColor: Colors.white10,
-                minimumSize: const Size(0, 52),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: onTap,
-              child: Text(label, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-            ),
+            child: NeonButton(label: label, color: color, onTap: onTap, icon: icon, loud: color == _gold, height: 54),
           ),
         );
     if (g.over || g.handOver) {
@@ -699,15 +887,42 @@ class _TrucoPageState extends State<TrucoPage> {
     final responding = g.pending != 0 && g.responder == me;
     final envOpts = g.envidoOptions(me);
     final tr = g.trucoOption(me);
+    // mi compañero me pregunta (solo lo vemos nosotros)
+    final q = _question;
+    if (q != null && !responding) {
+      final env = Truco.envidoOf(g.allCards(me));
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xE60B1730),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _teamCols[0], width: 1.6),
+            boxShadow: [BoxShadow(color: _teamCols[0].withValues(alpha: .4), blurRadius: 14)],
+          ),
+          child: Column(children: [
+            Text('🤝 ${_name(q.$1)} te pregunta: ${q.$2 == 'e' ? '¿tenés envido?' : '¿tenés para el truco?'}',
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+            if (q.$2 == 'e') Text('(tenés $env)', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+            const SizedBox(height: 6),
+            Row(children: [
+              btn('Sí', const Color(0xFF16A34A), () => _answer(true), icon: Icons.thumb_up_rounded),
+              btn('No', const Color(0xFFDC2626), () => _answer(false), icon: Icons.thumb_down_rounded),
+            ]),
+          ]),
+        ),
+      );
+    }
     if (responding) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
         child: Column(children: [
-          Text('Te cantaron ${Truco.callNames[g.pending]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
+          Text('${_name(g.pendingFrom)} cantó ${Truco.callNames[g.pending]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
           Row(children: [
-            btn('Quiero', const Color(0xFF15803D), () => _act([2])),
-            btn('No quiero', const Color(0xFF7F1D1D), () => _act([3])),
+            btn('Quiero', const Color(0xFF16A34A), () => _act([2]), icon: Icons.check_rounded),
+            btn('No quiero', const Color(0xFFDC2626), () => _act([3]), icon: Icons.close_rounded),
             if (envOpts.isNotEmpty) btn(Truco.callNames[envOpts.first], const Color(0xFF1D4ED8), () => _envidoSheet(envOpts)),
             if (tr > 0) btn(Truco.callNames[tr], _gold, () => _act([1, tr]), fg: Colors.black),
           ]),
@@ -721,10 +936,18 @@ class _TrucoPageState extends State<TrucoPage> {
         Text(myTurn ? '👉 Te toca: tirá una carta o cantá' : (g.pending != 0 ? 'Esperando respuesta…' : 'Juega ${_name(g.actor)}…'),
             style: TextStyle(color: myTurn ? const Color(0xFFFDE68A) : Colors.white70, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
+        // de a 4: preguntarle al compañero (solo lo ve él)
+        if (g.players == 4) ...[
+          Row(children: [
+            btn('¿Envido?', const Color(0xFF0EA5E9), g.firstTrick && g.envCalls.isEmpty && !_asked.contains('${g.handNo}:$me:e') ? () => _ask('e') : null, icon: Icons.handshake_rounded),
+            btn('¿Truco?', const Color(0xFF0EA5E9), g.trucoLevel < 4 && !_asked.contains('${g.handNo}:$me:t') ? () => _ask('t') : null, icon: Icons.handshake_rounded),
+          ]),
+          const SizedBox(height: 6),
+        ],
         Row(children: [
-          btn('Envido', const Color(0xFF1D4ED8), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null),
-          btn(tr > 0 ? Truco.callNames[tr] : 'Truco', _gold, tr > 0 ? () => _act([1, tr]) : null, fg: Colors.black),
-          btn('Al mazo', const Color(0xFF374151), myTurn ? () => _act([4]) : null),
+          btn('Envido', const Color(0xFF3B82F6), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null, icon: Icons.record_voice_over_rounded),
+          btn(tr > 0 ? Truco.callNames[tr] : 'Truco', _gold, tr > 0 ? () => _act([1, tr]) : null, fg: Colors.black, icon: Icons.flash_on_rounded),
+          btn('Al mazo', const Color(0xFF64748B), myTurn ? () => _act([4]) : null, icon: Icons.flag_rounded),
         ]),
       ]),
     );

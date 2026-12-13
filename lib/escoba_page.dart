@@ -12,6 +12,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'neon_button.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
 
@@ -47,7 +48,11 @@ class _EscobaPageState extends State<EscobaPage> {
   Set<int> _pick = {}; // índices de la mesa elegidos
   bool _thinking = false, _endShown = false, _waitingNext = false, _cached = false;
   int _confetti = 0;
-  int _escobaFlash = 0; // momento del último «¡Escoba!»
+  int _escobaFlash = -100; // momento del último «¡Escoba!»
+  // la última jugada que levantó cartas, para mostrarla: (quién, carta, levantadas, escoba, cuándo)
+  (int, int, List<int>, bool, int)? _show;
+  static const _showTicks = 10; // 2,5 s
+  bool get _showing => _show != null && _tick - _show!.$5 < _showTicks;
   Map<String, dynamic>? _saved;
   int _clockSec = 0; // tiempo por jugada
   DateTime _turnStart = DateTime.now();
@@ -219,7 +224,7 @@ class _EscobaPageState extends State<EscobaPage> {
             if (mounted && _g == g && g.history.length == n && g.roundOver && !g.over) _doMove(0, [-1]);
           });
         }
-      } else if (_seats[g.turn] == _cpu) {
+      } else if (_seats[g.turn] == _cpu && !_showing) {
         _thinking = true;
         final n = g.history.length;
         Future.delayed(Duration(milliseconds: 900 + _rnd.nextInt(800)), () {
@@ -251,12 +256,18 @@ class _EscobaPageState extends State<EscobaPage> {
     _pick = {};
     if (m[0] == -1) {
       _audio.play('shake', volume: .6);
-    } else if (g.lastEscoba) {
-      _escobaFlash = _tick;
-      _audio.play('crown');
-      HapticFeedback.heavyImpact();
     } else if (m.length > 1 && m[1] != 0) {
-      _audio.play('capture', volume: .8);
+      // primero se ve la carta que tiró y lo que levanta; después se lo lleva
+      _show = (g.movers.last, g.lastCard, List.of(g.lastTaken), g.lastEscoba, _tick);
+      _audio.play('place', volume: .6);
+      Future.delayed(const Duration(milliseconds: 1500), () => _audio.play('capture', volume: .8));
+      if (g.lastEscoba) {
+        _escobaFlash = _tick + 5;
+        Future.delayed(const Duration(milliseconds: 1250), () {
+          _audio.play('crown');
+          HapticFeedback.heavyImpact();
+        });
+      }
     } else {
       _audio.play('place', volume: .6);
     }
@@ -490,7 +501,7 @@ class _EscobaPageState extends State<EscobaPage> {
     final tw = min(64.0, (sw - 40) / max(4, g.table.length.clamp(4, 6)) - 8);
     final selSum = _sel == null ? 0 : Escoba.value(_sel!) + _pick.fold<int>(0, (a, k) => a + (k < g.table.length ? Escoba.value(g.table[k]) : 0));
     final valid = _sel != null && _pick.isNotEmpty && g.captures(_sel!).contains(_pick.fold<int>(0, (a, k) => a | (1 << k)));
-    final flash = (_tick - _escobaFlash) < 10 && g.lastEscoba;
+    final flash = _tick >= _escobaFlash && (_tick - _escobaFlash) < 10;
     return Column(children: [
       // rivales
       Padding(
@@ -502,7 +513,7 @@ class _EscobaPageState extends State<EscobaPage> {
       // mesa
       Expanded(
         child: Stack(alignment: Alignment.center, children: [
-          if (g.roundOver)
+          if (g.roundOver && !_showing)
             _roundSummary(g)
           else
             Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 10, children: [
@@ -515,15 +526,24 @@ class _EscobaPageState extends State<EscobaPage> {
                     child: TweenAnimationBuilder<double>(
                       key: ValueKey('t${g.table[k]}'),
                       tween: Tween(begin: 0, end: 1),
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutBack,
-                      builder: (_, v, c) => Transform.scale(scale: .6 + .4 * v, child: Opacity(opacity: v.clamp(0, 1), child: c)),
+                      duration: Duration(milliseconds: g.table[k] == g.lastCard ? 750 : 320),
+                      curve: g.table[k] == g.lastCard ? Curves.easeOutCubic : Curves.easeOutBack,
+                      builder: (_, v, c) {
+                        if (g.table[k] != g.lastCard || g.movers.isEmpty) return Transform.scale(scale: .6 + .4 * v, child: Opacity(opacity: v.clamp(0, 1), child: c));
+                        // la carta recién tirada viaja desde quien la tiró
+                        final fromMe = g.movers.last == _mySeat;
+                        return Transform.translate(
+                          offset: Offset(0, (fromMe ? 260 : -240) * (1 - v) - sin(v * pi) * 20),
+                          child: Transform.rotate(angle: (1 - v) * 1.3, child: Transform.scale(scale: 1 + .3 * (1 - v), child: c)),
+                        );
+                      },
                       child: SpanishCard(id: g.table[k], up: true, w: tw, selected: _pick.contains(k)),
                     ),
                   ),
                 ),
               if (g.table.isEmpty) const Text('La mesa está vacía', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700)),
             ]),
+          if (_showing) Positioned.fill(child: IgnorePointer(child: _captureShow(g, tw))),
           if (flash)
             TweenAnimationBuilder<double>(
               key: ValueKey(_escobaFlash),
@@ -568,6 +588,58 @@ class _EscobaPageState extends State<EscobaPage> {
         ),
       _bottomBar(g, myTurn, valid),
     ]);
+  }
+
+  /// La jugada que levantó: la carta tirada llega, se marcan las que se lleva y vuelan al jugador.
+  Widget _captureShow(Escoba g, double tw) {
+    final (who, card, taken, escoba, _) = _show!;
+    final fromMe = who == _mySeat;
+    final w = tw * 1.15;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('show${_show!.$5}_$card'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 2400),
+      builder: (_, v, __) {
+        final arrive = Curves.easeOutCubic.transform((v / .3).clamp(0, 1));
+        final leave = Curves.easeInCubic.transform(((v - .72) / .28).clamp(0, 1));
+        final dir = fromMe ? 1.0 : -1.0;
+        final glow = .5 + .5 * sin(v * pi * 6);
+        return Container(
+          color: Colors.black.withValues(alpha: .45 * (1 - leave)),
+          alignment: Alignment.center,
+          child: Transform.translate(
+            offset: Offset(0, dir * 320 * leave),
+            child: Opacity(
+              opacity: (1 - leave * .9).clamp(0, 1),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('${_name(who)} levanta', style: TextStyle(color: _seatCols[who % 4], fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(blurRadius: 6)])),
+                const SizedBox(height: 8),
+                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
+                  Transform.translate(
+                    offset: Offset(0, dir * 260 * (1 - arrive)),
+                    child: Transform.rotate(angle: (1 - arrive) * 1.2, child: SpanishCard(id: card, up: true, w: w, selected: true)),
+                  ),
+                  Opacity(opacity: arrive, child: const Text('+', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900))),
+                  for (final c in taken)
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: [BoxShadow(color: const Color(0xFFFDE68A).withValues(alpha: arrive * (.4 + .4 * glow)), blurRadius: 14, spreadRadius: 1)],
+                      ),
+                      child: SpanishCard(id: c, up: true, w: w),
+                    ),
+                ]),
+                const SizedBox(height: 8),
+                Opacity(
+                  opacity: arrive,
+                  child: Text('= 15${escoba ? '  ·  ¡limpió la mesa!' : ''}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 20)),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _rival(Escoba g, int s) {
@@ -627,18 +699,7 @@ class _EscobaPageState extends State<EscobaPage> {
     Widget big(String label, IconData icon, Color color, VoidCallback? onTap) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: color == _gold ? Colors.black : Colors.white,
-                disabledBackgroundColor: Colors.white10,
-                minimumSize: const Size(0, 56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              icon: Icon(icon),
-              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-            ),
+            child: NeonButton(label: label, icon: icon, color: color, onTap: onTap, loud: color == _gold, height: 56),
           ),
         );
     final me = _mySeat;

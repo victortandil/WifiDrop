@@ -12,6 +12,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'neon_button.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
 
@@ -582,13 +583,13 @@ class _CongaPageState extends State<CongaPage> {
                         TweenAnimationBuilder<double>(
                           key: ValueKey('pile${g.history.length}_${g.pile.last}'),
                           tween: Tween(begin: g.lastDiscard == g.pile.last ? 0 : 1, end: 1),
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutBack,
+                          duration: const Duration(milliseconds: 780),
+                          curve: Curves.easeOutCubic,
                           builder: (_, v, c) {
                             // la carta tirada viene desde quien la tiró
                             final fromMe = g.lastActor == _mySeat;
                             return Transform.translate(
-                              offset: Offset(0, (fromMe ? 220 : -200) * (1 - v)),
+                              offset: Offset(0, (fromMe ? 220 : -200) * (1 - v - sin(v * pi) * 26),
                               child: Transform.rotate(angle: (1 - v) * 1.2 + .05, child: c),
                             );
                           },
@@ -743,18 +744,7 @@ class _CongaPageState extends State<CongaPage> {
     Widget btn(String label, IconData icon, Color color, VoidCallback? onTap, {Color fg = Colors.white}) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: fg,
-                disabledBackgroundColor: Colors.white10,
-                minimumSize: const Size(0, 54),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              icon: Icon(icon, size: 24),
-              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-            ),
+            child: NeonButton(label: label, icon: icon, color: color, onTap: onTap, loud: color == _gold, height: 56),
           ),
         );
     if (g.over) {
