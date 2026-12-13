@@ -185,18 +185,34 @@ class Escoba {
   }
 
   // ---------------- la compu ----------------
-  /// ¿Cuántas formas tendría el siguiente de hacer 15 si dejo así la mesa? (aprox., con cualquier carta)
-  int _risk(List<int> t) {
-    var r = 0;
+  /// ¿Qué tan probable es que el siguiente haga 15 (o escoba) si dejo así la mesa?
+  /// Como una persona: cuenta las cartas que ya salieron (las suyas, las de la mesa y las levantadas)
+  /// y, para cada valor que sirva, mira cuántas de esas quedan sin aparecer.
+  double _risk(List<int> t, int seat) {
+    final seen = {...hands[seat], ...table, for (final p in taken) ...p};
+    final unseen = [for (final c in spanishDeck40()) if (!seen.contains(c)) c];
+    final u = unseen.length;
+    final next = (seat + 1) % players;
+    final h = hands[next].length;
+    if (u == 0 || h == 0) return 0;
+    var r = 0.0;
     final n = t.length;
     for (var v = 1; v <= 10; v++) {
+      final left = unseen.where((c) => value(c) == v).length;
+      if (left == 0) continue; // ya salieron todas: no hay peligro con ese valor
+      // chance de que el siguiente tenga al menos una de esas
+      var none = 1.0;
+      for (var k = 0; k < h; k++) {
+        none *= max(0, u - left - k) / (u - k);
+      }
+      final pv = 1 - none;
       for (var m = 1; m < (1 << n); m++) {
         var s = v;
         for (var k = 0; k < n; k++) {
           if (m & (1 << k) != 0) s += value(t[k]);
         }
         if (s == 15) {
-          r += m == (1 << n) - 1 ? 6 : 1; // dejar una escoba servida es lo peor
+          r += pv * (m == (1 << n) - 1 ? 6 : 1) * 2.5; // dejar una escoba servida es lo peor
           break;
         }
       }
@@ -221,11 +237,11 @@ class Escoba {
           s += all.where((x) => esNumber(x) == 7).length * 8;
           if (all.contains(2 * 12 + 6)) s += 30;
           if (rest.isEmpty) s += 60; // escoba
-          if (level > 0) s -= _risk(rest) * 3;
+          if (level > 0) s -= (_risk(rest, seat) * 3).round();
         } else {
           // tirar: mejor una carta que no regale nada (ni oros ni sietes)
           final after = [...table, c];
-          if (level > 0) s -= _risk(after) * (level == 2 ? 6 : 4);
+          if (level > 0) s -= (_risk(after, seat) * (level == 2 ? 6 : 4)).round();
           if (esNumber(c) == 7) s -= 12;
           if (esSuit(c) == 2) s -= 6;
           if (c == 2 * 12 + 6) s -= 30;

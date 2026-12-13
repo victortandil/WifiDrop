@@ -16,6 +16,10 @@ class Poker {
   List<int> _deck = [];
   int _deckPos = 0;
   List<bool> folded = [], allIn = [], acted = [], drew = [];
+  /// Cuántas cartas cambió cada uno en el tradicional (lo ven todos; -1 = todavía no cambió)
+  /// y cuáles tiró cada uno (eso solo lo sabe él).
+  List<int> changed = [];
+  List<List<int>> thrown = [];
   List<int> bet = [], put = [];
   int street = 0; // holdem 0..3 + 4 final · tradicional 0 apuesta, 1 cambio, 2 apuesta, 3 final
   int turn = 0, curBet = 0, minRaise = 0;
@@ -63,6 +67,8 @@ class Poker {
     allIn = List.filled(players, false);
     acted = List.filled(players, false);
     drew = List.filled(players, false);
+    changed = List.filled(players, -1);
+    thrown = List.generate(players, (_) => <int>[]);
     bet = List.filled(players, 0);
     put = List.filled(players, 0);
     won = List.filled(players, 0);
@@ -125,7 +131,9 @@ class Poker {
       final mask = m[1];
       final idx = [for (var k = 0; k < 5; k++) if (mask & (1 << k) != 0) k];
       if (idx.length > maxDiscard) return false;
+      changed[seat] = idx.length;
       for (final k in idx) {
+        thrown[seat].add(hole[seat][k]);
         hole[seat][k] = _draw();
       }
       drew[seat] = true;
@@ -344,11 +352,39 @@ class Poker {
 
   // ---------------- la compu ----------------
   /// Probabilidad aproximada de ganar la mano (simulando cartas al azar de los demás).
+  /// Ejemplos de las cartas que se guarda alguien que cambió [want] cartas (para imaginar su mano).
+  List<List<int>> _keptLike(int want, List<int> pool, Random r) {
+    final out = <List<int>>[];
+    final deck = List.of(pool);
+    for (var tries = 0; tries < 2500 && out.length < 40; tries++) {
+      for (var k = 0; k < 5; k++) {
+        final j = k + r.nextInt(deck.length - k);
+        final t = deck[k];
+        deck[k] = deck[j];
+        deck[j] = t;
+      }
+      final cand = deck.sublist(0, 5);
+      final m = discardMask(cand);
+      var cnt = 0;
+      for (var k = 0; k < 5; k++) {
+        if (m & (1 << k) != 0) cnt++;
+      }
+      if (cnt == want) out.add([for (var k = 0; k < 5; k++) if (m & (1 << k) == 0) cand[k]]);
+    }
+    return out;
+  }
+
   double equity(int seat, Random r, {int sims = 200}) {
     final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
     if (opp == 0) return 1;
-    final known = {...hole[seat], ...board};
+    final known = {...hole[seat], ...board, if (variant == draw) ...thrown[seat]};
+    final oppSeats = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s];
     final rest = [for (var i = 0; i < 52; i++) if (!known.contains(i)) i];
+    // tradicional: lo que se ve de cada rival es cuántas cartas cambió
+    final kept = <List<List<int>>?>[
+      for (final o in oppSeats)
+        if (variant == draw && changed[o] >= 0) _keptLike(changed[o], rest, r) else null
+    ];
     var wins = 0.0;
     for (var k = 0; k < sims; k++) {
       rest.shuffle(r);
@@ -357,14 +393,27 @@ class Poker {
       p = variant == holdem ? 5 - board.length : 0;
       final my = score(mine);
       var best = true, tie = 0;
+      final used = <int>{};
       for (var o = 0; o < opp; o++) {
         final List<int> theirs;
         if (variant == holdem) {
           theirs = [rest[p], rest[p + 1], ...mine.sublist(2)];
           p += 2;
-        } else {
-          theirs = rest.sublist(p, p + 5);
+        } else if (kept[o] != null && kept[o]!.isNotEmpty) {
+          // memoria: si cambió pocas cartas es que ya tenía algo; uso lo que se habría guardado
+          // una mano que, jugada con lógica, cambia esa misma cantidad
+          final opts = kept[o]!;
+          var base = opts[r.nextInt(opts.length)];
+          if (base.any(used.contains)) base = const [];
+          final free = [for (final c in rest.skip(p)) if (!used.contains(c) && !base.contains(c)) c];
+          theirs = [...base, ...free.take(5 - base.length)];
           p += 5;
+          used.addAll(theirs);
+        } else {
+          final free = [for (final c in rest.skip(p)) if (!used.contains(c)) c];
+          theirs = free.sublist(0, 5);
+          p += 5;
+          used.addAll(theirs);
         }
         final ts = score(theirs);
         if (ts > my) {
@@ -380,8 +429,9 @@ class Poker {
 
   /// Qué cartas cambiar en el tradicional (máscara de bits): se queda con pares, tríos,
   /// color o escalera de 4, y si no, con las dos más altas.
-  int discardFor(int seat) {
-    final h = hole[seat];
+  int discardFor(int seat) => discardMask(hole[seat]);
+
+  int discardMask(List<int> h) {
     final vals = [for (final c in h) value(c)];
     final counts = <int, int>{};
     for (final v in vals) {

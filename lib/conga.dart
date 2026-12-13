@@ -43,6 +43,8 @@ class Conga {
   int _pos = 0, _reshuffles = 0;
   List<List<int>> hands = [];
   List<int> pile = [];
+  /// Lo que levantó cada uno del pozo en esta ronda (todos lo vieron): pista de qué juegos arma.
+  List<List<int>> picks = [];
   bool roundOver = false;
   int? winner;
   int cutter = -1;
@@ -92,6 +94,7 @@ class Conga {
     _pos = 0;
     _reshuffles = 0;
     hands = List.generate(players, (_) => <int>[]);
+    picks = List.generate(players, (_) => <int>[]);
     for (var k = 0; k < 7; k++) {
       for (var j = 1; j <= players; j++) {
         final s = (dealer + j) % players;
@@ -295,17 +298,20 @@ class Conga {
       case 1:
         final c = pile.removeLast();
         hands[seat].add(c);
+        picks[seat].add(c);
         drew = true;
         tookFromPile = c;
         lastDrawFrom = 1;
         lastDiscard = -1;
       case 2:
         hands[seat].remove(mv[1]);
+        picks[seat].remove(mv[1]);
         pile.add(mv[1]);
         lastDiscard = mv[1];
         _endTurn();
       case 3:
         hands[seat].remove(mv[1]);
+        picks[seat].remove(mv[1]);
         pile.add(mv[1]);
         lastDiscard = mv[1];
         _cut(seat);
@@ -412,6 +418,59 @@ class Conga {
     return (bestPts, bestCard);
   }
 
+
+  // ---------------- memoria (lo que haría una persona) ----------------
+  /// ¿Pueden ir juntas en un juego? (mismo número, o mismo palo y cerca en la escalera)
+  bool related(int a, int b) {
+    if (isJoker(a) || isJoker(b) || a == b) return false;
+    if (esNumber(a) == esNumber(b)) return true;
+    return esSuit(a) == esSuit(b) && (rankIdx(a) - rankIdx(b)).abs() <= 2;
+  }
+
+  /// Cartas que [seat] todavía no vio: ni en su mano, ni en el pozo, ni levantadas por otro.
+  Set<int> unseenBy(int seat) {
+    final seen = {...hands[seat], ...pile, for (final p in picks) ...p};
+    return {for (final c in _fullDeck()) if (!seen.contains(c)) c};
+  }
+
+  /// Cuántas cartas todavía «vivas» completarían un juego con [c] y otra de [hand].
+  /// Si ya salieron todas (por ejemplo los otros dos 5), ese juego está muerto.
+  int outs(int c, List<int> hand, Set<int> unseen) {
+    final mates = [for (final h in hand) if (related(h, c)) h];
+    if (mates.isEmpty) return 0;
+    var n = 0;
+    for (final x in unseen) {
+      if (isJoker(x)) {
+        n++;
+      } else if (related(x, c) && mates.any((m) => related(m, x))) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /// ¿Tirar [c] le sirve al que sigue? (se acuerda de lo que levantó del pozo)
+  int danger(int c, int nextSeat) => isJoker(c) ? 3 : picks[nextSeat].where((p) => related(p, c)).length;
+
+  /// Descarte pensado: pocos puntos sueltos, sin regalarle al siguiente lo que viene juntando
+  /// y largando primero las cartas que ya no tienen con qué completarse.
+  int smartDiscard(int seat, List<int> hand, int level) {
+    final unseen = unseenBy(seat);
+    final nx = _next(seat);
+    var bestKey = double.infinity;
+    var bestCard = -1;
+    for (final c in hand.toSet()) {
+      if (c == tookFromPile) continue;
+      final rest = List.of(hand)..remove(c);
+      final key = best(rest).points + danger(c, nx) * (level == 2 ? 6 : 4) + outs(c, rest, unseen) * .6 - value(c) * .05;
+      if (key < bestKey) {
+        bestKey = key;
+        bestCard = c;
+      }
+    }
+    return bestCard;
+  }
+
   List<int> cpu(int seat, Random r, {int level = 1}) {
     if (roundOver) return [-1];
     final hand = hands[seat];
@@ -451,6 +510,10 @@ class Conga {
       // en difícil espera a bajar todo si todavía tiene tiempo
       final waitForMinus10 = level >= 2 && cutPts > 0 && deckLeft > 12 && r.nextDouble() < .4;
       if (!waitForMinus10) return [3, cutCard];
+    }
+    if (level >= 1) {
+      final c = smartDiscard(seat, hand, level);
+      if (c >= 0) return [2, c];
     }
     final (_, c) = bestDiscard(hand, avoid: tookFromPile);
     return [2, c];

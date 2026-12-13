@@ -618,6 +618,16 @@ void main() {
   expect('póker: la escalera más baja es A-2-3-4-5', sc('Ah 2d 3s 4c 5h') > sc('Kh Kd Qs 4c 5h') && sc('Ah 2d 3s 4c 5h') < sc('2h 3d 4s 5c 6h'));
   expect('póker: mejor de 7 cartas', Poker.handName(sc('Ah Kh 2c 7d Qh Jh 10h')) == 'Escalera real' && Poker.handName(sc('9c 9d 2s 2h 9h Kc 3d')) == 'Full');
   expect('póker: desempate por kicker', sc('Ac Ad Ks 7h 3c') > sc('Ah As Qs 7c 3d'));
+  {
+    // tradicional: si el rival no cambió ninguna carta, tiene juego hecho; si cambió tres, un par
+    final g = Poker(Poker.draw, 2, 11);
+    g.hole[0] = [pc('8h'), pc('8d'), pc('Ks'), pc('5c'), pc('2h')];
+    g.changed[1] = 0;
+    final vsServed = g.equity(0, Random(5), sims: 300);
+    g.changed[1] = 3;
+    final vsPair = g.equity(0, Random(5), sims: 300);
+    expect('póker: la compu se acuerda de cuántas cambió el rival (vs servido ${vsServed.toStringAsFixed(2)}, vs par ${vsPair.toStringAsFixed(2)})', vsServed < .2 && vsPair > vsServed + .2);
+  }
   var pEnded = 0, pChips = true, pSame = true;
   for (var k = 0; k < 8; k++) {
     final g = Poker(k % 2, 2 + k % 3, 700 + k);
@@ -739,6 +749,43 @@ void main() {
   tq.apply(tq.responder, [3]);
   expect('truco: no querido vale 1', tq.handOver && tq.score[who % 2] == tqBefore + 1);
 
+  // memoria: lo que se cantó y lo que salió
+  {
+    int cc(int n, int suit) => suit * 12 + n - 1;
+    final g = Truco(2, 3);
+    // J2 cantó 33 y tiró el 6 de copas: casi seguro le queda el 7 de copas
+    g.mano = 1;
+    g.hands = [
+      [cc(1, 0), cc(4, 2), cc(12, 3)],
+      [cc(7, 1), cc(10, 2)]
+    ];
+    g.played = [[], [cc(6, 1)]];
+    g.envValues = [Truco.envidoOf([cc(1, 0), cc(4, 2), cc(12, 3)]), 33];
+    g.envWinner = 1;
+    final guesses = g.guessHands(0, Random(1), 60);
+    expect('truco: si cantó 33 y tiró el 6 de copas, la compu cuenta con que tiene el 7 de copas',
+        guesses.where((d) => d[1].contains(cc(7, 1))).length >= 48 &&
+            guesses.every((d) => Truco.envidoOf([...d[1], cc(6, 1)]) == 33 && !d[1].any((c) => g.hands[0].contains(c))));
+    // cartas que ya salieron no las tiene nadie
+    final g2 = Truco(2, 4);
+    final out = g2.played.expand((x) => x).toSet();
+    expect('truco: lo imaginado nunca incluye cartas ya jugadas ni las propias',
+        g2.guessHands(0, Random(2), 40).every((d) => !d[1].any((c) => out.contains(c) || g2.hands[0].contains(c)) && d[1].length == g2.hands[1].length));
+    // con las dos mejores cartas del mazo, la chance de ganar es alta
+    final g3 = Truco(2, 5);
+    g3.hands[g3.turn] = [cc(1, 0), cc(1, 1), cc(7, 0)];
+    final rest = [for (var i = 0; i < 48; i++) if (esNumber(i) != 8 && esNumber(i) != 9 && !g3.hands[g3.turn].contains(i)) i];
+    g3.hands[1 - g3.turn] = rest.where((c) => Truco.power(c) < 6).take(3).toList();
+    final hi = g3.winChance(g3.turn, Random(3), samples: 100);
+    g3.hands[g3.turn] = [cc(4, 2), cc(5, 3), cc(6, 2)];
+    final lo = g3.winChance(g3.turn, Random(3), samples: 100);
+    expect('truco: calcula chances (ancho de espadas+bastos ${hi.toStringAsFixed(2)} vs cartas bajas ${lo.toStringAsFixed(2)})', hi > .9 && lo < .4);
+    // el envido: con 33 a la vista de un 7 de copas jugado por el rival, menos confianza
+    final g4 = Truco(2, 6);
+    final e1 = g4.envChance(0, 27, Random(4), samples: 200);
+    expect('truco: chance de ganar el envido con 27 es razonable (${e1.toStringAsFixed(2)})', e1 > .45 && e1 < .95);
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;
@@ -754,6 +801,8 @@ void main() {
     final b3 = cg.best([cc(4, 3), Conga.joker1, cc(6, 3), cc(12, 0), cc(12, 1), cc(12, 2), cc(12, 3)]);
     expect('conga: el comodín completa la escalera y el cuarteto de reyes', b3.loose.isEmpty);
     expect('conga: siete seguidas del mismo palo es CONGA', cg.isConga([for (var n = 3; n <= 9; n++) cc(n, 1)]));
+    cg.picks[1] = [cc(5, 1)];
+    expect('conga: se acuerda de lo que levantó el otro y no le tira lo que le sirve', cg.danger(cc(5, 0), 1) == 1 && cg.danger(cc(9, 0), 1) == 0);
     final c40 = Conga(2, 1, deck40: true);
     expect('conga: en la de 40, el 7 sigue con la sota', c40.best([cc(6, 0), cc(7, 0), cc(10, 0)]).loose.isEmpty);
     expect('conga: el rey no sigue con el as', cg.best([cc(11, 0), cc(12, 0), cc(1, 0)]).loose.length == 3);
@@ -787,6 +836,15 @@ void main() {
     expect('doble: 112 cartas, 2 de cada una por color y 4 de cada comodín en los dos lados',
         lc.sublist(0, 52).every((x) => x == 2) && lc[52] == 4 && lc[53] == 4 && dc.sublist(0, 52).every((x) => x == 2) && dc[52] == 4 && dc[53] == 4);
     expect('doble: se empieza del lado claro con un número', !d.darkSide && Doble.kindOf(d.topFace) <= 8 && d.hands.every((h) => h.length == 7));
+    {
+      // memoria: si el siguiente robó con un color, la compu elige ese color con el comodín
+      final m = Doble(2, 3);
+      m.lacks[1].add(2);
+      final only = m.hands[0].first;
+      m.hands[0] = [only];
+      expect('doble: con el comodín elige el color con el que el otro tuvo que robar',
+          Doble.colorOf(m.face(only)) == 2 || Doble.colorOf(m.face(only)) < 0 ? m.smartColor(0, -1, 2) == 2 : m.smartColor(0, -1, 2) == 2 && m.smartColor(0, -1, 0) == Doble.colorOf(m.face(only)));
+    }
     var dEnded = 0, dSame = true, dCards = true, dFlipped = 0, dRules = true;
     for (var k = 0; k < 12; k++) {
       final g = Doble(2 + k % 3, 500 + k, target: k % 4 == 0 ? 250 : 0);

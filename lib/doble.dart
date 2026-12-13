@@ -28,6 +28,8 @@ class Doble {
   List<int> pile = [];
   int drawnCard = -1; // la que acaba de robar (solo esa puede tirar)
   bool roundOver = false;
+  /// Colores con los que cada uno tuvo que robar (se acuerdan todos): probablemente no los tiene.
+  List<Set<int>> lacks = [];
   int? winner, roundWinner;
   int roundPoints = 0;
   // para animaciones y mensajes
@@ -119,6 +121,7 @@ class Doble {
     color = colorOf(topFace);
     turn = (dealer + 1) % players;
     roundOver = false;
+    lacks = List.generate(players, (_) => <int>{});
     roundWinner = null;
     roundPoints = 0;
     drawnCard = -1;
@@ -196,6 +199,7 @@ class Doble {
       case -1:
         _newRound();
       case 1:
+        if (seat < lacks.length) lacks[seat].add(color);
         drawnCard = _drawOne(seat);
         lastPlayed = -1;
         lastEvent = 'J${seat + 1} roba';
@@ -222,6 +226,7 @@ class Doble {
     lastPlayed = card;
     lastEvent = 'J${seat + 1} tira ${faceName(f)}';
     color = isWild(f) ? pick : colorOf(f);
+    if (seat < lacks.length && !isWild(f)) lacks[seat].remove(colorOf(f));
     if (hands[seat].isEmpty) {
       // los castigos de la última carta igual se aplican
       _effects(seat, f);
@@ -279,6 +284,9 @@ class Doble {
   void _flip(int seat) {
     darkSide = !darkSide;
     flips++;
+    for (final l in lacks) {
+      l.clear(); // del otro lado los colores son otros
+    }
     // el mazo y el pozo se dan vuelta (se invierte el orden)
     final rest = _deck.sublist(_pos).reversed.toList();
     _deck = rest;
@@ -323,6 +331,27 @@ class Doble {
     return cnt.indexOf(cnt.reduce(max));
   }
 
+  /// Color a elegir con un comodín: de los que tengo, y si me acuerdo de que el siguiente
+  /// tuvo que robar con algún color, mejor ese.
+  int smartColor(int seat, int except, int level) {
+    final cnt = List.filled(4, 0.0);
+    for (final c in hands[seat]) {
+      if (c == except) continue;
+      final cc = colorOf(face(c));
+      if (cc >= 0) cnt[cc] += 1;
+    }
+    if (level >= 1 && lacks.isNotEmpty) {
+      for (final cc in lacks[_step(seat)]) {
+        cnt[cc] += level == 2 ? 1.6 : 1.1;
+      }
+    }
+    var b = 0;
+    for (var k = 1; k < 4; k++) {
+      if (cnt[k] > cnt[b]) b = k;
+    }
+    return b;
+  }
+
   List<int> cpu(int seat, Random r, {int level = 1}) {
     if (roundOver) return [-1];
     final opts = playable(seat);
@@ -342,13 +371,15 @@ class Doble {
       // voltear: conviene si mis cartas del otro lado son mejores (menos castigos de 5 en contra)
       if (!isWild(f) && k == 12) v += level >= 2 ? (hands[seat].length > 3 ? 1 : 5) : 2;
       if (f == wildDraw) v += nextFew ? 15 : 4;
+      // memoria: si el siguiente robó con este color, dejárselo así lo hace robar otra vez
+      if (!isWild(f) && lacks.isNotEmpty && lacks[next].contains(colorOf(f))) v += level == 2 ? 5 : 3;
       return v;
     }
 
     opts.sort((a, b) => score(b) - score(a));
     final c = opts.first;
     final f = face(c);
-    return [0, c, isWild(f) ? bestColor(seat, except: c) : 0];
+    return [0, c, isWild(f) ? smartColor(seat, c, level) : 0];
   }
 
   static Doble replay(int players, int seed, int target, List moves) {

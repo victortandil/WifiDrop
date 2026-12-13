@@ -433,8 +433,9 @@ class Truco {
   }
 
   /// Equipo que ya ganó la mano por bazas, o -1 si sigue.
-  int _decided() {
-    final tw = trickWinner;
+  int _decided() => _decidedOf(trickWinner);
+
+  int _decidedOf(List<int> tw) {
     int wins(int t) => tw.where((x) => x == t).length;
     final manoTeam = team(mano);
     for (var t = 0; t < 2; t++) {
@@ -489,6 +490,197 @@ class Truco {
   int get actor => pending != 0 ? responder : turn;
 
   // ---------------- la compu ----------------
+
+  // ---------------- memoria y deducciones (lo que haría una persona) ----------------
+  /// Lo que se escuchó en el envido querido, cantando desde la mano: asiento → tanto dicho,
+  /// y los que dijeron «son buenas» (tienen como mucho el tanto que estaba ganando).
+  (Map<int, int>, Map<int, int>) envSung() {
+    final said = <int, int>{}, upper = <int, int>{};
+    if (envWinner < 0) return (said, upper);
+    var best = -1, bestSeat = -1;
+    for (var k = 0; k < players; k++) {
+      final s = (mano + k) % players;
+      final v = envValues[s];
+      if (bestSeat < 0) {
+        said[s] = v;
+        best = v;
+        bestSeat = s;
+      } else if (team(s) == team(bestSeat)) {
+        continue;
+      } else if (v > best) {
+        said[s] = v;
+        best = v;
+        bestSeat = s;
+      } else {
+        upper[s] = best;
+      }
+    }
+    return (said, upper);
+  }
+
+  static final List<int> _deck40 = [for (var i = 0; i < 48; i++) if (esNumber(i) != 8 && esNumber(i) != 9) i];
+
+  /// Todas las combinaciones de [n] cartas de [pool].
+  static List<List<int>> _combos(List<int> pool, int n) {
+    final out = <List<int>>[];
+    void go(int from, List<int> cur) {
+      if (cur.length == n) {
+        out.add(List.of(cur));
+        return;
+      }
+      for (var i = from; i < pool.length; i++) {
+        cur.add(pool[i]);
+        go(i + 1, cur);
+        cur.removeLast();
+      }
+    }
+
+    go(0, []);
+    return out;
+  }
+
+  /// Arma [n] manos posibles de los demás con lo que este jugador sabe: sus cartas, las que ya
+  /// salieron (esas ya no las tiene nadie) y lo que cantaron en el envido (si alguien dijo 33
+  /// y tiró un 6 de copas, casi seguro le queda el 7 de copas).
+  List<List<List<int>>> guessHands(int seat, Random r, int n) {
+    final seen = {...hands[seat], for (var p = 0; p < players; p++) ...played[p]};
+    final pool = [for (final c in _deck40) if (!seen.contains(c)) c];
+    final (said, upper) = envSung();
+    // para los que dieron pistas, las combinaciones que encajan con lo que dijeron y tiraron
+    final fits = <int, List<List<int>>>{};
+    for (var s = 0; s < players; s++) {
+      if (s == seat || (!said.containsKey(s) && !upper.containsKey(s))) continue;
+      final ok = [
+        for (final c in _combos(pool, hands[s].length))
+          if (said.containsKey(s) ? envidoOf([...c, ...played[s]]) == said[s] : envidoOf([...c, ...played[s]]) <= upper[s]!) c
+      ];
+      if (ok.isNotEmpty) fits[s] = ok;
+    }
+    final out = <List<List<int>>>[];
+    for (var k = 0; k < n; k++) {
+      List<List<int>>? deal;
+      for (var tries = 0; tries < 12 && deal == null; tries++) {
+        final used = <int>{};
+        final h = List<List<int>>.generate(players, (_) => []);
+        var clash = false;
+        for (final e in fits.entries) {
+          final c = e.value[r.nextInt(e.value.length)];
+          if (c.any(used.contains)) {
+            clash = true;
+            break;
+          }
+          used.addAll(c);
+          h[e.key] = List.of(c);
+        }
+        if (clash) continue;
+        final rest = [for (final c in pool) if (!used.contains(c)) c]..shuffle(r);
+        var i = 0;
+        for (var s = 0; s < players; s++) {
+          if (s == seat) {
+            h[s] = List.of(hands[s]);
+          } else if (!fits.containsKey(s)) {
+            h[s] = rest.sublist(i, i + hands[s].length);
+            i += hands[s].length;
+          }
+        }
+        deal = h;
+      }
+      if (deal == null) {
+        final rest = List.of(pool)..shuffle(r);
+        var i = 0;
+        deal = [
+          for (var s = 0; s < players; s++) s == seat ? List.of(hands[s]) : rest.sublist(i, i += hands[s].length)
+        ];
+      }
+      out.add(deal);
+    }
+    return out;
+  }
+
+  /// Juega el resto de la mano con esas cartas (cada uno con una regla simple) y dice qué equipo gana.
+  /// Si [first] no es -1, [seat] tira esa carta primero.
+  int _playout(List<List<int>> h, int seat, int first) {
+    final tw = List.of(trickWinner);
+    var cur = List.of(tricks.last);
+    var s = pending != 0 ? resumeTurn : turn;
+    var ld = lead;
+    var firstCard = first;
+    while (true) {
+      while (cur.length < players) {
+        final hand = h[s];
+        if (hand.isEmpty) return _decidedOf(tw) >= 0 ? _decidedOf(tw) : team(mano);
+        int c;
+        if (s == seat && firstCard >= 0) {
+          c = firstCard;
+          firstCard = -1;
+        } else if (cur.isEmpty) {
+          c = hand.reduce((a, b) => power(a) >= power(b) ? a : b);
+        } else {
+          final top = cur.map((e) => power(e.$2)).reduce(max);
+          final mine = cur.where((e) => power(e.$2) == top).any((e) => team(e.$1) == team(s));
+          final low = hand.reduce((a, b) => power(a) <= power(b) ? a : b);
+          if (mine) {
+            c = low;
+          } else {
+            final beat = hand.where((x) => power(x) > top).toList();
+            c = beat.isEmpty ? low : beat.reduce((a, b) => power(a) <= power(b) ? a : b);
+          }
+        }
+        hand.remove(c);
+        cur.add((s, c));
+        s = next(s);
+      }
+      final top = cur.map((e) => power(e.$2)).reduce(max);
+      final best = cur.where((e) => power(e.$2) == top).toList();
+      final teams = best.map((e) => team(e.$1)).toSet();
+      final w = teams.length == 1 ? teams.first : -1;
+      tw.add(w);
+      final res = _decidedOf(tw);
+      if (res >= 0) return res;
+      ld = w >= 0 ? best.firstWhere((e) => team(e.$1) == w).$1 : ld;
+      cur = [];
+      s = ld;
+    }
+  }
+
+  /// Probabilidad (0..1) de que el equipo de [seat] gane la mano, imaginando muchas veces
+  /// lo que pueden tener los demás. Con [first], si tira esa carta ahora.
+  double winChance(int seat, Random r, {int samples = 80, int first = -1, List<List<List<int>>>? deals}) {
+    final ds = deals ?? guessHands(seat, r, samples);
+    var w = 0;
+    for (final d in ds) {
+      if (_playout([for (final x in d) List.of(x)], seat, first) == team(seat)) w++;
+    }
+    return w / ds.length;
+  }
+
+  /// Probabilidad de ganar el envido con [mine] puntos (de mi pareja), según lo que se vio en la mesa.
+  double envChance(int seat, int mine, Random r, {int samples = 80}) {
+    var w = 0.0;
+    for (final d in guessHands(seat, r, samples)) {
+      var oppBest = -1, oppSeat = -1;
+      for (var s = 0; s < players; s++) {
+        if (team(s) == team(seat)) continue;
+        final v = envidoOf([...d[s], ...played[s]]);
+        if (v > oppBest || (v == oppBest && _dist(s) < _dist(oppSeat))) {
+          oppBest = v;
+          oppSeat = s;
+        }
+      }
+      var myBest = mine, mySeat = seat;
+      for (var s = 0; s < players; s++) {
+        if (team(s) != team(seat) || s == seat) continue;
+        final v = envidoOf([...d[s], ...played[s]]);
+        if (v > myBest || (v == myBest && _dist(s) < _dist(mySeat))) {
+          myBest = v;
+          mySeat = s;
+        }
+      }
+      if (myBest > oppBest || (myBest == oppBest && _dist(mySeat) < _dist(oppSeat))) w++;
+    }
+    return w / samples;
+  }
+
   double _strength(int seat) {
     // fuerza de lo que le queda + bazas ganadas
     final rem = hands[seat].map(power).toList()..sort((a, b) => b - a);
@@ -511,6 +703,12 @@ class Truco {
     final env = partnerEnv == true ? max(own, 29) : (partnerEnv == false ? own - 1 : own);
     final str = _strength(seat) + (partnerTruco == true ? .3 : (partnerTruco == false ? -.15 : 0));
     final bluff = r.nextDouble() < [.08, .18, .26][level];
+    // en normal y difícil piensa como una persona: recuerda lo que salió y lo que se cantó,
+    // imagina lo que pueden tener los demás y calcula sus chances
+    final smart = level > 0;
+    final deals = smart && !handOver ? guessHands(seat, r, level == 2 ? 120 : 60) : null;
+    final win = deals == null ? 0.0 : (winChance(seat, r, deals: deals) + (partnerTruco == true ? .1 : (partnerTruco == false ? -.05 : 0))).clamp(0.0, 1.0);
+    double envQ() => envChance(seat, env, r, samples: level == 2 ? 120 : 60);
     // responder un canto
     if (pending != 0 && responder == seat) {
       final opp = 1 - team(seat);
@@ -519,6 +717,12 @@ class Truco {
         if (score[opp] + _envRejected() >= target) return [2];
         final opts = envidoOptions(seat);
         if (own >= 31 && opts.contains(faltaEnvido) && level > 0 && score[opp] >= target - 6) return [1, faltaEnvido];
+        if (smart) {
+          final q = envQ();
+          if (q > .8 && opts.isNotEmpty && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
+          final needQ = pending == faltaEnvido ? .6 : (envCalls.length > 1 ? .52 : .42);
+          return [q >= needQ || (bluff && pending == envido && q > .25) ? 2 : 3];
+        }
         if (env >= 31 && opts.isNotEmpty && level > 0 && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
         final need = pending == faltaEnvido ? 30 : (envCalls.length > 1 ? 28 : 25);
         return [env >= need - (level == 0 ? 2 : 0) || (bluff && pending == envido) ? 2 : 3];
@@ -532,6 +736,13 @@ class Truco {
       if (_sureWin(seat)) return trucoOption(seat) > 0 ? [1, trucoOption(seat)] : [2];
       // truco: "el envido está primero"
       if (pending == truco && canEnvido(seat) && env >= 27) return [1, env >= 30 ? realEnvido : envido];
+      if (smart) {
+        // si cantó, algo tendrá (aunque puede estar mintiendo)
+        final p = win - (level == 2 ? .04 : .07);
+        final needP = [0, 0, 0, 0, .33, .4, .45][pending];
+        if (trucoOption(seat) > 0 && (p > .74 || (bluff && r.nextDouble() < .3))) return [1, trucoOption(seat)];
+        return [p >= needP || (bluff && p > needP - .12) ? 2 : 3];
+      }
       final need = [0, 0, 0, 0, .55, .7, .85][pending];
       // subir: con buenas cartas, o de mentira para que el otro se asuste
       if (trucoOption(seat) > 0 && level > 0 && (str > need + .25 || (bluff && r.nextDouble() < .35))) return [1, trucoOption(seat)];
@@ -544,12 +755,28 @@ class Truco {
       return [1, faltaEnvido];
     }
     // mi turno de tirar: ¿canto algo antes?
-    if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 20))) return [1, env >= 31 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
+    if (canEnvido(seat) && envCalls.isEmpty && smart) {
+      final q = envQ();
+      if (q > .58 || (bluff && env >= 20)) return [1, q > .85 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
+    } else if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 20))) return [1, env >= 31 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
     final to = trucoOption(seat);
     // cantar truco con buenas cartas, o mentir (sobre todo al final, cuando quedan pocas cartas)
     final lateHand = !firstTrick;
-    if (to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && (to == truco || level == 2)) || (lateHand && level > 0 && r.nextDouble() < .08))) return [1, to];
-    return [0, _pickCard(seat, level, r)];
+    if (smart && to > 0 && pending == 0 && (win > [0, 0, 0, 0, .62, .7, .78][to] || (bluff && (to == truco || level == 2)) || (lateHand && r.nextDouble() < .08))) return [1, to];
+    if (!smart && to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && (to == truco || level == 2)) || (lateHand && level > 0 && r.nextDouble() < .08))) return [1, to];
+    final pick = _pickCard(seat, level, r);
+    if (deals == null || hands[seat].length < 2) return [0, pick];
+    // qué carta tirar: la que más chances da (a igualdad, la que diría la costumbre o la más baja)
+    var bestC = pick;
+    var bestV = -1.0;
+    for (final c in hands[seat]) {
+      final v = winChance(seat, r, first: c, deals: deals) + (c == pick ? .03 : 0) - power(c) * .002;
+      if (v > bestV) {
+        bestV = v;
+        bestC = c;
+      }
+    }
+    return [0, bestC];
   }
 
   /// Desde lo que sabe este jugador (sus cartas y las tiradas): ¿su equipo ya tiene la mano ganada?
