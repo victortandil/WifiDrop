@@ -1069,7 +1069,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         for (final (k, c, n) in _fan(g.hands[me].where((c) => !inFlight.contains(c)).toList()))
           Transform.translate(
             key: ValueKey('fan$c'),
-          offset: Offset(0, ((k - (n - 1) / 2).abs()) * 7),
+          offset: Offset(-(k - (n - 1) / 2) * 14, ((k - (n - 1) / 2).abs()) * 7),
           child: Transform.rotate(
             angle: (k - (n - 1) / 2) * .1,
             origin: const Offset(0, 170),
