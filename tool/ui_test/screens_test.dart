@@ -365,7 +365,7 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => const TrucoPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
-    for (final mode in ['', '2', '4', 'r']) {
+    for (final mode in ['', '2', '4', 'r', 'k']) {
       testWidgets('escoba $mode $k', (t) => shot(t, '${k}_33_escoba_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
             EscobaPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const EscobaPage(peerId: 'cpu', mid: '', solo: true)));

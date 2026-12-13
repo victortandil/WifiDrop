@@ -65,7 +65,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
   // la última jugada que levantó cartas, para mostrarla: (quién, carta, levantadas, escoba, cuándo)
   (int, int, List<int>, bool, int)? _show;
   static const _showTicks = 10; // 2,5 s
-  bool get _showing => _show != null && _tick - _show!.$5 < _showTicks;
+  bool get _showing => _show != null && (_tick - _show!.$5 < _showTicks || EscobaPage.demo == 'k');
   Map<String, dynamic>? _saved;
   int _clockSec = 0; // tiempo por jugada
   DateTime _turnStart = DateTime.now();
@@ -118,6 +118,8 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
         }
         _sel ??= g.hands[0].first;
       }
+      // demo 'k': la jugada que levanta, congelada a mitad (para ver el abanico)
+      if (demo == 'k') _show = (1, 2 * 12 + 4, [0, 15, 26], false, 0);
       return;
     }
     if (!widget.solo) {
@@ -554,7 +556,9 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
         ),
       // mesa
       Expanded(
-        child: Stack(alignment: Alignment.center, children: [
+        child: SizedBox(
+          width: double.infinity,
+          child: Stack(alignment: Alignment.center, children: [
           if (g.roundOver && !_showing)
             _roundSummary(g)
           else
@@ -600,6 +604,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
               ),
             ),
         ]),
+        ),
       ),
       // estado
       if (!g.roundOver && !g.over)
@@ -646,7 +651,8 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
       key: ValueKey('show${_show!.$5}_$card'),
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 2400),
-      builder: (_, v, __) {
+      builder: (_, v0, __) {
+        final v = EscobaPage.demo == 'k' ? .5 : v0;
         final arrive = Curves.easeOutCubic.transform((v / .3).clamp(0, 1));
         final leave = Curves.easeInCubic.transform(((v - .72) / .28).clamp(0, 1));
         final dir = fromMe ? 1.0 : -1.0;
@@ -661,21 +667,51 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('${_name(who)} levanta', style: TextStyle(color: _seatCols[who % 4], fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(blurRadius: 6)])),
                 const SizedBox(height: 8),
-                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
-                  Transform.translate(
-                    offset: Offset(0, dir * 260 * (1 - arrive)),
-                    child: Transform.rotate(angle: (1 - arrive) * 1.2, child: SpanishCard(id: card, up: true, w: w, selected: true)),
-                  ),
-                  Opacity(opacity: arrive, child: const Text('+', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900))),
-                  for (final c in taken)
-                    Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [BoxShadow(color: const Color(0xFFFDE68A).withValues(alpha: arrive * (.4 + .4 * glow)), blurRadius: 14, spreadRadius: 1)],
-                      ),
-                      child: SpanishCard(id: c, up: true, w: w),
+                // en abanico: la carta tirada adelante y las que levanta abiertas como en la mano
+                Builder(builder: (_) {
+                  final all = [card, ...taken];
+                  final n = all.length;
+                  final h = w * 1.55;
+                  final step = n <= 1 ? 0.0 : min(.24, 1.2 / (n - 1));
+                  final gap = n <= 1 ? 0.0 : min(w * .5, w * 2.6 / (n - 1));
+                  return FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: w + gap * (n - 1) + w * .9,
+                      height: h * 1.3,
+                      child: Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
+                        for (var k = n - 1; k >= 0; k--)
+                          Builder(builder: (_) {
+                            final mid = k - (n - 1) / 2;
+                            final played = k == 0;
+                            // la tirada llega volando; las levantadas se abren cuando llega
+                            final dx = mid * gap * arrive;
+                            final dy = played ? dir * 260 * (1 - arrive) : 0.0;
+                            final ang = mid * step * arrive + (played ? (1 - arrive) * 1.2 : 0);
+                            return Transform.translate(
+                              offset: Offset(dx, dy - h * .08),
+                              child: Transform.rotate(
+                                angle: ang,
+                                origin: Offset(0, h * .9),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    boxShadow: [
+                                      BoxShadow(
+                                          color: (played ? Colors.white : const Color(0xFFFDE68A)).withValues(alpha: arrive * (.35 + .4 * glow)),
+                                          blurRadius: 14,
+                                          spreadRadius: 1),
+                                    ],
+                                  ),
+                                  child: SpanishCard(id: all[k], up: true, w: w, selected: played),
+                                ),
+                              ),
+                            );
+                          }),
+                      ]),
                     ),
-                ]),
+                  );
+                }),
                 const SizedBox(height: 8),
                 Opacity(
                   opacity: arrive,
