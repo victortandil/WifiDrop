@@ -580,7 +580,7 @@ class _TrucoPageState extends State<TrucoPage> {
       final toward = Offset(-a.x, -a.y);
       final cx = w / 2 + a.x * w * (g.players == 2 ? .0 : .28), cy = h / 2 + a.y * h * .2;
       for (var k = 0; k < played.length; k++) {
-        final won = k < g.trickWinner.length && g.trickWinner[k] == s % 2 && g.tricks[k].map((e) => Truco.power(e.$2)).reduce(max) == Truco.power(played[k]);
+        final won = k < g.trickWinner.length && g.trickWinner[k] == s % 2 && g.tricks[k].map((e) => Truco.power(e.$2)).reduce(max<int>) == Truco.power(played[k]);
         final dx = (k - (played.length - 1) / 2) * cw * .62;
         final pos = Offset(cx + (a.y != 0 ? dx : 0) + toward.dx * 6, cy + (a.x != 0 ? dx * 1.2 : 0) + toward.dy * 6);
         children.add(Positioned(

@@ -11,6 +11,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'casino_chips.dart';
 import 'playing_cards.dart';
 import 'poker.dart';
 
@@ -113,6 +114,7 @@ class _PokerPageState extends State<PokerPage> {
     if (!_cached) {
       _cached = true;
       precacheCards(context);
+      precacheChips(context);
     }
   }
 
@@ -550,7 +552,7 @@ class _PokerPageState extends State<PokerPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                     decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(20), border: Border.all(color: _gold.withValues(alpha: .7))),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const _ChipStack(color: Color(0xFFDC2626), size: 16),
+                      if (!g.handOver && g.pot > 0) ChipPile(amount: g.pot, size: 24, maxChips: 7) else const CasinoChip(value: 100, size: 22, label: false),
                       const SizedBox(width: 6),
                       Text(g.handOver ? 'Pozo repartido' : 'Pozo ${g.pot}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
                     ]),
@@ -690,7 +692,7 @@ class _PokerPageState extends State<PokerPage> {
           Padding(
             padding: const EdgeInsets.only(top: 3),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _ChipStack(color: col, size: 13),
+              ChipPile(amount: g.bet[s], size: 20, maxChips: 4),
               const SizedBox(width: 3),
               Text('${g.bet[s]}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
             ]),
@@ -758,7 +760,7 @@ class _PokerPageState extends State<PokerPage> {
   }
 
   Widget _seatChipsLine(Poker g, int me) => Row(mainAxisSize: MainAxisSize.min, children: [
-        const _ChipStack(color: Color(0xFF38BDF8), size: 14),
+        const CasinoChip(value: 1000, size: 22, label: false),
         const SizedBox(width: 4),
         Text('${g.chips[me]}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
         if (g.dealer == me) const Text('  · D', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w900)),
@@ -909,30 +911,3 @@ class _PokerPageState extends State<PokerPage> {
 }
 
 /// Pilita de fichas de casino.
-class _ChipStack extends StatelessWidget {
-  final Color color;
-  final double size;
-  const _ChipStack({required this.color, required this.size});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size * 1.25,
-        child: Stack(children: [
-          for (var k = 2; k >= 0; k--)
-            Positioned(
-              bottom: k * size * .12,
-              child: Container(
-                width: size,
-                height: size * .72,
-                decoration: BoxDecoration(
-                  shape: BoxShape.rectangle,
-                  borderRadius: BorderRadius.all(Radius.elliptical(size, size * .72)),
-                  color: Color.lerp(color, Colors.black, k * .12),
-                  border: Border.all(color: Colors.white, width: 1.2),
-                ),
-              ),
-            ),
-        ]),
-      );
-}
