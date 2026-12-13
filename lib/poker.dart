@@ -432,7 +432,7 @@ class Poker {
     final strong = .5 + .5 / (opp + 1); // con más rivales hace falta más
     final bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
     int raiseTo(double frac) {
-      final want = curBet + max(minRaise, (potNow * frac).round());
+      final int want = curBet + max<int>(minRaise, (potNow * frac).round());
       return min<int>(stack, max<int>(want, curBet + minRaise));
     }
 
