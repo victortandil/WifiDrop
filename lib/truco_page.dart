@@ -722,7 +722,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       // cartas tiradas: en fila hacia el centro, la ganadora de cada baza se marca
       final played = g.played[s];
       final toward = Offset(-a.x, -a.y);
-      final cx = w / 2 + a.x * w * (g.players == 2 ? .0 : .17), cy = h / 2 + a.y * h * .2;
+      final cx = w / 2 + a.x * w * (g.players == 2 ? .0 : .17), cy = h / 2 + a.y * h * (g.players == 4 ? .13 : .2);
       for (var k = 0; k < played.length; k++) {
         final won = k < g.trickWinner.length && g.trickWinner[k] == s % 2 && g.tricks[k].map((e) => Truco.power(e.$2)).reduce(max<int>) == Truco.power(played[k]);
         final dx = (k - (played.length - 1) / 2) * cw * .62;
