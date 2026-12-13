@@ -319,7 +319,9 @@ class Truco {
     _suspended = null;
     if (sus != null && !_checkWin()) {
       // vuelve el truco que estaba esperando respuesta
-      (pending, pendingFrom, responder) = sus;
+      pending = sus.$1;
+      pendingFrom = sus.$2;
+      responder = sus.$3;
       return;
     }
     pending = 0;

@@ -696,9 +696,9 @@ void main() {
   final tq = Truco(2, 5);
   final who = tq.turn;
   tq.apply(who, [1, Truco.truco]);
-  final before = tq.score[who % 2];
+  final tqBefore = tq.score[who % 2];
   tq.apply(tq.responder, [3]);
-  expect('truco: no querido vale 1', tq.handOver && tq.score[who % 2] == before + 1);
+  expect('truco: no querido vale 1', tq.handOver && tq.score[who % 2] == tqBefore + 1);
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();
