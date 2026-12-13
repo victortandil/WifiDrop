@@ -70,8 +70,8 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
   int get _mySeat => _seats.indexOf(_me);
   String _name(String id) => id == _cpu ? 'Compu' : (id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador'));
   Color _col(int seat) => (_g?.players ?? _mode) == 4 ? _colors4[seat] : _colors2[seat];
-  List<Color> get _bg => _dam ? const [Color(0xFF2A1A0E), Color(0xFF5B3A1A), Color(0xFF3A2614)] : const [Color(0xFF0B1240), Color(0xFF1D4ED8), Color(0xFF0E2A6E)];
-  Color get _accent => _dam ? const Color(0xFFF5DEB3) : const Color(0xFFFFD54F);
+  List<Color> get _bg => _dam ? const [Color(0xFF2A1A0E), Color(0xFF5B3A1A), Color(0xFF3A2614)] : const [Color(0xFF050816), Color(0xFF3B0764), Color(0xFF0F172A)];
+  Color get _accent => _dam ? const Color(0xFFF5DEB3) : const Color(0xFF22D3EE);
 
   Game? get _game {
     final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
@@ -1105,6 +1105,7 @@ class _DamPainter extends CustomPainter {
   bool shouldRepaint(_DamPainter old) => true;
 }
 
+/// Cuatro en línea: panel de vidrio oscuro con bordes de neón y fichas que brillan.
 class _LinPainter extends CustomPainter {
   final Linea4 g;
   final int tick, ghostSeat;
@@ -1115,25 +1116,84 @@ class _LinPainter extends CustomPainter {
 
   Color col(int s) => colorOf?.call(s) ?? (g.players == 4 ? _colors4[s] : _colors2[s]);
 
+  static Paint _glow(Color c, double sigma, {double alpha = 1}) => Paint()
+    ..color = c.withValues(alpha: alpha)
+    ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
+
+  /// Ficha de neón: halo de su color (las negras, plateado), cuerpo con volumen y reflejo.
+  static void neonDisc(Canvas canvas, Offset c, double r, Color color, {double alpha = 1}) {
+    if (alpha <= 0) return;
+    final dark = color.computeLuminance() < .05;
+    final halo = dark ? const Color(0xFF94A3B8) : color;
+    canvas.drawCircle(c, r * 1.12, _glow(halo, r * .35, alpha: .75 * alpha));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.3, -.4),
+            radius: 1,
+            colors: [
+              Color.lerp(color, Colors.white, dark ? .35 : .5)!.withValues(alpha: alpha),
+              color.withValues(alpha: alpha),
+              Color.lerp(color, Colors.black, dark ? .4 : .35)!.withValues(alpha: alpha),
+            ],
+            stops: const [0, .6, 1],
+          ).createShader(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawCircle(c, r * .66, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .1
+      ..color = (dark ? Colors.white24 : Colors.black.withValues(alpha: .16)).withValues(alpha: (dark ? .24 : .16) * alpha));
+    canvas.drawCircle(c, r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .08
+      ..color = halo.withValues(alpha: .9 * alpha));
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r * .78), pi * 1.1, pi * .4, false, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .1
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: .55 * alpha));
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final cw = size.width / g.cols;
     final top = size.height - cw * g.rows; // espacio arriba para la ficha que cae
-    final rad = cw * .4;
+    final rad = cw * .38;
     Offset center(int cell) => Offset((cell % g.cols + .5) * cw, top + (cell ~/ g.cols + .5) * cw);
     final drop = fx?.drop ?? -1;
-    // fichas detrás del panel (se ven por los agujeros)
     final win = g.line.toSet();
     final pulse = .5 + .5 * sin(tick * .7);
+    const edge = Color(0xFFA855F7), edge2 = Color(0xFF22D3EE);
+    final panelRect = Rect.fromLTWH(0, top, size.width, cw * g.rows);
+    final panel = RRect.fromRectAndRadius(panelRect, Radius.circular(cw * .35));
+    // panel de vidrio con borde de neón (violeta a celeste)
+    canvas.drawRRect(panel.inflate(2), _glow(edge, 16, alpha: .55));
+    canvas.drawRRect(panel, Paint()..color = const Color(0xD90B1026));
+    canvas.drawRRect(
+        panel,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..shader = const LinearGradient(colors: [edge, edge2]).createShader(panelRect));
+    // huecos
+    for (var i = 0; i < g.board.length; i++) {
+      final c = center(i);
+      canvas.drawCircle(c, rad * 1.08, Paint()..color = const Color(0xFF020617));
+      canvas.drawCircle(c, rad * 1.08, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = edge2.withValues(alpha: .22));
+    }
+    // fichas
     for (var i = 0; i < g.board.length; i++) {
       final s = g.board[i];
       if (s < 0 || i == drop) continue;
-      _drawDisc(canvas, center(i), rad, col(s), flat: true);
+      neonDisc(canvas, center(i), rad, col(s));
     }
-    // lo que se va al deshacer
     if (fx != null) {
       for (final (sq, s) in fx!.gone) {
-        _drawDisc(canvas, center(sq) + Offset(0, cw * 2 * t), rad, col(s), alpha: 1 - t, flat: true);
+        neonDisc(canvas, center(sq) + Offset(0, cw * 2 * t), rad, col(s), alpha: 1 - t);
       }
     }
     // la que cae (rebota al llegar)
@@ -1141,41 +1201,37 @@ class _LinPainter extends CustomPainter {
       final to = center(drop);
       final from = Offset(to.dx, top - cw * .5);
       final p = Curves.bounceOut.transform(min(1, t / .85));
-      _drawDisc(canvas, Offset.lerp(from, to, p)!, rad, col(g.board[drop]), flat: true);
+      neonDisc(canvas, Offset.lerp(from, to, p)!, rad, col(g.board[drop]));
     }
-    // el panel azul con agujeros
-    final panel = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, top, size.width, cw * g.rows), Radius.circular(cw * .3)));
-    for (var i = 0; i < g.board.length; i++) {
-      panel.addOval(Rect.fromCircle(center: center(i), radius: rad));
-    }
-    panel.fillType = PathFillType.evenOdd;
-    canvas.drawPath(panel.shift(Offset(cw * .05, cw * .1)), Paint()..color = Colors.black.withValues(alpha: .35));
-    canvas.drawPath(
-        panel,
+    // reflejo del vidrio por encima de todo
+    canvas.save();
+    canvas.clipRRect(panel);
+    canvas.drawRect(
+        Rect.fromLTWH(0, top, size.width, cw * g.rows * .5),
         Paint()
-          ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8), Color(0xFF1E3A8A)])
-              .createShader(Rect.fromLTWH(0, top, size.width, cw * g.rows)));
-    for (var i = 0; i < g.board.length; i++) {
-      canvas.drawCircle(center(i), rad, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = cw * .05
-        ..color = const Color(0xFF1E3A8A));
-    }
-    // ganadoras
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white.withValues(alpha: .09), Colors.white.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTWH(0, top, size.width, cw * g.rows * .5)));
+    canvas.restore();
+    // ganadoras: anillo dorado que late
     for (final i in win) {
-      canvas.drawCircle(center(i), rad * (1.05 + .1 * pulse), Paint()
+      canvas.drawCircle(center(i), rad * (1.15 + .1 * pulse), _glow(const Color(0xFFFDE047), 6, alpha: .9));
+      canvas.drawCircle(center(i), rad * (1.12 + .08 * pulse), Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = cw * .09
-        ..color = const Color(0xFFFFD54F));
+        ..strokeWidth = cw * .07
+        ..color = const Color(0xFFFDE047));
     }
     // última ficha
     if (g.lastCell >= 0 && fx == null && win.isEmpty) {
-      canvas.drawCircle(center(g.lastCell), rad * .25, Paint()..color = Colors.white.withValues(alpha: .7));
+      canvas.drawCircle(center(g.lastCell), rad * .3, _glow(Colors.white, 4, alpha: .8));
+      canvas.drawCircle(center(g.lastCell), rad * .16, Paint()..color = Colors.white);
     }
-    // ficha lista para tirar (cuando me toca)
+    // fichas listas para tirar (cuando me toca)
     if (ghostSeat >= 0 && !g.over && top > cw * .5) {
       for (final c in g.freeCols) {
-        canvas.drawCircle(Offset((c + .5) * cw, top - cw * .5), rad * .28, Paint()..color = col(ghostSeat).withValues(alpha: .35 + .25 * pulse));
+        neonDisc(canvas, Offset((c + .5) * cw, top - cw * .5), rad * .32, col(ghostSeat), alpha: .45 + .35 * pulse);
       }
     }
   }

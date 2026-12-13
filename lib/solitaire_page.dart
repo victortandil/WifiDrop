@@ -261,7 +261,7 @@ class _SolitairePageState extends State<SolitairePage> {
   /// Pista: marca una jugada posible (la carta que se mueve y adónde).
   void _showHint() {
     final g = _g;
-    if (g == null) return;
+    if (g == null || _race) return;
     var m = g.cpu(Random(), level: 2);
     if (m == null && (g.stock.isNotEmpty || g.discard.isNotEmpty)) m = [0];
     _hintTimer?.cancel();
@@ -459,7 +459,7 @@ class _SolitairePageState extends State<SolitairePage> {
     final g = _g;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      backgroundColor: const Color(0xFF064E3B),
+      backgroundColor: const Color(0xFF06331F),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
@@ -478,8 +478,22 @@ class _SolitairePageState extends State<SolitairePage> {
         ],
       ),
       body: GameBackdrop(
-        colors: const [Color(0xFF064E3B), Color(0xFF047857), Color(0xFF065F46)],
+        colors: const [Color(0xFF06331F), Color(0xFF0E7A4F), Color(0xFF0B5D3B)],
         child: Stack(children: [
+          // paño de mesa: centro más claro y bordes en sombra
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    radius: 1.05,
+                    colors: [Color(0x2234D399), Color(0x00000000), Color(0x88000000)],
+                    stops: [0, .55, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
           SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
           Positioned.fill(child: Confetti(shot: _confetti)),
         ]),
@@ -606,7 +620,7 @@ class _SolitairePageState extends State<SolitairePage> {
                 ),
               ])
             : Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                _roundBtn(Icons.lightbulb_rounded, 'Pista: te marco una jugada posible', _showHint),
+                if (!_race) _roundBtn(Icons.lightbulb_rounded, 'Pista: te marco una jugada posible', _showHint),
                 _roundBtn(Icons.keyboard_double_arrow_up_rounded, 'Subir a las pilas todo lo que se pueda', g.nextToFoundation() == null ? null : _autoUp),
                 if (!_race) _roundBtn(Icons.undo_rounded, 'Deshacer', g.history.isEmpty ? null : _undo),
                 if (_race && !myDone) _roundBtn(Icons.flag_rounded, 'Me trabé: terminar con lo que tengo', _giveUp),
@@ -672,12 +686,16 @@ class _SolitairePageState extends State<SolitairePage> {
           child: GestureDetector(
             onTap: locked ? null : onTap,
             child: Container(
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(cw * .12), border: Border.all(color: Colors.white30, width: 2), color: Colors.black12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(cw * .12),
+                border: Border.all(color: const Color(0x66FDE68A), width: 1.5),
+                color: Colors.black.withValues(alpha: .18),
+              ),
               alignment: Alignment.center,
               child: icon != null
-                  ? Icon(icon, color: Colors.white54, size: cw * .5)
+                  ? Icon(icon, color: const Color(0x99FDE68A), size: cw * .5)
                   : suit >= 0
-                      ? SizedBox(width: cw * .45, height: cw * .45, child: CustomPaint(painter: _SuitPainter(suit, Colors.white30)))
+                      ? SizedBox(width: cw * .45, height: cw * .45, child: CustomPaint(painter: _SuitPainter(suit, const Color(0x66FDE68A))))
                       : null,
             ),
           ),
@@ -824,44 +842,135 @@ class _Card extends StatelessWidget {
   final double w;
   const _Card({required this.id, required this.up, required this.w});
 
+  static const _gold = Color(0xFFD4AF37);
+
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(w * .12);
+    const shadow = [BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(0, 2))];
     if (!up) {
+      // dorso: bordó con marco dorado y trama
       return Container(
         decoration: BoxDecoration(
           borderRadius: r,
-          border: Border.all(color: Colors.white, width: 1.5),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D4ED8), Color(0xFF1E3A8A)]),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1))],
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF9F1239), Color(0xFF4C0519)]),
+          border: Border.all(color: Colors.white, width: 1.2),
+          boxShadow: shadow,
         ),
-        child: Center(child: Icon(Icons.diamond_outlined, color: Colors.white30, size: w * .5)),
+        child: ClipRRect(borderRadius: r, child: CustomPaint(painter: _BackPainter())),
       );
     }
     final red = Klondike.red(id);
-    final color = red ? const Color(0xFFDC2626) : const Color(0xFF111827);
-    final rank = _ranks[Klondike.rank(id)], suit = Klondike.suit(id);
+    final color = red ? const Color(0xFFC81E1E) : const Color(0xFF0F172A);
+    final n = Klondike.rank(id), suit = Klondike.suit(id);
+    final rank = _ranks[n];
+    Widget index() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Text(rank, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .27, height: 1, letterSpacing: -1)),
+          SizedBox(width: w * .17, height: w * .17, child: CustomPaint(painter: _SuitPainter(suit, color))),
+        ]);
+    final Widget center;
+    if (n >= 10) {
+      // J, Q, K: un recuadro con marco dorado, la letra y una coronita
+      center = Container(
+        width: w * .56,
+        height: w * .7,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(w * .08),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: red ? const [Color(0xFFFEE2E2), Color(0xFFFCA5A5)] : const [Color(0xFFE0E7FF), Color(0xFFA5B4FC)],
+          ),
+          border: Border.all(color: _gold, width: 1.5),
+        ),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(width: w * .26, height: w * .16, child: CustomPaint(painter: _CrownPainter(n == 12 ? _gold : (n == 11 ? const Color(0xFFE879F9) : const Color(0xFF38BDF8))))),
+          Text(rank, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .3, height: 1.05)),
+        ]),
+      );
+    } else {
+      final big = n == 0 ? .58 : .44;
+      center = SizedBox(width: w * big, height: w * big, child: CustomPaint(painter: _SuitPainter(suit, color)));
+    }
     return Container(
       decoration: BoxDecoration(
         borderRadius: r,
-        color: Colors.white,
-        border: Border.all(color: Colors.black26),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1))],
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFFEFA), Color(0xFFF1EBDD)]),
+        border: Border.all(color: const Color(0x33000000)),
+        boxShadow: shadow,
       ),
-      padding: EdgeInsets.all(w * .05),
+      padding: EdgeInsets.all(w * .045),
       child: Stack(children: [
-        Positioned(
-          left: 0,
-          top: 0,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(rank, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .3, height: 1, letterSpacing: -1)),
-            SizedBox(width: w * .2, height: w * .2, child: CustomPaint(painter: _SuitPainter(suit, color))),
-          ]),
-        ),
-        Align(alignment: const Alignment(0, .6), child: SizedBox(width: w * .46, height: w * .46, child: CustomPaint(painter: _SuitPainter(suit, color)))),
+        Positioned(left: 0, top: 0, child: index()),
+        Align(alignment: const Alignment(.15, .45), child: center),
+        Positioned(right: 0, bottom: 0, child: RotatedBox(quarterTurns: 2, child: index())),
       ]),
     );
   }
+}
+
+/// Trama del dorso: rombos dorados y un medallón en el medio.
+class _BackPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    const gold = Color(0xFFD4AF37);
+    final inset = size.width * .09;
+    final inner = Rect.fromLTRB(inset, inset, size.width - inset, size.height - inset);
+    final line = Paint()
+      ..color = gold.withValues(alpha: .35)
+      ..strokeWidth = 1;
+    canvas.save();
+    canvas.clipRect(inner);
+    final step = size.width * .16;
+    for (var x = -size.height; x < size.width + size.height; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), line);
+      canvas.drawLine(Offset(x + size.height, 0), Offset(x, size.height), line);
+    }
+    canvas.restore();
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(inner, Radius.circular(size.width * .06)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = gold);
+    final c = size.center(Offset.zero);
+    canvas.drawCircle(c, size.width * .2, Paint()..color = const Color(0xFF7F1D1D));
+    canvas.drawCircle(c, size.width * .2, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = gold);
+    canvas.drawCircle(c, size.width * .07, Paint()..color = gold);
+  }
+
+  @override
+  bool shouldRepaint(_BackPainter old) => false;
+}
+
+/// Coronita para las figuras.
+class _CrownPainter extends CustomPainter {
+  final Color color;
+  _CrownPainter(this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final p = Path()
+      ..moveTo(0, h)
+      ..lineTo(0, h * .25)
+      ..lineTo(w * .27, h * .6)
+      ..lineTo(w * .5, 0)
+      ..lineTo(w * .73, h * .6)
+      ..lineTo(w, h * .25)
+      ..lineTo(w, h)
+      ..close();
+    canvas.drawPath(p, Paint()..color = color);
+    canvas.drawPath(p, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0xFF78350F));
+  }
+
+  @override
+  bool shouldRepaint(_CrownPainter old) => old.color != color;
 }
 
 /// Palo dibujado (no depende de que la letra tenga ♠♥♦♣).
