@@ -720,7 +720,7 @@ class _CongaPageState extends State<CongaPage> {
     final myTurn = g.turn == me && g.drew && !g.roundOver;
     return LayoutBuilder(key: _handKey, builder: (context, box) {
       final n = order.length;
-      final w = min(74.0, (box.maxWidth - 20) / (n * .78 + .3));
+      final w = min(74.0, (box.maxWidth - 48) / (n * .78 + .3));
       final step = w * .78;
       final total = step * (n - 1) + w;
       // en abanico: las de los costados un poco más abajo e inclinadas
