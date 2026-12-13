@@ -29,6 +29,7 @@ const gameThemes = <String, List<Color>>{
   'truco': [Color(0xFF052E16), Color(0xFF7F1D1D), Color(0xFF713F12)],
   'conga': [Color(0xFF052E16), Color(0xFF1E3A8A), Color(0xFF713F12)],
   'doble': [Color(0xFF0B0B14), Color(0xFFEC4899), Color(0xFF1565C0)],
+  'generala': [Color(0xFF051A10), Color(0xFF167A43), Color(0xFF5B3415)],
   'tank': [Color(0xFF0B1410), Color(0xFF166534), Color(0xFF84CC16)],
   'bomb': [Color(0xFF120B1F), Color(0xFF6D28D9), Color(0xFFF97316)],
   'ship': [Color(0xFF02010A), Color(0xFF312E81), Color(0xFF22D3EE)],
@@ -38,7 +39,7 @@ const gameThemes = <String, List<Color>>{
   'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'dam4': '⚪🔴', 'lin4': '🔴🔵', 'mines': '💣🚩', 'soli': '🂡🃁', 'poker': '♠️♥️', 'escoba': '🧹🃏', 'truco': '🗡️🏆', 'conga': '🃏✂️', 'doble': '🌗🃏', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'dam4': '⚪🔴', 'lin4': '🔴🔵', 'mines': '💣🚩', 'soli': '🂡🃁', 'poker': '♠️♥️', 'escoba': '🧹🃏', 'truco': '🗡️🏆', 'conga': '🃏✂️', 'doble': '🌗🃏', 'generala': '🎲🎲', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);

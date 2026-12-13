@@ -18,6 +18,7 @@ import 'escoba_page.dart';
 import 'truco_page.dart';
 import 'conga_page.dart';
 import 'doble_page.dart';
+import 'dice_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -47,6 +48,7 @@ class GamesPage extends StatelessWidget {
     ('truco', 'Uno contra uno o en parejas · envido, truco y flor'),
     ('conga', 'Hasta 4 · juntá escaleras y tríos, cortá y hacé -10'),
     ('doble', 'Hasta 4 · cartas de colores con lado claro y oscuro'),
+    ('generala', 'En preparación · probá los dados: sacudí el teléfono'),
     ('bn', 'Hundí la flota escondida'),
     ('ahg', 'Adiviná la palabra letra por letra'),
     ('ppt', 'Piedra, papel o tijera'),
@@ -79,6 +81,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
       case 'chess':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'generala':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const DicePage()));
       case 'doble':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const DoblePage(peerId: 'cpu', mid: '', solo: true)));
       case 'conga':

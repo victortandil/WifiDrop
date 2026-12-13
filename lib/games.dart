@@ -99,6 +99,7 @@ class Game {
     'truco': 'Truco',
     'conga': 'La Conga',
     'doble': 'Doble Cara',
+    'generala': 'Generala',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',

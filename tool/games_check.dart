@@ -13,6 +13,7 @@ import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
+import 'package:wifidrop/dice_physics.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -784,6 +785,64 @@ void main() {
     final who = e.turn, nx = (who + 1) % 3, before5 = e.hands[nx].length;
     e.apply(who, [0, c5, 0]);
     expect('doble: +5 hace robar 5 y saltea', e.hands[nx].length == before5 + 5 && e.turn == (who + 2) % 3);
+  }
+
+  // ---------- dados (física) ----------
+  {
+    bool inside(DiceWorld w) => w.dice.every((d) =>
+        d.p.finite && d.p.x > -2 && d.p.x < w.width + 2 && d.p.y > -2 && d.p.y < w.height + 2 && d.p.z > w.half * .6 && d.p.z < w.depth + 2);
+    double settle(DiceWorld w, {double limit = 12}) {
+      var t = 0.0;
+      while (t < limit && !w.allAsleep) {
+        w.step(1 / 60);
+        t += 1 / 60;
+      }
+      return t;
+    }
+
+    var ok = 0, flat = true, ins = true, worst = 0.0;
+    for (var k = 0; k < 12; k++) {
+      final w = DiceWorld(width: 400, height: 760, size: 64);
+      final r = Random(k);
+      w.place(5, r);
+      w.toss(r, power: 1 + k % 3 * .5);
+      final t = settle(w);
+      worst = max(worst, t);
+      if (w.allAsleep) ok++;
+      if (!inside(w)) ins = false;
+      for (final d in w.dice) {
+        if (w.flatness(d) < .96) flat = false;
+      }
+    }
+    expect('dados: después de tirar se quedan quietos (12 de 12: $ok, el más lento ${worst.toStringAsFixed(1)} s), derechos y adentro de la caja', ok == 12 && flat && ins);
+    // sacudir en los tres ejes y después dejarlo quieto en la mesa
+    var shakeOk = true;
+    for (var k = 0; k < 6; k++) {
+      final w = DiceWorld(width: 400, height: 760, size: 64);
+      final r = Random(50 + k);
+      w.place(5, r);
+      for (var t = 0.0; t < 1.6; t += 1 / 60) {
+        final f = 7 + k;
+        w.setSensor(18 * sin(t * f), 14 * cos(t * f * 1.3), 9.81 + 16 * sin(t * f * .8), gain: 1.6);
+        w.step(1 / 60);
+        if (!inside(w)) shakeOk = false;
+      }
+      w.setSensor(0, 0, 9.81);
+      settle(w);
+      if (!w.allAsleep || !inside(w)) shakeOk = false;
+    }
+    expect('dados: sacudiendo en los tres ejes no se escapan y al dejarlo quieto se detienen', shakeOk);
+    // que salgan todas las caras más o menos parejo
+    final cnt = List.filled(7, 0);
+    for (var k = 0; k < 360; k++) {
+      final w = DiceWorld(width: 360, height: 640, size: 64);
+      final r = Random(1000 + k);
+      w.place(1, r);
+      w.toss(r);
+      settle(w, limit: 10);
+      cnt[w.topFace(w.dice.first)]++;
+    }
+    expect('dados: caras parejas en 360 tiros ${cnt.sublist(1)}', cnt.sublist(1).every((c) => c >= 30 && c <= 95));
   }
 
   // ---------- sabelotodo ----------
