@@ -70,7 +70,14 @@ class DiceTable extends StatefulWidget {
   final void Function(List<int> faces)? onSettled;
   final List<int>? initialFaces;
   final bool frozen; // para capturas de prueba
+  /// Cuántos dados, el estilo de cada uno (si no, [diceStyle]) y si se muestra la bandeja de guardados.
+  final int count;
+  final List<int>? styles;
+  final bool tray;
   const DiceTable({
+    this.count = 5,
+    this.styles,
+    this.tray = true,
     super.key,
     required this.controller,
     required this.armed,
@@ -108,6 +115,7 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   int _drag = -1;
   Offset _dragPos = Offset.zero;
   List<bool> _held = List.filled(5, false);
+  int get _n => widget.count;
 
   static const _depthScale = 1.13;
 
@@ -137,9 +145,15 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   void didUpdateWidget(DiceTable old) {
     super.didUpdateWidget(old);
     widget.controller._s = this;
+    if (old.count != widget.count) {
+      _world = null;
+      _size = Size.zero;
+      _held = List.of(widget.held);
+      return;
+    }
     final w = _world;
     if (w == null) return;
-    for (var k = 0; k < 5 && k < w.dice.length; k++) {
+    for (var k = 0; k < _n && k < w.dice.length && k < widget.held.length; k++) {
       final now = widget.held[k];
       if (now == _held[k]) continue;
       final d = w.dice[k];
@@ -170,14 +184,15 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   bool get _sensorOk => _hasSensor && DateTime.now().difference(_lastSensor).inMilliseconds < 800;
 
   void _ensureWorld(Size s) {
-    if (_world != null && (s.width - _size.width).abs() < 1 && (s.height - _size.height).abs() < 1) return;
+    if (_world != null && (s.width - _size.width).abs() < 1 && (s.height - _size.height).abs() < 1 && _world!.dice.length == _n) return;
     final old = _world;
     _size = s;
-    final die = (min(s.width, s.height) * .17).clamp(40.0, 80.0);
+    final die = (min(s.width, s.height) * (_n <= 5 ? .17 : .2)).clamp(40.0, 80.0);
     final w = DiceWorld(width: s.width / _depthScale, height: s.height / _depthScale, size: die);
     final r = Random(widget.frozen ? 7 : _rnd.nextInt(1 << 30));
-    w.place(5, r);
-    final faces = old?.faces() ?? widget.initialFaces;
+    w.place(_n, r);
+    final f0 = old?.faces();
+    final faces = f0 != null && f0.length == _n ? f0 : widget.initialFaces;
     if (faces != null) {
       w.dropShowing(faces, r);
       if (widget.frozen) {
@@ -193,7 +208,7 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
     } else {
       w.toss(r, power: .5);
     }
-    for (var k = 0; k < 5; k++) {
+    for (var k = 0; k < _n && k < _held.length; k++) {
       w.dice[k].held = _held[k];
     }
     _world = w;
@@ -209,7 +224,7 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   void _show(List<int> faces) {
     final w = _world;
     if (w == null) return;
-    w.dropShowing(faces, _rnd, skip: {for (var k = 0; k < 5; k++) if (_held[k]) k});
+    w.dropShowing(faces, _rnd, skip: {for (var k = 0; k < _n && k < _held.length; k++) if (_held[k]) k});
   }
 
   void _startRoll() {
@@ -357,13 +372,14 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final style = DiceStyle.dice[widget.diceStyle % DiceStyle.dice.length];
+    final styles = [for (var k = 0; k < _n; k++) DiceStyle.dice[(widget.styles != null && k < widget.styles!.length ? widget.styles![k] : widget.diceStyle) % DiceStyle.dice.length]];
     final felt = DiceStyle.felts[widget.felt % DiceStyle.felts.length].$2;
     return LayoutBuilder(builder: (context, box) {
-      final trayH = min(70.0, box.maxHeight * .14);
+      final trayH = widget.tray ? min(70.0, box.maxHeight * .14) : 0.0;
       final boxSize = Size(box.maxWidth, box.maxHeight - trayH);
       _ensureWorld(boxSize);
       final w = _world!;
-      final heldIdx = [for (var k = 0; k < 5; k++) if (_held[k]) k];
+      final heldIdx = [for (var k = 0; k < _n && k < _held.length; k++) if (_held[k]) k];
       return Column(children: [
         GestureDetector(
           onPanStart: _panStart,
@@ -374,10 +390,10 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
             final k = _dieAt(d.localPosition);
             if (k >= 0) widget.onTapDie!(k);
           },
-          child: CustomPaint(size: boxSize, painter: _BoxPainter(w, _camH, style, felt, _last.inMicroseconds)),
+          child: CustomPaint(size: boxSize, painter: _BoxPainter(w, _camH, styles, felt, _last.inMicroseconds)),
         ),
         // guardados, apartados
-        SizedBox(
+        if (widget.tray) SizedBox(
           height: trayH,
           child: Container(
             decoration: const BoxDecoration(
@@ -586,10 +602,10 @@ void _drawDie(Canvas canvas, double size, V3 p, Quat q, DiceStyle style, Offset 
 class _BoxPainter extends CustomPainter {
   final DiceWorld world;
   final double camH;
-  final DiceStyle style;
+  final List<DiceStyle> styles;
   final List<Color> felt;
   final int tag;
-  _BoxPainter(this.world, this.camH, this.style, this.felt, this.tag);
+  _BoxPainter(this.world, this.camH, this.styles, this.felt, this.tag);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -637,7 +653,9 @@ class _BoxPainter extends CustomPainter {
         ..color = const Color(0xFF8A5A2B),
     );
     final cam = V3(w.width / 2, w.height / 2, camH);
-    for (final d in w.dice) {
+    for (var di = 0; di < w.dice.length; di++) {
+      final d = w.dice[di];
+      final style = styles[di % styles.length];
       if (d.held) continue;
       final hgt = (d.p.z - w.half).clamp(0.0, w.depth);
       final c = floor.topLeft + Offset(d.p.x + 4 + hgt * .35, d.p.y + 6 + hgt * .45);
@@ -652,7 +670,7 @@ class _BoxPainter extends CustomPainter {
     final order = [for (var i = 0; i < w.dice.length; i++) if (!w.dice[i].held) i]..sort((a, b) => w.dice[a].p.z.compareTo(w.dice[b].p.z));
     for (final i in order) {
       final d = w.dice[i];
-      _drawDie(canvas, w.size, d.p, d.q, style, proj, cam);
+      _drawDie(canvas, w.size, d.p, d.q, styles[i % styles.length], proj, cam);
     }
   }
 

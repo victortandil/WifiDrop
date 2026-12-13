@@ -39,6 +39,7 @@ import 'package:wifidrop/truco_page.dart';
 import 'package:wifidrop/conga_page.dart';
 import 'package:wifidrop/doble_page.dart';
 import 'package:wifidrop/generala_page.dart';
+import 'package:wifidrop/tactica_page.dart';
 import 'package:wifidrop/solitaire_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
@@ -332,6 +333,12 @@ void main() {
       testWidgets('ajedrez $mode $k', (t) => shot(t, '${k}_28_chess${mode.isEmpty ? '_setup' : mode}', s, (nav) async {
             ChessPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
+    for (final mode in ['', '1', 'b']) {
+      testWidgets('tactica $mode $k', (t) => shot(t, '${k}_38_tactica_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+            TacticaPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const TacticaPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
     for (final mode in ['', '1', '2', '3', '4']) {

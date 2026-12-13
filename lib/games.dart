@@ -64,6 +64,7 @@ class Game {
       case 'conga':
       case 'doble':
       case 'generala':
+      case 'tactica':
       case 'soli':
       case 'lin4':
       case 'tank':
@@ -101,6 +102,7 @@ class Game {
     'conga': 'La Conga',
     'doble': 'Doble Cara',
     'generala': 'Generala',
+    'tactica': 'Táctica Global',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',
