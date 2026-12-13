@@ -17,6 +17,7 @@ import 'neon_button.dart';
 import 'palitos.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
+import 'swipe_card.dart';
 
 const _cpu = 'cpu';
 const _gold = Color(0xFFD4AF37);
@@ -343,6 +344,34 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
     });
   }
 
+  /// Deslizar una carta a la mesa: si levanta de una sola forma (o ya elegí qué levantar), levanta;
+  /// si no levanta nada, la deja; si hay varias opciones, la marca para que elija.
+  void _swipePlay(int card) {
+    final g = _g!;
+    if (g.turn != _mySeat || g.roundOver) return;
+    final caps = g.captures(card);
+    if (_sel == card && _pick.isNotEmpty) {
+      final mask = _pick.fold<int>(0, (a, k) => a | (1 << k));
+      if (caps.contains(mask)) {
+        _act([card, mask]);
+        return;
+      }
+    }
+    if (caps.isEmpty) {
+      _act([card, 0]);
+    } else if (caps.length == 1) {
+      _act([card, caps.first]);
+    } else {
+      setState(() {
+        _sel = card;
+        _pick = {};
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Con esa carta podés levantar de varias formas: tocá en la mesa cuáles y después Llevar')));
+    }
+  }
+
   void _tapTable(int k) {
     if (_sel == null) return;
     HapticFeedback.selectionClick();
@@ -590,7 +619,10 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
           height: 150,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (final c in g.hands[_mySeat].where((c) => !inFlight.contains(c)))
-              GestureDetector(
+              SwipeCard(
+                key: ValueKey('sw$c'),
+                enabled: myTurn,
+                onPlay: () => _swipePlay(c),
                 onTap: myTurn ? () => _tapHand(c) : null,
                 child: AnimatedPadding(
                   duration: const Duration(milliseconds: 150),

@@ -12,6 +12,7 @@ import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'swipe_card.dart';
 import 'neon_button.dart';
 
 const _cpu = 'cpu';
@@ -308,9 +309,15 @@ class _DoblePageState extends State<DoblePage> {
     }
     if (news.isEmpty) return;
     final dealing = old.every((x) => x == 0);
-    // las posiciones se toman cuando la pantalla ya está armada
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // las posiciones se toman cuando la pantalla ya está armada (al pasar de mano tarda un cuadro)
+    var tries = 0;
+    void attempt(Duration _) {
       if (!mounted) return;
+      if (_centerOf(_deckKey) == null && tries++ < 12) {
+        setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback(attempt);
+        return;
+      }
       final from = _centerOf(_deckKey);
       for (final (s, cards) in news) {
         final to = s == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[s] ??= GlobalKey());
@@ -330,7 +337,10 @@ class _DoblePageState extends State<DoblePage> {
         }
       }
       setState(() {});
-    });
+    }
+
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback(attempt);
   }
 
 
@@ -880,7 +890,9 @@ class _DoblePageState extends State<DoblePage> {
               curve: Curves.easeOutCubic,
               left: (box.maxWidth - total) / 2 + k * step,
               top: myTurn && g.canPlay(me, hand[k]) ? 2 : 22,
-              child: GestureDetector(
+              child: SwipeCard(
+                enabled: myTurn && g.canPlay(me, hand[k]),
+                onPlay: () => _tapCard(hand[k]),
                 onTap: () => _tapCard(hand[k]),
                 child: TweenAnimationBuilder<double>(
                   key: ValueKey('in${hand[k]}_${g.round}_${g.flips}'),

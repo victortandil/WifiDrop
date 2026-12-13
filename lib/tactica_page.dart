@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +21,6 @@ import 'tactica.dart';
 const _cpu = 'cpu';
 const _cols = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFFDD835), Color(0xFF8E24AA), Color(0xFFFB8C00)];
 const _contCols = [Color(0xFF38BDF8), Color(0xFF4ADE80), Color(0xFFA78BFA), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFF2DD4BF)];
-const _symbols = ['🛡️', '⚓', '⭐', '🃏'];
 
 /// Táctica Global: estrategia por turnos en un mapa del mundo propio, con ataques a dados 3D.
 class TacticaPage extends StatefulWidget {
@@ -130,6 +130,9 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
     super.initState();
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     _audio.load();
+    _Sprites.load(() {
+      if (mounted) setState(() {});
+    });
     final demo = TacticaPage.demo;
     if (demo.isNotEmpty) {
       _seats = [_me, _cpu, _cpu, _cpu];
@@ -568,7 +571,11 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF0B1020),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: _cols[me], width: 2)),
-        title: const Text('🎯 Tu objetivo secreto', style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
+        title: Row(children: [
+          Image.asset('assets/tactica/ui_target.webp', height: 40),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Tu objetivo secreto', style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900))),
+        ]),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(g.goalText(me), style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
@@ -617,7 +624,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
                       border: Border.all(color: pick.contains(i) ? const Color(0xFFD4AF37) : Colors.white24, width: 2),
                     ),
                     child: Column(children: [
-                      Text(_symbols[Tactica.symbol(hand[i])], style: const TextStyle(fontSize: 26)),
+                      Image.asset('assets/tactica/${const ['card_shield', 'card_anchor', 'card_star', 'card_wild'][Tactica.symbol(hand[i])]}.webp', height: 38),
                       Text(hand[i] >= 44 ? 'Comodín' : TacticaMap.paises[hand[i]].name, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                     ]),
                   ),
@@ -716,6 +723,8 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
         child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 16, 16), children: [
           Row(children: [
             IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
+            Image.asset('assets/tactica/ui_globe.webp', height: 34),
+            const SizedBox(width: 6),
             const Text('TÁCTICA GLOBAL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3, fontSize: 18)),
           ]),
           const Text('Conquistá el mundo con tu objetivo secreto. Los ataques se tiran sacudiendo los dados.', style: TextStyle(color: Colors.white70)),
@@ -877,7 +886,14 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
               Expanded(
                 child: Text(_name(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: g.alive[s] ? Colors.white : Colors.white30, fontWeight: FontWeight.w800, fontSize: 12, decoration: g.alive[s] ? null : TextDecoration.lineThrough)),
               ),
-              Text('${g.countOf(s)}🏳 ${g.armiesOf(s)}⚔ ${g.cards[s].length}🂠', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              Text('${g.countOf(s)}', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800)),
+              Image.asset('assets/tactica/ui_flag.webp', height: 14),
+              const SizedBox(width: 3),
+              Text('${g.armiesOf(s)}', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800)),
+              Image.asset('assets/tactica/soldier_$s.webp', height: 15),
+              const SizedBox(width: 3),
+              Text('${g.cards[s].length}', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800)),
+              Image.asset('assets/tactica/card_back.webp', height: 13),
             ]),
           ),
         // resultado de la última batalla (rápido)
@@ -934,7 +950,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
                     duration: const Duration(milliseconds: 1400),
                     curve: Curves.easeInOut,
                     builder: (_, v, c) => Transform.rotate(angle: sin(v * pi * 4) * .12 * (1 - v), child: Transform.scale(scale: 1 + .15 * sin(v * pi), child: c)),
-                    child: Text(won ? '🏆' : '🌍', style: const TextStyle(fontSize: 64)),
+                    child: Image.asset(won ? 'assets/tactica/ui_trophy.webp' : 'assets/tactica/ui_globe.webp', height: 92),
                   ),
                   ShaderMask(
                     shaderCallback: (r) => const LinearGradient(colors: [Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFFDE68A)]).createShader(r),
@@ -1000,7 +1016,11 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
             duration: const Duration(milliseconds: 500),
             curve: Curves.elasticOut,
             builder: (_, v, ch) => Transform.scale(scale: v, child: ch),
-            child: Text('${g.armies[c]} ⚔', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 24)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Image.asset('assets/tactica/soldier_$s.webp', height: 46),
+              const SizedBox(width: 4),
+              Text('${g.armies[c]}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 26)),
+            ]),
           ),
         ]);
     return Container(
@@ -1010,7 +1030,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
           SizedBox(width: 150, child: Center(child: side(from, att, 'ATACA', const Color(0xFFF87171)))),
           Expanded(
             child: Column(children: [
-              const SizedBox(height: 6),
+              Image.asset('assets/tactica/ui_swords.webp', height: 30),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
@@ -1196,6 +1216,18 @@ class _MapPainter extends CustomPainter {
             ..color = Colors.white.withValues(alpha: .5 + .4 * pulse),
         );
       }
+      final owner = g == null ? -1 : g!.owner[i];
+      final hasBase = owner >= 0 && _Sprites.img['base_$owner'] != null;
+      if (hasBase) {
+        // base del jugador (las rivales, más apagadas); con muchas tropas, un tanque al lado
+        if (mine && me >= 0) {
+          canvas.drawCircle(c + const Offset(0, 2), 19, Paint()
+            ..color = Colors.white.withValues(alpha: .55)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
+        }
+        _Sprites.draw(canvas, 'base_$owner', c + const Offset(0, 2), mine ? 34 : 29, dim: mine ? 1 : .55, opacity: mine ? 1 : .9);
+        if (g!.armies[i] >= 8) _Sprites.draw(canvas, 'tank_$owner', c + const Offset(20, -13), 19, dim: mine ? 1 : .6);
+      } else {
       canvas.drawCircle(
         c,
         r + 5,
@@ -1212,9 +1244,19 @@ class _MapPainter extends CustomPainter {
           ..strokeWidth = i == sel ? 4 : 1.5
           ..color = i == sel ? Colors.white : Colors.white.withValues(alpha: .5),
       );
+      }
       if (g != null) {
         final tp = TextPainter(
-          text: TextSpan(text: '${g!.armies[i]}', style: TextStyle(fontFamily: 'Roboto', color: col.computeLuminance() > .5 ? Colors.black : (mine ? Colors.white : Colors.white70), fontSize: mine ? 15 : 13, fontWeight: FontWeight.w900)),
+          text: TextSpan(
+            text: '${g!.armies[i]}',
+            style: TextStyle(
+              fontFamily: 'Roboto',
+              color: hasBase ? Colors.white : (col.computeLuminance() > .5 ? Colors.black : (mine ? Colors.white : Colors.white70)),
+              fontSize: mine ? 15 : 13,
+              fontWeight: FontWeight.w900,
+              shadows: hasBase ? const [Shadow(blurRadius: 3), Shadow(blurRadius: 1), Shadow(color: Colors.black, offset: Offset(1, 1))] : null,
+            ),
+          ),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
@@ -1442,7 +1484,11 @@ class _FxPainter extends CustomPainter {
         case 0:
           _bomb(canvas, f, t);
         case 1:
-          _impact(canvas, f.to, t, f.col, 22);
+          if (_Sprites.img['fx_impact'] != null) {
+            _Sprites.draw(canvas, 'fx_impact', f.to, 18 + 26 * Curves.easeOut.transform(t), opacity: 1 - t * t);
+          } else {
+            _impact(canvas, f.to, t, f.col, 22);
+          }
         case 2:
           _blast(canvas, f, t);
         case 3:
@@ -1460,6 +1506,14 @@ class _FxPainter extends CustomPainter {
 
   void _bomb(Canvas c, _Fx f, double t) {
     final e = Curves.easeIn.transform(t);
+    if (_Sprites.img['fx_bomb'] != null) {
+      for (var k = 1; k <= 6; k++) {
+        final tt = max(0.0, e - k * .035);
+        c.drawCircle(_arc(f, tt), 3.2 - k * .4, Paint()..color = Color.lerp(const Color(0xFFFFE082), const Color(0xFFFF5722), k / 6)!.withValues(alpha: .7 - k * .1));
+      }
+      _Sprites.draw(c, 'fx_bomb', _arc(f, e), 20, angle: t * 9);
+      return;
+    }
     // estela de chispas
     for (var k = 1; k <= 6; k++) {
       final tt = max(0.0, e - k * .035);
@@ -1484,6 +1538,19 @@ class _FxPainter extends CustomPainter {
 
   void _blast(Canvas c, _Fx f, double t) {
     final p = f.to;
+    if (_Sprites.img['fx_e3'] != null) {
+      // onda expansiva + explosión en cinco cuadros + escombros
+      _Sprites.draw(c, 'fx_ring', p, 20 + 110 * t, opacity: 1 - t);
+      final fr = min(4, (t * 5).floor());
+      _Sprites.draw(c, 'fx_e${fr + 1}', p - Offset(0, 6 * t), 70 + 40 * t, opacity: t > .85 ? (1 - t) / .15 : 1);
+      for (var k = 0; k < 10; k++) {
+        final a = k / 10 * pi * 2 + k * .37;
+        final sp = 55 + (k * 23) % 40;
+        final q = p + Offset(cos(a) * sp * t, sin(a) * sp * t + 60 * t * t);
+        c.drawCircle(q, 2.4 * (1 - t) + .6, Paint()..color = Color.lerp(const Color(0xFFFFD54F), const Color(0xFF5D4037), t)!);
+      }
+      return;
+    }
     // destello
     c.drawCircle(p, 60 * Curves.easeOut.transform(min(1, t * 2)), Paint()
       ..color = Colors.white.withValues(alpha: max(0, .9 - t * 1.6))
@@ -1515,6 +1582,12 @@ class _FxPainter extends CustomPainter {
     final e = Curves.easeInOut.transform(t);
     final p = Offset.lerp(f.from, f.to, e)! - Offset(0, sin(t * pi * 6).abs() * 3); // pasito
     final fade = t < .1 ? t * 10 : (t > .9 ? (1 - t) * 10 : 1.0);
+    final ci = _cols.indexOf(f.col);
+    if (ci >= 0 && _Sprites.img['soldier_$ci'] != null) {
+      _Sprites.draw(c, 'fx_dust', p + const Offset(0, 12), 14, opacity: .5 * fade);
+      _Sprites.draw(c, 'soldier_$ci', p, 30, opacity: fade, flip: f.to.dx < f.from.dx);
+      return;
+    }
     // polvo
     c.drawCircle(p + const Offset(0, 8), 6, Paint()
       ..color = const Color(0xFFD6D3D1).withValues(alpha: .25 * fade)
@@ -1541,4 +1614,45 @@ class _FxPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FxPainter old) => true;
+}
+
+/// Imágenes del juego (tropas, bases, explosiones...), cargadas una vez para dibujarlas en el mapa.
+class _Sprites {
+  static final Map<String, ui.Image> img = {};
+  static bool _loading = false;
+  static const names = [
+    'fx_e1', 'fx_e2', 'fx_e3', 'fx_e4', 'fx_e5', 'fx_bomb', 'fx_impact', 'fx_ring', 'fx_dust',
+    for (var k = 0; k < 6; k++) ...['soldier_$k', 'tank_$k', 'base_$k'],
+  ];
+  static Future<void> load(VoidCallback done) async {
+    if (_loading) return;
+    _loading = true;
+    for (final n in names) {
+      try {
+        final data = await rootBundle.load('assets/tactica/$n.webp');
+        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+        img[n] = (await codec.getNextFrame()).image;
+      } catch (_) {}
+    }
+    done();
+  }
+
+  /// Dibuja una imagen centrada en [c], con [h] de alto (en unidades del mapa).
+  static void draw(Canvas canvas, String name, Offset c, double h, {double opacity = 1, double angle = 0, bool flip = false, double dim = 1}) {
+    final im = img[name];
+    if (im == null) return;
+    final w = h * im.width / im.height;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    if (angle != 0) canvas.rotate(angle);
+    if (flip) canvas.scale(-1, 1);
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Colors.white.withValues(alpha: opacity.clamp(0, 1));
+    if (dim < 1) {
+      paint.colorFilter = ColorFilter.matrix([dim, 0, 0, 0, 0, 0, dim, 0, 0, 0, 0, 0, dim, 0, 0, 0, 0, 0, 1, 0]);
+    }
+    canvas.drawImageRect(im, Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), paint);
+    canvas.restore();
+  }
 }

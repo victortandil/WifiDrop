@@ -16,6 +16,7 @@ import 'neon_button.dart';
 import 'palitos.dart';
 import 'playing_cards.dart';
 import 'spanish_cards.dart';
+import 'swipe_card.dart';
 import 'truco.dart';
 
 const _cpu = 'cpu';
@@ -894,7 +895,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       height: 142,
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         for (final c in g.hands[me].where((c) => !inFlight.contains(c)))
-          GestureDetector(
+          SwipeCard(
+            key: ValueKey('sw$c'),
+            enabled: canPlay,
+            onPlay: () => _act([0, c]),
             onTap: canPlay ? () => _act([0, c]) : null,
             child: Padding(
               padding: EdgeInsets.only(left: 5, right: 5, top: canPlay ? 0 : 16),

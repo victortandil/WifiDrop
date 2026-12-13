@@ -301,8 +301,15 @@ class _CongaPageState extends State<CongaPage> {
     for (final h in g.hands) {
       _hidden.addAll(h);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    var tries = 0;
+    void attempt(Duration _) {
       if (!mounted) return;
+      // al pasar de mano el resumen tarda un cuadro en irse: esperar a que aparezca el mazo
+      if ((_centerOf(_deckKey) == null || _centerOf(_handKey) == null) && tries++ < 12) {
+        setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback(attempt);
+        return;
+      }
       final from = _centerOf(_deckKey);
       var order = 0;
       for (var k = 0; k < 7; k++) {
@@ -323,7 +330,10 @@ class _CongaPageState extends State<CongaPage> {
         }
       }
       setState(() {});
-    });
+    }
+
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback(attempt);
   }
 
   void _after(int seat, List<int> m) {

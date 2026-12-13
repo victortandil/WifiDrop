@@ -46,9 +46,25 @@ mixin CardFlights<T extends StatefulWidget> on State<T> {
     for (final l in news) {
       inFlight.addAll(l);
     }
-    // se calcula después del cuadro, cuando ya está todo ubicado
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // se calcula cuando la mesa ya está dibujada (al pasar de mano, el resumen tarda un cuadro en irse)
+    var tries = 0;
+    void attempt(Duration _) {
       if (!mounted) return;
+      final ready = centerOf(from) != null && [for (var s = 0; s < hands.length; s++) if (news[s].isNotEmpty) to(s)].every((k) => k != null && centerOf(k) != null);
+      if (!ready && tries++ < 12) {
+        setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback(attempt);
+        return;
+      }
+      _launch(hands, news, from, to, stepMs, firstSeat, startMs, onEach);
+    }
+
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback(attempt);
+  }
+
+  void _launch(List<List<int>> hands, List<List<int>> news, GlobalKey from, GlobalKey? Function(int) to, int stepMs, int firstSeat, int startMs, VoidCallback? onEach) {
+    {
       final src = centerOf(from);
       var order = 0;
       final most = news.fold<int>(0, (a, l) => max(a, l.length));
@@ -71,7 +87,7 @@ mixin CardFlights<T extends StatefulWidget> on State<T> {
         }
       }
       setState(() {});
-    });
+    }
   }
 
   /// [build] dibuja la carta en vuelo; v va de 0 a 1.
