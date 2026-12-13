@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'recent_games.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +47,7 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   appState = AppState();
   await appState.init(detectType());
+  RecentGames.load(); // orden de los juegos: los últimos jugados primero
   server = TransferServer(appState);
   client = TransferClient(appState);
   discovery = Discovery(appState)..manualConnect = client.connectHost;

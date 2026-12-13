@@ -23,6 +23,7 @@ import 'tactica_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
+import 'recent_games.dart';
 
 /// Todos los juegos: solo (contra la compu o por récord) o con alguien conectado.
 class GamesPage extends StatelessWidget {
@@ -194,6 +195,7 @@ class GamesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    RecentGames.load();
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -204,8 +206,12 @@ class GamesPage extends StatelessWidget {
       body: GameBackdrop(
         colors: const [Color(0xFF0B0A2A), Color(0xFF3B0764), Color(0xFF0E4A6E)],
         child: SafeArea(
-          child: LayoutBuilder(builder: (context, box) {
+          child: ValueListenableBuilder<List<String>>(
+            valueListenable: RecentGames.order,
+            builder: (context, _, __) => LayoutBuilder(builder: (context, box) {
             final cols = (box.maxWidth / 260).floor().clamp(1, 4);
+            // los últimos jugados, primero
+            final info = RecentGames.sort(_info, (g) => g.$1);
             return GridView(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -215,17 +221,22 @@ class GamesPage extends StatelessWidget {
                 mainAxisExtent: 172,
               ),
               children: [
-                for (var i = 0; i < _info.length; i++)
+                for (var i = 0; i < info.length; i++)
                   _GameTile(
-                    type: _info[i].$1,
-                    desc: _info[i].$2,
+                    key: ValueKey(info[i].$1),
+                    type: info[i].$1,
+                    desc: info[i].$2,
                     delay: i * 70,
-                    onSolo: () => _solo(context, _info[i].$1),
-                    onDuo: () => _withSomeone(context, _info[i].$1),
+                    onSolo: () {
+                      RecentGames.mark(info[i].$1);
+                      _solo(context, info[i].$1);
+                    },
+                    onDuo: () => _withSomeone(context, info[i].$1),
                   ),
               ],
             );
           }),
+          ),
         ),
       ),
     );
@@ -236,7 +247,7 @@ class _GameTile extends StatelessWidget {
   final String type, desc;
   final int delay;
   final VoidCallback onSolo, onDuo;
-  const _GameTile({required this.type, required this.desc, required this.delay, required this.onSolo, required this.onDuo});
+  const _GameTile({super.key, required this.type, required this.desc, required this.delay, required this.onSolo, required this.onDuo});
 
   @override
   Widget build(BuildContext context) {

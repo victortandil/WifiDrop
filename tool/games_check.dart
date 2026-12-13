@@ -10,6 +10,7 @@ import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/mines.dart';
 import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
+import 'package:wifidrop/spanish_deck.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'recent_games.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -32,6 +33,8 @@ import 'widgets.dart';
 /// Abre la partida [mid] con [peerId] a pantalla completa.
 Future<void> openGame(BuildContext context, String peerId, String mid, {bool replace = false}) {
   final type = appState.chats[peerId]?.where((x) => x.id == mid).firstOrNull?.game?['type'];
+  // dam4 y lin4 comparten pantalla pero son juegos distintos en la lista
+  RecentGames.mark(type is String ? type : null);
   final route = PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 380),
     pageBuilder: (_, a, b) => RematchWatch(mid: mid, child: switch (type) {

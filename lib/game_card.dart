@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'recent_games.dart';
 import 'game_board.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
@@ -17,7 +18,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
       backgroundColor: kCard,
       title: const Text('¿A qué jugamos?'),
       children: [
-        for (final (t, desc) in [
+        for (final (t, desc) in RecentGames.sort([
           ('ttt', 'Tres en línea en una grilla de 3×3'),
           ('ppt', 'Eligen a la vez; se ve al final'),
           ('bn', 'Barcos escondidos en un mar de 8×8'),
@@ -49,7 +50,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
             ('race', 'Carrera de autos con tránsito'),
             ('climb', 'A ver quién llega arriba primero'),
           ],
-        ])
+        ], (g) => g.$1))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Material(
