@@ -486,7 +486,7 @@ class _GeneralaPageState extends State<GeneralaPage> {
     final humans = _humans.length;
     final style = DiceStyle.dice[_diceStyle];
     return ListView(padding: const EdgeInsets.fromLTRB(24, 20, 24, 24), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [for (final f in const [5, 5, 5, 5, 5]) StillDie(face: f, style: _diceStyle, size: 44)]),
+      FittedBox(child: Row(children: [for (final f in const [1, 2, 3, 4, 5]) StillDie(face: f, style: _diceStyle, size: 44)])),
       const SizedBox(height: 10),
       const Text('Sacudí el teléfono para tirar, guardá los dados que quieras y anotá. Tres tiros por turno; la generala servida gana.',
           textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
