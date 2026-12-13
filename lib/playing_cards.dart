@@ -48,8 +48,7 @@ class PlayingCard extends StatelessWidget {
     return _drawn(context);
   }
 
-  /// Carta ilustrada: la imagen, con el número y el palo bien grandes arriba a la izquierda
-  /// (las esquinas originales son muy chicas para cuando las cartas están encimadas).
+  /// Carta ilustrada: la imagen tal cual.
   Widget _image(BuildContext context) {
     final r = BorderRadius.circular(w * .09);
     const shadow = [BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(0, 2))];
@@ -60,30 +59,7 @@ class PlayingCard extends StatelessWidget {
       gaplessPlayback: true,
       errorBuilder: (c, _, __) => _drawn(c),
     );
-    if (!up) return DecoratedBox(decoration: BoxDecoration(borderRadius: r, boxShadow: shadow), child: ClipRRect(borderRadius: r, child: img));
-    final red = cardRed(id);
-    final color = red ? const Color(0xFFC81E1E) : const Color(0xFF0F172A);
-    return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: r, boxShadow: shadow),
-      child: ClipRRect(
-        borderRadius: r,
-        child: Stack(fit: StackFit.expand, children: [
-          img,
-          Positioned(
-            left: 0,
-            top: 0,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(w * .05, w * .03, w * .04, w * .03),
-              decoration: BoxDecoration(color: const Color(0xFFFDF8EC), borderRadius: BorderRadius.only(bottomRight: Radius.circular(w * .1))),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(cardRanks[id % 13], style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: w * .27, height: 1, letterSpacing: -1)),
-                SizedBox(width: w * .17, height: w * .17, child: CustomPaint(painter: SuitPainter(id ~/ 13, color))),
-              ]),
-            ),
-          ),
-        ]),
-      ),
-    );
+    return DecoratedBox(decoration: BoxDecoration(borderRadius: r, boxShadow: shadow), child: ClipRRect(borderRadius: r, child: img));
   }
 
   Widget _drawn(BuildContext context) {

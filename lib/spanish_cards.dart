@@ -46,16 +46,6 @@ class SpanishCard extends StatelessWidget {
         borderRadius: r,
         child: Stack(fit: StackFit.expand, children: [
           img,
-          if (up && id < 48)
-            Positioned(
-              left: 0,
-              top: 0,
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: w * .06, vertical: w * .02),
-                decoration: BoxDecoration(color: const Color(0xF2FDF8EC), borderRadius: BorderRadius.only(bottomRight: Radius.circular(w * .1))),
-                child: Text('${esNumber(id)}', style: TextStyle(color: spanishSuitColors[esSuit(id)], fontWeight: FontWeight.w900, fontSize: w * .26, height: 1)),
-              ),
-            ),
           if (selected) DecoratedBox(decoration: BoxDecoration(borderRadius: r, border: Border.all(color: const Color(0xFFFACC15), width: 3))),
           if (dim) const ColoredBox(color: Color(0x66000000)),
         ]),
