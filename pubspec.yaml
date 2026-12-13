@@ -1,7 +1,7 @@
 name: wifidrop
 description: Compartir archivos y textos entre dispositivos de la misma red WiFi.
 publish_to: 'none'
-version: 2.43.1+87
+version: 2.44.0+88
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

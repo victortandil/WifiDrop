@@ -1,0 +1,486 @@
+import 'dart:math';
+
+import 'spanish_deck.dart';
+
+/// Truco argentino con la baraja de 40. De 2 (uno contra uno) o de 4 (parejas: 0 y 2 contra 1 y 3).
+///
+/// Jugadas:
+/// · [0, carta] tirar una carta
+/// · [1, canto] cantar: 1 envido, 2 real envido, 3 falta envido, 4 truco, 5 retruco, 6 vale cuatro
+/// · [2] quiero · [3] no quiero · [4] me voy al mazo · [-1] siguiente mano
+class Truco {
+  static const envido = 1, realEnvido = 2, faltaEnvido = 3, truco = 4, retruco = 5, vale4 = 6;
+  static const callNames = ['', 'Envido', 'Real envido', 'Falta envido', 'Truco', 'Retruco', 'Vale cuatro'];
+
+  final int players, seed, target;
+  final bool flor;
+  List<int> score = [0, 0]; // por equipo (0: asientos pares, 1: impares)
+  int handNo = -1, dealer = -1;
+  List<List<int>> hands = [];
+  List<List<int>> played = []; // por asiento: cartas tiradas, en orden
+  List<List<(int, int)>> tricks = []; // cada baza: (asiento, carta)
+  List<int> trickWinner = []; // equipo que ganó cada baza, o -1 parda
+  int turn = 0, mano = 0, lead = 0;
+  // cantos
+  List<int> envCalls = []; // cadena de envido
+  int envTeam = -1; // quién cantó el último envido
+  bool envDone = false; // ya se cantó/jugó el envido
+  int trucoLevel = 1; // puntos que vale la mano ahora (1, 2, 3, 4)
+  int trucoOwner = -1; // equipo que puede subir el truco (-1: cualquiera)
+  int pending = 0; // canto esperando respuesta (1..6) o 0
+  int pendingFrom = -1; // asiento que cantó
+  int responder = -1; // asiento que tiene que responder
+  int resumeTurn = 0; // a quién le toca tirar después de responder
+  (int, int, int)? _suspended; // truco que quedó esperando porque «el envido está primero»
+  bool handOver = false;
+  int? winner; // equipo ganador de la partida
+  String lastEvent = '';
+  List<String> events = []; // lo que pasó en la mano (para mostrar)
+  List<int> envValues = []; // envido de cada asiento (se muestra al querer)
+  List<int> florPts = [0, 0];
+  final List<List<int>> history = [];
+  final List<int> movers = [];
+
+  Truco(this.players, this.seed, {this.target = 30, this.flor = false}) {
+    _newHand();
+  }
+
+  bool get over => winner != null;
+  int team(int seat) => seat % 2;
+  int next(int seat) => (seat + 1) % players;
+
+  /// Poder de la carta en el truco (más alto gana).
+  static int power(int c) {
+    final n = esNumber(c), s = esSuit(c);
+    if (n == 1 && s == 0) return 14;
+    if (n == 1 && s == 1) return 13;
+    if (n == 7 && s == 0) return 12;
+    if (n == 7 && s == 2) return 11;
+    return switch (n) { 3 => 10, 2 => 9, 1 => 8, 12 => 7, 11 => 6, 10 => 5, 7 => 4, 6 => 3, 5 => 2, _ => 1 };
+  }
+
+  static int _envVal(int c) => esNumber(c) >= 10 ? 0 : esNumber(c);
+
+  /// Envido de unas cartas: dos del mismo palo = 20 + sus valores; si no, la más alta.
+  static int envidoOf(List<int> cards) {
+    var best = 0;
+    for (var a = 0; a < cards.length; a++) {
+      best = max(best, _envVal(cards[a]));
+      for (var b = a + 1; b < cards.length; b++) {
+        if (esSuit(cards[a]) == esSuit(cards[b])) best = max(best, 20 + _envVal(cards[a]) + _envVal(cards[b]));
+      }
+    }
+    return best;
+  }
+
+  static bool hasFlor(List<int> cards) => cards.length == 3 && cards.every((c) => esSuit(c) == esSuit(cards.first));
+
+  List<int> allCards(int seat) => [...hands[seat], ...played[seat]];
+
+  void _newHand() {
+    handNo++;
+    dealer = (dealer + 1) % players;
+    final deck = spanishDeck40()..shuffle(Random(seed * 7919 + handNo * 977));
+    hands = List.generate(players, (_) => <int>[]);
+    played = List.generate(players, (_) => <int>[]);
+    var k = 0;
+    for (var r = 0; r < 3; r++) {
+      for (var j = 1; j <= players; j++) {
+        hands[(dealer + j) % players].add(deck[k++]);
+      }
+    }
+    mano = next(dealer);
+    turn = mano;
+    lead = mano;
+    tricks = [[]];
+    trickWinner = [];
+    envCalls = [];
+    envTeam = -1;
+    envDone = false;
+    trucoLevel = 1;
+    trucoOwner = -1;
+    _suspended = null;
+    pending = 0;
+    pendingFrom = -1;
+    responder = -1;
+    handOver = false;
+    events = [];
+    lastEvent = '';
+    envValues = [for (var s = 0; s < players; s++) envidoOf(hands[s])];
+    florPts = [0, 0];
+    // flor: se canta sola; anula el envido
+    if (flor) {
+      final withFlor = [for (var s = 0; s < players; s++) if (hasFlor(hands[s])) s];
+      if (withFlor.isNotEmpty) {
+        envDone = true;
+        final teams = withFlor.map(team).toSet();
+        if (teams.length == 1) {
+          florPts[teams.first] = 3 * withFlor.length;
+        } else {
+          // las dos parejas tienen flor: gana la más alta (empate: la mano) y se lleva todo
+          final best = withFlor.reduce((a, b) => _florVal(a) > _florVal(b) || (_florVal(a) == _florVal(b) && _dist(a) < _dist(b)) ? a : b);
+          florPts[team(best)] = 3 * withFlor.length;
+        }
+        for (final s in withFlor) {
+          events.add('${_who(s)}: ¡Flor!');
+        }
+        for (var t = 0; t < 2; t++) {
+          score[t] += florPts[t];
+        }
+        if (_checkWin()) return;
+      }
+    }
+  }
+
+  int _florVal(int s) => 20 + hands[s].fold(0, (a, c) => a + _envVal(c));
+  int _dist(int s) => (s - mano + players) % players; // qué tan cerca de la mano
+  String _who(int s) => 'J${s + 1}';
+
+  bool _checkWin() {
+    for (var t = 0; t < 2; t++) {
+      if (score[t] >= target) {
+        score[t] = min(score[t], target);
+        winner = t;
+        handOver = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------------- qué se puede hacer ----------------
+  bool get firstTrick => trickWinner.isEmpty;
+
+  /// ¿[seat] puede cantar envido ahora? (en la primera baza, antes de tirar su carta)
+  bool canEnvido(int seat) {
+    if (handOver || envDone || !firstTrick) return false;
+    if (played[seat].isNotEmpty) return false;
+    if (pending == 0) return turn == seat && trucoLevel == 1; // con el truco querido ya no hay envido
+    // "el envido está primero": al responder un truco (solo el primer truco) se puede cantar envido
+    if (pending == truco && responder == seat && envCalls.isEmpty) return true;
+    // subir un envido cantado
+    if (pending >= envido && pending <= faltaEnvido && responder == seat) return true;
+    return false;
+  }
+
+  List<int> envidoOptions(int seat) {
+    if (!canEnvido(seat)) return const [];
+    if (pending >= envido && pending <= faltaEnvido) {
+      final last = envCalls.last;
+      final nEnv = envCalls.where((c) => c == envido).length;
+      return [if (last == envido && nEnv < 2) envido, if (last < realEnvido) realEnvido, if (last < faltaEnvido) faltaEnvido];
+    }
+    return const [envido, realEnvido, faltaEnvido];
+  }
+
+  /// Próximo canto de truco que puede hacer [seat], o 0.
+  int trucoOption(int seat) {
+    if (handOver || trucoLevel >= 4) return 0;
+    if (pending >= envido && pending <= faltaEnvido) return 0;
+    if (trucoOwner >= 0 && trucoOwner != team(seat)) return 0;
+    if (pending >= truco) {
+      // subir mientras responde
+      if (responder != seat || pending >= vale4) return 0;
+      return pending + 1;
+    }
+    if (turn != seat) return 0;
+    return [truco, truco, retruco, vale4][trucoLevel];
+  }
+
+  bool canPlay(int seat) => !handOver && pending == 0 && turn == seat;
+
+  // ---------------- jugar ----------------
+  bool apply(int seat, List<int> m) {
+    if (over || m.isEmpty) return false;
+    if (m[0] == -1) {
+      if (!handOver) return false;
+      _rec(seat, m);
+      _newHand();
+      return true;
+    }
+    if (handOver) return false;
+    switch (m[0]) {
+      case 0:
+        if (!canPlay(seat) || m.length < 2 || !hands[seat].contains(m[1])) return false;
+        _rec(seat, m);
+        _play(seat, m[1]);
+        return true;
+      case 1:
+        if (m.length < 2) return false;
+        final c = m[1];
+        if (c <= faltaEnvido) {
+          if (!envidoOptions(seat).contains(c)) return false;
+          if (pending == truco) {
+            // el envido está primero: el truco queda en espera hasta resolver el envido
+            _suspended = (pending, pendingFrom, responder);
+            events.add('${_who(seat)}: el envido está primero');
+          } else if (pending == 0) {
+            resumeTurn = turn;
+          }
+          envCalls.add(c);
+          envTeam = team(seat);
+        } else {
+          if (trucoOption(seat) != c) return false;
+          if (pending >= truco) {
+            // sube: se da por querido lo anterior
+            trucoLevel = pending - 2; // truco=4→2, retruco=5→3
+          } else {
+            resumeTurn = turn;
+          }
+        }
+        _rec(seat, m);
+        pending = c;
+        pendingFrom = seat;
+        responder = _firstOpponent(seat);
+        events.add('${_who(seat)}: ¡${callNames[c]}!');
+        lastEvent = callNames[c];
+        return true;
+      case 2:
+      case 3:
+        if (pending == 0 || responder != seat) return false;
+        _rec(seat, m);
+        final yes = m[0] == 2;
+        events.add('${_who(seat)}: ${yes ? 'Quiero' : 'No quiero'}');
+        lastEvent = yes ? 'Quiero' : 'No quiero';
+        if (pending <= faltaEnvido) {
+          _resolveEnvido(yes);
+        } else {
+          _resolveTruco(yes, seat);
+        }
+        return true;
+      case 4:
+        if (!(turn == seat || responder == seat)) return false;
+        _rec(seat, m);
+        events.add('${_who(seat)}: Me voy al mazo');
+        lastEvent = 'Me voy al mazo';
+        final other = 1 - team(seat);
+        var pts = pending >= truco ? max(1, trucoLevel) : trucoLevel;
+        _suspended = null;
+        if (pending >= envido && pending <= faltaEnvido) {
+          // irse con un envido cantado = no quererlo
+          score[other] += _envRejected();
+          envDone = true;
+          pending = 0;
+        }
+        // en la primera baza, sin envido jugado, el rival suma un punto más
+        if (firstTrick && !envDone && played[seat].isEmpty) pts += 1;
+        _endHand(other, pts);
+        return true;
+    }
+    return false;
+  }
+
+  void _rec(int seat, List<int> m) {
+    history.add(List.of(m));
+    movers.add(seat);
+  }
+
+  int _firstOpponent(int seat) {
+    var s = next(seat);
+    while (team(s) == team(seat)) {
+      s = next(s);
+    }
+    return s;
+  }
+
+  int _envAccepted() {
+    if (envCalls.contains(faltaEnvido)) {
+      final lead = max(score[0], score[1]);
+      return max(1, target - lead);
+    }
+    return envCalls.fold(0, (a, c) => a + (c == envido ? 2 : 3));
+  }
+
+  int _envRejected() {
+    if (envCalls.length <= 1) return 1;
+    final prev = envCalls.sublist(0, envCalls.length - 1);
+    if (prev.contains(faltaEnvido)) return 1;
+    return prev.fold(0, (a, c) => a + (c == envido ? 2 : 3));
+  }
+
+  void _resolveEnvido(bool yes) {
+    envDone = true;
+    final caller = envTeam;
+    if (!yes) {
+      score[caller] += _envRejected();
+      events.add('No quiso: +${_envRejected()} para ${caller == 0 ? 'Nosotros' : 'Ellos'}');
+    } else {
+      // gana el mejor envido; si empatan, la pareja de quien es más mano
+      var best = -1;
+      for (var s = 0; s < players; s++) {
+        if (best < 0 || envValues[s] > envValues[best] || (envValues[s] == envValues[best] && _dist(s) < _dist(best))) best = s;
+      }
+      final pts = _envAccepted();
+      score[team(best)] += pts;
+      events.add('Envido: ${[for (var s = 0; s < players; s++) '${_who(s)} ${envValues[s]}'].join(' · ')} → +$pts');
+      lastEvent = 'Envido: gana ${_who(best)} con ${envValues[best]}';
+    }
+    final sus = _suspended;
+    _suspended = null;
+    if (sus != null && !_checkWin()) {
+      // vuelve el truco que estaba esperando respuesta
+      (pending, pendingFrom, responder) = sus;
+      return;
+    }
+    pending = 0;
+    responder = -1;
+    turn = resumeTurn;
+    _checkWin();
+  }
+
+  void _resolveTruco(bool yes, int seat) {
+    if (!yes) {
+      // no quiso: gana la mano quien cantó, con lo que valía antes
+      final pts = pending - 3 - 0; // truco→1, retruco→2, vale4→3
+      pending = 0;
+      _endHand(team(pendingFrom), max(1, pts));
+      return;
+    }
+    trucoLevel = pending - 2; // truco 2, retruco 3, vale cuatro 4
+    trucoOwner = team(seat); // ahora puede subir quien aceptó
+    pending = 0;
+    responder = -1;
+    turn = resumeTurn;
+  }
+
+  void _play(int seat, int card) {
+    hands[seat].remove(card);
+    played[seat].add(card);
+    tricks.last.add((seat, card));
+    lastEvent = '';
+    if (tricks.last.length < players) {
+      turn = next(seat);
+      resumeTurn = turn;
+      return;
+    }
+    // se completó la baza
+    final t = tricks.last;
+    final top = t.map((e) => power(e.$2)).reduce(max);
+    final best = t.where((e) => power(e.$2) == top).toList();
+    final teams = best.map((e) => team(e.$1)).toSet();
+    final w = teams.length == 1 ? teams.first : -1;
+    trickWinner.add(w);
+    final result = _decided();
+    if (result >= 0) {
+      _endHand(result, trucoLevel);
+      return;
+    }
+    // la próxima baza la empieza quien ganó (en parda, el mismo que empezó)
+    lead = w >= 0 ? best.firstWhere((e) => team(e.$1) == w).$1 : lead;
+    tricks.add([]);
+    turn = lead;
+    resumeTurn = turn;
+  }
+
+  /// Equipo que ya ganó la mano por bazas, o -1 si sigue.
+  int _decided() {
+    final tw = trickWinner;
+    int wins(int t) => tw.where((x) => x == t).length;
+    final manoTeam = team(mano);
+    for (var t = 0; t < 2; t++) {
+      if (wins(t) >= 2) return t;
+    }
+    if (tw.length >= 2) {
+      // parda en la primera: gana quien gana la segunda
+      if (tw[0] == -1 && tw[1] >= 0) return tw[1];
+      // gana la primera y empata la segunda
+      if (tw[0] >= 0 && tw[1] == -1) return tw[0];
+    }
+    if (tw.length == 3) {
+      if (tw[2] == -1) return tw[0] >= 0 ? tw[0] : (tw[1] >= 0 ? tw[1] : manoTeam);
+      return tw[2];
+    }
+    return -1;
+  }
+
+  int lastHandTeam = -1, lastHandPts = 0;
+
+  void _endHand(int t, int pts) {
+    score[t] += pts;
+    lastHandTeam = t;
+    lastHandPts = pts;
+    events.add('${t == 0 ? 'Nosotros' : 'Ellos'} +$pts');
+    handOver = true;
+    pending = 0;
+    responder = -1;
+    _checkWin();
+  }
+
+  static Truco replay(int players, int seed, int target, bool flor, List moves) {
+    final g = Truco(players, seed, target: target, flor: flor);
+    for (var i = 0; i < moves.length; i++) {
+      final l = [for (final x in moves[i] as List) (x as num).toInt()];
+      final s = g._whoActs(l);
+      if (s < 0 || !g.apply(s, l)) break;
+    }
+    return g;
+  }
+
+  /// Para rearmar: quién hace esta jugada (responde, o le toca).
+  int _whoActs(List<int> m) {
+    if (m[0] == -1) return 0;
+    if (m[0] == 2 || m[0] == 3) return responder;
+    if (m[0] == 1 && pending != 0) return responder;
+    if (m[0] == 4 && responder >= 0 && pending != 0) return responder;
+    return turn;
+  }
+
+  /// Quién tiene que hacer algo ahora (tirar o responder).
+  int get actor => pending != 0 ? responder : turn;
+
+  // ---------------- la compu ----------------
+  double _strength(int seat) {
+    // fuerza de lo que le queda + bazas ganadas
+    final rem = hands[seat].map(power).toList()..sort((a, b) => b - a);
+    var s = 0.0;
+    for (var k = 0; k < rem.length; k++) {
+      s += rem[k] / 14 * (k == 0 ? 1 : .6);
+    }
+    final won = trickWinner.where((x) => x == team(seat)).length;
+    final lost = trickWinner.where((x) => x == 1 - team(seat)).length;
+    return s / 1.6 + won * .35 - lost * .35;
+  }
+
+  List<int> cpu(int seat, Random r, {int level = 1}) {
+    final env = envidoOf(allCards(seat));
+    final str = _strength(seat);
+    final bluff = r.nextDouble() < [.05, .1, .14][level];
+    // responder un canto
+    if (pending != 0 && responder == seat) {
+      if (pending <= faltaEnvido) {
+        final opts = envidoOptions(seat);
+        if (env >= 31 && opts.isNotEmpty && level > 0 && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
+        final need = pending == faltaEnvido ? 30 : (envCalls.length > 1 ? 28 : 25);
+        return [env >= need - (level == 0 ? 2 : 0) || (bluff && pending == envido) ? 2 : 3];
+      }
+      // truco: "el envido está primero"
+      if (pending == truco && canEnvido(seat) && env >= 27) return [1, env >= 30 ? realEnvido : envido];
+      final need = [0, 0, 0, 0, .55, .7, .85][pending];
+      if (str > need + .25 && trucoOption(seat) > 0 && level > 0) return [1, trucoOption(seat)];
+      return [str >= need || bluff ? 2 : 3];
+    }
+    // mi turno de tirar: ¿canto algo antes?
+    if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 22))) return [1, env >= 31 ? realEnvido : envido];
+    final to = trucoOption(seat);
+    if (to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && to == truco))) return [1, to];
+    return [0, _pickCard(seat, level, r)];
+  }
+
+  int _pickCard(int seat, int level, Random r) {
+    final hand = [...hands[seat]]..sort((a, b) => power(a) - power(b));
+    final t = tricks.last;
+    if (t.isEmpty) {
+      // empiezo: en la primera una del medio; después, la más alta si ya gané una
+      if (firstTrick) return hand[hand.length ~/ 2];
+      return trickWinner.contains(team(seat)) ? hand.last : hand.first;
+    }
+    final top = t.map((e) => power(e.$2)).reduce(max);
+    final topIsMine = t.where((e) => power(e.$2) == top).any((e) => team(e.$1) == team(seat));
+    if (topIsMine) return hand.first; // ya gana mi compañero
+    final beat = hand.where((c) => power(c) > top).toList();
+    if (beat.isNotEmpty) return beat.first; // la más baja que gana
+    final tie = hand.where((c) => power(c) == top).toList();
+    if (tie.isNotEmpty && level > 0) return tie.first;
+    return hand.first;
+  }
+}

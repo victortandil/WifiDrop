@@ -10,6 +10,7 @@ import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/mines.dart';
 import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
+import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -658,6 +659,46 @@ void main() {
   }
   expect('escoba: la compu solo levanta sumas de 15 y las 40 cartas se reparten al final de cada mano', eValid && eCards);
   expect('escoba: partidas terminan ($eEnded de 8) y se rearman igual', eEnded == 8 && eSame);
+
+  // ---------- truco ----------
+  int tc(int n, int suit) => suit * 12 + n - 1; // 0 espadas, 1 bastos, 2 oros, 3 copas
+  expect('truco: el orden de las cartas',
+      Truco.power(tc(1, 0)) > Truco.power(tc(1, 1)) && Truco.power(tc(1, 1)) > Truco.power(tc(7, 0)) && Truco.power(tc(7, 0)) > Truco.power(tc(7, 2)) &&
+          Truco.power(tc(7, 2)) > Truco.power(tc(3, 3)) && Truco.power(tc(3, 3)) > Truco.power(tc(2, 1)) && Truco.power(tc(2, 1)) > Truco.power(tc(1, 3)) &&
+          Truco.power(tc(1, 3)) > Truco.power(tc(12, 0)) && Truco.power(tc(10, 2)) > Truco.power(tc(7, 3)) && Truco.power(tc(7, 3)) > Truco.power(tc(6, 0)) &&
+          Truco.power(tc(5, 1)) > Truco.power(tc(4, 0)) && Truco.power(tc(1, 2)) == Truco.power(tc(1, 3)));
+  expect('truco: envido (33 con 7 y 6 del mismo palo; figuras valen 0)',
+      Truco.envidoOf([tc(7, 2), tc(6, 2), tc(1, 0)]) == 33 && Truco.envidoOf([tc(12, 1), tc(11, 1), tc(4, 0)]) == 20 && Truco.envidoOf([tc(7, 0), tc(5, 1), tc(12, 2)]) == 7);
+  var trEnded = 0, trSame = true, trMono = true;
+  for (var k = 0; k < 12; k++) {
+    final g = Truco(k.isEven ? 2 : 4, 900 + k, target: k % 3 == 0 ? 15 : 30, flor: k % 4 == 1);
+    final r = Random(k);
+    var last = [0, 0];
+    for (var ply = 0; ply < 8000 && !g.over; ply++) {
+      if (g.handOver) {
+        g.apply(0, [-1]);
+        continue;
+      }
+      final a = g.actor;
+      if (!g.apply(a, g.cpu(a, r, level: k % 3))) {
+        // si la compu pidió algo que no vale, que tire una carta o responda
+        if (!g.apply(a, g.pending != 0 ? [2] : [0, g.hands[a].first])) break;
+      }
+      if (g.score[0] < last[0] || g.score[1] < last[1]) trMono = false;
+      last = List.of(g.score);
+    }
+    if (g.over) trEnded++;
+    final re = Truco.replay(g.players, g.seed, g.target, g.flor, g.history);
+    if (re.score.join(',') != g.score.join(',') || re.winner != g.winner) trSame = false;
+  }
+  expect('truco: partidas de la compu terminan ($trEnded de 12), los puntos solo suben y se rearman igual', trEnded == 12 && trMono && trSame);
+  // no quiero al truco: 1 punto para quien cantó
+  final tq = Truco(2, 5);
+  final who = tq.turn;
+  tq.apply(who, [1, Truco.truco]);
+  final before = tq.score[who % 2];
+  tq.apply(tq.responder, [3]);
+  expect('truco: no querido vale 1', tq.handOver && tq.score[who % 2] == before + 1);
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

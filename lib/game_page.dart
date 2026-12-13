@@ -19,6 +19,7 @@ import 'chess_page.dart';
 import 'mines_page.dart';
 import 'poker_page.dart';
 import 'escoba_page.dart';
+import 'truco_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -39,6 +40,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
       'mines' => MinesPage(peerId: peerId, mid: mid),
       'poker' => PokerPage(peerId: peerId, mid: mid),
       'escoba' => EscobaPage(peerId: peerId, mid: mid),
+      'truco' => TrucoPage(peerId: peerId, mid: mid),
       'soli' => SolitairePage(peerId: peerId, mid: mid),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
