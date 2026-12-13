@@ -381,7 +381,7 @@ class _BoxPainter extends CustomPainter {
     final rim = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
-      ..shader = ui.Gradient.linear(Offset.zero, Offset(size.width, size.height), const [Color(0xFF5B3415), Color(0xFF2E1709), Color(0xFF6B3E1A)]);
+      ..shader = ui.Gradient.linear(Offset.zero, Offset(size.width, size.height), const [Color(0xFF5B3415), Color(0xFF2E1709), Color(0xFF6B3E1A)], const [0, .5, 1]);
     canvas.drawRect(rect.deflate(5), rim);
     for (var k = 0; k < 4; k++) {
       canvas.drawRect(
