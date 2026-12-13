@@ -56,6 +56,9 @@ class _SolitairePageState extends State<SolitairePage> {
   int _dragSrc = -1, _dragIdx = -1;
   Offset _dragDelta = Offset.zero, _dragAt = Offset.zero;
   final _tableKey = GlobalKey();
+  List<int>? _hint; // jugada sugerida (se marca un rato)
+  Timer? _hintTimer;
+  int _hints = 0;
   ({double cw, double gap, double left0, double topY, double tabY})? _geo;
   Map<String, dynamic>? _saved;
 
@@ -93,6 +96,7 @@ class _SolitairePageState extends State<SolitairePage> {
       _prog = [g.progress, for (var k = 1; k < _players; k++) 3 + 4 * k];
       _done = List.filled(_players, false);
       _startAt = DateTime.now().subtract(const Duration(seconds: 95));
+      if (_players == 1) _hint = g.cpu(Random(1), level: 2) ?? [0];
       return;
     }
     if (!widget.solo) {
@@ -112,6 +116,7 @@ class _SolitairePageState extends State<SolitairePage> {
   void dispose() {
     _save();
     _timer?.cancel();
+    _hintTimer?.cancel();
     _sub?.cancel();
     _room?.dispose();
     _audio.stopMusic();
@@ -185,6 +190,8 @@ class _SolitairePageState extends State<SolitairePage> {
       _over = _endShown = false;
       _winner = null;
       _saved = null;
+      _hints = 0;
+      _hint = null;
     });
     _audio.play('start');
     _send();
@@ -251,7 +258,33 @@ class _SolitairePageState extends State<SolitairePage> {
   }
 
   // ---------------- jugar ----------------
+  /// Pista: marca una jugada posible (la carta que se mueve y adónde).
+  void _showHint() {
+    final g = _g;
+    if (g == null) return;
+    var m = g.cpu(Random(), level: 2);
+    if (m == null && (g.stock.isNotEmpty || g.discard.isNotEmpty)) m = [0];
+    _hintTimer?.cancel();
+    if (m == null) {
+      setState(() => _hint = null);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('No encuentro más jugadas útiles. Probá deshacer unas cuantas.')));
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _audio.play('tap', volume: .5);
+    setState(() {
+      _hint = m;
+      _hints++;
+    });
+    _hintTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _hint = null);
+    });
+  }
+
   void _play(List<int> m) {
+    _hint = null;
     final g = _g!;
     if (_over || (_mySeat >= 0 && _done[_mySeat])) return;
     final before = g.progress;
@@ -532,7 +565,9 @@ class _SolitairePageState extends State<SolitairePage> {
           ? (_winner == null || _winner! < 0 ? '🤝 Empate' : (_seats[_winner!] == _me ? '🏆 ¡Ganaste!' : '🏆 Ganó ${_name(_seats[_winner!])}'))
           : (myDone ? 'Terminaste con ${g.progress} cartas · esperá a los demás' : '⏱ ${_fmt(left)} · ${g.progress} de 52');
     } else {
-      status = g.won ? '🏆 ¡Lo terminaste en ${_fmt(_secs)}!' : '⏱ ${_fmt(_secs)} · ${g.history.length} jugadas · ${g.progress} de 52';
+      status = g.won
+          ? '🏆 ¡Lo terminaste en ${_fmt(_secs)}${_hints > 0 ? ' con $_hints pistas' : ''}!'
+          : '⏱ ${_fmt(_secs)} · ${g.history.length} jugadas · ${g.progress} de 52';
     }
     return Column(children: [
       if (_race)
@@ -571,6 +606,7 @@ class _SolitairePageState extends State<SolitairePage> {
                 ),
               ])
             : Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                _roundBtn(Icons.lightbulb_rounded, 'Pista: te marco una jugada posible', _showHint),
                 _roundBtn(Icons.keyboard_double_arrow_up_rounded, 'Subir a las pilas todo lo que se pueda', g.nextToFoundation() == null ? null : _autoUp),
                 if (!_race) _roundBtn(Icons.undo_rounded, 'Deshacer', g.history.isEmpty ? null : _undo),
                 if (_race && !myDone) _roundBtn(Icons.flag_rounded, 'Me trabé: terminar con lo que tengo', _giveUp),
@@ -657,6 +693,8 @@ class _SolitairePageState extends State<SolitairePage> {
     // cartas
     void card(int id, double l, double t, bool up, {VoidCallback? onTap, int src = -1, int idx = -1}) {
       final inDrag = _dragSrc >= 0 && src == _dragSrc && (src < 7 ? idx >= _dragIdx : idx == _dragIdx);
+      final hn = _hint;
+      final glow = hn != null && (hn[0] == 0 ? (!up && src < 0 && t == topY && l == x(0)) : (src == hn[1] && (src < 7 ? idx >= hn[2] : idx == hn[2])));
       final canDrag = !locked && up && src >= 0;
       (inDrag ? dragged : children).add(AnimatedPositioned(
         key: ValueKey('c$id'),
@@ -685,9 +723,19 @@ class _SolitairePageState extends State<SolitairePage> {
           onPanEnd: canDrag ? (_) => _drop() : null,
           onPanCancel: canDrag ? () => setState(() => _dragSrc = -1) : null,
           child: AnimatedScale(
-            scale: inDrag ? 1.06 : 1,
+            scale: inDrag ? 1.06 : (glow ? 1.04 + .02 * sin(_tick * .8) : 1),
             duration: const Duration(milliseconds: 120),
-            child: _Card(id: id, up: up, w: cw),
+            child: glow
+                ? DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(cw * .12),
+                      border: Border.all(color: const Color(0xFFFACC15), width: 3),
+                      boxShadow: const [BoxShadow(color: Color(0xAAFACC15), blurRadius: 12, spreadRadius: 2)],
+                    ),
+                    child: _Card(id: id, up: up, w: cw),
+                  )
+                : _Card(id: id, up: up, w: cw),
           ),
         ),
       ));
@@ -709,6 +757,7 @@ class _SolitairePageState extends State<SolitairePage> {
         card(pile[k], x(3 + f), topY, true, onTap: k == pile.length - 1 ? () => _tapCard(Klondike.found0 + f, k) : null, src: k == pile.length - 1 ? Klondike.found0 + f : -1, idx: k);
       }
     }
+    final lastY = List.filled(7, tabY);
     for (var c = 0; c < 7; c++) {
       final col = g.tab[c];
       // espacio entre cartas: se aprieta si la columna es muy larga
@@ -725,8 +774,40 @@ class _SolitairePageState extends State<SolitairePage> {
       for (var i = 0; i < col.length; i++) {
         final up = i >= down;
         card(col[i], x(c), y, up, onTap: up ? () => _tapCard(c, i) : null, src: c, idx: i);
+        lastY[c] = y;
         y += up ? uStep : dStep;
       }
+    }
+    // adónde va la carta de la pista (o el mazo, si conviene robar)
+    final hm = _hint;
+    if (hm != null) {
+      final Offset at;
+      if (hm[0] == 0) {
+        at = Offset(x(0), topY);
+      } else if (hm[3] >= Klondike.found0) {
+        at = Offset(x(3 + hm[3] - Klondike.found0), topY);
+      } else {
+        final d = hm[3];
+        at = Offset(x(d), g.tab[d].isEmpty ? tabY : lastY[d] + ch * .3);
+      }
+      final beat = .5 + .5 * sin(_tick * .8);
+      dragged.add(Positioned(
+        left: at.dx - 3,
+        top: at.dy - 3,
+        width: cw + 6,
+        height: ch + 6,
+        child: IgnorePointer(
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(cw * .14),
+              border: Border.all(color: const Color(0xFFFACC15).withValues(alpha: .5 + .5 * beat), width: 3),
+              color: const Color(0xFFFACC15).withValues(alpha: .12 + .1 * beat),
+            ),
+            alignment: Alignment.center,
+            child: Icon(hm[0] == 0 ? Icons.touch_app_rounded : Icons.south_rounded, color: const Color(0xFFFACC15), size: cw * .5),
+          ),
+        ),
+      ));
     }
     return Stack(key: _tableKey, clipBehavior: Clip.none, children: [...children, ...dragged]);
   }
