@@ -368,6 +368,10 @@ class _TrucoPageState extends State<TrucoPage> {
     final from = (d['from'] as num).toInt(), to = (d['to'] as num).toInt();
     final me = _mySeat;
     if (k == 'qe' || k == 'qt') {
+      final kk = k == 'qe' ? 'e' : 't';
+      _asked
+        ..add('${g.handNo}:$from:$kk')
+        ..add('${g.handNo}:$to:$kk');
       final txt = k == 'qe' ? '¿Tenés envido?' : '¿Tenés para el truco?';
       if (to == me) {
         _question = (from, k == 'qe' ? 'e' : 't');
@@ -916,6 +920,18 @@ class _TrucoPageState extends State<TrucoPage> {
     final responding = g.pending != 0 && g.responder == me;
     final envOpts = g.envidoOptions(me);
     final tr = g.trucoOption(me);
+    // preguntarle al compañero (de a 4); también mientras nos cantan algo
+    final canAskE = g.players == 4 && g.firstTrick && !g.envDone && !_asked.contains('${g.handNo}:$me:e');
+    final canAskT = g.players == 4 && (g.trucoLevel < 4 || g.pending >= Truco.truco) && !_asked.contains('${g.handNo}:$me:t');
+    final askRow = g.players == 4
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              btn('¿Envido?', const Color(0xFF0EA5E9), canAskE ? () => _ask('e') : null, icon: Icons.handshake_rounded),
+              btn('¿Truco?', const Color(0xFF0EA5E9), canAskT ? () => _ask('t') : null, icon: Icons.handshake_rounded),
+            ]),
+          )
+        : const SizedBox.shrink();
     // mi compañero me pregunta (solo lo vemos nosotros)
     final q = _question;
     if (q != null && !responding) {
@@ -949,6 +965,7 @@ class _TrucoPageState extends State<TrucoPage> {
         child: Column(children: [
           Text('${_name(g.pendingFrom)} cantó ${Truco.callNames[g.pending]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
+          askRow,
           Row(children: [
             btn('Quiero', const Color(0xFF16A34A), () => _act([2]), icon: Icons.check_rounded),
             btn('No quiero', const Color(0xFFDC2626), () => _act([3]), icon: Icons.close_rounded),
@@ -965,14 +982,7 @@ class _TrucoPageState extends State<TrucoPage> {
         Text(myTurn ? '👉 Te toca: tirá una carta o cantá' : (g.pending != 0 ? 'Esperando respuesta…' : 'Juega ${_name(g.actor)}…'),
             style: TextStyle(color: myTurn ? const Color(0xFFFDE68A) : Colors.white70, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
-        // de a 4: preguntarle al compañero (solo lo ve él)
-        if (g.players == 4) ...[
-          Row(children: [
-            btn('¿Envido?', const Color(0xFF0EA5E9), g.firstTrick && g.envCalls.isEmpty && !_asked.contains('${g.handNo}:$me:e') ? () => _ask('e') : null, icon: Icons.handshake_rounded),
-            btn('¿Truco?', const Color(0xFF0EA5E9), g.trucoLevel < 4 && !_asked.contains('${g.handNo}:$me:t') ? () => _ask('t') : null, icon: Icons.handshake_rounded),
-          ]),
-          const SizedBox(height: 6),
-        ],
+        askRow,
         Row(children: [
           btn('Envido', const Color(0xFF3B82F6), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null, icon: Icons.record_voice_over_rounded),
           btn(tr > 0 ? Truco.callNames[tr] : 'Truco', _gold, tr > 0 ? () => _act([1, tr]) : null, fg: Colors.black, icon: Icons.flash_on_rounded),
