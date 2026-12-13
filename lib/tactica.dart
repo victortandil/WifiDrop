@@ -4,8 +4,11 @@ import 'dart:math';
 class Pais {
   final String name;
   final int cont;
-  final double x, y;
-  const Pais(this.name, this.cont, this.x, this.y);
+  final double lon, lat;
+  const Pais(this.name, this.cont, this.lon, this.lat);
+  // proyección del dibujo (1000 × 560): longitud -170..190, latitud 82..-58
+  double get x => TacticaMap.px(lon);
+  double get y => TacticaMap.py(lat);
 }
 
 /// Mapa propio de Táctica Global: 44 países en 6 continentes.
@@ -13,26 +16,28 @@ class TacticaMap {
   static const conts = ['Norteamérica', 'Sudamérica', 'Europa', 'África', 'Asia', 'Oceanía'];
   static const bonus = [5, 3, 5, 3, 7, 2];
   /// Dónde va el nombre de cada continente en el dibujo.
-  static const labels = [(170.0, 14.0), (150.0, 545.0), (545.0, 22.0), (700.0, 545.0), (770.0, 22.0), (950.0, 352.0)];
+  static const labels = [(150.0, 18.0), (375.0, 505.0), (510.0, 40.0), (430.0, 352.0), (790.0, 26.0), (840.0, 512.0)];
+  static double px(double lon) => (lon + 170) / 360 * 1000;
+  static double py(double lat) => (82 - lat) * 4.0;
   static const paises = [
     // Norteamérica (0..7)
-    Pais('Alaska', 0, 70, 95), Pais('Yukón', 0, 150, 70), Pais('Canadá', 0, 245, 105), Pais('Groenlandia', 0, 370, 45),
-    Pais('EE.UU. Oeste', 0, 140, 175), Pais('EE.UU. Este', 0, 245, 185), Pais('México', 0, 165, 262), Pais('Cuba', 0, 262, 250),
+    Pais('Alaska', 0, -152, 64), Pais('Yukón', 0, -128, 64), Pais('Canadá', 0, -100, 57), Pais('Groenlandia', 0, -41, 73),
+    Pais('EE.UU. Oeste', 0, -114, 41), Pais('EE.UU. Este', 0, -86, 38), Pais('México', 0, -102, 23), Pais('Cuba', 0, -79, 21.6),
     // Sudamérica (8..14)
-    Pais('Colombia', 1, 292, 318), Pais('Perú', 1, 268, 392), Pais('Brasil', 1, 362, 370), Pais('Bolivia', 1, 318, 425),
-    Pais('Argentina', 1, 318, 498), Pais('Uruguay', 1, 372, 470), Pais('Chile', 1, 262, 485),
+    Pais('Colombia', 1, -73, 5), Pais('Perú', 1, -75, -9), Pais('Brasil', 1, -50, -9), Pais('Bolivia', 1, -64, -17),
+    Pais('Argentina', 1, -64, -35), Pais('Uruguay', 1, -56, -32.5), Pais('Chile', 1, -71.5, -40),
     // Europa (15..22)
-    Pais('Islandia', 2, 445, 70), Pais('Gran Bretaña', 2, 470, 135), Pais('España', 2, 462, 212), Pais('Francia', 2, 518, 172),
-    Pais('Alemania', 2, 568, 132), Pais('Italia', 2, 575, 205), Pais('Polonia', 2, 625, 118), Pais('Rusia', 2, 700, 85),
+    Pais('Islandia', 2, -19, 65), Pais('Gran Bretaña', 2, -3, 53.5), Pais('España', 2, -4, 40), Pais('Francia', 2, 2.5, 46.5),
+    Pais('Alemania', 2, 11, 55), Pais('Italia', 2, 13, 43), Pais('Polonia', 2, 22, 52), Pais('Rusia', 2, 40, 59),
     // África (23..29)
-    Pais('Marruecos', 3, 495, 272), Pais('Egipto', 3, 605, 268), Pais('Nigeria', 3, 530, 340), Pais('Etiopía', 3, 640, 338),
-    Pais('Congo', 3, 580, 395), Pais('Sudáfrica', 3, 590, 475), Pais('Madagascar', 3, 668, 452),
+    Pais('Marruecos', 3, -6, 29), Pais('Egipto', 3, 28, 25), Pais('Nigeria', 3, 4, 10), Pais('Etiopía', 3, 40, 8),
+    Pais('Congo', 3, 22, -3), Pais('Sudáfrica', 3, 24, -27), Pais('Madagascar', 3, 46.8, -19.5),
     // Asia (30..39)
-    Pais('Turquía', 4, 665, 198), Pais('Arabia', 4, 690, 275), Pais('Irán', 4, 742, 220), Pais('Kazajistán', 4, 770, 148),
-    Pais('Siberia', 4, 845, 72), Pais('Mongolia', 4, 870, 155), Pais('China', 4, 868, 232), Pais('India', 4, 780, 295),
-    Pais('Japón', 4, 958, 185), Pais('Vietnam', 4, 868, 312),
+    Pais('Turquía', 4, 35, 39), Pais('Arabia', 4, 45, 23), Pais('Irán', 4, 55, 32), Pais('Kazajistán', 4, 68, 48),
+    Pais('Siberia', 4, 110, 64), Pais('Mongolia', 4, 103, 47), Pais('China', 4, 108, 31), Pais('India', 4, 78, 20),
+    Pais('Japón', 4, 138.5, 37), Pais('Vietnam', 4, 104, 15),
     // Oceanía (40..43)
-    Pais('Indonesia', 5, 872, 392), Pais('Papúa', 5, 955, 395), Pais('Australia', 5, 915, 470), Pais('Nueva Zelanda', 5, 962, 522),
+    Pais('Indonesia', 5, 112, -1.5), Pais('Papúa', 5, 142, -5.5), Pais('Australia', 5, 134, -25), Pais('Nueva Zelanda', 5, 173, -41),
   ];
   static const _links = [
     (0, 1), (0, 4), (0, 34), (1, 2), (1, 4), (2, 3), (2, 4), (2, 5), (3, 15), (4, 5), (4, 6), (5, 6), (5, 7), (6, 7), (6, 8), (7, 8),
@@ -43,7 +48,7 @@ class TacticaMap {
     (36, 37), (36, 39), (36, 38), (37, 39), (39, 40), (40, 41), (40, 42), (41, 42), (42, 43),
   ];
   /// Cruces por mar (se dibujan punteados).
-  static const sea = {(0, 34), (3, 15), (10, 25), (17, 23), (20, 24), (39, 40), (42, 43), (16, 18), (16, 19)};
+  static const sea = {(0, 34), (3, 15), (10, 25), (17, 23), (20, 24), (39, 40), (42, 43), (16, 18), (16, 19), (15, 16), (2, 3), (5, 7), (6, 7), (7, 8), (24, 30), (26, 29), (28, 29), (26, 31), (34, 38), (35, 38), (36, 38), (40, 41), (40, 42), (41, 42)};
   static final List<List<int>> adj = () {
     final a = List.generate(paises.length, (_) => <int>[]);
     for (final (x, y) in _links) {
