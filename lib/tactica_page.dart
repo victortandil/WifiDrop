@@ -928,7 +928,7 @@ class _MapPainter extends CustomPainter {
     }
     // continentes: masas de tierra con costa de neón
     for (var c = 0; c < TacticaMap.conts.length; c++) {
-      final m = _Geo.conts[c];
+      final m = _Geo.shapes[c];
       canvas.drawPath(
         m,
         Paint()
@@ -960,7 +960,7 @@ class _MapPainter extends CustomPainter {
     }
     for (var c = 0; c < TacticaMap.conts.length; c++) {
       canvas.drawPath(
-        _Geo.conts[c],
+        _Geo.shapes[c],
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.2
@@ -1061,7 +1061,21 @@ class _MapPainter extends CustomPainter {
 /// Formas del mapa (en unidades del dibujo, 1000×560), calculadas una sola vez:
 /// cada continente es una masa de tierra y cada país su parte (la zona más cercana a su centro).
 class _Geo {
-  static List<Path>? _cells, _conts;
+  static List<Path>? _cells, _conts, _shapes;
+
+  /// La silueta final de cada continente: la unión de sus países (así no se pisan entre sí).
+  static List<Path> get shapes {
+    if (_shapes != null) return _shapes!;
+    final out = <Path>[];
+    for (var c = 0; c < TacticaMap.conts.length; c++) {
+      var p = Path();
+      for (final i in TacticaMap.inCont(c)) {
+        p = Path.combine(PathOperation.union, p, cells[i]);
+      }
+      out.add(p);
+    }
+    return _shapes = out;
+  }
   // puntos extra que dan la silueta de cada continente (penínsulas, puntas)
   static const _anchors = [
     [(55.0, 140.0), (100.0, 230.0), (205.0, 300.0), (300.0, 150.0), (200.0, 40.0), (300.0, 225.0)],

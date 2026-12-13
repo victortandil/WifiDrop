@@ -13,7 +13,7 @@ class TacticaMap {
   static const conts = ['Norteamérica', 'Sudamérica', 'Europa', 'África', 'Asia', 'Oceanía'];
   static const bonus = [5, 3, 5, 3, 7, 2];
   /// Dónde va el nombre de cada continente en el dibujo.
-  static const labels = [(170.0, 14.0), (150.0, 545.0), (545.0, 22.0), (455.0, 515.0), (770.0, 22.0), (950.0, 352.0)];
+  static const labels = [(170.0, 14.0), (150.0, 545.0), (545.0, 22.0), (700.0, 545.0), (770.0, 22.0), (950.0, 352.0)];
   static const paises = [
     // Norteamérica (0..7)
     Pais('Alaska', 0, 70, 95), Pais('Yukón', 0, 150, 70), Pais('Canadá', 0, 245, 105), Pais('Groenlandia', 0, 370, 45),
