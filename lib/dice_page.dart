@@ -131,7 +131,9 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
       _lastSoundAt = t;
       _recentSounds.add(t);
       final vol = (h.speed / 2600).clamp(.12, 1.0);
-      _audio.play(h.wall ? 'dice_wall' : (_soundFlip++.isEven ? 'dice_hit1' : 'dice_hit2'), volume: vol);
+      _soundFlip++;
+      final name = h.wall ? 'dice_wall' : (_soundFlip.isEven ? 'dice_hit1' : 'dice_hit2');
+      _audio.play(name, volume: vol);
       if (h.speed > 1700 && t - _lastBuzzAt > .13) {
         _lastBuzzAt = t;
         h.speed > 3800 ? HapticFeedback.mediumImpact() : HapticFeedback.lightImpact();
