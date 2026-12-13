@@ -679,6 +679,11 @@ class _TacticaPageState extends State<TacticaPage> {
               child: GestureDetector(
                 onTapUp: (d) {
                   final p = d.localPosition / k;
+                  final hit = _Geo.hit(p);
+                  if (hit >= 0) {
+                    _tapCountry(hit);
+                    return;
+                  }
                   var best = -1;
                   var bd = 34.0;
                   for (var i = 0; i < TacticaMap.paises.length; i++) {
@@ -921,15 +926,45 @@ class _MapPainter extends CustomPainter {
     for (var y = 0.0; y <= 560; y += 50) {
       canvas.drawLine(Offset(0, y), Offset(1000, y), grid);
     }
-    // continentes: manchas de luz
+    // continentes: masas de tierra con costa de neón
+    for (var c = 0; c < TacticaMap.conts.length; c++) {
+      final m = _Geo.conts[c];
+      canvas.drawPath(
+        m,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10
+          ..color = _contCols[c].withValues(alpha: .35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      );
+      canvas.drawPath(m, Paint()..color = const Color(0xFF0E1A33));
+    }
+    // países: territorio del color de su dueño, con su borde
     for (var i = 0; i < TacticaMap.paises.length; i++) {
       final p = TacticaMap.paises[i];
-      canvas.drawCircle(
-        Offset(p.x, p.y),
-        58,
+      final col = g == null ? _contCols[p.cont] : cols[g!.owner[i]];
+      final cell = _Geo.cells[i];
+      final hi = i == sel || targets.contains(i);
+      canvas.drawPath(
+        cell,
         Paint()
-          ..color = _contCols[p.cont].withValues(alpha: .16)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26),
+          ..shader = ui.Gradient.radial(Offset(p.x, p.y), 80, [col.withValues(alpha: hi ? .75 : .55), col.withValues(alpha: hi ? .5 : .28)]),
+      );
+      canvas.drawPath(
+        cell,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = i == sel ? 3 : 1.1
+          ..color = i == sel ? Colors.white : Colors.white.withValues(alpha: .38),
+      );
+    }
+    for (var c = 0; c < TacticaMap.conts.length; c++) {
+      canvas.drawPath(
+        _Geo.conts[c],
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = _contCols[c].withValues(alpha: .9),
       );
     }
     for (var c = 0; c < TacticaMap.conts.length; c++) {
@@ -942,8 +977,8 @@ class _MapPainter extends CustomPainter {
     }
     // rutas
     final land = Paint()
-      ..color = const Color(0x66A5F3FC)
-      ..strokeWidth = 2;
+      ..color = const Color(0x2EA5F3FC)
+      ..strokeWidth = 1.5;
     final seaP = Paint()
       ..color = const Color(0x55A5F3FC)
       ..strokeWidth = 1.6;
@@ -967,7 +1002,7 @@ class _MapPainter extends CustomPainter {
       final p = TacticaMap.paises[i];
       final c = Offset(p.x, p.y);
       final col = g == null ? _contCols[p.cont] : cols[g!.owner[i]];
-      const r = 19.0;
+      const r = 14.0;
       if (targets.contains(i)) {
         canvas.drawCircle(
           c,
@@ -996,13 +1031,13 @@ class _MapPainter extends CustomPainter {
       );
       if (g != null) {
         final tp = TextPainter(
-          text: TextSpan(text: '${g!.armies[i]}', style: TextStyle(fontFamily: 'Roboto', color: col.computeLuminance() > .5 ? Colors.black : Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+          text: TextSpan(text: '${g!.armies[i]}', style: TextStyle(fontFamily: 'Roboto', color: col.computeLuminance() > .5 ? Colors.black : Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
       }
       final np = TextPainter(
-        text: TextSpan(text: p.name, style: const TextStyle(fontFamily: 'Roboto', color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4)])),
+        text: TextSpan(text: p.name, style: const TextStyle(fontFamily: 'Roboto', color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)])),
         textDirection: TextDirection.ltr,
       )..layout();
       np.paint(canvas, Offset(p.x - np.width / 2, p.y + r + 2));
@@ -1021,4 +1056,88 @@ class _MapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MapPainter old) => true;
+}
+
+/// Formas del mapa (en unidades del dibujo, 1000×560), calculadas una sola vez:
+/// cada continente es una masa de tierra y cada país su parte (la zona más cercana a su centro).
+class _Geo {
+  static List<Path>? _cells, _conts;
+  // puntos extra que dan la silueta de cada continente (penínsulas, puntas)
+  static const _anchors = [
+    [(55.0, 140.0), (100.0, 230.0), (205.0, 300.0), (300.0, 150.0), (200.0, 40.0), (300.0, 225.0)],
+    [(300.0, 455.0), (290.0, 545.0), (395.0, 410.0), (330.0, 345.0)],
+    [(560.0, 60.0), (605.0, 55.0), (500.0, 235.0), (650.0, 160.0)],
+    [(465.0, 305.0), (705.0, 315.0), (560.0, 440.0), (620.0, 420.0), (545.0, 300.0)],
+    [(720.0, 110.0), (905.0, 105.0), (785.0, 345.0), (710.0, 315.0), (955.0, 95.0), (930.0, 260.0), (820.0, 190.0)],
+    [(880.0, 470.0), (950.0, 455.0)],
+  ];
+  static const _r = 60.0;
+
+  static List<Path> get conts {
+    if (_conts != null) return _conts!;
+    final out = <Path>[];
+    for (var c = 0; c < TacticaMap.conts.length; c++) {
+      var path = Path();
+      final ids = TacticaMap.inCont(c);
+      final pts = [for (final i in ids) Offset(TacticaMap.paises[i].x, TacticaMap.paises[i].y), for (final (x, y) in _anchors[c]) Offset(x, y)];
+      for (final p in pts) {
+        path = Path.combine(PathOperation.union, path, Path()..addOval(Rect.fromCircle(center: p, radius: _r)));
+      }
+      // puentes de tierra entre vecinos del mismo continente
+      for (final i in ids) {
+        for (final j in TacticaMap.adj[i]) {
+          if (j <= i || TacticaMap.paises[j].cont != c || TacticaMap.sea.contains((i, j)) || TacticaMap.sea.contains((j, i))) continue;
+          final a = Offset(TacticaMap.paises[i].x, TacticaMap.paises[i].y), b = Offset(TacticaMap.paises[j].x, TacticaMap.paises[j].y);
+          final d = b - a;
+          final n = Offset(-d.dy, d.dx) / d.distance * (_r * .8);
+          path = Path.combine(PathOperation.union, path, Path()..addPolygon([a + n, b + n, b - n, a - n], true));
+        }
+      }
+      out.add(path);
+    }
+    return _conts = out;
+  }
+
+  static List<Path> get cells {
+    if (_cells != null) return _cells!;
+    final ps = [for (final p in TacticaMap.paises) Offset(p.x, p.y)];
+    final out = <Path>[];
+    for (var i = 0; i < ps.length; i++) {
+      var poly = const [Offset(-50, -50), Offset(1050, -50), Offset(1050, 610), Offset(-50, 610)];
+      for (var j = 0; j < ps.length; j++) {
+        if (j == i) continue;
+        poly = _clip(poly, ps[i], ps[j]);
+        if (poly.isEmpty) break;
+      }
+      final cell = Path()..addPolygon(poly, true);
+      out.add(Path.combine(PathOperation.intersect, cell, conts[TacticaMap.paises[i].cont]));
+    }
+    return _cells = out;
+  }
+
+  /// Recorta el polígono a la mitad del plano más cerca de [a] que de [b].
+  static List<Offset> _clip(List<Offset> poly, Offset a, Offset b) {
+    final m = (a + b) / 2, n = b - a;
+    double side(Offset p) => (p.dx - m.dx) * n.dx + (p.dy - m.dy) * n.dy; // <= 0: lado de a
+    final out = <Offset>[];
+    for (var k = 0; k < poly.length; k++) {
+      final p = poly[k], q = poly[(k + 1) % poly.length];
+      final sp = side(p), sq = side(q);
+      if (sp <= 0) out.add(p);
+      if ((sp <= 0) != (sq <= 0)) {
+        final t = sp / (sp - sq);
+        out.add(p + (q - p) * t);
+      }
+    }
+    return out;
+  }
+
+  /// Qué país hay en ese punto del dibujo (o -1).
+  static int hit(Offset p) {
+    final cs = cells;
+    for (var i = 0; i < cs.length; i++) {
+      if (cs[i].contains(p)) return i;
+    }
+    return -1;
+  }
 }

@@ -107,6 +107,8 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
   bool _hasSensor = false, _rolling = false;
   DateTime _lastSensor = DateTime(2000);
   V3? _sensor, _sensorAvg;
+  int _landSign = 1; // en horizontal: hacia qué lado está girado el teléfono
+  bool _landscape = false;
   double _shake = 0; // cuánto se está sacudiendo (m/s² fuera de lo normal)
   double _rollStart = 0, _lastShakeAt = -10, _stable = 0;
   double _lastSoundAt = -1, _lastBuzzAt = -1;
@@ -131,7 +133,11 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
       _accSub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
         _hasSensor = true;
         _lastSensor = DateTime.now();
-        final v = V3(e.x, e.y, e.z);
+        // el sensor mide en ejes del aparato (como si estuviera vertical); con la pantalla
+        // acostada hay que girarlos para que coincidan con la caja que se ve
+        if (e.x > 3.5) _landSign = 1;
+        if (e.x < -3.5) _landSign = -1;
+        final v = _landscape ? (_landSign > 0 ? V3(-e.y, e.x, e.z) : V3(e.y, -e.x, e.z)) : V3(e.x, e.y, e.z);
         _sensor = v;
         // sacudida = cuánto se aparta la lectura de su promedio reciente (la gravedad sola no cuenta)
         final avg = _sensorAvg ?? v;
@@ -262,9 +268,11 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
       // termina cuando ningún dado puede darse vuelta solo: cada uno con una cara bien arriba,
       // sin girar y a lo sumo deslizándose despacio (por si el teléfono no está del todo derecho)
       final calm = w.time - _lastShakeAt > .35 && w.time - _rollStart > .5 && _drag < 0;
-      final settled = w.dice.every((d) => d.held || d.asleep || (w.flatness(d) > .97 && d.w.len < 1.5 && d.v.len < 140 && d.contact));
+      final settled = w.dice.every((d) => d.held || d.asleep || (w.flatness(d) > .96 && d.w.len < 2 && d.v.len < 160 && d.contact));
       _stable = calm && settled ? _stable + dt : 0;
-      if (_stable > .45 || (calm && w.allAsleep)) {
+      // por las dudas: si pasan varios segundos sin sacudir, el tiro termina igual
+      final tooLong = w.time - _lastShakeAt > 5 && w.time - _rollStart > 5;
+      if (_stable > .4 || (calm && w.allAsleep) || tooLong) {
         _rolling = false;
         for (final d in w.dice) {
           if (!d.held) {
@@ -371,6 +379,7 @@ class _DiceTableState extends State<DiceTable> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    _landscape = MediaQuery.of(context).orientation == Orientation.landscape;
     final style = DiceStyle.dice[widget.diceStyle % DiceStyle.dice.length];
     final styles = [for (var k = 0; k < _n; k++) DiceStyle.dice[(widget.styles != null && k < widget.styles!.length ? widget.styles![k] : widget.diceStyle) % DiceStyle.dice.length]];
     final felt = DiceStyle.felts[widget.felt % DiceStyle.felts.length].$2;

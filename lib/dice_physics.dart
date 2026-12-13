@@ -185,7 +185,8 @@ class DiceWorld {
 
   /// Cara que mira hacia arriba (contra la gravedad): 1..6. Los opuestos suman 7.
   int topFace(Die d, {V3? up}) {
-    final u = (up ?? -accel).unit;
+    // la cara que mira hacia quien mira la pantalla (el piso de la caja es la mesa)
+    final u = (up ?? const V3(0, 0, 1)).unit;
     final l = d.q.unrot(u);
     final ax = l.x.abs(), ay = l.y.abs(), az = l.z.abs();
     if (az >= ax && az >= ay) return l.z > 0 ? 1 : 6;
@@ -195,7 +196,8 @@ class DiceWorld {
 
   /// Qué tan derecho quedó (1 = perfecto).
   double flatness(Die d) {
-    final l = d.q.unrot((-accel).unit);
+    // qué tan derecho está respecto de las paredes de la caja (apoyado en el piso o contra un borde)
+    final l = d.q.unrot(const V3(0, 0, 1));
     return max(l.x.abs(), max(l.y.abs(), l.z.abs()));
   }
 
@@ -253,7 +255,7 @@ class DiceWorld {
       }
     }
     // los que están apoyados y casi quietos: el paño los frena y los termina de asentar
-    final up = (-accel).unit;
+    const up = V3(0, 0, 1); // se asientan contra el piso de la caja
     for (final d in dice) {
       if (d.asleep || d.held) continue;
       if (d.contact && d.v.len < 90 && d.w.len < 4) {
