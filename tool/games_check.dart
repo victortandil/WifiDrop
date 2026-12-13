@@ -498,6 +498,12 @@ void main() {
   expect('cuatro en línea: la compu gana o tapa en la columna justa', l2.cpu(0, Random(1))!.first == 3 && l2.cpu(1, Random(1))!.first == 3);
   l2.apply(0, [3]);
   expect('cuatro en línea: cuatro de costado gana', l2.winner == 0 && l2.line.length == 4);
+  // modo ayuda: tirar al lado deja que el otro complete
+  final lh = Linea4(2);
+  for (final c in [0, 6, 1, 6, 2]) {
+    lh.apply(lh.turn, [c]);
+  }
+  expect('cuatro en línea: aviso si no tapás la ganadora del otro', lh.dangerAfter(1, 5).isNotEmpty && lh.dangerAfter(1, 3).isEmpty);
   final l4 = Linea4(4);
   expect('cuatro en línea de 4: tablero de 9×8', l4.cols == 9 && l4.rows == 8);
   var lEnded = 0;

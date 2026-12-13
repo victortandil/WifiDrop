@@ -124,7 +124,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
       }
     }
     SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _help = p.getBool('dam_help') ?? true);
+      if (mounted) setState(() => _help = p.getBool(_dam ? 'dam_help' : 'lin_help') ?? true);
     });
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
     if (_host) _loadSave();
@@ -249,7 +249,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         return;
       }
     }
-    if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && g.over) || (_clockSec > 0 && g != null && !g.over)) setState(() {});
+    if (_targets.isNotEmpty || _danger.isNotEmpty || (g is Linea4 && (g.over || g.turn == _mySeat)) || (_clockSec > 0 && g != null && !g.over)) setState(() {});
     if (_room != null && _host && _tick % 8 == 0) _send();
   }
 
@@ -366,7 +366,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         });
         _frozen = _elapsed;
         _paused = true;
-        _askRisky(risky.length).then((ok) {
+        _askRisky('Si movés ahí, te pueden comer ${risky.length == 1 ? 'una ficha' : '${risky.length} fichas'} en la próxima jugada. ${risky.length == 1 ? 'Está marcada' : 'Están marcadas'} en rojo.').then((ok) {
           if (_paused) {
             _paused = false;
             _turnStart = DateTime.now().subtract(Duration(milliseconds: (_frozen * 1000).round()));
@@ -400,7 +400,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
     }
   }
 
-  Future<bool?> _askRisky(int n) {
+  Future<bool?> _askRisky(String msg) {
     HapticFeedback.mediumImpact();
     _audio.play('shake', volume: .5);
     return showDialog<bool>(
@@ -412,7 +412,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 40),
         title: const Text('¡Cuidado!', style: TextStyle(fontWeight: FontWeight.w900)),
         content: Text(
-            'Si movés ahí, te pueden comer ${n == 1 ? 'una ficha' : '$n fichas'} en la próxima jugada. ${n == 1 ? 'Está marcada' : 'Están marcadas'} en rojo.\n\n¿Querés mover igual?',
+            '$msg\n\n¿Querés mover igual?',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16)),
         actionsAlignment: MainAxisAlignment.spaceEvenly,
@@ -431,7 +431,31 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
 
   void _drop(int col) {
     final g = _g as Linea4;
-    if (g.turn != _mySeat || g.dropRow(col) == null) return;
+    if (g.turn != _mySeat || g.dropRow(col) == null || _danger.isNotEmpty) return;
+    final risky = _help ? g.dangerAfter(_mySeat, col) : const <(int, int)>[];
+    if (risky.isNotEmpty) {
+      final who = {for (final (_, o) in risky) _name(_seats[o])}.toList();
+      final names = who.length == 1 ? who.first : '${who.sublist(0, who.length - 1).join(', ')} y ${who.last}';
+      setState(() {
+        _danger = [for (final (c, _) in risky) c];
+        _dangerTo = g.dropRow(col)! * g.cols + col;
+      });
+      _frozen = _elapsed;
+      _paused = true;
+      _askRisky('Si tirás ahí, $names ${who.length == 1 ? 'puede' : 'pueden'} hacer cuatro en línea en la próxima jugada. Está marcado en rojo.').then((ok) {
+        if (_paused) {
+          _paused = false;
+          _turnStart = DateTime.now().subtract(Duration(milliseconds: (_frozen * 1000).round()));
+        }
+        if (!mounted) return;
+        setState(() {
+          _danger = [];
+          _dangerTo = -1;
+        });
+        if (ok == true && _g == g && g.turn == _mySeat) _play([col]);
+      });
+      return;
+    }
     _play([col]);
   }
 
@@ -539,15 +563,15 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         elevation: 0,
         title: Text(_dam ? 'DAMAS' : 'CUATRO EN LÍNEA', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 3)),
         actions: [
-          if (_dam && g != null)
+          if (g != null)
             IconButton(
               iconSize: 30,
               tooltip: _help ? 'Modo ayuda activado: te aviso si dejás fichas para que te las coman' : 'Modo ayuda desactivado',
               onPressed: () async {
                 setState(() => _help = !_help);
-                _hint(_help ? '🛟 Modo ayuda activado: te aviso si una jugada deja fichas en peligro' : 'Modo ayuda desactivado');
+                _hint(_help ? _dam ? '🛟 Modo ayuda activado: te aviso si una jugada deja fichas en peligro' : '🛟 Modo ayuda activado: te aviso si tu ficha le deja la ganadora a otro' : 'Modo ayuda desactivado');
                 try {
-                  (await SharedPreferences.getInstance()).setBool('dam_help', _help);
+                  (await SharedPreferences.getInstance()).setBool(_dam ? 'dam_help' : 'lin_help', _help);
                 } catch (_) {}
               },
               icon: Icon(_help ? Icons.health_and_safety_rounded : Icons.health_and_safety_outlined, color: _help ? const Color(0xFF4ADE80) : Colors.white54),
@@ -749,7 +773,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
               onTapUp: (d) => _drop((d.localPosition.dx / (box.maxWidth / l.cols)).floor().clamp(0, l.cols - 1)),
               child: CustomPaint(
                 size: Size(box.maxWidth, box.maxHeight),
-                painter: _LinPainter(l, _tick, animOn ? _fx : null, _anim.value, myTurn ? mySeat : -1, colorOf: _col),
+                painter: _LinPainter(l, _tick, animOn ? _fx : null, _anim.value, myTurn ? mySeat : -1, colorOf: _col, danger: _danger, dangerTo: _dangerTo),
               ),
             );
           }),
@@ -915,38 +939,66 @@ class _Fx {
 }
 
 /// Ficha de damas o de cuatro en línea: disco con volumen, borde y (dama) corona dorada.
-void _drawDisc(Canvas canvas, Offset c, double r, Color color, {bool king = false, double alpha = 1, bool flat = false}) {
+/// Ficha de mármol pulido: canto biselado, cara con vetas, brillo de laca y (dama) corona dorada.
+/// [seed] cambia el dibujo de las vetas para que no todas las fichas sean iguales.
+void _drawDisc(Canvas canvas, Offset c, double r, Color color, {bool king = false, double alpha = 1, bool flat = false, int seed = 0}) {
   if (alpha <= 0) return;
   if (alpha < 1) canvas.saveLayer(Rect.fromCircle(center: c, radius: r * 1.6), Paint()..color = Colors.white.withValues(alpha: alpha.clamp(0, 1)));
-  final dark = color.computeLuminance() < .05;
-  final rim = dark ? const Color(0xFF6B7280) : Color.lerp(color, Colors.black, .45)!;
-  if (!flat) canvas.drawCircle(c + Offset(r * .08, r * .16), r, Paint()..color = Colors.black.withValues(alpha: .35));
-  // canto
-  canvas.drawCircle(c, r, Paint()..color = rim);
-  // cara con degradé
+  final lum = color.computeLuminance();
+  final dark = lum < .05, light = lum > .8;
+  final rim = dark ? const Color(0xFF0B0F17) : Color.lerp(color, Colors.black, light ? .3 : .45)!;
+  if (!flat) canvas.drawCircle(c + Offset(r * .1, r * .18), r * 1.02, Paint()..color = Colors.black.withValues(alpha: .4)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+  // canto biselado
   canvas.drawCircle(
-      c - Offset(0, r * .06),
-      r * .9,
+      c,
+      r,
+      Paint()
+        ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(rim, Colors.white, .35)!, rim])
+            .createShader(Rect.fromCircle(center: c, radius: r)));
+  final face = c - Offset(0, r * .05);
+  final fr = r * .86;
+  // cara de mármol
+  canvas.drawCircle(
+      face,
+      fr,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-.35, -.45),
-          radius: 1.1,
-          colors: [Color.lerp(color, Colors.white, dark ? .3 : .45)!, color, Color.lerp(color, Colors.black, dark ? .3 : .18)!],
-          stops: const [0, .55, 1],
-        ).createShader(Rect.fromCircle(center: c, radius: r)));
-  // anillos de la cara
-  canvas.drawCircle(c - Offset(0, r * .06), r * .62, Paint()
+          center: const Alignment(-.3, -.4),
+          radius: 1.15,
+          colors: [Color.lerp(color, Colors.white, dark ? .22 : .4)!, color, Color.lerp(color, Colors.black, dark ? .2 : .16)!],
+          stops: const [0, .6, 1],
+        ).createShader(Rect.fromCircle(center: face, radius: fr)));
+  // vetas
+  canvas.save();
+  canvas.clipPath(Path()..addOval(Rect.fromCircle(center: face, radius: fr)));
+  final rnd = Random(seed * 7919 + color.toARGB32());
+  final vein = dark || !light ? Colors.white : const Color(0xFF94A3B8);
+  for (var k = 0; k < 3; k++) {
+    final y0 = face.dy + (rnd.nextDouble() - .5) * fr * 1.6;
+    final p = Path()
+      ..moveTo(face.dx - fr * 1.1, y0)
+      ..cubicTo(face.dx - fr * .4, y0 + (rnd.nextDouble() - .5) * fr * 1.2, face.dx + fr * .3, y0 + (rnd.nextDouble() - .5) * fr * 1.2, face.dx + fr * 1.1, y0 + (rnd.nextDouble() - .5) * fr * .8);
+    canvas.drawPath(p, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * (.04 + rnd.nextDouble() * .05)
+      ..color = vein.withValues(alpha: dark ? .18 : (light ? .35 : .22)));
+  }
+  canvas.restore();
+  // anillo tallado y brillo de laca
+  canvas.drawCircle(face, fr * .7, Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = r * .1
-    ..color = rim.withValues(alpha: .55));
-  canvas.drawArc(Rect.fromCircle(center: c - Offset(0, r * .06), radius: r * .76), pi * 1.1, pi * .45, false, Paint()
+    ..strokeWidth = r * .07
+    ..color = Colors.black.withValues(alpha: dark ? .35 : .14));
+  canvas.drawCircle(face, fr * .7 + r * .05, Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = r * .08
-    ..strokeCap = StrokeCap.round
-    ..color = Colors.white.withValues(alpha: dark ? .3 : .6));
+    ..strokeWidth = r * .03
+    ..color = Colors.white.withValues(alpha: dark ? .2 : .35));
+  canvas.drawOval(Rect.fromCenter(center: face + Offset(-fr * .25, -fr * .42), width: fr * .9, height: fr * .38), Paint()
+    ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: dark ? .35 : .6), Colors.white.withValues(alpha: 0)])
+        .createShader(Rect.fromCenter(center: face + Offset(-fr * .25, -fr * .42), width: fr * .9, height: fr * .38)));
   if (king) {
     final s = r * .5;
-    final o = c - Offset(0, r * .08);
+    final o = face;
     final crown = Path()
       ..moveTo(o.dx - s, o.dy + s * .55)
       ..lineTo(o.dx - s, o.dy - s * .35)
@@ -956,12 +1008,17 @@ void _drawDisc(Canvas canvas, Offset c, double r, Color color, {bool king = fals
       ..lineTo(o.dx + s, o.dy - s * .35)
       ..lineTo(o.dx + s, o.dy + s * .55)
       ..close();
-    canvas.drawPath(crown, Paint()..color = const Color(0xFFFACC15));
+    canvas.drawPath(crown, Paint()..color = Colors.black.withValues(alpha: .35)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+    canvas.drawPath(
+        crown,
+        Paint()
+          ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF3B0), Color(0xFFFACC15), Color(0xFFB45309)])
+              .createShader(Rect.fromCenter(center: o, width: s * 2, height: s * 1.2)));
     canvas.drawPath(crown, Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = r * .07
+      ..strokeWidth = r * .06
       ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0xFF92400E));
+      ..color = const Color(0xFF78350F));
   }
   if (alpha < 1) canvas.restore();
 }
@@ -1006,9 +1063,21 @@ class _DamPainter extends CustomPainter {
       return Rect.fromLTWH(c * cell, r * cell, cell, cell);
     }
 
-    const light = Color(0xFFF1DDBA), dark = Color(0xFF9C6B3C);
+    const light = Color(0xFFEBCB97), dark = Color(0xFF6B3A1C);
+    // marco de madera oscura alrededor de cada casilla válida (da el borde del tablero)
     for (var i = 0; i < n * n; i++) {
-      if (g.valid(i ~/ n, i % n)) canvas.drawRect(rectOf(i).shift(Offset(cell * .06, cell * .08)), Paint()..color = const Color(0x44000000));
+      if (!g.valid(i ~/ n, i % n)) continue;
+      final rr = rectOf(i);
+      canvas.drawRect(rr.inflate(cell * .22).shift(Offset(cell * .08, cell * .14)), Paint()..color = const Color(0x55000000)..maskFilter = MaskFilter.blur(BlurStyle.normal, cell * .15));
+    }
+    for (var i = 0; i < n * n; i++) {
+      if (!g.valid(i ~/ n, i % n)) continue;
+      final rr = rectOf(i).inflate(cell * .2);
+      canvas.drawRect(
+          rr,
+          Paint()
+            ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF5A2E12), Color(0xFF3B1D0B)])
+                .createShader(Offset.zero & size));
     }
     for (var i = 0; i < n * n; i++) {
       final r = i ~/ n, c = i % n;
@@ -1017,8 +1086,47 @@ class _DamPainter extends CustomPainter {
       if (fx == null && (i == g.lastFrom || i == g.lastTo)) color = Color.lerp(color, const Color(0xFFF6F669), .45)!;
       if (i == sel) color = Color.lerp(color, const Color(0xFF7FC97F), .7)!;
       if (danger.contains(i)) color = Color.lerp(color, const Color(0xFFEF4444), .75)!;
-      canvas.drawRect(rectOf(i), Paint()..color = color);
+      final sq = rectOf(i);
+      final odd = (r + c).isOdd;
+      canvas.drawRect(
+          sq,
+          Paint()
+            ..shader = LinearGradient(
+              begin: odd ? Alignment.topLeft : Alignment.topCenter,
+              end: odd ? Alignment.bottomRight : Alignment.bottomCenter,
+              colors: [Color.lerp(color, Colors.white, .12)!, color, Color.lerp(color, Colors.black, .12)!],
+            ).createShader(sq));
+      // vetas de la madera
+      final grain = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .025
+        ..color = (odd ? Colors.black : const Color(0xFF8B5A2B)).withValues(alpha: odd ? .18 : .16);
+      for (var k = 0; k < 3; k++) {
+        final y = sq.top + sq.height * (.22 + k * .28) + sin((i * 3 + k) * 1.7) * cell * .05;
+        canvas.drawPath(
+            Path()
+              ..moveTo(sq.left, y)
+              ..quadraticBezierTo(sq.center.dx, y + sin(i + k * 2.0) * cell * .08, sq.right, y + cos(i * .7 + k) * cell * .04),
+            grain);
+      }
     }
+    // laca: un brillo suave sobre el tablero (solo donde hay casillas)
+    final area = Path();
+    for (var i = 0; i < n * n; i++) {
+      if (g.valid(i ~/ n, i % n)) area.addRect(rectOf(i));
+    }
+    canvas.save();
+    canvas.clipPath(area);
+    canvas.drawRect(
+        Offset.zero & size,
+        Paint()
+          ..blendMode = BlendMode.softLight
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Colors.white.withValues(alpha: .35), Colors.white.withValues(alpha: 0), Colors.black.withValues(alpha: .25)],
+          ).createShader(Offset.zero & size));
+    canvas.restore();
     // franja de color en el borde de salida de cada jugador (de 4)
     if (players == 4) {
       for (var st = 0; st < 4; st++) {
@@ -1055,7 +1163,7 @@ class _DamPainter extends CustomPainter {
           ..strokeWidth = cell * .07
           ..color = const Color(0xFFFFD54F));
       }
-      _drawDisc(canvas, c, rad, col(Damas4.ownerOf(p)), king: Damas4.typeOf(p) == Damas4.king);
+      _drawDisc(canvas, c, rad, col(Damas4.ownerOf(p)), king: Damas4.typeOf(p) == Damas4.king, seed: i);
     }
     if (fx != null) {
       final p = Curves.easeInOutCubic.transform(min(1, t / .75));
@@ -1112,7 +1220,9 @@ class _LinPainter extends CustomPainter {
   final _Fx? fx;
   final double t;
   final Color Function(int)? colorOf;
-  _LinPainter(this.g, this.tick, this.fx, this.t, this.ghostSeat, {this.colorOf});
+  final List<int> danger;
+  final int dangerTo;
+  _LinPainter(this.g, this.tick, this.fx, this.t, this.ghostSeat, {this.colorOf, this.danger = const [], this.dangerTo = -1});
 
   Color col(int s) => colorOf?.call(s) ?? (g.players == 4 ? _colors4[s] : _colors2[s]);
 
@@ -1227,6 +1337,15 @@ class _LinPainter extends CustomPainter {
     if (g.lastCell >= 0 && fx == null && win.isEmpty) {
       canvas.drawCircle(center(g.lastCell), rad * .3, _glow(Colors.white, 4, alpha: .8));
       canvas.drawCircle(center(g.lastCell), rad * .16, Paint()..color = Colors.white);
+    }
+    // modo ayuda: dónde caería mi ficha y dónde podría ganar otro (en rojo)
+    if (dangerTo >= 0 && ghostSeat >= 0) neonDisc(canvas, center(dangerTo), rad, col(ghostSeat), alpha: .5);
+    for (final d in danger) {
+      canvas.drawCircle(center(d), rad * 1.1, _glow(const Color(0xFFEF4444), 8, alpha: .5 + .4 * pulse));
+      canvas.drawCircle(center(d), rad * (1.05 + .08 * pulse), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cw * .08
+        ..color = const Color(0xFFEF4444));
     }
     // fichas listas para tirar (cuando me toca)
     if (ghostSeat >= 0 && !g.over && top > cw * .5) {

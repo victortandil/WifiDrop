@@ -462,6 +462,28 @@ class Linea4 extends TurnGame {
     return null;
   }
 
+  /// Modo ayuda: si [seat] tira en [col], ¿dónde podría hacer cuatro en línea algún rival
+  /// en su próxima jugada? Devuelve (casilla, quién). Vacío si con esa ficha ya gano.
+  List<(int, int)> dangerAfter(int seat, int col) {
+    final r = dropRow(col);
+    if (r == null) return const [];
+    final cell = r * cols + col;
+    board[cell] = seat;
+    final res = <(int, int)>[];
+    if (_lineAt(cell, seat) == null && board.any((v) => v < 0)) {
+      for (var k = 1; k < players; k++) {
+        final o = (seat + k) % players;
+        for (final c in freeCols) {
+          if (!winsAt(o, c)) continue;
+          final cc = dropRow(c)! * cols + c;
+          if (!res.any((x) => x.$1 == cc)) res.add((cc, o));
+        }
+      }
+    }
+    board[cell] = -1;
+    return res;
+  }
+
   /// ¿[seat] gana tirando en [col]?
   bool winsAt(int seat, int col) {
     final r = dropRow(col);
