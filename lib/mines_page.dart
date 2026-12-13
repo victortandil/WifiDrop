@@ -822,39 +822,45 @@ class _MinesPainter extends CustomPainter {
     }
   }
 
-  /// Casilla tapada: vidrio esmerilado con brillo arriba a la izquierda.
+  /// Casilla tapada: ficha de vidrio violeta en relieve (bien distinta de las abiertas).
   void _hidden(Canvas canvas, Rect rect, double cell, double shine, double alpha) {
     final rr = RRect.fromRectAndRadius(rect, Radius.circular(cell * .18));
+    // sombra debajo: se ve levantada
+    canvas.drawRRect(rr.shift(Offset(0, cell * .06)), Paint()..color = Colors.black.withValues(alpha: .45 * alpha));
     canvas.drawRRect(
         rr,
         Paint()
           ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
             colors: [
-              Colors.white.withValues(alpha: (.26 + .22 * shine) * alpha),
-              const Color(0xFF818CF8).withValues(alpha: (.14 + .1 * shine) * alpha),
-              Colors.white.withValues(alpha: .05 * alpha),
+              Color.lerp(const Color(0xFF8B8FF8), Colors.white, .25 * shine)!.withValues(alpha: alpha),
+              const Color(0xFF5B5FE0).withValues(alpha: alpha),
+              const Color(0xFF3730A3).withValues(alpha: alpha),
             ],
             stops: const [0, .55, 1],
           ).createShader(rect));
+    // biselado: luz arriba, sombra abajo
     canvas.drawRRect(
-        rr,
+        rr.deflate(cell * .03),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = Colors.white.withValues(alpha: (.35 + .4 * shine) * alpha));
-    // reflejo
-    canvas.drawLine(rect.topLeft + Offset(cell * .18, cell * .2), rect.topLeft + Offset(cell * .42, cell * .2), Paint()
-      ..strokeWidth = cell * .06
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: (.45 + .4 * shine) * alpha));
+          ..strokeWidth = cell * .05
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white.withValues(alpha: (.55 + .35 * shine) * alpha), Colors.black.withValues(alpha: .25 * alpha)],
+          ).createShader(rect));
+    // reflejo de vidrio
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(rect.left + cell * .12, rect.top + cell * .1, rect.width - cell * .24, rect.height * .32), Radius.circular(cell * .12)),
+        Paint()..color = Colors.white.withValues(alpha: (.16 + .2 * shine) * alpha));
   }
 
-  /// Casilla abierta: vidrio oscuro transparente con el número en neón.
+  /// Casilla abierta: hundida y oscura, apenas teñida; el número brilla en neón.
   void _open(Canvas canvas, Rect rect, double cell, int i, double k) {
     final mine = g.mine[i];
-    final rr = RRect.fromRectAndRadius(rect, Radius.circular(cell * .18));
+    final rr = RRect.fromRectAndRadius(rect.inflate(cell * .04), Radius.circular(cell * .14));
     final owner = g.classic ? _neon : _cols[g.opened[i]];
     if (mine) {
       canvas.drawRRect(rr.inflate(cell * .05), _glow(const Color(0xFFF43F5E), cell * .25, alpha: .8));
@@ -862,13 +868,19 @@ class _MinesPainter extends CustomPainter {
       _mine(canvas, rect.center, cell * .24, const Color(0xFFF472B6));
       return;
     }
-    canvas.drawRRect(rr, Paint()..color = owner.withValues(alpha: g.classic ? .06 : .1));
+    canvas.drawRRect(rr, Paint()..color = const Color(0xFF070B1C));
+    if (!g.classic) canvas.drawRRect(rr, Paint()..color = owner.withValues(alpha: .07));
+    // sombra interior arriba: se ve hundida
     canvas.drawRRect(
         rr,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = owner.withValues(alpha: g.classic ? .22 : .38));
+          ..strokeWidth = cell * .04
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.black.withValues(alpha: .6), owner.withValues(alpha: g.classic ? .06 : .16)],
+          ).createShader(rect));
     final n = g.adj[i];
     if (n > 0) {
       final col = _numCols[n];

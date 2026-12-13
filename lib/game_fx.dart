@@ -115,10 +115,12 @@ class GameBackdrop extends StatefulWidget {
 }
 
 class _GameBackdropState extends State<GameBackdrop> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
+  // una vuelta completa dura 48 s y todo vuelve exactamente al punto de partida (sin cortes)
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 48))..repeat();
   final _dots = List.generate(26, (i) {
     final r = Random(i * 31 + 7);
-    return (r.nextDouble(), r.nextDouble(), 6 + r.nextDouble() * 26, .3 + r.nextDouble() * .7, r.nextDouble());
+    // velocidad: 1, 2 o 3 vueltas enteras por ciclo, así al reiniciar quedan en el mismo lugar
+    return (r.nextDouble(), r.nextDouble(), 6 + r.nextDouble() * 26, (1 + r.nextInt(3)).toDouble(), r.nextDouble());
   });
 
   @override
@@ -163,7 +165,7 @@ class _BackdropPainter extends CustomPainter {
     for (var k = 0; k < 3; k++) {
       final c = Offset(
         size.width * (.5 + .4 * sin(a + k * 2.1)),
-        size.height * (.5 + .35 * cos(a * .7 + k * 1.7)),
+        size.height * (.5 + .35 * cos(a * 2 + k * 1.7)),
       );
       canvas.drawCircle(
         c,
@@ -175,12 +177,14 @@ class _BackdropPainter extends CustomPainter {
     }
     // burbujas que suben
     for (final (x, y, r, speed, phase) in dots) {
-      final yy = ((y - v * speed * 2) % 1.0 + 1.0) % 1.0;
+      final yy = ((y - v * speed) % 1.0 + 1.0) % 1.0;
       final xx = x + .03 * sin(a * 3 + phase * 6);
+      // se desvanecen al llegar arriba y aparecen suave abajo (no saltan de un borde al otro)
+      final edge = (min(yy, 1 - yy) / .12).clamp(0.0, 1.0);
       canvas.drawCircle(
         Offset(xx * size.width, yy * size.height),
         r,
-        Paint()..color = Colors.white.withValues(alpha: .05 + .06 * sin(a * 2 + phase * 6).abs()),
+        Paint()..color = Colors.white.withValues(alpha: (.05 + .06 * sin(a * 2 + phase * 6).abs()) * edge),
       );
     }
   }
