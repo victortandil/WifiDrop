@@ -30,6 +30,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
             ('lin4', 'En vivo: cuatro en línea de a 2 o de a 4'),
           ],
           if (appState.peers[peerId]?.has('poker') ?? false) ('poker', "En vivo: póker (Hold'em o tradicional)"),
+          if (appState.peers[peerId]?.has('espanola') ?? false) ('escoba', 'En vivo: escoba de 15'),
           if (appState.peers[peerId]?.has('minesoli') ?? false) ...[
             ('mines', 'En vivo: buscaminas por turnos'),
             ('soli', 'En vivo: carrera de solitario'),

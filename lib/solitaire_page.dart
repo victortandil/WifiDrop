@@ -112,6 +112,17 @@ class _SolitairePageState extends State<SolitairePage> {
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
   }
 
+  bool _cached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_cached) {
+      _cached = true;
+      precacheCards(context);
+    }
+  }
+
   @override
   void dispose() {
     _save();
@@ -480,6 +491,7 @@ class _SolitairePageState extends State<SolitairePage> {
       body: GameBackdrop(
         colors: const [Color(0xFF06331F), Color(0xFF0E7A4F), Color(0xFF0B5D3B)],
         child: Stack(children: [
+          const Positioned.fill(child: IgnorePointer(child: FeltMat())),
           // paño de mesa: centro más claro y bordes en sombra
           const Positioned.fill(
             child: IgnorePointer(
@@ -487,7 +499,7 @@ class _SolitairePageState extends State<SolitairePage> {
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
                     radius: 1.05,
-                    colors: [Color(0x2234D399), Color(0x00000000), Color(0x88000000)],
+                    colors: [Color(0x1134D399), Color(0x00000000), Color(0x44000000)],
                     stops: [0, .55, 1],
                   ),
                 ),

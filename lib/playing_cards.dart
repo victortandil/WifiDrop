@@ -5,6 +5,31 @@ import 'package:flutter/material.dart';
 const cardRanks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 bool cardRed(int id) => id ~/ 13 == 1 || id ~/ 13 == 2;
 
+/// Carga las imágenes de las cartas de antemano (así no aparecen en blanco al repartir).
+void precacheCards(BuildContext context) {
+  for (var i = 0; i < 52; i++) {
+    precacheImage(AssetImage('assets/cards/c$i.webp'), context);
+  }
+  precacheImage(const AssetImage('assets/cards/back.webp'), context);
+}
+
+/// El tapete verde con marco dorado, estirado sin deformar las esquinas.
+class FeltMat extends StatelessWidget {
+  final Widget? child;
+  const FeltMat({super.key, this.child});
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+          image: DecorationImage(
+            image: AssetImage('assets/cards_es/tapete.webp'),
+            fit: BoxFit.fill,
+            centerSlice: Rect.fromLTRB(200, 200, 1144, 556),
+          ),
+        ),
+        child: child,
+      );
+}
+
 class PlayingCard extends StatelessWidget {
   final int id;
   final bool up;

@@ -9,6 +9,7 @@ import 'package:wifidrop/board4.dart';
 import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/mines.dart';
 import 'package:wifidrop/poker.dart';
+import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -632,6 +633,31 @@ void main() {
   }
   expect('póker: las fichas nunca aparecen ni desaparecen', pChips);
   expect('póker: partidas de la compu terminan ($pEnded de 8) y se rearman igual', pEnded >= 6 && pSame);
+
+  // ---------- escoba ----------
+  var eEnded = 0, eSame = true, eCards = true, eValid = true;
+  for (var k = 0; k < 8; k++) {
+    final g = Escoba(2 + k % 3, 60 + k, target: 15);
+    final r = Random(k);
+    for (var ply = 0; ply < 3000 && !g.over; ply++) {
+      if (g.roundOver) {
+        g.apply(0, [9]);
+        continue;
+      }
+      final m = g.cpu(g.turn, r, level: k % 3);
+      if (m[1] != 0) {
+        final sum = Escoba.value(m[0]) + [for (var b = 0; b < g.table.length; b++) if (m[1] & (1 << b) != 0) Escoba.value(g.table[b])].fold(0, (a, b) => a + b);
+        if (sum != 15) eValid = false;
+      }
+      if (!g.apply(g.turn, m)) eValid = false;
+      if (g.roundOver && g.taken.fold<int>(0, (a, t) => a + t.length) != 40) eCards = false;
+    }
+    if (g.over) eEnded++;
+    final re = Escoba.replay(g.players, g.seed, g.target, g.history);
+    if (re.scores.join(',') != g.scores.join(',')) eSame = false;
+  }
+  expect('escoba: la compu solo levanta sumas de 15 y las 40 cartas se reparten al final de cada mano', eValid && eCards);
+  expect('escoba: partidas terminan ($eEnded de 8) y se rearman igual', eEnded == 8 && eSame);
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

@@ -102,6 +102,17 @@ class _PokerPageState extends State<PokerPage> {
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
   }
 
+  bool _cached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_cached) {
+      _cached = true;
+      precacheCards(context);
+    }
+  }
+
   @override
   void dispose() {
     _save();
@@ -476,9 +487,9 @@ class _PokerPageState extends State<PokerPage> {
 
   /// Asientos alrededor de la mesa, vistos desde mi lugar (yo abajo).
   List<Alignment> _spots(int others) => switch (others) {
-        1 => const [Alignment(0, -.95)],
-        2 => const [Alignment(-.82, -.62), Alignment(.82, -.62)],
-        _ => const [Alignment(-.95, .05), Alignment(0, -.97), Alignment(.95, .05)],
+        1 => const [Alignment(0, -1)],
+        2 => const [Alignment(-.9, -.78), Alignment(.9, -.78)],
+        _ => const [Alignment(-1, -.5), Alignment(0, -1), Alignment(1, -.5)],
       };
 
   Widget _table(Poker g, double w, double h) {

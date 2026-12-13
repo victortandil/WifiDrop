@@ -1,0 +1,655 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'escoba.dart';
+import 'game_fx.dart';
+import 'game_page.dart';
+import 'games.dart';
+import 'live_room.dart';
+import 'main.dart';
+import 'playing_cards.dart';
+import 'spanish_cards.dart';
+
+const _cpu = 'cpu';
+const _gold = Color(0xFFD4AF37);
+const _seatCols = [Color(0xFF38BDF8), Color(0xFFF472B6), Color(0xFFA3E635), Color(0xFFFBBF24)];
+
+/// Escoba de 15, de 2 a 4, con la compu en los lugares libres.
+class EscobaPage extends StatefulWidget {
+  final String peerId, mid;
+  final bool solo;
+  const EscobaPage({super.key, required this.peerId, required this.mid, this.solo = false});
+
+  /// Pruebas: '' (elegir), '2', '4', 'r' (fin de mano).
+  static String demo = '';
+
+  @override
+  State<EscobaPage> createState() => _EscobaPageState();
+}
+
+class _EscobaPageState extends State<EscobaPage> {
+  final _audio = GameAudio.instance;
+  final _rnd = Random();
+  LiveRoom? _room;
+  StreamSubscription? _sub;
+  Timer? _timer;
+  int _tick = 0;
+
+  int _players = 2, _level = 1, _target = 15;
+  List<String> _seats = [];
+  Escoba? _g;
+  int? _sel; // carta de mi mano elegida
+  Set<int> _pick = {}; // índices de la mesa elegidos
+  bool _thinking = false, _endShown = false, _waitingNext = false, _cached = false;
+  int _confetti = 0;
+  int _escobaFlash = 0; // momento del último «¡Escoba!»
+  Map<String, dynamic>? _saved;
+
+  String get _me => appState.me.id;
+  bool get _host => widget.solo || EscobaPage.demo.isNotEmpty || (_room?.isHost ?? true);
+  List<String> get _humans => widget.solo || _room == null ? [_me] : _room!.players;
+  int get _mySeat => _seats.indexOf(_me);
+  String _name(int s) {
+    final id = _seats[s];
+    if (id == _cpu) return 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}';
+    return id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador');
+  }
+
+  Game? get _game {
+    final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
+    return m?.game == null ? null : Game.fromJson(m!.game!);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _audio.load().then((_) {
+      if (mounted) setState(() {});
+    });
+    _audio.startMusic();
+    final demo = EscobaPage.demo;
+    if (demo.isNotEmpty) {
+      _players = demo == '4' ? 4 : 2;
+      _seats = [_me, for (var k = 1; k < _players; k++) _cpu];
+      final g = Escoba(_players, 33);
+      final r = Random(2);
+      for (var k = 0; k < (demo == 'r' ? 400 : 5) && !g.over; k++) {
+        if (g.roundOver) break;
+        g.apply(g.turn, g.cpu(g.turn, r));
+      }
+      while (demo != 'r' && g.turn != 0 && !g.roundOver) {
+        g.apply(g.turn, g.cpu(g.turn, r));
+      }
+      _g = g;
+      if (demo != 'r' && g.hands[0].isNotEmpty) {
+        for (final c in g.hands[0]) {
+          final caps = g.captures(c);
+          if (caps.isNotEmpty) {
+            _sel = c;
+            _pick = {for (var k = 0; k < g.table.length; k++) if (caps.first & (1 << k) != 0) k};
+            break;
+          }
+        }
+        _sel ??= g.hands[0].first;
+      }
+      return;
+    }
+    if (!widget.solo) {
+      final g = _game;
+      if (g != null) {
+        _room = LiveRoom.of(g, widget.mid, _me)..start();
+        _sub = _room!.stream.listen(_onLive);
+        _players = max(2, min(4, _room!.players.length));
+      }
+    } else {
+      _loadSave();
+    }
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_cached) {
+      _cached = true;
+      precacheSpanish(context);
+    }
+  }
+
+  @override
+  void dispose() {
+    _save();
+    _timer?.cancel();
+    _sub?.cancel();
+    _room?.dispose();
+    _audio.stopMusic();
+    super.dispose();
+  }
+
+  // ---------------- guardar (solo) ----------------
+  Future<void> _loadSave() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('escoba_solo');
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = Escoba.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), (j['t'] as num).toInt(), j['moves'] as List);
+      if (g.over) return;
+      if (mounted && _g == null) setState(() => _saved = j);
+    } catch (_) {}
+  }
+
+  void _resume() {
+    final j = _saved!;
+    setState(() {
+      _target = (j['t'] as num).toInt();
+      _level = (j['lv'] as num?)?.toInt() ?? 1;
+      _seats = [for (final x in j['seats'] as List) '$x'];
+      _g = Escoba.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, j['moves'] as List);
+      _saved = null;
+      _endShown = false;
+    });
+    _audio.play('start');
+  }
+
+  Future<void> _save() async {
+    final g = _g;
+    if (!widget.solo || g == null || EscobaPage.demo.isNotEmpty) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (g.over) {
+        await p.remove('escoba_solo');
+        return;
+      }
+      await p.setString('escoba_solo', jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'seats': _seats, 'moves': g.history, 'lv': _level}));
+    } catch (_) {}
+  }
+
+  // ---------------- partida ----------------
+  void _start() {
+    final humans = _humans;
+    final n = max(_players, humans.length);
+    final seats = List.filled(n, _cpu);
+    for (var k = 0; k < humans.length && k < n; k++) {
+      seats[k] = humans[k];
+    }
+    setState(() {
+      _seats = seats;
+      _g = Escoba(n, _rnd.nextInt(1 << 30), target: _target);
+      _sel = null;
+      _pick = {};
+      _endShown = false;
+      _saved = null;
+    });
+    _audio.play('start');
+    _send();
+  }
+
+  void _loop() {
+    if (!mounted) return;
+    _tick++;
+    final g = _g;
+    if (g == null) return;
+    if (_host && !g.over && !_thinking) {
+      if (g.roundOver) {
+        if (!_waitingNext) {
+          _waitingNext = true;
+          final n = g.history.length;
+          Future.delayed(const Duration(seconds: 8), () {
+            _waitingNext = false;
+            if (mounted && _g == g && g.history.length == n && g.roundOver && !g.over) _doMove(0, [9]);
+          });
+        }
+      } else if (_seats[g.turn] == _cpu) {
+        _thinking = true;
+        final n = g.history.length;
+        Future.delayed(Duration(milliseconds: 900 + _rnd.nextInt(800)), () {
+          if (!mounted || _g != g || g.history.length != n || g.over || g.roundOver) {
+            _thinking = false;
+            return;
+          }
+          _doMove(g.turn, g.cpu(g.turn, _rnd, level: _level));
+          _thinking = false;
+        });
+      }
+    }
+    if (_room != null && _host && _tick % 8 == 0) _send();
+    setState(() {});
+  }
+
+  void _doMove(int seat, List<int> m) {
+    final g = _g!;
+    if (!g.apply(seat, m)) return;
+    _after(m);
+    _send();
+    _save();
+  }
+
+  void _after(List<int> m) {
+    final g = _g!;
+    _sel = null;
+    _pick = {};
+    if (m[0] == 9) {
+      _audio.play('shake', volume: .6);
+    } else if (g.lastEscoba) {
+      _escobaFlash = _tick;
+      _audio.play('crown');
+      HapticFeedback.heavyImpact();
+    } else if (m.length > 1 && m[1] != 0) {
+      _audio.play('capture', volume: .8);
+    } else {
+      _audio.play('place', volume: .6);
+    }
+    if (g.roundOver && m[0] != 9) Future.delayed(const Duration(milliseconds: 300), () => _audio.play('good', volume: .7));
+    if (g.over) _finish();
+  }
+
+  void _finish() {
+    if (_endShown) return;
+    _endShown = true;
+    final g = _g!;
+    final won = g.winner != null && _seats[g.winner!] == _me;
+    Future.delayed(const Duration(milliseconds: 600), () => _audio.play(won ? 'win' : 'lose'));
+    if (won) _confetti++;
+    if (_room != null && _host) {
+      final w = g.winner == null ? 'empate' : _seats[g.winner!];
+      _room!.record(w == _cpu ? 'empate' : w, {for (var s = 0; s < _seats.length; s++) if (_seats[s] != _cpu) _seats[s]: g.scores[s]});
+    }
+  }
+
+  void _act(List<int> m) {
+    final g = _g;
+    if (g == null || g.roundOver || g.turn != _mySeat) return;
+    HapticFeedback.selectionClick();
+    if (_host) {
+      _doMove(_mySeat, m);
+      return;
+    }
+    if (!g.apply(_mySeat, m)) return;
+    _after(m);
+    final n = g.history.length - 1;
+    for (final ms in const [0, 600, 1800]) {
+      Future.delayed(Duration(milliseconds: ms), () {
+        if (_g == g) _room?.sendHost({'ev': 'mv', 'n': n, 'm': m});
+      });
+    }
+    setState(() {});
+  }
+
+  // elegir carta de la mano: si hay una sola forma de levantar, ya la marco
+  void _tapHand(int card) {
+    final g = _g!;
+    if (g.turn != _mySeat || g.roundOver) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_sel == card) {
+        _sel = null;
+        _pick = {};
+        return;
+      }
+      _sel = card;
+      final caps = g.captures(card);
+      _pick = caps.length == 1 ? {for (var k = 0; k < g.table.length; k++) if (caps.first & (1 << k) != 0) k} : {};
+    });
+  }
+
+  void _tapTable(int k) {
+    if (_sel == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _pick.contains(k) ? _pick.remove(k) : _pick.add(k));
+  }
+
+  // ---------------- red ----------------
+  Future<void> _send() async {
+    final room = _room, g = _g;
+    if (room == null || !room.isHost || g == null) return;
+    await room.send({'ev': 'st', 'n': g.players, 'seed': g.seed, 't': g.target, 'seats': _seats, 'moves': g.history});
+  }
+
+  void _onLive((String, Map<String, dynamic>) e) {
+    final (src, d) = e;
+    if (!mounted) return;
+    if (_host) {
+      if (d['ev'] == 'mv' && _g != null) {
+        final g = _g!;
+        final n = (d['n'] as num?)?.toInt() ?? -1;
+        final m = [for (final x in d['m'] as List) (x as num).toInt()];
+        if (n == g.history.length && _seats.indexOf(src) == g.turn) {
+          _doMove(g.turn, m);
+        } else {
+          _send();
+        }
+      }
+      return;
+    }
+    if (d['ev'] != 'st' || src != _room!.host) return;
+    final moves = d['moves'] as List? ?? const [];
+    final seed = (d['seed'] as num).toInt();
+    final g = _g;
+    if (g == null || g.seed != seed || moves.length != g.history.length) {
+      final grew = g != null && g.seed == seed && moves.length == g.history.length + 1;
+      _seats = [for (final x in d['seats'] as List) '$x'];
+      _g = Escoba.replay((d['n'] as num).toInt(), seed, (d['t'] as num).toInt(), moves);
+      if (g == null || g.seed != seed) {
+        _endShown = false;
+        _audio.play('start');
+      }
+      if (grew) {
+        _after([for (final x in moves.last as List) (x as num).toInt()]);
+      } else if (_g!.over) {
+        _finish();
+      }
+      setState(() {});
+    }
+  }
+
+  Future<void> _again() async {
+    if (widget.solo || _room == null) {
+      _start();
+      return;
+    }
+    final res = await createRoom('escoba', _room!.others, rematchOf: widget.mid);
+    if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
+  }
+
+  // ---------------- pantalla ----------------
+  @override
+  Widget build(BuildContext context) {
+    final g = _g;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: const Color(0xFF052E16),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text('ESCOBA DE 15', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 3)),
+        actions: [
+          IconButton(
+            iconSize: 28,
+            onPressed: () async {
+              await _audio.setMusic(!_audio.music);
+              setState(() {});
+            },
+            icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: Stack(children: [
+        const Positioned.fill(child: FeltMat()),
+        SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+        Positioned.fill(child: Confetti(shot: _confetti)),
+      ]),
+    );
+  }
+
+  Widget _waiting() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: _gold, strokeWidth: 4)),
+          const SizedBox(height: 14),
+          Text('${_room?.name(_room!.host) ?? ''} está mezclando', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+        ]),
+      );
+
+  Widget _chips(List<(int, String)> opts, int value, void Function(int) set) => Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final (v, label) in opts)
+          ChoiceChip(label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)), selected: value == v, onSelected: (_) => setState(() => set(v))),
+      ]);
+
+  Widget _lbl(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6, left: 4, top: 14),
+        child: Text(t, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12)),
+      );
+
+  Widget _setup() {
+    final humans = _humans.length;
+    if (_players < humans) _players = min(4, max(2, humans));
+    return ListView(padding: const EdgeInsets.fromLTRB(24, 30, 24, 24), children: [
+      SizedBox(
+        height: 110,
+        child: Stack(alignment: Alignment.center, children: [
+          for (var k = 0; k < 4; k++)
+            Transform.translate(
+              offset: Offset((k - 1.5) * 34, 0),
+              child: Transform.rotate(angle: (k - 1.5) * .14, child: SpanishCard(id: const [30, 6, 18, 42][k], up: true, w: 62)),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Tirá una carta y llevate las de la mesa que con ella sumen 15. Si dejás la mesa vacía, es ¡escoba! Al final de cada mano suman 1 punto: cada escoba, más cartas, más oros, el siete de oros y más sietes.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white),
+      ),
+      const SizedBox(height: 4),
+      const Text('Sota = 8, caballo = 9, rey = 10.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w800)),
+      _lbl('JUGADORES'),
+      _chips([for (var n = max(2, humans); n <= 4; n++) (n, '$n jugadores')], _players, (v) => _players = v),
+      if (_players > humans) ...[
+        _lbl('COMPU (${_players - humans})'),
+        _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
+      ],
+      _lbl('SE JUEGA A'),
+      _chips(const [(15, '15 puntos'), (21, '21 puntos'), (30, '30 puntos')], _target, (v) => _target = v),
+      const SizedBox(height: 22),
+      if (_saved != null) ...[
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: _gold, width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+            onPressed: _resume,
+            icon: const Icon(Icons.restore_rounded),
+            label: const Text('Seguir la partida guardada', style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      SizedBox(
+        height: 62,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+          onPressed: _start,
+          icon: const Icon(Icons.play_arrow_rounded, size: 32),
+          label: const Text('¡A JUGAR!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _playing(Escoba g) {
+    final me = max(0, _mySeat);
+    final others = [for (var k = 1; k < g.players; k++) (me + k) % g.players];
+    final myTurn = !g.roundOver && !g.over && g.turn == _mySeat;
+    final sw = MediaQuery.of(context).size.width;
+    final tw = min(64.0, (sw - 40) / max(4, g.table.length.clamp(4, 6)) - 8);
+    final selSum = _sel == null ? 0 : Escoba.value(_sel!) + _pick.fold(0, (a, k) => a + (k < g.table.length ? Escoba.value(g.table[k]) : 0));
+    final valid = _sel != null && _pick.isNotEmpty && g.captures(_sel!).contains(_pick.fold(0, (a, k) => a | (1 << k)));
+    final flash = (_tick - _escobaFlash) < 10 && g.lastEscoba;
+    return Column(children: [
+      // rivales
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+        child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [for (final s in others) _rival(g, s)]),
+      ),
+      const SizedBox(height: 6),
+      Text('Mazo: ${g.deckLeft} · Mano ${g.round + 1} · a ${g.target}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
+      // mesa
+      Expanded(
+        child: Stack(alignment: Alignment.center, children: [
+          if (g.roundOver)
+            _roundSummary(g)
+          else
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 10, children: [
+              for (var k = 0; k < g.table.length; k++)
+                GestureDetector(
+                  onTap: myTurn ? () => _tapTable(k) : null,
+                  child: AnimatedSlide(
+                    offset: _pick.contains(k) ? const Offset(0, -.08) : Offset.zero,
+                    duration: const Duration(milliseconds: 150),
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('t${g.table[k]}'),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutBack,
+                      builder: (_, v, c) => Transform.scale(scale: .6 + .4 * v, child: Opacity(opacity: v.clamp(0, 1), child: c)),
+                      child: SpanishCard(id: g.table[k], up: true, w: tw, selected: _pick.contains(k)),
+                    ),
+                  ),
+                ),
+              if (g.table.isEmpty) const Text('La mesa está vacía', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700)),
+            ]),
+          if (flash)
+            TweenAnimationBuilder<double>(
+              key: ValueKey(_escobaFlash),
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.elasticOut,
+              builder: (_, v, __) => Transform.scale(
+                scale: .4 + .6 * v,
+                child: Text('¡ESCOBA!',
+                    style: TextStyle(color: const Color(0xFFFDE68A), fontSize: 54, fontWeight: FontWeight.w900, letterSpacing: 3, shadows: [Shadow(color: _gold.withValues(alpha: .9), blurRadius: 24)])),
+              ),
+            ),
+        ]),
+      ),
+      // estado
+      if (!g.roundOver && !g.over)
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(14), border: Border.all(color: myTurn ? _gold : Colors.white24)),
+          child: Text(
+            myTurn ? (_sel == null ? '👉 Elegí una carta de tu mano' : 'Suma: $selSum de 15${valid ? ' ✓' : ''}') : 'Juega ${_name(g.turn)}…',
+            style: TextStyle(color: myTurn ? const Color(0xFFFDE68A) : Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+          ),
+        ),
+      const SizedBox(height: 6),
+      // mi mano
+      if (_mySeat >= 0)
+        SizedBox(
+          height: 150,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (final c in g.hands[_mySeat])
+              GestureDetector(
+                onTap: myTurn ? () => _tapHand(c) : null,
+                child: AnimatedPadding(
+                  duration: const Duration(milliseconds: 150),
+                  padding: EdgeInsets.only(left: 5, right: 5, bottom: _sel == c ? 18 : 0, top: _sel == c ? 0 : 18),
+                  child: SpanishCard(id: c, up: true, w: 84, selected: _sel == c, dim: !myTurn),
+                ),
+              ),
+          ]),
+        ),
+      _bottomBar(g, myTurn, valid),
+    ]);
+  }
+
+  Widget _rival(Escoba g, int s) {
+    final turn = !g.roundOver && g.turn == s;
+    final col = _seatCols[s % 4];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: turn ? col : Colors.white24, width: turn ? 2.5 : 1),
+        boxShadow: turn ? [BoxShadow(color: col.withValues(alpha: .6), blurRadius: 14)] : null,
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: 22 + max(0, g.hands[s].length - 1) * 10,
+          height: 34,
+          child: Stack(children: [
+            for (var k = 0; k < g.hands[s].length; k++) Positioned(left: k * 10, child: SpanishCard(id: 0, up: false, w: 22)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(_name(s), style: TextStyle(color: col, fontWeight: FontWeight.w900, fontSize: 13)),
+          Text('${g.scores[s]} pts${g.escobas[s] > 0 ? ' · 🧹${g.escobas[s]}' : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _roundSummary(Escoba g) => Container(
+        margin: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(18), border: Border.all(color: _gold)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(g.over ? '🏆 ${_seats[g.winner!] == _me ? '¡Ganaste la partida!' : 'Ganó ${_name(g.winner!)}'}' : 'Fin de la mano ${g.round + 1}',
+              style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 18)),
+          const SizedBox(height: 8),
+          for (var s = 0; s < g.players; s++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                SizedBox(width: 80, child: Text(_name(s), style: TextStyle(color: _seatCols[s % 4], fontWeight: FontWeight.w900))),
+                Expanded(
+                  child: Text(g.breakdown[s].isEmpty ? '—' : g.breakdown[s].join(', '), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+                Text('+${g.roundPts[s]}  ', style: const TextStyle(color: Color(0xFF86EFAC), fontWeight: FontWeight.w900)),
+                Text('${g.scores[s]}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+              ]),
+            ),
+          const SizedBox(height: 4),
+          Text('Cartas: ${[for (var s = 0; s < g.players; s++) g.taken[s].length].join(' · ')}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        ]),
+      );
+
+  Widget _bottomBar(Escoba g, bool myTurn, bool valid) {
+    Widget big(String label, IconData icon, Color color, VoidCallback? onTap) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: color,
+                foregroundColor: color == _gold ? Colors.black : Colors.white,
+                disabledBackgroundColor: Colors.white10,
+                minimumSize: const Size(0, 56),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: onTap,
+              icon: Icon(icon),
+              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+            ),
+          ),
+        );
+    final me = _mySeat;
+    if (g.over || g.roundOver) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+        child: Row(children: [
+          if (g.over) ...[
+            if (_host) big(widget.solo || _room == null ? 'Otra' : 'Revancha', Icons.replay_rounded, _gold, _again),
+            big('Salir', Icons.close_rounded, const Color(0xFF374151), () => Navigator.pop(context)),
+          ] else if (_host)
+            big('Siguiente mano', Icons.skip_next_rounded, _gold, () => _doMove(0, [9]))
+          else
+            const Expanded(child: Text('Preparando la próxima mano…', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70))),
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+      child: Row(children: [
+        big('Tirar', Icons.south_rounded, const Color(0xFF1D4ED8), myTurn && _sel != null ? () => _act([_sel!, 0]) : null),
+        big('Llevar', Icons.cleaning_services_rounded, _gold, myTurn && valid ? () => _act([_sel!, _pick.fold(0, (a, k) => a | (1 << k))]) : null),
+        if (me >= 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('${g.scores[me]}', style: const TextStyle(color: Color(0xFFFDE68A), fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(g.escobas[me] > 0 ? '🧹${g.escobas[me]}' : 'pts', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
