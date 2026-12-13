@@ -74,11 +74,14 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
+  /// Cuánto más grande se ve algo pegado al vidrio que apoyado en el piso.
+  static const _depthScale = 1.13;
+
   void _ensureWorld(Size s) {
     if (_world != null && (s.width - _size.width).abs() < 1 && (s.height - _size.height).abs() < 1) return;
     _size = s;
-    final die = (min(s.width, s.height) * .17).clamp(46.0, 86.0);
-    final w = DiceWorld(width: s.width, height: s.height, size: die);
+    final die = (min(s.width, s.height) * .16).clamp(44.0, 82.0);
+    final w = DiceWorld(width: s.width / _depthScale, height: s.height / _depthScale, size: die);
     final r = Random(DicePage.demo.isEmpty ? _rnd.nextInt(1 << 30) : 7);
     w.place(5, r);
     if (DicePage.demo == '1') {
@@ -143,13 +146,21 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
   }
 
   // ---------------- tirar con el dedo ----------------
+  /// Altura de la cámara: así el techo de la caja (el vidrio) ocupa justo toda la pantalla.
+  double get _camH => (_world?.depth ?? 160) * _depthScale / (_depthScale - 1);
+
   Offset _proj(V3 p) {
-    final cam = _camH;
-    final s = cam / (cam - p.z);
-    return Offset(_size.width / 2 + (p.x - _size.width / 2) * s, _size.height / 2 + (p.y - _size.height / 2) * s);
+    final w = _world!;
+    final k = _camH / (_camH - p.z);
+    return Offset(_size.width / 2 + (p.x - w.width / 2) * k, _size.height / 2 + (p.y - w.height / 2) * k);
   }
 
-  double get _camH => max(_size.width, _size.height) * 2.2;
+  /// Del dedo a la caja, a cierta altura.
+  V3 _unproj(Offset o, double z) {
+    final w = _world!;
+    final k = _camH / (_camH - z);
+    return V3(w.width / 2 + (o.dx - _size.width / 2) / k, w.height / 2 + (o.dy - _size.height / 2) / k, z);
+  }
 
   void _panStart(DragStartDetails d) {
     final w = _world;
@@ -179,7 +190,7 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
 
   void _dragStep(DiceWorld w) {
     final die = w.dice[_drag];
-    final target = V3(_dragPos.dx, _dragPos.dy, w.size * 1.3);
+    final target = _unproj(_dragPos, w.size * 1.3);
     // el dado sigue al dedo como si lo tuviera agarrado, girando un poco
     die.v = (target - die.p) * 18;
     die.w = die.w * .9 + V3(die.v.y, -die.v.x, 0) * (.004);
@@ -210,7 +221,6 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
   // ---------------- pantalla ----------------
   @override
   Widget build(BuildContext context) {
-    final w = _world;
     final sensorOk = _hasSensor && DateTime.now().difference(_lastSensor).inMilliseconds < 800;
     return Scaffold(
       backgroundColor: const Color(0xFF051A10),
@@ -268,7 +278,7 @@ class _DicePageState extends State<DicePage> with SingleTickerProviderStateMixin
                     icon: Icons.casino_rounded,
                     color: const Color(0xFFD4AF37),
                     loud: true,
-                    onTap: w == null ? null : () => w.toss(_rnd),
+                    onTap: () => _world?.toss(_rnd),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -364,7 +374,7 @@ class _BoxPainter extends CustomPainter {
 
   Offset _proj(V3 p, Size s) {
     final k = camH / (camH - p.z);
-    return Offset(s.width / 2 + (p.x - s.width / 2) * k, s.height / 2 + (p.y - s.height / 2) * k);
+    return Offset(s.width / 2 + (p.x - world.width / 2) * k, s.height / 2 + (p.y - world.height / 2) * k);
   }
 
   @override
@@ -376,22 +386,47 @@ class _BoxPainter extends CustomPainter {
     }
     final mesh = _mesh!;
     final rect = Offset.zero & size;
-    // paño de la mesa con borde de madera y sombra hacia adentro (se ve la profundidad)
-    canvas.drawRect(rect, Paint()..shader = ui.Gradient.radial(rect.center, size.longestSide * .7, const [Color(0xFF167A43), Color(0xFF0B4D29), Color(0xFF062B17)], const [0, .6, 1]));
-    final rim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..shader = ui.Gradient.linear(Offset.zero, Offset(size.width, size.height), const [Color(0xFF5B3415), Color(0xFF2E1709), Color(0xFF6B3E1A)], const [0, .5, 1]);
-    canvas.drawRect(rect.deflate(5), rim);
-    for (var k = 0; k < 4; k++) {
+    // el piso de la caja (más chico) y las cuatro paredes que suben hasta el vidrio
+    final floor = Rect.fromCenter(center: rect.center, width: w.width, height: w.height);
+    canvas.drawRect(rect, Paint()..color = const Color(0xFF1A0E06));
+    Path quad(Offset a, Offset b, Offset c, Offset d) => Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(b.dx, b.dy)
+      ..lineTo(c.dx, c.dy)
+      ..lineTo(d.dx, d.dy)
+      ..close();
+    // cada pared: más clara arriba (cerca del vidrio) y más oscura donde toca el paño
+    void wall(Path p, Offset top, Offset bottom, Color light, Color dark) => canvas.drawPath(p, Paint()..shader = ui.Gradient.linear(top, bottom, [light, dark]));
+    wall(quad(rect.topLeft, rect.topRight, floor.topRight, floor.topLeft), Offset(0, rect.top), Offset(0, floor.top), const Color(0xFF7A4A22), const Color(0xFF2B160A));
+    wall(quad(rect.bottomLeft, rect.bottomRight, floor.bottomRight, floor.bottomLeft), Offset(0, rect.bottom), Offset(0, floor.bottom), const Color(0xFF3A200D), const Color(0xFF160B04));
+    wall(quad(rect.topLeft, rect.bottomLeft, floor.bottomLeft, floor.topLeft), Offset(rect.left, 0), Offset(floor.left, 0), const Color(0xFF6A3E1C), const Color(0xFF261308));
+    wall(quad(rect.topRight, rect.bottomRight, floor.bottomRight, floor.topRight), Offset(rect.right, 0), Offset(floor.right, 0), const Color(0xFF452611), const Color(0xFF1C0E05));
+    // aristas de la caja
+    final edge = Paint()
+      ..color = const Color(0x55FDE68A)
+      ..strokeWidth = 1;
+    for (final (a, b) in [(rect.topLeft, floor.topLeft), (rect.topRight, floor.topRight), (rect.bottomLeft, floor.bottomLeft), (rect.bottomRight, floor.bottomRight)]) {
+      canvas.drawLine(a, b, edge);
+    }
+    // paño
+    canvas.drawRect(floor, Paint()..shader = ui.Gradient.radial(floor.center, floor.longestSide * .7, const [Color(0xFF178046), Color(0xFF0C522C), Color(0xFF07331B)], const [0, .6, 1]));
+    for (var k = 0; k < 3; k++) {
       canvas.drawRect(
-        rect.deflate(10.0 + k * 6),
+        floor.deflate(k * 5.0 + 2),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6
-          ..color = Colors.black.withValues(alpha: .16 - k * .035),
+          ..strokeWidth = 5
+          ..color = Colors.black.withValues(alpha: .22 - k * .07),
       );
     }
+    // borde del vidrio
+    canvas.drawRect(
+      rect.deflate(1.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0xFF8A5A2B),
+    );
     final cam = V3(size.width / 2, size.height / 2, camH);
     const light = V3(-.45, -.55, .7);
     final lu = light.unit;
@@ -399,7 +434,7 @@ class _BoxPainter extends CustomPainter {
     // sombras primero
     for (final d in w.dice) {
       final hgt = (d.p.z - w.half).clamp(0.0, w.depth);
-      final c = Offset(d.p.x + 4 + hgt * .35, d.p.y + 6 + hgt * .45);
+      final c = floor.topLeft + Offset(d.p.x + 4 + hgt * .35, d.p.y + 6 + hgt * .45);
       final rad = w.size * (.62 + hgt / w.depth * .35);
       canvas.drawOval(
         Rect.fromCenter(center: c, width: rad * 2, height: rad * 1.85),
