@@ -11,6 +11,7 @@ void precacheSpanish(BuildContext context) {
     precacheImage(AssetImage('assets/cards_es/e$i.webp'), context);
   }
   precacheImage(const AssetImage('assets/cards_es/back.webp'), context);
+  precacheImage(const AssetImage('assets/cards_es/joker.webp'), context);
 }
 
 class SpanishCard extends StatelessWidget {
@@ -24,11 +25,11 @@ class SpanishCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(w * .09);
     final img = Image.asset(
-      up ? 'assets/cards_es/e$id.webp' : 'assets/cards_es/back.webp',
+      up ? (id >= 48 ? 'assets/cards_es/joker.webp' : 'assets/cards_es/e$id.webp') : 'assets/cards_es/back.webp',
       fit: BoxFit.fill,
       filterQuality: FilterQuality.medium,
       gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => Container(color: const Color(0xFFFDF8EC), alignment: Alignment.center, child: Text(up ? esName(id) : '', textAlign: TextAlign.center)),
+      errorBuilder: (_, __, ___) => Container(color: const Color(0xFFFDF8EC), alignment: Alignment.center, child: Text(up ? (id >= 48 ? 'Comodín' : esName(id)) : '', textAlign: TextAlign.center)),
     );
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
@@ -45,7 +46,7 @@ class SpanishCard extends StatelessWidget {
         borderRadius: r,
         child: Stack(fit: StackFit.expand, children: [
           img,
-          if (up)
+          if (up && id < 48)
             Positioned(
               left: 0,
               top: 0,

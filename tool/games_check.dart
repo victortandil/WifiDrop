@@ -11,6 +11,7 @@ import 'package:wifidrop/mines.dart';
 import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/truco.dart';
+import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -699,6 +700,43 @@ void main() {
   final tqBefore = tq.score[who % 2];
   tq.apply(tq.responder, [3]);
   expect('truco: no querido vale 1', tq.handOver && tq.score[who % 2] == tqBefore + 1);
+
+  // ---------- conga ----------
+  {
+    int cc(int n, int suit) => suit * 12 + n - 1;
+    final cg = Conga(2, 1);
+    // 1-2-3 de oros, tres 5, y un 7 suelto
+    final h1 = [cc(1, 2), cc(2, 2), cc(3, 2), cc(5, 0), cc(5, 1), cc(5, 3), cc(7, 0)];
+    final b1 = cg.best(h1);
+    expect('conga: junta escalera y trío, deja el 7 suelto', b1.melds.length == 2 && b1.loose.length == 1 && b1.points == 7);
+    expect('conga: con una suelta de 7 no se corta (límite 5)', !cg.canCutWith(h1));
+    final h2 = [cc(1, 2), cc(2, 2), cc(3, 2), cc(5, 0), cc(5, 1), cc(5, 3), cc(4, 1)];
+    expect('conga: con un 4 suelto sí se corta', cg.canCutWith(h2));
+    // escalera con comodín: 4, comodín, 6 de copas
+    final b3 = cg.best([cc(4, 3), Conga.joker1, cc(6, 3), cc(12, 0), cc(12, 1), cc(12, 2), cc(12, 3)]);
+    expect('conga: el comodín completa la escalera y el cuarteto de reyes', b3.loose.isEmpty);
+    expect('conga: siete seguidas del mismo palo es CONGA', cg.isConga([for (var n = 3; n <= 9; n++) cc(n, 1)]));
+    final c40 = Conga(2, 1, deck40: true);
+    expect('conga: en la de 40, el 7 sigue con la sota', c40.best([cc(6, 0), cc(7, 0), cc(10, 0)]).loose.isEmpty);
+    expect('conga: el rey no sigue con el as', cg.best([cc(11, 0), cc(12, 0), cc(1, 0)]).loose.length == 3);
+    var cEnded = 0, cSame = true, cCards = true;
+    for (var k = 0; k < 8; k++) {
+      final g = Conga(2 + k % 3, 700 + k, target: k.isEven ? 50 : 100, deck40: k % 4 == 3, cutLimit: 3 + k % 3);
+      final r = Random(k);
+      for (var ply = 0; ply < 20000 && !g.over; ply++) {
+        final s = g.roundOver ? 0 : g.turn;
+        if (!g.apply(s, g.cpu(s, r, level: k % 3))) break;
+        if (!g.roundOver) {
+          final total = g.hands.fold<int>(0, (a, h) => a + h.length) + g.pile.length + g.deckLeft;
+          if (total != g.deckSize) cCards = false;
+        }
+      }
+      if (g.over) cEnded++;
+      final re = Conga.replay(g.players, g.seed, g.target, g.deck40, g.cutLimit, g.history);
+      if (re.scores.join(',') != g.scores.join(',') || re.winner != g.winner) cSame = false;
+    }
+    expect('conga: partidas de la compu terminan ($cEnded de 8), no se pierden cartas y se rearman igual', cEnded == 8 && cSame && cCards);
+  }
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

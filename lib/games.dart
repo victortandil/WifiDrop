@@ -61,6 +61,7 @@ class Game {
       case 'poker':
       case 'escoba':
       case 'truco':
+      case 'conga':
       case 'soli':
       case 'lin4':
       case 'tank':
@@ -95,6 +96,7 @@ class Game {
     'poker': 'Póker',
     'escoba': 'Escoba de 15',
     'truco': 'Truco',
+    'conga': 'La Conga',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',

@@ -16,6 +16,7 @@ import 'mines_page.dart';
 import 'poker_page.dart';
 import 'escoba_page.dart';
 import 'truco_page.dart';
+import 'conga_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -43,6 +44,7 @@ class GamesPage extends StatelessWidget {
     ('poker', "Hasta 4 · Texas Hold'em o tradicional"),
     ('escoba', 'Hasta 4 · con cartas españolas: sumá 15'),
     ('truco', 'Uno contra uno o en parejas · envido, truco y flor'),
+    ('conga', 'Hasta 4 · juntá escaleras y tríos, cortá y hacé -10'),
     ('bn', 'Hundí la flota escondida'),
     ('ahg', 'Adiviná la palabra letra por letra'),
     ('ppt', 'Piedra, papel o tijera'),
@@ -59,6 +61,7 @@ class GamesPage extends StatelessWidget {
         'poker' => 'poker',
         'escoba' => 'espanola',
         'truco' => 'truco',
+        'conga' => 'conga',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -73,6 +76,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
       case 'chess':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'conga':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const CongaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'truco':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TrucoPage(peerId: 'cpu', mid: '', solo: true)));
       case 'escoba':
@@ -97,7 +102,7 @@ class GamesPage extends StatelessWidget {
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
-        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' || 'escoba' || 'truco' => 3,
+        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' || 'escoba' || 'truco' || 'conga' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };
