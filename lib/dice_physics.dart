@@ -57,7 +57,7 @@ class Quat {
 class Die {
   V3 p, v = V3.zero, w = V3.zero;
   Quat q;
-  bool asleep = false, held = false;
+  bool asleep = false, held = false, contact = false;
   double still = 0; // cuánto tiempo lleva casi quieto
   double lastSound = -1;
   Die(this.p, this.q);
@@ -101,8 +101,15 @@ class DiceWorld {
     for (var k = 0; k < n; k++) {
       final x = width * (.2 + .6 * ((k % 3) / 2));
       final y = height * (.3 + .4 * (k ~/ 3));
-      dice.add(Die(V3(x, y, half + 1), Quat.axisAngle(V3(r.nextDouble() - .5, r.nextDouble() - .5, r.nextDouble() - .5), r.nextDouble() * pi * 2)));
+      dice.add(Die(V3(x, y, half + 1), randomRotation(r)));
     }
+  }
+
+  /// Rotación al azar pareja (todas las orientaciones igual de probables).
+  static Quat randomRotation(Random r) {
+    final u1 = r.nextDouble(), u2 = r.nextDouble(), u3 = r.nextDouble();
+    final a = sqrt(1 - u1), b = sqrt(u1);
+    return Quat(a * sin(2 * pi * u2), a * cos(2 * pi * u2), b * sin(2 * pi * u3), b * cos(2 * pi * u3));
   }
 
   /// Tirada sin sacudir (botón o arrastre): velocidad y giro al azar hacia arriba.
@@ -177,6 +184,7 @@ class DiceWorld {
   void _sub(double h) {
     // integrar
     for (final d in dice) {
+      d.contact = false;
       if (d.asleep || d.held) continue;
       d.v = d.v + accel * h;
       // un poco de aire
@@ -197,12 +205,23 @@ class DiceWorld {
         }
       }
     }
-    // dormir los que quedaron quietos apoyados
+    // los que están apoyados y casi quietos: el paño los frena y los termina de asentar
+    final up = (-accel).unit;
     for (final d in dice) {
       if (d.asleep || d.held) continue;
-      if (d.v.len < 22 && d.w.len < .7) {
+      if (d.contact && d.v.len < 90 && d.w.len < 4) {
+        d.v = d.v * .93;
+        d.w = d.w * .9;
+        final l = d.q.unrot(up);
+        final ax = l.x.abs(), ay = l.y.abs(), az = l.z.abs();
+        final t = az >= ax && az >= ay ? V3(0, 0, l.z.sign) : (ax >= ay ? V3(l.x.sign, 0, 0) : V3(0, l.y.sign, 0));
+        final c = l.cross(t);
+        final sn = c.len;
+        if (sn > 1e-6 && sn < .3) d.q = (d.q * Quat.axisAngle(c, -asin(min(1.0, sn)) * .05)).normalized;
+      }
+      if (d.contact && d.v.len < 30 && d.w.len < .8) {
         d.still += h;
-        if (d.still > .35) {
+        if (d.still > .25) {
           d.asleep = true;
           d.v = V3.zero;
           d.w = V3.zero;
@@ -240,9 +259,17 @@ class DiceWorld {
       if (pts.isEmpty) continue;
       // empujar afuera de la pared
       d.p = d.p - n * deepest;
+      d.contact = true;
+      // rozamiento de giro contra el paño (frena el trompo sobre una cara)
+      d.w = d.w - n * (d.w.dot(n) * .02);
+      // los puntos que tocan la misma pared se resuelven juntos (si no, el dado tiembla)
+      var cx = 0.0, cy = 0.0, cz = 0.0;
       for (final pt in pts) {
-        _impulse(d, null, pt, n, restitution, report ? i : -1, true);
+        cx += pt.x;
+        cy += pt.y;
+        cz += pt.z;
       }
+      _impulse(d, null, V3(cx / pts.length, cy / pts.length, cz / pts.length), n, restitution, report ? i : -1, true);
     }
   }
 
@@ -277,6 +304,8 @@ class DiceWorld {
         final n = y.q.rot(nl); // de y hacia x
         final depthPen = 2 * round - dist;
         _separate(x, y, n, depthPen);
+        x.contact = true;
+        y.contact = true;
         final pt = c - n * round;
         _impulse(x, y, pt, n, dieRestitution, report ? (sgn > 0 ? i : j) : -1, false);
       }
