@@ -55,7 +55,7 @@ class _TrucoPageState extends State<TrucoPage> {
   bool get _host => widget.solo || TrucoPage.demo.isNotEmpty || (_room?.isHost ?? true);
   List<String> get _humans => widget.solo || _room == null ? [_me] : _room!.players;
   int get _mySeat => _seats.indexOf(_me);
-  int get _myTeam => max(0, _mySeat) % 2;
+  int get _myTeam => max<int>(0, _mySeat) % 2;
   double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
   String _name(int s) {
     final id = _seats[s];
@@ -504,7 +504,7 @@ class _TrucoPageState extends State<TrucoPage> {
 
   /// Posición de cada asiento visto desde el mío (yo abajo).
   Alignment _spot(Truco g, int s) {
-    final rel = (s - max(0, _mySeat) + g.players) % g.players;
+    final rel = (s - max<int>(0, _mySeat) + g.players) % g.players;
     if (g.players == 2) return rel == 0 ? const Alignment(0, 1) : const Alignment(0, -1);
     return const [Alignment(0, 1), Alignment(1, 0), Alignment(0, -1), Alignment(-1, 0)][rel];
   }

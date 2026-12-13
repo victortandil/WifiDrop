@@ -39,6 +39,10 @@ class _PokerPageState extends State<PokerPage> {
   StreamSubscription? _sub;
   Timer? _timer;
   int _tick = 0;
+  // fichas en vuelo: (asiento, monto, hacia el pozo?, id)
+  final List<(int, int, bool, int)> _flights = [];
+  List<int>? _seenChips;
+  int _flightId = 0;
 
   int _variant = Poker.holdem;
   int _players = 4;
@@ -148,6 +152,7 @@ class _PokerPageState extends State<PokerPage> {
       _level = (j['lv'] as num?)?.toInt() ?? 1;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Poker.replay(_variant, (j['n'] as num).toInt(), (j['seed'] as num).toInt(), j['moves'] as List);
+      _seenChips = List.of(_g!.chips);
       _saved = null;
       _endShown = false;
     });
@@ -178,11 +183,13 @@ class _PokerPageState extends State<PokerPage> {
     setState(() {
       _seats = seats;
       _g = Poker(_variant, n, _rnd.nextInt(1 << 30));
+      _seenChips = List.filled(n, _g!.startChips);
       _endShown = false;
       _discard = {};
       _saved = null;
     });
     _audio.play('start');
+    Future.delayed(const Duration(milliseconds: 400), _chipFlights); // las ciegas van a la mesa
     _send();
   }
 
@@ -240,8 +247,32 @@ class _PokerPageState extends State<PokerPage> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(t)));
 
+  /// Mira cuánto cambió cada pila: lo que bajó vuela al pozo, lo que subió viene del pozo.
+  void _chipFlights() {
+    final g = _g;
+    if (g == null) return;
+    final seen = _seenChips;
+    if (seen != null && seen.length == g.players) {
+      for (var s = 0; s < g.players; s++) {
+        final d = seen[s] - g.chips[s];
+        if (d != 0) {
+          final id = _flightId++;
+          final toPot = d > 0;
+          // los premios salen un poco después, cuando ya se vio quién ganó
+          Future.delayed(Duration(milliseconds: toPot ? 0 : 700), () {
+            if (!mounted) return;
+            setState(() => _flights.add((s, d.abs(), toPot, id)));
+            _audio.play(toPot ? 'place' : 'coin', volume: .55);
+          });
+        }
+      }
+    }
+    _seenChips = List.of(g.chips);
+  }
+
   void _after(int seat, List<int> m) {
     final g = _g!;
+    _chipFlights();
     if (g.handNo != _lastHand) {
       _lastHand = g.handNo;
       _discard = {};
@@ -339,8 +370,9 @@ class _PokerPageState extends State<PokerPage> {
       if (grew) {
         final last = [for (final x in moves.last as List) (x as num).toInt()];
         _after(_g!.movers.isEmpty ? 0 : _g!.movers.last, last);
-      } else if (_g!.over) {
-        _finish();
+      } else {
+        _seenChips = List.of(_g!.chips);
+        if (_g!.over) _finish();
       }
       setState(() {});
     }
@@ -608,6 +640,26 @@ class _PokerPageState extends State<PokerPage> {
       ),
       for (var k = 0; k < others.length; k++)
         Align(alignment: spots[k], child: _seat(g, others[k], small: true, pulse: pulse)),
+      for (final (fs, amt, toPot, id) in _flights)
+        TweenAnimationBuilder<double>(
+          key: ValueKey('f$id'),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 620),
+          curve: Curves.easeInOutCubic,
+          onEnd: () => setState(() => _flights.removeWhere((f) => f.$4 == id)),
+          builder: (_, v, c) {
+            final seatA = fs == me ? const Alignment(0, 1.08) : spots[others.indexOf(fs).clamp(0, spots.length - 1)];
+            const potA = Alignment(0, -.12);
+            final t = toPot ? v : 1 - v;
+            final a = Alignment.lerp(seatA, potA, t)!;
+            // un pequeño arco hacia arriba y giro, como cuando se tiran las fichas
+            return Align(
+              alignment: a + Alignment(0, -.25 * sin(v * pi)),
+              child: Opacity(opacity: (v < .9 ? 1.0 : (1 - v) * 10).clamp(0, 1), child: Transform.rotate(angle: v * pi * 1.5, child: c)),
+            );
+          },
+          child: IgnorePointer(child: ChipPile(amount: amt, size: 22, maxChips: 4)),
+        ),
     ]);
   }
 
