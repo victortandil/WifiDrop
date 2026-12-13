@@ -1620,7 +1620,7 @@ class _FxPainter extends CustomPainter {
 class _Sprites {
   static final Map<String, ui.Image> img = {};
   static bool _loading = false;
-  static const names = [
+  static final names = [
     'fx_e1', 'fx_e2', 'fx_e3', 'fx_e4', 'fx_e5', 'fx_bomb', 'fx_impact', 'fx_ring', 'fx_dust',
     for (var k = 0; k < 6; k++) ...['soldier_$k', 'tank_$k', 'base_$k'],
   ];
