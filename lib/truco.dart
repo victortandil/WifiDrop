@@ -516,6 +516,7 @@ class Truco {
         // si el «no quiero» le da la partida al otro, perdido por perdido: quiero
         if (score[opp] + _envRejected() >= target) return [2];
         final opts = envidoOptions(seat);
+        if (own >= 31 && opts.contains(faltaEnvido) && level > 0 && score[opp] >= target - 6) return [1, faltaEnvido];
         if (env >= 31 && opts.isNotEmpty && level > 0 && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
         final need = pending == faltaEnvido ? 30 : (envCalls.length > 1 ? 28 : 25);
         return [env >= need - (level == 0 ? 2 : 0) || (bluff && pending == envido) ? 2 : 3];
@@ -534,6 +535,12 @@ class Truco {
       if (trucoOption(seat) > 0 && level > 0 && (str > need + .25 || (bluff && r.nextDouble() < .35))) return [1, trucoOption(seat)];
       return [str >= need || bluff ? 2 : 3];
     }
+    // mano segura: a sacarle más puntos (truco o subir)
+    if (pending == 0 && level > 0 && trucoOption(seat) > 0 && _sureWin(seat)) return [1, trucoOption(seat)];
+    // falta envido con buenos tantos si el otro está cerca de ganar
+    if (canEnvido(seat) && envCalls.isEmpty && own >= 31 && level > 0 && score[1 - team(seat)] >= target - 6 && envidoOptions(seat).contains(faltaEnvido)) {
+      return [1, faltaEnvido];
+    }
     // mi turno de tirar: ¿canto algo antes?
     if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 20))) return [1, env >= 31 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
     final to = trucoOption(seat);
@@ -548,31 +555,50 @@ class Truco {
     final my = team(seat);
     if (!trickWinner.contains(my)) return false;
     final t = tricks.last;
-    if (t.isEmpty) return false;
-    final top = t.map((e) => power(e.$2)).reduce(max);
-    if (t.where((e) => power(e.$2) == top).any((e) => team(e.$1) != my)) return false;
     // la carta más alta que todavía podría aparecer
     final seen = {for (var p = 0; p < players; p++) ...played[p], ...hands[seat]};
     final deck = [for (var i = 0; i < 48; i++) if (esNumber(i) != 8 && esNumber(i) != 9) i];
     final unseenMax = deck.where((c) => !seen.contains(c)).map(power).fold<int>(0, max);
+    // me toca salir y tengo una que nadie puede superar
+    if (t.isEmpty) return turn == seat && hands[seat].any((c) => power(c) > unseenMax);
+    final top = t.map((e) => power(e.$2)).reduce(max);
+    if (t.where((e) => power(e.$2) == top).any((e) => team(e.$1) != my)) return false;
     return top > unseenMax;
   }
 
   int _pickCard(int seat, int level, Random r) {
     final hand = [...hands[seat]]..sort((a, b) => power(a) - power(b));
     final t = tricks.last;
+    final my = team(seat);
+    final won = trickWinner.where((x) => x == my).length;
+    final lost = trickWinner.where((x) => x == 1 - my).length;
+    final parda = trickWinner.contains(-1);
     if (t.isEmpty) {
-      // empiezo: en la primera una del medio; después, la más alta si ya gané una
-      if (firstTrick) return hand[hand.length ~/ 2];
-      return trickWinner.contains(team(seat)) ? hand.last : hand.first;
+      if (firstTrick && hand.length == 3) {
+        final best = power(hand[2]), mid = power(hand[1]);
+        // con dos buenas, salgo con la segunda y me guardo la mejor; con mano floja, con la más baja
+        if (level > 0 && best >= 12 && mid >= 8) return hand[1];
+        if (best < 8) return hand[0];
+        return hand[1];
+      }
+      // después de una parda o si ya perdí una, esta baza hay que ganarla: la mejor
+      if (parda || lost > 0) return hand.last;
+      // si ya gané una: la mejor para cerrar (en fácil, a veces regala la baja)
+      if (won > 0) return level == 0 && r.nextBool() ? hand.first : hand.last;
+      return hand.last;
     }
     final top = t.map((e) => power(e.$2)).reduce(max);
-    final topIsMine = t.where((e) => power(e.$2) == top).any((e) => team(e.$1) == team(seat));
-    if (topIsMine) return hand.first; // ya gana mi compañero
+    final topIsMine = t.where((e) => power(e.$2) == top).any((e) => team(e.$1) == my);
+    if (topIsMine) return hand.first; // ya gana mi compañero: tiro la más baja
     final beat = hand.where((c) => power(c) > top).toList();
     if (beat.isNotEmpty) return beat.first; // la más baja que gana
     final tie = hand.where((c) => power(c) == top).toList();
-    if (tie.isNotEmpty && level > 0) return tie.first;
-    return hand.first;
+    if (tie.isNotEmpty && level > 0) {
+      // empatar (parda) conviene si me queda una buena para la próxima, o si ya no es la primera
+      final rest = hand.where((c) => c != tie.first);
+      if (!firstTrick || rest.any((c) => power(c) >= 10)) return tie.first;
+    }
+    return hand.first; // no le gano: tiro la más baja
   }
+
 }
