@@ -126,7 +126,7 @@ class _DoblePageState extends State<DoblePage> {
       final g = Doble(_players, 17);
       final r = Random(5);
       for (var k = 0; k < 200 && !g.roundOver; k++) {
-        if (demo == 'o' ? (g.darkSide && g.turn == 0 && k > 6) : (k > 5 && g.turn == 0)) break;
+        if (demo == 'o' ? (g.darkSide && g.turn == 0 && k > 6) : (k > 3 && g.turn == 0 && !g.darkSide)) break;
         g.apply(g.turn, g.cpu(g.turn, r));
       }
       _g = g;
@@ -801,7 +801,7 @@ class _DoblePageState extends State<DoblePage> {
                     transform: Matrix4.identity()
                       ..setEntry(3, 2, .0015)
                       ..rotateY((1 - v) * pi * (g.flips > 0 ? 1 : 0))
-                      ..translate(0.0, g.flips > 0 ? 0.0 : -160 * (1 - v)),
+                      ..translateByDouble(0.0, g.flips > 0 ? 0.0 : -160 * (1 - v), 0.0, 1.0),
                     child: c,
                   ),
                   child: DobleCard(face: g.face(hand[k]), dark: g.darkSide, w: w, glow: myTurn && g.canPlay(me, hand[k]), dim: myTurn && !g.canPlay(me, hand[k])),

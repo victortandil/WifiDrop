@@ -82,12 +82,13 @@ class _CongaPageState extends State<CongaPage> {
       _seats = [_me, for (var k = 1; k < _players; k++) _cpu];
       final g = Conga(_players, 21);
       final r = Random(4);
+      List<int> noCut(List<int> m) => demo != 'r' && m[0] == 3 ? [2, m[1]] : m;
       for (var k = 0; k < (demo == 'r' ? 600 : 9) && !g.over; k++) {
         if (g.roundOver) break;
-        g.apply(g.turn, g.cpu(g.turn, r));
+        g.apply(g.turn, noCut(g.cpu(g.turn, r)));
       }
       while (demo != 'r' && (g.turn != 0 || g.drew) && !g.roundOver) {
-        g.apply(g.turn, g.cpu(g.turn, r));
+        g.apply(g.turn, noCut(g.cpu(g.turn, r)));
       }
       if (demo != 'r' && !g.roundOver) g.apply(0, [0]); // ya tomé, me toca tirar
       _g = g;
