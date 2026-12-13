@@ -58,6 +58,7 @@ class Game {
       case 'chess':
       case 'dam4':
       case 'mines':
+      case 'poker':
       case 'soli':
       case 'lin4':
       case 'tank':
@@ -89,6 +90,7 @@ class Game {
     'lin4': 'Cuatro en línea',
     'mines': 'Buscaminas',
     'soli': 'Solitario',
+    'poker': 'Póker',
     'tank': 'Tanques',
     'bomb': 'Bombas',
     'ship': 'Naves',

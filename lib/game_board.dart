@@ -24,6 +24,7 @@ const gameThemes = <String, List<Color>>{
   'lin4': [Color(0xFF0B1240), Color(0xFF1D4ED8), Color(0xFF7C3AED)],
   'mines': [Color(0xFF0F2A1D), Color(0xFF16A34A), Color(0xFF14532D)],
   'soli': [Color(0xFF064E3B), Color(0xFF059669), Color(0xFF065F46)],
+  'poker': [Color(0xFF140808), Color(0xFF7F1D1D), Color(0xFF14532D)],
   'tank': [Color(0xFF0B1410), Color(0xFF166534), Color(0xFF84CC16)],
   'bomb': [Color(0xFF120B1F), Color(0xFF6D28D9), Color(0xFFF97316)],
   'ship': [Color(0xFF02010A), Color(0xFF312E81), Color(0xFF22D3EE)],
@@ -33,7 +34,7 @@ const gameThemes = <String, List<Color>>{
   'moto': [Color(0xFF0C1222), Color(0xFF0369A1), Color(0xFFF59E0B)],
 };
 
-const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'dam4': '⚪🔴', 'lin4': '🔴🔵', 'mines': '💣🚩', 'soli': '🂡🃁', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
+const gameIcons = {'ttt': '❌⭕', 'c4': '🔴🟡', 'ppt': '✊✋✌️', 'dam': '⚪⚫', 'bn': '🚢💥', 'ahg': '🔤🪢', 'tet': '🧱⚡', 'pac': '😋👻', 'tut': '🍓🔤', 'quiz': '🧠❓', 'chess': '♟️👑', 'dam4': '⚪🔴', 'lin4': '🔴🔵', 'mines': '💣🚩', 'soli': '🂡🃁', 'poker': '♠️♥️', 'tank': '🛡️💥', 'bomb': '💣🔥', 'ship': '🚀👾', 'race': '🏎️💨', 'climb': '🧗❄️', 'circus': '🤡🔥', 'moto': '🏍️⛰️'};
 
 const _red = Color(0xFFEF4444), _yellow = Color(0xFFFACC15);
 const _pink = Color(0xFFF472B6), _cyan = Color(0xFF22D3EE);
@@ -50,7 +51,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -58,7 +59,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -147,6 +148,7 @@ class _GameBoardState extends State<GameBoard> {
       'chess' => _chessPreview(),
       'dam4' || 'lin4' => _board4Preview(),
       'mines' || 'soli' => _simplePreview(g.type == 'mines' ? '💣 🚩 💣' : '🂡 🂮 🃁', g.type == 'mines' ? 'Buscaminas' : 'Solitario'),
+      'poker' => _simplePreview('♠️ ♥️ ♦️ ♣️', 'Póker'),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => _arcadePreview(),
       _ => _ppt(),
     };

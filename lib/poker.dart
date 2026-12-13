@@ -1,0 +1,447 @@
+import 'dart:math';
+
+/// Póker para 2 a 4: Texas Hold'em o tradicional (5 cartas con un cambio).
+/// Cartas 0..51 (palo = id ~/ 13, número = id % 13 con 0 = As). Sin límite, ciegas que se
+/// duplican cada [blindEvery] manos. Pierde quien se queda sin fichas; gana el último.
+/// Jugadas: [0] me retiro · [1] paso o igualo · [2, total] subo hasta ese total en la ronda
+/// · [3, máscara] cambio cartas (tradicional) · [8] siguiente mano.
+class Poker {
+  static const holdem = 0, draw = 1;
+  static const blindEvery = 8;
+  final int variant, players, seed, startChips;
+  late List<int> chips;
+  int handNo = -1, dealer = -1;
+  List<List<int>> hole = [];
+  List<int> board = [];
+  List<int> _deck = [];
+  int _deckPos = 0;
+  List<bool> folded = [], allIn = [], acted = [], drew = [];
+  List<int> bet = [], put = [];
+  int street = 0; // holdem 0..3 + 4 final · tradicional 0 apuesta, 1 cambio, 2 apuesta, 3 final
+  int turn = 0, curBet = 0, minRaise = 0;
+  bool handOver = false;
+  List<int> won = [];
+  List<int> handWinners = [];
+  bool showdown = false; // si se mostraron las cartas
+  int? winner; // de la partida
+  final List<List<int>> history = [];
+  final List<int> movers = [];
+
+  Poker(this.variant, this.players, this.seed, {this.startChips = 1000}) {
+    chips = List.filled(players, startChips);
+    _startHand();
+  }
+
+  bool get over => winner != null;
+  int get sb => 10 << (max(0, handNo) ~/ blindEvery);
+  int get bb => sb * 2;
+  int get pot => put.fold(0, (a, b) => a + b);
+  bool inHand(int s) => !folded[s];
+  int get maxDiscard => 4;
+
+  int _next(int s, bool Function(int) ok) {
+    for (var k = 1; k <= players; k++) {
+      final t = (s + k) % players;
+      if (ok(t)) return t;
+    }
+    return -1;
+  }
+
+  int _draw() => _deck[_deckPos++];
+
+  void _startHand() {
+    final live = [for (var s = 0; s < players; s++) if (chips[s] > 0) s];
+    if (live.length <= 1) {
+      winner = live.isEmpty ? -1 : live.first;
+      return;
+    }
+    handNo++;
+    dealer = _next(dealer < 0 ? players - 1 : dealer, (s) => chips[s] > 0);
+    _deck = List.generate(52, (i) => i)..shuffle(Random(seed * 7919 + handNo * 104729));
+    _deckPos = 0;
+    folded = [for (var s = 0; s < players; s++) chips[s] <= 0];
+    allIn = List.filled(players, false);
+    acted = List.filled(players, false);
+    drew = List.filled(players, false);
+    bet = List.filled(players, 0);
+    put = List.filled(players, 0);
+    won = List.filled(players, 0);
+    handWinners = [];
+    showdown = false;
+    board = [];
+    handOver = false;
+    hole = List.generate(players, (_) => <int>[]);
+    final n = variant == holdem ? 2 : 5;
+    for (var k = 0; k < n; k++) {
+      for (var j = 1; j <= players; j++) {
+        final s = (dealer + j) % players;
+        if (!folded[s]) hole[s].add(_draw());
+      }
+    }
+    street = 0;
+    final heads = live.length == 2;
+    final sbSeat = heads ? dealer : _next(dealer, (s) => !folded[s]);
+    final bbSeat = _next(sbSeat, (s) => !folded[s]);
+    _pay(sbSeat, sb);
+    _pay(bbSeat, bb);
+    curBet = bb;
+    minRaise = bb;
+    turn = _next(bbSeat, _canAct);
+    if (turn < 0 || _roundDone()) _nextStreet();
+  }
+
+  void _pay(int s, int amount) {
+    final a = min(amount, chips[s]);
+    chips[s] -= a;
+    bet[s] += a;
+    put[s] += a;
+    if (chips[s] == 0) allIn[s] = true;
+  }
+
+  bool _canAct(int s) => !folded[s] && !allIn[s];
+  int get toCall => max(0, curBet - bet[turn]);
+  bool get drawPhase => variant == draw && street == 1 && !handOver;
+
+  bool _roundDone() {
+    final actors = [for (var s = 0; s < players; s++) if (_canAct(s)) s];
+    if (actors.isEmpty) return true;
+    // el único que puede actuar ya igualó: no hay contra quién seguir apostando
+    if (actors.length == 1 && bet[actors.first] >= curBet) return true;
+    return actors.every((s) => acted[s] && bet[s] == curBet);
+  }
+
+  bool apply(int seat, List<int> m) {
+    if (over || m.isEmpty) return false;
+    if (m[0] == 8) {
+      if (!handOver) return false;
+      history.add(List.of(m));
+      movers.add(seat);
+      _startHand();
+      return true;
+    }
+    if (handOver || seat != turn) return false;
+    if (drawPhase) {
+      if (m[0] != 3 || m.length < 2) return false;
+      final mask = m[1];
+      final idx = [for (var k = 0; k < 5; k++) if (mask & (1 << k) != 0) k];
+      if (idx.length > maxDiscard) return false;
+      for (final k in idx) {
+        hole[seat][k] = _draw();
+      }
+      drew[seat] = true;
+      _record(seat, m);
+      final nx = _next(seat, (s) => !folded[s] && !drew[s]);
+      if (nx < 0) {
+        _nextStreet();
+      } else {
+        turn = nx;
+      }
+      return true;
+    }
+    switch (m[0]) {
+      case 0:
+        folded[seat] = true;
+      case 1:
+        _pay(seat, toCall);
+      case 2:
+        if (m.length < 2) return false;
+        final to = m[1];
+        final maxTo = bet[seat] + chips[seat];
+        if (to <= curBet || to > maxTo) return false;
+        if (to - curBet < minRaise && to != maxTo) return false;
+        if (to - curBet >= minRaise) minRaise = to - curBet;
+        _pay(seat, to - bet[seat]);
+        curBet = max(curBet, bet[seat]);
+        for (var s = 0; s < players; s++) {
+          if (s != seat) acted[s] = false;
+        }
+      default:
+        return false;
+    }
+    acted[seat] = true;
+    _record(seat, m);
+    final left = [for (var s = 0; s < players; s++) if (!folded[s]) s];
+    if (left.length == 1) {
+      _award([left.first], show: false);
+      return true;
+    }
+    if (_roundDone()) {
+      _nextStreet();
+    } else {
+      turn = _next(seat, _canAct);
+    }
+    return true;
+  }
+
+  void _record(int seat, List<int> m) {
+    history.add(List.of(m));
+    movers.add(seat);
+  }
+
+  void _nextStreet() {
+    for (var s = 0; s < players; s++) {
+      bet[s] = 0;
+      acted[s] = false;
+    }
+    curBet = 0;
+    minRaise = bb;
+    street++;
+    final finalStreet = variant == holdem ? 4 : 3;
+    if (variant == holdem) {
+      if (street == 1) board.addAll([_draw(), _draw(), _draw()]);
+      if (street == 2 || street == 3) board.add(_draw());
+    }
+    if (street >= finalStreet) {
+      _showdown();
+      return;
+    }
+    if (variant == draw && street == 1) {
+      turn = _next(dealer, (s) => !folded[s]);
+      return;
+    }
+    // si ya no puede apostar más de uno, se reparte todo hasta el final
+    if ([for (var s = 0; s < players; s++) if (_canAct(s)) s].length <= 1) {
+      if (variant == draw && street == 2) {
+        _showdown();
+      } else {
+        _nextStreet();
+      }
+      return;
+    }
+    turn = _next(dealer, _canAct);
+  }
+
+  /// Puntaje de la mejor mano de 5 entre las cartas dadas (más alto = mejor).
+  static int score(List<int> cards) {
+    final n = cards.length;
+    if (n <= 5) return _score5(cards);
+    var best = 0;
+    for (var mask = 0; mask < (1 << n); mask++) {
+      if (_bits(mask) != 5) continue;
+      best = max(best, _score5([for (var k = 0; k < n; k++) if (mask & (1 << k) != 0) cards[k]]));
+    }
+    return best;
+  }
+
+  static int _bits(int x) {
+    var c = 0;
+    while (x > 0) {
+      c += x & 1;
+      x >>= 1;
+    }
+    return c;
+  }
+
+  static int value(int card) => card % 13 == 0 ? 14 : card % 13 + 1;
+
+  static int _score5(List<int> c) {
+    final v = [for (final x in c) value(x)]..sort((a, b) => b - a);
+    final flush = c.length == 5 && c.every((x) => x ~/ 13 == c.first ~/ 13);
+    final uniq = v.toSet().toList()..sort((a, b) => b - a);
+    var straightHigh = 0;
+    if (uniq.length == 5) {
+      if (uniq.first - uniq.last == 4) straightHigh = uniq.first;
+      if (uniq.join(',') == '14,5,4,3,2') straightHigh = 5;
+    }
+    final counts = <int, int>{};
+    for (final x in v) {
+      counts[x] = (counts[x] ?? 0) + 1;
+    }
+    final groups = counts.entries.toList()..sort((a, b) => b.value != a.value ? b.value - a.value : b.key - a.key);
+    final order = [for (final e in groups) for (var k = 0; k < e.value; k++) e.key];
+    int pack(int cat, List<int> ks) {
+      var r = cat;
+      for (var k = 0; k < 5; k++) {
+        r = r * 15 + (k < ks.length ? ks[k] : 0);
+      }
+      return r;
+    }
+
+    if (straightHigh > 0 && flush) return pack(8, [straightHigh]);
+    if (groups.first.value == 4) return pack(7, order);
+    if (groups.first.value == 3 && groups.length > 1 && groups[1].value == 2) return pack(6, order);
+    if (flush) return pack(5, v);
+    if (straightHigh > 0) return pack(4, [straightHigh]);
+    if (groups.first.value == 3) return pack(3, order);
+    if (groups.first.value == 2 && groups.length > 1 && groups[1].value == 2) return pack(2, order);
+    if (groups.first.value == 2) return pack(1, order);
+    return pack(0, v);
+  }
+
+  static const _names = ['Carta alta', 'Par', 'Doble par', 'Trío', 'Escalera', 'Color', 'Full', 'Póker', 'Escalera de color'];
+  static const _valNames = {14: 'A', 13: 'K', 12: 'Q', 11: 'J'};
+
+  /// Nombre de la mano para mostrar: «Par de K», «Full», «Escalera real»…
+  static String handName(int score) {
+    var s = score;
+    final ks = List.filled(5, 0);
+    for (var k = 4; k >= 0; k--) {
+      ks[k] = s % 15;
+      s ~/= 15;
+    }
+    final cat = s;
+    String v(int x) => _valNames[x] ?? '$x';
+    if (cat == 8 && ks[0] == 14) return 'Escalera real';
+    if (cat == 1) return 'Par de ${v(ks[0])}';
+    if (cat == 2) return 'Doble par (${v(ks[0])} y ${v(ks[2])})';
+    if (cat == 3) return 'Trío de ${v(ks[0])}';
+    if (cat == 7) return 'Póker de ${v(ks[0])}';
+    if (cat == 0) return 'Carta alta (${v(ks[0])})';
+    return _names[cat];
+  }
+
+  List<int> cardsOf(int s) => [...hole[s], ...board];
+
+  void _showdown() {
+    final contenders = [for (var s = 0; s < players; s++) if (!folded[s]) s];
+    _award(contenders, show: true);
+  }
+
+  /// Reparte el pozo (con pozos laterales si alguien fue con todo).
+  void _award(List<int> contenders, {required bool show}) {
+    showdown = show && contenders.length > 1;
+    final sc = {for (final s in contenders) s: contenders.length == 1 ? 0 : score(cardsOf(s))};
+    final remaining = List.of(put);
+    while (remaining.any((x) => x > 0)) {
+      final inPot = [for (final s in contenders) if (remaining[s] > 0) s];
+      if (inPot.isEmpty) {
+        // lo que sobra (de quienes se retiraron) va al mejor que queda
+        final best = contenders.reduce((a, b) => sc[a]! >= sc[b]! ? a : b);
+        won[best] += remaining.fold(0, (a, b) => a + b);
+        break;
+      }
+      final lvl = inPot.map((s) => remaining[s]).reduce(min);
+      var p = 0;
+      for (var s = 0; s < players; s++) {
+        final t = min(remaining[s], lvl);
+        p += t;
+        remaining[s] -= t;
+      }
+      final top = inPot.map((s) => sc[s]!).reduce(max);
+      final ws = [for (var k = 1; k <= players; k++) (dealer + k) % players].where((s) => inPot.contains(s) && sc[s] == top).toList();
+      for (var k = 0; k < ws.length; k++) {
+        won[ws[k]] += p ~/ ws.length + (k < p % ws.length ? 1 : 0);
+      }
+    }
+    for (var s = 0; s < players; s++) {
+      chips[s] += won[s];
+    }
+    final topWon = won.reduce(max);
+    handWinners = [for (var s = 0; s < players; s++) if (won[s] == topWon && topWon > 0) s];
+    handOver = true;
+    final live = [for (var s = 0; s < players; s++) if (chips[s] > 0) s];
+    if (live.length <= 1) winner = live.isEmpty ? -1 : live.first;
+  }
+
+  static Poker replay(int variant, int players, int seed, List moves, {int startChips = 1000}) {
+    final g = Poker(variant, players, seed, startChips: startChips);
+    for (final m in moves) {
+      final l = [for (final x in m as List) (x as num).toInt()];
+      if (!g.apply(l[0] == 8 ? 0 : g.turn, l)) break;
+    }
+    return g;
+  }
+
+  // ---------------- la compu ----------------
+  /// Probabilidad aproximada de ganar la mano (simulando cartas al azar de los demás).
+  double equity(int seat, Random r, {int sims = 200}) {
+    final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
+    if (opp == 0) return 1;
+    final known = {...hole[seat], ...board};
+    final rest = [for (var i = 0; i < 52; i++) if (!known.contains(i)) i];
+    var wins = 0.0;
+    for (var k = 0; k < sims; k++) {
+      rest.shuffle(r);
+      var p = 0;
+      final mine = variant == holdem ? [...hole[seat], ...board, ...rest.sublist(0, 5 - board.length)] : hole[seat];
+      p = variant == holdem ? 5 - board.length : 0;
+      final my = score(mine);
+      var best = true, tie = 0;
+      for (var o = 0; o < opp; o++) {
+        final List<int> theirs;
+        if (variant == holdem) {
+          theirs = [rest[p], rest[p + 1], ...mine.sublist(2)];
+          p += 2;
+        } else {
+          theirs = rest.sublist(p, p + 5);
+          p += 5;
+        }
+        final ts = score(theirs);
+        if (ts > my) {
+          best = false;
+          break;
+        }
+        if (ts == my) tie++;
+      }
+      if (best) wins += tie > 0 ? 1 / (tie + 1) : 1;
+    }
+    return wins / sims;
+  }
+
+  /// Qué cartas cambiar en el tradicional (máscara de bits): se queda con pares, tríos,
+  /// color o escalera de 4, y si no, con las dos más altas.
+  int discardFor(int seat) {
+    final h = hole[seat];
+    final vals = [for (final c in h) value(c)];
+    final counts = <int, int>{};
+    for (final v in vals) {
+      counts[v] = (counts[v] ?? 0) + 1;
+    }
+    final cat = score(h) ~/ pow(15, 5).toInt();
+    if (cat >= 4) return 0; // escalera o mejor: no se cambia
+    // pares, tríos, póker
+    if (counts.values.any((c) => c >= 2)) {
+      var mask = 0;
+      for (var k = 0; k < 5; k++) {
+        if (counts[vals[k]]! < 2) mask |= 1 << k;
+      }
+      return mask;
+    }
+    // color de 4
+    for (var su = 0; su < 4; su++) {
+      final same = [for (var k = 0; k < 5; k++) if (h[k] ~/ 13 == su) k];
+      if (same.length == 4) return [for (var k = 0; k < 5; k++) if (!same.contains(k)) 1 << k].reduce((a, b) => a | b);
+    }
+    // escalera de 4 abierta o cerrada
+    final sorted = List.generate(5, (k) => k)..sort((a, b) => vals[a] - vals[b]);
+    for (var skip = 0; skip < 5; skip++) {
+      final keep = [for (final k in sorted) if (k != sorted[skip]) k];
+      final kv = [for (final k in keep) vals[k]];
+      if (kv.toSet().length == 4 && kv.reduce(max) - kv.reduce(min) <= 4) return 1 << sorted[skip];
+    }
+    // las dos más altas
+    final byVal = List.generate(5, (k) => k)..sort((a, b) => vals[b] - vals[a]);
+    var mask = 0;
+    for (final k in byVal.skip(2)) {
+      mask |= 1 << k;
+    }
+    return mask;
+  }
+
+  /// Jugada de la compu: 0 fácil, 1 normal, 2 difícil.
+  List<int> cpu(int seat, Random r, {int level = 1}) {
+    if (drawPhase) return [3, discardFor(seat)];
+    final sims = const [60, 160, 320][level];
+    var eq = equity(seat, r, sims: sims);
+    if (level == 0) eq = (eq + (r.nextDouble() - .5) * .3).clamp(0, 1);
+    final call = toCall;
+    final potNow = pot;
+    final odds = call == 0 ? 0 : call / (potNow + call);
+    final stack = chips[seat] + bet[seat];
+    final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
+    final strong = .5 + .5 / (opp + 1); // con más rivales hace falta más
+    final bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
+    int raiseTo(double frac) {
+      final want = curBet + max(minRaise, (potNow * frac).round());
+      return min(stack, max(want, curBet + minRaise));
+    }
+
+    if (eq > strong + .15 || (eq > strong && r.nextInt(3) == 0) || (call == 0 && r.nextDouble() < bluff)) {
+      final to = raiseTo(eq > strong + .25 ? .9 : .55);
+      if (to > curBet && (to - curBet >= minRaise || to == stack)) return [2, to];
+    }
+    if (call == 0) return [1];
+    if (eq >= odds + (level == 2 ? .02 : .06) || call <= bb / 2) return [1];
+    return [0];
+  }
+}

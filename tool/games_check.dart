@@ -8,6 +8,7 @@ import 'package:wifidrop/tetris.dart';
 import 'package:wifidrop/board4.dart';
 import 'package:wifidrop/chess.dart';
 import 'package:wifidrop/mines.dart';
+import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -592,6 +593,45 @@ void main() {
     t.down[0] = 0;
     return t.canTab(12, 0) && !t.canTab(11, 0);
   }() && sm.valid([0]));
+
+  // ---------- póker ----------
+  int c(String s) {
+    // 'As', 'Kh', '10d', '2c' → carta
+    final suit = 'shdc'.indexOf(s[s.length - 1]);
+    final r = s.substring(0, s.length - 1);
+    final n = r == 'A' ? 0 : (r == 'K' ? 12 : (r == 'Q' ? 11 : (r == 'J' ? 10 : int.parse(r) - 1)));
+    return suit * 13 + n;
+  }
+
+  int sc(String h) => Poker.score([for (final x in h.split(' ')) c(x)]);
+  expect('póker: el orden de las manos', [
+    sc('As Ks Qs Js 10s'), sc('9h 9d 9s 9c 2h'), sc('3h 3d 3s 7c 7h'), sc('2h 7h 9h Jh Kh'), sc('5c 6d 7h 8s 9c'),
+    sc('Qc Qd Qs 2h 7c'), sc('Jc Jd 4s 4h Ac'), sc('10c 10d 3s 8h Kc'), sc('Ac Kd 9s 6h 3c'),
+  ].fold<(bool, int)>((true, 1 << 62), (a, b) => (a.$1 && b < a.$2, b)).$1);
+  expect('póker: la escalera más baja es A-2-3-4-5', sc('Ah 2d 3s 4c 5h') > sc('Kh Kd Qs 4c 5h') && sc('Ah 2d 3s 4c 5h') < sc('2h 3d 4s 5c 6h'));
+  expect('póker: mejor de 7 cartas', Poker.handName(sc('Ah Kh 2c 7d Qh Jh 10h')) == 'Escalera real' && Poker.handName(sc('9c 9d 2s 2h 9h Kc 3d')) == 'Full');
+  expect('póker: desempate por kicker', sc('Ac Ad Ks 7h 3c') > sc('Ah As Qs 7c 3d'));
+  var pEnded = 0, pChips = true, pSame = true;
+  for (var k = 0; k < 8; k++) {
+    final g = Poker(k % 2, 2 + k % 3, 700 + k);
+    final r = Random(k);
+    for (var ply = 0; ply < 6000 && !g.over; ply++) {
+      if (g.handOver) {
+        g.apply(0, [8]);
+      } else {
+        if (!g.apply(g.turn, g.cpu(g.turn, r, level: k % 3))) {
+          g.apply(g.turn, [1]);
+        }
+      }
+      final total = g.chips.fold(0, (a, b) => a + b) + (g.handOver ? 0 : g.pot);
+      if (total != 1000 * g.players) pChips = false;
+    }
+    if (g.over) pEnded++;
+    final re = Poker.replay(g.variant, g.players, g.seed, g.history);
+    if (re.chips.join(',') != g.chips.join(',') || re.winner != g.winner) pSame = false;
+  }
+  expect('póker: las fichas nunca aparecen ni desaparecen', pChips);
+  expect('póker: partidas de la compu terminan ($pEnded de 8) y se rearman igual', pEnded >= 6 && pSame);
 
   // ---------- sabelotodo ----------
   final bank = TriviaBank.all();

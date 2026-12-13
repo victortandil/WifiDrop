@@ -13,6 +13,7 @@ import 'tetris_page.dart';
 import 'board4_page.dart';
 import 'chess_page.dart';
 import 'mines_page.dart';
+import 'poker_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -37,6 +38,7 @@ class GamesPage extends StatelessWidget {
     ('dam4', 'Hasta 4 · clásicas o en cruz; comer es obligatorio'),
     ('mines', 'Hasta 4 por turnos, o el clásico solo'),
     ('soli', 'Solo o carrera de hasta 4 con las mismas cartas'),
+    ('poker', "Hasta 4 · Texas Hold'em o tradicional"),
     ('bn', 'Hundí la flota escondida'),
     ('ahg', 'Adiviná la palabra letra por letra'),
     ('ppt', 'Piedra, papel o tijera'),
@@ -50,6 +52,7 @@ class GamesPage extends StatelessWidget {
         'chess' => 'chess',
         'dam4' || 'lin4' => 'board4',
         'mines' || 'soli' => 'minesoli',
+        'poker' => 'poker',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -64,6 +67,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
       case 'chess':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'poker':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const PokerPage(peerId: 'cpu', mid: '', solo: true)));
       case 'mines':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
       case 'soli':
@@ -82,7 +87,7 @@ class GamesPage extends StatelessWidget {
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
-        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' => 3,
+        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };
