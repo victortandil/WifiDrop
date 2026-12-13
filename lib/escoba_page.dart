@@ -202,7 +202,7 @@ class _EscobaPageState extends State<EscobaPage> {
           final n = g.history.length;
           Future.delayed(const Duration(seconds: 8), () {
             _waitingNext = false;
-            if (mounted && _g == g && g.history.length == n && g.roundOver && !g.over) _doMove(0, [9]);
+            if (mounted && _g == g && g.history.length == n && g.roundOver && !g.over) _doMove(0, [-1]);
           });
         }
       } else if (_seats[g.turn] == _cpu) {
@@ -234,7 +234,7 @@ class _EscobaPageState extends State<EscobaPage> {
     final g = _g!;
     _sel = null;
     _pick = {};
-    if (m[0] == 9) {
+    if (m[0] == -1) {
       _audio.play('shake', volume: .6);
     } else if (g.lastEscoba) {
       _escobaFlash = _tick;
@@ -245,7 +245,7 @@ class _EscobaPageState extends State<EscobaPage> {
     } else {
       _audio.play('place', volume: .6);
     }
-    if (g.roundOver && m[0] != 9) Future.delayed(const Duration(milliseconds: 300), () => _audio.play('good', volume: .7));
+    if (g.roundOver && m[0] != -1) Future.delayed(const Duration(milliseconds: 300), () => _audio.play('good', volume: .7));
     if (g.over) _finish();
   }
 
@@ -630,7 +630,7 @@ class _EscobaPageState extends State<EscobaPage> {
             if (_host) big(widget.solo || _room == null ? 'Otra' : 'Revancha', Icons.replay_rounded, _gold, _again),
             big('Salir', Icons.close_rounded, const Color(0xFF374151), () => Navigator.pop(context)),
           ] else if (_host)
-            big('Siguiente mano', Icons.skip_next_rounded, _gold, () => _doMove(0, [9]))
+            big('Siguiente mano', Icons.skip_next_rounded, _gold, () => _doMove(0, [-1]))
           else
             const Expanded(child: Text('Preparando la próxima mano…', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70))),
         ]),

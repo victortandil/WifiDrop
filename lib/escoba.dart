@@ -7,7 +7,7 @@ import 'spanish_deck.dart';
 /// En tu turno tirás una carta: si con cartas de la mesa suma 15, te las llevás (si limpiás la
 /// mesa es escoba). Al final de cada mano se cuentan: escobas, más cartas, más oros, el siete de
 /// oros y más sietes (1 punto cada cosa). Gana el primero que llega a [target].
-/// Jugadas: [carta, máscara de la mesa] (máscara 0 = la dejo en la mesa) · [9] siguiente mano.
+/// Jugadas: [carta, máscara de la mesa] (máscara 0 = la dejo en la mesa) · [-1] siguiente mano.
 class Escoba {
   final int players, seed, target;
   late List<int> scores;
@@ -95,7 +95,7 @@ class Escoba {
 
   bool apply(int seat, List<int> mv) {
     if (over || mv.isEmpty) return false;
-    if (mv[0] == 9) {
+    if (mv[0] == -1) {
       if (!roundOver) return false;
       history.add(List.of(mv));
       movers.add(seat);
@@ -179,7 +179,7 @@ class Escoba {
     final g = Escoba(players, seed, target: target);
     for (final m in moves) {
       final l = [for (final x in m as List) (x as num).toInt()];
-      if (!g.apply(l[0] == 9 ? 0 : g.turn, l)) break;
+      if (!g.apply(l[0] == -1 ? 0 : g.turn, l)) break;
     }
     return g;
   }

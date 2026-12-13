@@ -641,7 +641,7 @@ void main() {
     final r = Random(k);
     for (var ply = 0; ply < 3000 && !g.over; ply++) {
       if (g.roundOver) {
-        g.apply(0, [9]);
+        g.apply(0, [-1]);
         continue;
       }
       final m = g.cpu(g.turn, r, level: k % 3);
