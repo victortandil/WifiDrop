@@ -96,7 +96,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
   bool _cpu3d = false;
   List<String> _seats = [];
   Tactica? _g;
-  bool _endShown = false, _cpuBusy = false;
+  bool _endShown = false, _cpuBusy = false, _victory = false;
   int _confetti = 0;
   Map<String, dynamic>? _saved;
   // selección en el mapa
@@ -233,6 +233,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
       _seats = seats;
       _g = Tactica(n, _rnd.nextInt(1 << 30));
       _endShown = false;
+      _victory = false;
       _saved = null;
       _sel = -1;
     });
@@ -356,8 +357,29 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
     _endShown = true;
     final g = _g!;
     final won = g.winner != null && _seats[g.winner!] == _me;
-    Future.delayed(const Duration(milliseconds: 900), () => _audio.play(won ? 'win' : 'lose'));
-    if (won) _confetti++;
+    // primero se ve la última explosión; después se cierra la batalla y aparece el festejo
+    Future.delayed(const Duration(milliseconds: 1900), () {
+      if (!mounted) return;
+      setState(() {
+        _battle = false;
+        _victory = true;
+      });
+      _audio.play(won ? 'win' : 'lose');
+      if (won) {
+        HapticFeedback.heavyImpact();
+        // fuegos artificiales sobre el mapa y varias tandas de papelitos
+        final r = Random();
+        for (var k = 0; k < 10; k++) {
+          Future.delayed(Duration(milliseconds: k * 420), () {
+            if (!mounted) return;
+            final p = Offset(120 + r.nextDouble() * 760, 80 + r.nextDouble() * 380);
+            _addFx(_Fx(2, p, p, _cols[k.isEven ? (g.winner ?? 0) : r.nextInt(6)], DateTime.now().millisecondsSinceEpoch, 1200));
+            if (k.isEven) _audio.play('boom', volume: .35);
+            if (k % 3 == 0) setState(() => _confetti++);
+          });
+        }
+      }
+    });
     if (_room != null && _host) {
       final w = g.winner == null ? 'empate' : _seats[g.winner!];
       _room!.record(w == _cpu ? 'empate' : w, {for (var s = 0; s < _seats.length; s++) if (_seats[s] != _cpu) _seats[s]: g.countOf(s)});
@@ -631,6 +653,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
       body: Stack(children: [
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
         if (g != null && _battle) Positioned.fill(child: _battleView(g)),
+        if (g != null && g.over && _victory) Positioned.fill(child: _victoryView(g)),
         if (g != null && _tick - _flashAt < 10) Positioned.fill(child: IgnorePointer(child: _flashBanner())),
         Positioned.fill(child: Confetti(shot: _confetti)),
       ]),
@@ -880,6 +903,84 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
         ]),
       );
 
+  /// Fin de la partida: festejo si ganaste (o quién ganó), y se revelan los objetivos de todos.
+  Widget _victoryView(Tactica g) {
+    final w = g.winner ?? 0;
+    final won = _seats[w] == _me;
+    final col = _cols[w];
+    return Container(
+      color: Colors.black.withValues(alpha: .55),
+      child: SafeArea(
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.elasticOut,
+            builder: (_, v, c) => Transform.scale(scale: .5 + .5 * v, child: c),
+            child: Container(
+              width: 560,
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(const Color(0xFF0B1020), col, .35)!, const Color(0xF00B1020)]),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: won ? const Color(0xFFFDE68A) : col, width: 3),
+                boxShadow: [BoxShadow(color: (won ? const Color(0xFFFDE68A) : col).withValues(alpha: .55), blurRadius: 40, spreadRadius: 4)],
+              ),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  // trofeo que late
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 1400),
+                    curve: Curves.easeInOut,
+                    builder: (_, v, c) => Transform.rotate(angle: sin(v * pi * 4) * .12 * (1 - v), child: Transform.scale(scale: 1 + .15 * sin(v * pi), child: c)),
+                    child: Text(won ? '🏆' : '🌍', style: const TextStyle(fontSize: 64)),
+                  ),
+                  ShaderMask(
+                    shaderCallback: (r) => const LinearGradient(colors: [Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFFDE68A)]).createShader(r),
+                    child: Text(won ? '¡FELICITACIONES!' : 'FIN DE LA PARTIDA',
+                        style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 3)),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(won ? '¡Conquistaste el mundo!' : 'Ganó ${_name(w)}',
+                      style: TextStyle(color: won ? Colors.white : col, fontSize: 20, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 6),
+                  Text(g.winByCommon ? 'Ocupó ${Tactica.common} países.' : 'Objetivo cumplido: ${g.goalText(w)}',
+                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                  const SizedBox(height: 10),
+                  // los objetivos de todos, ya sin secreto
+                  for (var s = 0; s < g.players; s++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(children: [
+                        Container(width: 12, height: 12, decoration: BoxDecoration(color: _cols[s], shape: BoxShape.circle)),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 90, child: Text(_name(s), style: TextStyle(color: _cols[s], fontWeight: FontWeight.w900, fontSize: 13))),
+                        Expanded(child: Text(g.goalText(s), style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                        Text('${g.countOf(s)} países', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    if (_host)
+                      Expanded(child: NeonButton(label: widget.solo || _room == null ? 'Jugar otra' : 'Revancha', icon: Icons.replay_rounded, color: const Color(0xFFE53935), loud: true, height: 50, onTap: () {
+                        setState(() => _victory = false);
+                        _again();
+                      })),
+                    if (_host) const SizedBox(width: 8),
+                    Expanded(child: NeonButton(label: 'Ver el mapa', icon: Icons.public_rounded, color: const Color(0xFF38BDF8), height: 50, onTap: () => setState(() => _victory = false))),
+                    const SizedBox(width: 8),
+                    Expanded(child: NeonButton(label: 'Salir', icon: Icons.logout_rounded, color: const Color(0xFF64748B), height: 50, onTap: () => Navigator.pop(context))),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// La batalla: dados rojos (ataque) contra azules (defensa) en la caja 3D.
   Widget _battleView(Tactica g) {
     final from = _bFrom, to = _bTo;
@@ -941,6 +1042,11 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
                 Text(mine ? 'Sacudí el teléfono o tocá ¡Atacar! ($a contra $d dados)' : '${_name(att)} ataca con $a contra $d dados…',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
+              if (g.over)
+                NeonButton(label: '¡Ver el final!', icon: Icons.emoji_events_rounded, color: const Color(0xFFD4AF37), loud: true, height: 48, onTap: () => setState(() {
+                      _battle = false;
+                      _victory = true;
+                    })),
               if (mine)
                 Row(children: [
                   const SizedBox(width: 6),
