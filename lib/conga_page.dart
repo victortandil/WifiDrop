@@ -198,6 +198,7 @@ class _CongaPageState extends State<CongaPage> {
       _turnStart = DateTime.now();
     });
     _audio.play('start');
+    _dealAll();
     _send();
   }
 
@@ -226,7 +227,7 @@ class _CongaPageState extends State<CongaPage> {
             if (mounted && _g == g && g.roundOver && !g.over) _doMove(0, [-1]);
           });
         }
-      } else if (_seats[g.turn] == _cpu) {
+      } else if (_seats[g.turn] == _cpu && _hidden.isEmpty) {
         _thinking = true;
         final n = g.history.length;
         final who = g.turn;
@@ -292,12 +293,42 @@ class _CongaPageState extends State<CongaPage> {
     );
   }
 
+  /// Reparto: las siete de cada uno salen del mazo de a una y en ronda.
+  void _dealAll() {
+    final g = _g!;
+    _hidden.clear();
+    _flying.clear();
+    for (final h in g.hands) {
+      _hidden.addAll(h);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final from = _centerOf(_deckKey);
+      var order = 0;
+      for (var k = 0; k < 7; k++) {
+        for (var j = 1; j <= g.players; j++) {
+          final s = (g.dealer + j) % g.players;
+          if (k >= g.hands[s].length) continue;
+          final c = g.hands[s][k];
+          final to = s == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[s] ??= GlobalKey());
+          if (from == null || to == null) {
+            _hidden.remove(c);
+            continue;
+          }
+          Future.delayed(Duration(milliseconds: 100 + order++ * 85), () {
+            if (!mounted) return;
+            setState(() => _flying.add((_flyId++, c, s, false, from, to)));
+            _audio.play('tap', volume: .3);
+          });
+        }
+      }
+      setState(() {});
+    });
+  }
+
   void _after(int seat, List<int> m) {
     final g = _g!;
-    if (m[0] == -1) {
-      _hidden.clear();
-      _flying.clear();
-    }
+    if (m[0] == -1) _dealAll();
     if ((m[0] == 0 || m[0] == 1) && g.hands[seat].isNotEmpty) {
       // la carta que tomó viaja hasta su mano
       final c = g.hands[seat].last;
@@ -403,6 +434,7 @@ class _CongaPageState extends State<CongaPage> {
       if (g == null || g.seed != seed) {
         _endShown = false;
         _audio.play('start');
+        if (moves.isEmpty) _dealAll();
       }
       if (grew) {
         _after(_g!.movers.last, [for (final x in moves.last as List) (x as num).toInt()]);

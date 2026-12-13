@@ -225,11 +225,15 @@ class _DoblePageState extends State<DoblePage> {
     setState(() {
       _seats = seats;
       _g = Doble(n, _rnd.nextInt(1 << 30), target: _target);
+      _sizes = List.filled(n, 0);
+      _hidden.clear();
+      _flying.clear();
       _endShown = false;
       _saved = null;
       _turnStart = DateTime.now();
     });
     _audio.play('start');
+    _drawFlights();
     _send();
   }
 
@@ -248,7 +252,7 @@ class _DoblePageState extends State<DoblePage> {
       _doMove(s, g.cpu(s, _rnd, level: 1));
       return;
     }
-    if (_host && !g.over && !g.roundOver && !_thinking && _seats[g.turn] == _cpu) {
+    if (_host && !g.over && !g.roundOver && !_thinking && _seats[g.turn] == _cpu && _hidden.isEmpty) {
       _thinking = true;
       final n = g.history.length;
       final who = g.turn;
@@ -294,25 +298,41 @@ class _DoblePageState extends State<DoblePage> {
     final old = _sizes;
     _sizes = [for (final h in g.hands) h.length];
     if (old == null || old.length != g.players || g.roundOver) return;
-    final from = _centerOf(_deckKey);
-    if (from == null) return;
+    final news = <(int, List<int>)>[];
     for (var s = 0; s < g.players; s++) {
-      final d = g.hands[s].length - old[s] + (g.movers.isNotEmpty && g.movers.last == s && g.lastPlayed >= 0 ? 1 : 0);
+      final d = g.hands[s].length - old[s] + (g.movers.isNotEmpty && g.movers.last == s && g.lastPlayed >= 0 && old.any((x) => x > 0) ? 1 : 0);
       if (d <= 0) continue;
-      final to = s == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[s] ??= GlobalKey());
-      if (to == null) continue;
       final cards = g.hands[s].sublist(max(0, g.hands[s].length - d));
-      for (var i = 0; i < cards.length; i++) {
-        final c = cards[i];
-        _hidden.add(c);
-        Future.delayed(Duration(milliseconds: 120 + i * 170), () {
-          if (!mounted) return;
-          setState(() => _flying.add((_flyId++, c, s, from, to)));
-          _audio.play('tap', volume: .35);
-        });
-      }
+      _hidden.addAll(cards);
+      news.add((s, cards));
     }
+    if (news.isEmpty) return;
+    final dealing = old.every((x) => x == 0);
+    // las posiciones se toman cuando la pantalla ya está armada
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final from = _centerOf(_deckKey);
+      for (final (s, cards) in news) {
+        final to = s == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[s] ??= GlobalKey());
+        for (var i = 0; i < cards.length; i++) {
+          final c = cards[i];
+          if (from == null || to == null) {
+            _hidden.remove(c);
+            continue;
+          }
+          // al repartir, de a una y en ronda; al robar, una atrás de otra
+          final delay = dealing ? 100 + (i * g.players + s) * 90 : 120 + i * 170;
+          Future.delayed(Duration(milliseconds: delay), () {
+            if (!mounted) return;
+            setState(() => _flying.add((_flyId++, c, s, from, to)));
+            _audio.play('tap', volume: .35);
+          });
+        }
+      }
+      setState(() {});
+    });
   }
+
 
   Widget _flight((int, int, int, Offset, Offset) f) {
     final g = _g!;
@@ -352,7 +372,7 @@ class _DoblePageState extends State<DoblePage> {
   void _after(int seat, List<int> m, int flipsBefore) {
     final g = _g!;
     if (m[0] == -1) {
-      _sizes = null;
+      _sizes = List.filled(g.players, 0); // reparto nuevo: todo vuela
       _hidden.clear();
       _flying.clear();
     }
@@ -531,7 +551,9 @@ class _DoblePageState extends State<DoblePage> {
       if (g == null || g.seed != seed) {
         _endShown = false;
         _audio.play('start');
+        _sizes = moves.isEmpty ? List.filled(_g!.players, 0) : null;
       }
+      if (!grew) _drawFlights();
       if (grew) {
         _after(_g!.movers.last, [for (final x in moves.last as List) (x as num).toInt()], fb);
       } else if (_g!.over) {

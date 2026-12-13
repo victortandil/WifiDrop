@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'card_flights.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
@@ -33,7 +34,17 @@ class PokerPage extends StatefulWidget {
   State<PokerPage> createState() => _PokerPageState();
 }
 
-class _PokerPageState extends State<PokerPage> {
+class _PokerPageState extends State<PokerPage> with CardFlights {
+  final _deckKey = GlobalKey(), _handKey = GlobalKey();
+  final Map<int, GlobalKey> _seatKeys = {};
+
+  /// Las cartas nuevas (al repartir o al cambiar) vuelan del centro de la mesa a cada jugador.
+  void _dealAnim() {
+    final g = _g;
+    if (g == null) return;
+    flyNewCards(g.hole, from: _deckKey, to: (s) => s == _mySeat ? _handKey : (_seatKeys[s] ??= GlobalKey()), firstSeat: (g.dealer + 1) % g.players, stepMs: 100, onEach: () => _audio.play('tap', volume: .3));
+  }
+
   final _audio = GameAudio.instance;
   final _rnd = Random();
   LiveRoom? _room;
@@ -153,6 +164,7 @@ class _PokerPageState extends State<PokerPage> {
       _level = (j['lv'] as num?)?.toInt() ?? 1;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Poker.replay(_variant, (j['n'] as num).toInt(), (j['seed'] as num).toInt(), j['moves'] as List);
+      syncHands(_g!.hole);
       _seenChips = List.of(_g!.chips);
       _saved = null;
       _endShown = false;
@@ -190,6 +202,9 @@ class _PokerPageState extends State<PokerPage> {
       _saved = null;
     });
     _audio.play('start');
+    _lastHand = _g!.handNo;
+    dealFromScratch(n);
+    _dealAnim();
     Future.delayed(const Duration(milliseconds: 400), _chipFlights); // las ciegas van a la mesa
     _send();
   }
@@ -217,7 +232,7 @@ class _PokerPageState extends State<PokerPage> {
             if (mounted && _g == g && g.history.length == n && g.handOver && !g.over) _doMove(0, [8]);
           });
         }
-      } else if (_seats[g.turn] == _cpu) {
+      } else if (_seats[g.turn] == _cpu && inFlight.isEmpty) {
         _thinking = true;
         final n = g.history.length;
         Future.delayed(Duration(milliseconds: 800 + _rnd.nextInt(900)), () {
@@ -276,6 +291,7 @@ class _PokerPageState extends State<PokerPage> {
     _chipFlights();
     if (g.handNo != _lastHand) {
       _lastHand = g.handNo;
+      dealFromScratch(g.players);
       _discard = {};
       _audio.play('shake', volume: .5); // mezcla
     }
@@ -294,6 +310,7 @@ class _PokerPageState extends State<PokerPage> {
       Future.delayed(const Duration(milliseconds: 300), () => _audio.play(mine ? 'good' : 'bad', volume: .8));
       if (mine && g.showdown) _confetti++;
     }
+    _dealAnim();
     if (g.over) _finish();
   }
 
@@ -367,7 +384,9 @@ class _PokerPageState extends State<PokerPage> {
       if (g == null || g.seed != seed) {
         _endShown = false;
         _audio.play('start');
+        if (moves.isEmpty) dealFromScratch(_g!.players);
       }
+      if (!grew) _dealAnim();
       if (grew) {
         final last = [for (final x in moves.last as List) (x as num).toInt()];
         _after(_g!.movers.isEmpty ? 0 : _g!.movers.last, last);
@@ -414,8 +433,13 @@ class _PokerPageState extends State<PokerPage> {
       ),
       body: GameBackdrop(
         colors: const [Color(0xFF0A0606), Color(0xFF3B0A0A), Color(0xFF140808)],
-        child: Stack(children: [
+        child: Stack(key: flightRootKey, children: [
           SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+          ...flightLayer((c, s, v) => SizedBox(
+                width: s == _mySeat ? 60 : 36,
+                height: (s == _mySeat ? 60 : 36) * 1.42,
+                child: PlayingCard(id: c, up: s == _mySeat && v > .55, w: s == _mySeat ? 60 : 36),
+              )),
           Positioned.fill(child: Confetti(shot: _confetti)),
         ]),
       ),
@@ -555,6 +579,8 @@ class _PokerPageState extends State<PokerPage> {
     final cw = min(46.0, tw / 7.2);
     final pulse = .5 + .5 * sin(_tick * .8);
     return Stack(clipBehavior: Clip.none, children: [
+      // de acá salen las cartas al repartir
+      Align(alignment: const Alignment(0, -.05), child: SizedBox(key: _deckKey, width: 2, height: 2)),
       // la mesa: madera, ribete dorado y paño
       Positioned(
         left: 12,
@@ -691,6 +717,7 @@ class _PokerPageState extends State<PokerPage> {
     final cw = small ? 30.0 : 40.0;
     final col = _seatCols[s % 4];
     return Opacity(
+      key: _seatKeys[s] ??= GlobalKey(),
       opacity: out ? .35 : (g.folded[s] && !g.handOver ? .55 : 1),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         // cartas (boca abajo, o boca arriba al mostrar)
@@ -704,7 +731,26 @@ class _PokerPageState extends State<PokerPage> {
                   left: k * cw * (reveal ? .62 : .28),
                   child: Transform.rotate(
                     angle: reveal ? 0 : (k - (g.hole[s].length - 1) / 2) * .08,
-                    child: SizedBox(width: cw, height: cw * 1.42, child: PlayingCard(id: g.hole[s][k], up: reveal, w: cw)),
+                    child: SizedBox(
+                      width: cw,
+                      height: cw * 1.42,
+                      child: inFlight.contains(g.hole[s][k])
+                          ? null
+                          : TweenAnimationBuilder<double>(
+                              // al mostrar, las cartas se dan vuelta de a una
+                              key: ValueKey('rv${g.handNo}_${s}_${k}_$reveal'),
+                              tween: Tween(begin: reveal ? 0 : 1, end: 1),
+                              duration: Duration(milliseconds: 500 + k * 160),
+                              curve: Curves.easeInOutCubic,
+                              builder: (_, v, __) => Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.identity()
+                                  ..setEntry(3, 2, .002)
+                                  ..rotateY((1 - v) * pi),
+                                child: PlayingCard(id: g.hole[s][k], up: reveal && v > .5, w: cw),
+                              ),
+                            ),
+                    ),
                   ),
                 ),
             ]),
@@ -766,7 +812,7 @@ class _PokerPageState extends State<PokerPage> {
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Row(key: _handKey, mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var k = 0; k < cards.length; k++)
             GestureDetector(
               onTap: canDraw
@@ -786,7 +832,7 @@ class _PokerPageState extends State<PokerPage> {
                 width: w,
                 height: w * 1.42,
                 child: Opacity(
-                  opacity: folded ? .4 : 1,
+                  opacity: inFlight.contains(cards[k]) ? 0 : (folded ? .4 : 1),
                   child: Stack(children: [
                     PlayingCard(id: cards[k], up: true, w: w),
                     if (_discard.contains(k))

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'escoba.dart';
+import 'card_flights.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
@@ -34,7 +35,17 @@ class EscobaPage extends StatefulWidget {
   State<EscobaPage> createState() => _EscobaPageState();
 }
 
-class _EscobaPageState extends State<EscobaPage> {
+class _EscobaPageState extends State<EscobaPage> with CardFlights {
+  final _deckKey = GlobalKey(), _handKey = GlobalKey();
+  final Map<int, GlobalKey> _seatKeys = {};
+
+  /// Cada vez que se reparten tres, vuelan del mazo a cada uno.
+  void _dealAnim({int startMs = 0}) {
+    final g = _g;
+    if (g == null) return;
+    flyNewCards(g.hands, from: _deckKey, startMs: startMs, to: (s) => s == _mySeat ? _handKey : (_seatKeys[s] ??= GlobalKey()), firstSeat: (g.dealer + 1) % g.players, onEach: () => _audio.play('tap', volume: .3));
+  }
+
   final _audio = GameAudio.instance;
   final _rnd = Random();
   LiveRoom? _room;
@@ -161,6 +172,7 @@ class _EscobaPageState extends State<EscobaPage> {
       _level = (j['lv'] as num?)?.toInt() ?? 1;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Escoba.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, j['moves'] as List);
+      syncHands(_g!.hands);
       _saved = null;
       _endShown = false;
     });
@@ -197,6 +209,8 @@ class _EscobaPageState extends State<EscobaPage> {
       _saved = null;
     });
     _audio.play('start');
+    dealFromScratch(n);
+    _dealAnim();
     _send();
   }
 
@@ -226,7 +240,7 @@ class _EscobaPageState extends State<EscobaPage> {
             if (mounted && _g == g && g.history.length == n && g.roundOver && !g.over) _doMove(0, [-1]);
           });
         }
-      } else if (_seats[g.turn] == _cpu && !_showing) {
+      } else if (_seats[g.turn] == _cpu && !_showing && inFlight.isEmpty) {
         _thinking = true;
         final n = g.history.length;
         Future.delayed(Duration(milliseconds: 900 + _rnd.nextInt(800)), () {
@@ -274,6 +288,8 @@ class _EscobaPageState extends State<EscobaPage> {
       _audio.play('place', volume: .6);
     }
     if (g.roundOver && m[0] != -1) Future.delayed(const Duration(milliseconds: 300), () => _audio.play('good', volume: .7));
+    // las cartas nuevas salen cuando termina de verse la jugada
+    _dealAnim(startMs: _showing ? 2400 : 0);
     if (g.over) _finish();
   }
 
@@ -369,7 +385,9 @@ class _EscobaPageState extends State<EscobaPage> {
       if (g == null || g.seed != seed) {
         _endShown = false;
         _audio.play('start');
+        if (moves.isEmpty) dealFromScratch(_g!.players);
       }
+      if (!grew) _dealAnim();
       if (grew) {
         _after([for (final x in moves.last as List) (x as num).toInt()]);
       } else if (_g!.over) {
@@ -412,9 +430,10 @@ class _EscobaPageState extends State<EscobaPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: Stack(children: [
+      body: Stack(key: flightRootKey, children: [
         const Positioned.fill(child: FeltMat()),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+        ...flightLayer((c, s, v) => s == _mySeat && v > .55 ? SpanishCard(id: c, up: true, w: 70) : SpanishCard(id: 0, up: false, w: s == _mySeat ? 70 : 36)),
         Positioned.fill(child: Confetti(shot: _confetti)),
       ]),
     );
@@ -511,7 +530,7 @@ class _EscobaPageState extends State<EscobaPage> {
         child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [for (final s in others) _rival(g, s)]),
       ),
       const SizedBox(height: 6),
-      Text('Mazo: ${g.deckLeft} · Mano ${g.round + 1} · a ${g.target}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
+      Text(key: _deckKey, 'Mazo: ${g.deckLeft} · Mano ${g.round + 1} · a ${g.target}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
       if (_mySeat >= 0)
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -583,9 +602,10 @@ class _EscobaPageState extends State<EscobaPage> {
       // mi mano
       if (_mySeat >= 0)
         SizedBox(
+          key: _handKey,
           height: 150,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (final c in g.hands[_mySeat])
+            for (final c in g.hands[_mySeat].where((c) => !inFlight.contains(c)))
               GestureDetector(
                 onTap: myTurn ? () => _tapHand(c) : null,
                 child: AnimatedPadding(
@@ -655,7 +675,9 @@ class _EscobaPageState extends State<EscobaPage> {
   Widget _rival(Escoba g, int s) {
     final turn = !g.roundOver && g.turn == s;
     final col = _seatCols[s % 4];
+    final vis = g.hands[s].where((c) => !inFlight.contains(c)).length;
     return Container(
+      key: _seatKeys[s] ??= GlobalKey(),
       padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: .45),
@@ -665,10 +687,10 @@ class _EscobaPageState extends State<EscobaPage> {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
-          width: 22 + max(0, g.hands[s].length - 1) * 10,
+          width: 22 + max(0, vis - 1) * 10,
           height: 34,
           child: Stack(children: [
-            for (var k = 0; k < g.hands[s].length; k++) Positioned(left: k * 10, child: SpanishCard(id: 0, up: false, w: 22)),
+            for (var k = 0; k < vis; k++) Positioned(left: k * 10, child: SpanishCard(id: 0, up: false, w: 22)),
           ]),
         ),
         const SizedBox(width: 8),

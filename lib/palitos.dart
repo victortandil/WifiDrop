@@ -11,7 +11,8 @@ void precachePalitos(BuildContext context) {
 class Palitos extends StatelessWidget {
   final int points, target;
   final double size; // lado de cada cuadrado
-  const Palitos({super.key, required this.points, required this.target, this.size = 24});
+  final bool twoRows; // a 30: malas arriba y buenas abajo
+  const Palitos({super.key, required this.points, required this.target, this.size = 24, this.twoRows = false});
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +20,7 @@ class Palitos extends StatelessWidget {
     final cells = <Widget>[];
     for (var g = 0; g < groups; g++) {
       final n = (points - g * 5).clamp(0, 5);
-      if (target == 30 && g == 3) {
+      if (target == 30 && g == 3 && !twoRows) {
         // separación entre las malas y las buenas
         cells.add(Container(width: 1.5, height: size, margin: const EdgeInsets.symmetric(horizontal: 3), color: const Color(0x99FDE68A)));
       }
@@ -37,6 +38,13 @@ class Palitos extends StatelessWidget {
                 child: Image.asset('assets/palitos/p$n.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true),
               ),
       ));
+    }
+    if (twoRows && target == 30) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: cells.sublist(0, 3)),
+        Container(width: size * 3, height: 1.2, margin: const EdgeInsets.symmetric(vertical: 2), color: const Color(0x88FDE68A)),
+        Row(mainAxisSize: MainAxisSize.min, children: cells.sublist(3)),
+      ]);
     }
     return Row(mainAxisSize: MainAxisSize.min, children: cells);
   }

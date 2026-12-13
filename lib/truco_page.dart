@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'card_flights.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
@@ -34,7 +35,17 @@ class TrucoPage extends StatefulWidget {
   State<TrucoPage> createState() => _TrucoPageState();
 }
 
-class _TrucoPageState extends State<TrucoPage> {
+class _TrucoPageState extends State<TrucoPage> with CardFlights {
+  final _deckKey = GlobalKey(), _handKey = GlobalKey();
+  final Map<int, GlobalKey> _seatKeys = {};
+
+  /// Las cartas nuevas de cada mano vuelan desde el centro de la mesa.
+  void _dealAnim() {
+    final g = _g;
+    if (g == null) return;
+    flyNewCards(g.hands, from: _deckKey, to: (s) => s == _mySeat ? _handKey : (_seatKeys[s] ??= GlobalKey()), firstSeat: g.mano, onEach: () => _audio.play('tap', volume: .3));
+  }
+
   final _audio = GameAudio.instance;
   final _rnd = Random();
   LiveRoom? _room;
@@ -181,6 +192,7 @@ class _TrucoPageState extends State<TrucoPage> {
       _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Truco.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, _flor, j['moves'] as List);
+      syncHands(_g!.hands);
       _saved = null;
       _endShown = false;
       _turnStart = DateTime.now();
@@ -220,6 +232,8 @@ class _TrucoPageState extends State<TrucoPage> {
       _turnStart = DateTime.now();
     });
     _audio.play('start');
+    dealFromScratch(n);
+    _dealAnim();
     _send();
   }
 
@@ -248,7 +262,7 @@ class _TrucoPageState extends State<TrucoPage> {
             if (mounted && _g == g && g.history.length == n && g.handOver && !g.over) _doMove(0, [-1]);
           });
         }
-      } else if (_seats[g.actor] == _cpu && _tick - _envTick >= 14) {
+      } else if (_seats[g.actor] == _cpu && _tick - _envTick >= 14 && inFlight.isEmpty) {
         final who = g.actor;
         if (_waitAsk >= 0) {
           if (DateTime.now().difference(_askAt).inSeconds < 12) {
@@ -330,6 +344,7 @@ class _TrucoPageState extends State<TrucoPage> {
       final mine = g.lastHandTeam == _myTeam;
       Future.delayed(const Duration(milliseconds: 500), () => _audio.play(mine ? 'crown' : 'bad', volume: .7));
     }
+    _dealAnim();
     if (g.over) _finish();
   }
 
@@ -501,7 +516,9 @@ class _TrucoPageState extends State<TrucoPage> {
       if (g == null || g.seed != seed) {
         _endShown = false;
         _audio.play('start');
+        if (moves.isEmpty) dealFromScratch(_g!.players);
       }
+      if (!grew) _dealAnim();
       if (grew) {
         _after(_g!.movers.last, [for (final x in moves.last as List) (x as num).toInt()]);
       } else if (_g!.over) {
@@ -544,9 +561,10 @@ class _TrucoPageState extends State<TrucoPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: Stack(children: [
+      body: Stack(key: flightRootKey, children: [
         const Positioned.fill(child: FeltMat()),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+        ...flightLayer((c, s, v) => s == _mySeat && v > .55 ? SpanishCard(id: c, up: true, w: 64) : SpanishCard(id: 0, up: false, w: s == _mySeat ? 64 : 40)),
         Positioned.fill(child: Confetti(shot: _confetti)),
       ]),
     );
@@ -646,7 +664,7 @@ class _TrucoPageState extends State<TrucoPage> {
           child: Column(children: [
             Text(_teamName(t), style: TextStyle(color: _teamCols[t == _myTeam ? 0 : 1], fontWeight: FontWeight.w900)),
             const SizedBox(height: 2),
-            SizedBox(height: 30, child: FittedBox(child: Palitos(points: g.score[t], target: g.target, size: 30))),
+            FittedBox(child: Palitos(points: g.score[t], target: g.target, size: 38, twoRows: true)),
             Text('${g.score[t]}${g.target == 30 ? (g.score[t] >= 15 ? ' (buenas)' : ' (malas)') : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
           ]),
         );
@@ -668,7 +686,10 @@ class _TrucoPageState extends State<TrucoPage> {
 
   Widget _table(Truco g, double w, double h) {
     final cw = min(52.0, w / 7.5);
-    final children = <Widget>[];
+    final children = <Widget>[
+      // de acá salen las cartas al repartir
+      Align(alignment: Alignment.center, child: SizedBox(key: _deckKey, width: 2, height: 2)),
+    ];
     for (var s = 0; s < g.players; s++) {
       final a = _spot(g, s);
       final me = s == _mySeat;
@@ -678,10 +699,11 @@ class _TrucoPageState extends State<TrucoPage> {
         children.add(Align(
           alignment: a,
           child: Padding(
+            key: _seatKeys[s] ??= GlobalKey(),
             padding: const EdgeInsets.all(4),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(mainAxisSize: MainAxisSize.min, children: [
-                for (var k = 0; k < g.hands[s].length; k++) Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: SpanishCard(id: 0, up: false, w: 22)),
+                for (var k = 0; k < g.hands[s].where((c) => !inFlight.contains(c)).length; k++) Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: SpanishCard(id: 0, up: false, w: 22)),
               ]),
               const SizedBox(height: 3),
               Container(
@@ -881,9 +903,10 @@ class _TrucoPageState extends State<TrucoPage> {
   Widget _myHand(Truco g, int me) {
     final canPlay = g.canPlay(me);
     return SizedBox(
+      key: _handKey,
       height: 142,
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (final c in g.hands[me])
+        for (final c in g.hands[me].where((c) => !inFlight.contains(c)))
           GestureDetector(
             onTap: canPlay ? () => _act([0, c]) : null,
             child: Padding(
