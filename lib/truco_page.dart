@@ -619,26 +619,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       _chips(const [(0, 'Sin límite'), (15, '⏱ 15 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min')], _clockSec, (v) => _clockSec = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
-        SizedBox(
-          height: 56,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: _gold, width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-            onPressed: _resume,
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('Seguir la partida guardada', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
-        ),
+        NeonButton(label: 'Seguir la partida guardada', icon: Icons.restore_rounded, color: const Color(0xFF38BDF8), onTap: _resume, height: 56),
         const SizedBox(height: 10),
       ],
-      SizedBox(
-        height: 62,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: _start,
-          icon: const Icon(Icons.play_arrow_rounded, size: 32),
-          label: const Text('¡A JUGAR!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-        ),
-      ),
+      NeonButton(label: '¡A JUGAR!', icon: Icons.play_arrow_rounded, color: _gold, onTap: _start, height: 62, loud: true),
     ]);
   }
 
@@ -755,6 +739,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     if (_tick - _bubbleAt < 12 && _bubbleSeat >= 0 && _bubbleSeat < g.players) {
       final a = _spot(g, _bubbleSeat);
       children.add(Align(
+        key: const ValueKey('bubble'),
         alignment: Alignment(a.x * .55, a.y * .55),
         child: TweenAnimationBuilder<double>(
           key: ValueKey('b$_bubbleAt$_bubble'),
@@ -779,6 +764,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     if (_tick - _teamBubbleAt < 14 && _teamBubbleSeat >= 0 && _teamBubbleSeat < g.players) {
       final a = _spot(g, _teamBubbleSeat);
       children.add(Align(
+        key: const ValueKey('teamBubble'),
         alignment: Alignment(a.x * .6, a.y * .3 + (a.y > 0 ? .55 : .15)),
         child: TweenAnimationBuilder<double>(
           key: ValueKey('tb$_teamBubbleAt'),
@@ -800,10 +786,11 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       ));
     }
     // cómo salió el envido: los tantos de cada uno y quién se llevó los puntos
-    if (_tick - _envTick < 18 && g.envAt >= 0) children.add(Align(alignment: const Alignment(0, -.15), child: _envPanel(g)));
+    if (_tick - _envTick < 18 && g.envAt >= 0) children.add(Align(key: const ValueKey('envPanel'), alignment: const Alignment(0, -.15), child: _envPanel(g)));
     // resultado de la mano
     if (g.handOver) {
       children.add(Align(
+        key: const ValueKey('handResult'),
         alignment: Alignment.center,
         child: Container(
           margin: const EdgeInsets.all(20),
@@ -1018,7 +1005,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   Future<void> _envidoSheet(List<int> opts) async {
     final pick = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: const Color(0xFF14110E),
+      backgroundColor: const Color(0xF00B1020),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
@@ -1028,15 +1015,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
           for (final o in opts)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1D4ED8)),
-                  onPressed: () => Navigator.pop(ctx, o),
-                  child: Text(Truco.callNames[o], style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-                ),
-              ),
+              child: NeonButton(label: Truco.callNames[o], icon: Icons.record_voice_over_rounded, color: const Color(0xFF3B82F6), onTap: () => Navigator.pop(ctx, o), height: 58),
             ),
         ]),
       ),

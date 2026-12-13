@@ -491,26 +491,10 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
       _chips(const [(15, '15 puntos'), (21, '21 puntos'), (30, '30 puntos')], _target, (v) => _target = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
-        SizedBox(
-          height: 56,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: _gold, width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-            onPressed: _resume,
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('Seguir la partida guardada', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
-        ),
+        NeonButton(label: 'Seguir la partida guardada', icon: Icons.restore_rounded, color: const Color(0xFF38BDF8), onTap: _resume, height: 56),
         const SizedBox(height: 10),
       ],
-      SizedBox(
-        height: 62,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: _start,
-          icon: const Icon(Icons.play_arrow_rounded, size: 32),
-          label: const Text('¡A JUGAR!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-        ),
-      ),
+      NeonButton(label: '¡A JUGAR!', icon: Icons.play_arrow_rounded, color: _gold, onTap: _start, height: 62, loud: true),
     ]);
   }
 

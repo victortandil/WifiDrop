@@ -531,26 +531,10 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
       ),
       const SizedBox(height: 20),
       if (_saved != null) ...[
-        SizedBox(
-          height: 56,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: _gold, width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-            onPressed: _resume,
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('Seguir la partida guardada', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
-        ),
+        NeonButton(label: 'Seguir la partida guardada', icon: Icons.restore_rounded, color: const Color(0xFF38BDF8), onTap: _resume, height: 56),
         const SizedBox(height: 10),
       ],
-      SizedBox(
-        height: 62,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: _start,
-          icon: const Icon(Icons.play_arrow_rounded, size: 32),
-          label: const Text('¡A LA MESA!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-        ),
-      ),
+      NeonButton(label: '¡A JUGAR!', icon: Icons.play_arrow_rounded, color: _gold, onTap: _start, height: 62, loud: true),
     ]);
   }
 
@@ -942,18 +926,14 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
     final pot = g.pot;
     final picked = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: const Color(0xFF1C1210),
+      backgroundColor: const Color(0xF00B1020),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
           Widget quick(String label, int v) => Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: _gold), minimumSize: const Size(0, 44)),
-                    onPressed: () => set(() => to = v.clamp(minTo, stack).toDouble()),
-                    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ),
+                  child: NeonButton(label: label, color: const Color(0xFF38BDF8), onTap: () => set(() => to = v.clamp(minTo, stack).toDouble()), height: 46),
                 ),
               );
           return Padding(
@@ -979,12 +959,7 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
               SizedBox(
                 width: double.infinity,
                 height: 56,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
-                  onPressed: () => Navigator.pop(ctx, to.round() >= stack ? stack : to.round()),
-                  icon: const Icon(Icons.trending_up_rounded),
-                  label: const Text('Confirmar', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-                ),
+                child: NeonButton(label: 'Confirmar', icon: Icons.trending_up_rounded, color: _gold, loud: true, onTap: () => Navigator.pop(ctx, to.round() >= stack ? stack : to.round()), height: 56),
               ),
             ]),
           );

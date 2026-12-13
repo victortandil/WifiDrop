@@ -681,26 +681,10 @@ class _DoblePageState extends State<DoblePage> {
       _chips(const [(0, 'Sin límite'), (10, '⏱ 10 s'), (20, '⏱ 20 s'), (30, '⏱ 30 s')], _clockSec, (v) => _clockSec = v),
       const SizedBox(height: 22),
       if (_saved != null) ...[
-        SizedBox(
-          height: 56,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFF0ABFC), width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-            onPressed: _resume,
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('Seguir la partida guardada', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
-        ),
+        NeonButton(label: 'Seguir la partida guardada', icon: Icons.restore_rounded, color: const Color(0xFF38BDF8), onTap: _resume, height: 56),
         const SizedBox(height: 10),
       ],
-      SizedBox(
-        height: 62,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEC4899), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-          onPressed: _start,
-          icon: const Icon(Icons.play_arrow_rounded, size: 32),
-          label: const Text('¡A JUGAR!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-        ),
-      ),
+      NeonButton(label: '¡A JUGAR!', icon: Icons.play_arrow_rounded, color: const Color(0xFFEC4899), onTap: _start, height: 62, loud: true),
     ]);
   }
 
