@@ -696,7 +696,7 @@ class _TacticaPageState extends State<TacticaPage> {
                   }
                   if (best >= 0) _tapCountry(best);
                 },
-                child: CustomPaint(size: mapSize, painter: _MapPainter(g, _sel, _targets(g), _tick, _cols)),
+                child: CustomPaint(size: mapSize, painter: _MapPainter(g, _sel, _targets(g), _tick, _cols, me: _mySeat)),
               ),
             ),
           );
@@ -908,7 +908,8 @@ class _MapPainter extends CustomPainter {
   final Set<int> targets;
   final int tick;
   final List<Color> cols;
-  _MapPainter(this.g, this.sel, this.targets, this.tick, this.cols);
+  final int me; // mis países se ven más vivos que los de los rivales
+  _MapPainter(this.g, this.sel, this.targets, this.tick, this.cols, {this.me = -1});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -945,10 +946,11 @@ class _MapPainter extends CustomPainter {
       final col = g == null ? _contCols[p.cont] : cols[g!.owner[i]];
       final cell = _Geo.cells[i];
       final hi = i == sel || targets.contains(i);
+      final mine = g == null || me < 0 || g!.owner[i] == me;
+      final a0 = hi ? .78 : (mine ? .62 : .3), a1 = hi ? .5 : (mine ? .36 : .14);
       canvas.drawPath(
         cell,
-        Paint()
-          ..shader = ui.Gradient.radial(Offset(p.x, p.y), 80, [col.withValues(alpha: hi ? .75 : .55), col.withValues(alpha: hi ? .5 : .28)]),
+        Paint()..shader = ui.Gradient.radial(Offset(p.x, p.y), 80, [col.withValues(alpha: a0), col.withValues(alpha: a1)]),
       );
       canvas.drawPath(
         cell,
@@ -985,7 +987,7 @@ class _MapPainter extends CustomPainter {
     for (var i = 0; i < TacticaMap.adj.length; i++) {
       for (final j in TacticaMap.adj[i]) {
         if (j < i) continue;
-        final a = Offset(TacticaMap.paises[i].x, TacticaMap.paises[i].y), b = Offset(TacticaMap.paises[j].x, TacticaMap.paises[j].y);
+        final a = Offset(TacticaMap.bx(i), TacticaMap.by(i)), b = Offset(TacticaMap.bx(j), TacticaMap.by(j));
         final isSea = TacticaMap.sea.contains((i, j)) || TacticaMap.sea.contains((j, i));
         if (i == 0 && j == 34) {
           // Alaska y Siberia se tocan por el borde del mapa
@@ -1000,9 +1002,22 @@ class _MapPainter extends CustomPainter {
     final pulse = .5 + .5 * sin(tick * .8);
     for (var i = 0; i < TacticaMap.paises.length; i++) {
       final p = TacticaMap.paises[i];
-      final c = Offset(p.x, p.y);
-      final col = g == null ? _contCols[p.cont] : cols[g!.owner[i]];
-      const r = 14.0;
+      final c = Offset(TacticaMap.bx(i), TacticaMap.by(i));
+      final mine = g == null || me < 0 || g!.owner[i] == me;
+      final base = g == null ? _contCols[p.cont] : cols[g!.owner[i]];
+      // las fichas rivales, más apagadas
+      final col = mine ? base : Color.lerp(base, const Color(0xFF0B1020), .45)!;
+      final r = mine && g != null && me >= 0 ? 15.5 : 13.0;
+      if (mine && g != null && me >= 0) {
+        canvas.drawCircle(
+          c,
+          r + 3,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2
+            ..color = Colors.white.withValues(alpha: .9),
+        );
+      }
       if (targets.contains(i)) {
         canvas.drawCircle(
           c,
@@ -1031,7 +1046,7 @@ class _MapPainter extends CustomPainter {
       );
       if (g != null) {
         final tp = TextPainter(
-          text: TextSpan(text: '${g!.armies[i]}', style: TextStyle(fontFamily: 'Roboto', color: col.computeLuminance() > .5 ? Colors.black : Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
+          text: TextSpan(text: '${g!.armies[i]}', style: TextStyle(fontFamily: 'Roboto', color: col.computeLuminance() > .5 ? Colors.black : (mine ? Colors.white : Colors.white70), fontSize: mine ? 15 : 13, fontWeight: FontWeight.w900)),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
@@ -1040,7 +1055,7 @@ class _MapPainter extends CustomPainter {
         text: TextSpan(text: p.name, style: const TextStyle(fontFamily: 'Roboto', color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)])),
         textDirection: TextDirection.ltr,
       )..layout();
-      np.paint(canvas, Offset(p.x - np.width / 2, p.y + r + 2));
+      np.paint(canvas, Offset(c.dx - np.width / 2, c.dy + r + 2));
     }
     canvas.restore();
   }

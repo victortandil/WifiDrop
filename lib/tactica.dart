@@ -17,6 +17,13 @@ class TacticaMap {
   static const bonus = [5, 3, 5, 3, 7, 2];
   /// Dónde va el nombre de cada continente en el dibujo.
   static const labels = [(150.0, 18.0), (375.0, 505.0), (510.0, 40.0), (430.0, 352.0), (790.0, 26.0), (840.0, 512.0)];
+  /// Dónde se dibuja la ficha cuando el centro real queda muy pegado a un vecino.
+  static const badge = {
+    16: (440.0, 118.0), 17: (450.0, 172.0), 18: (480.0, 140.0), 19: (500.0, 100.0), 20: (516.0, 162.0), 21: (540.0, 120.0),
+    12: (288.0, 476.0), 13: (334.0, 452.0), 14: (262.0, 502.0),
+  };
+  static double bx(int i) => badge[i]?.$1 ?? paises[i].x;
+  static double by(int i) => badge[i]?.$2 ?? paises[i].y;
   static double px(double lon) => (lon + 170) / 360 * 1000;
   static double py(double lat) => (82 - lat) * 4.0;
   static const paises = [
