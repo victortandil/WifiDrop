@@ -708,6 +708,15 @@ void main() {
     d.apply(o, [0, tc(4, 0)]);
     d.apply(m, [0, tc(1, 0)]);
     expect('truco: si la mano ya está decidida, termina sin tirar las cartas que quedan', d.handOver && d.score[d.team(m)] == s0 + 1 && d.hands[o].length == 2);
+    // con el ancho de bastos (sin que haya salido el de espadas) NO termina: el otro podría tenerlo
+    final e = Truco(2, 79);
+    final m2 = e.mano, o2 = 1 - e.mano;
+    e.hands[m2] = [tc(3, 2), tc(1, 1), tc(4, 2)];
+    e.hands[o2] = [tc(4, 0), tc(5, 3), tc(6, 1)];
+    e.apply(m2, [0, tc(3, 2)]);
+    e.apply(o2, [0, tc(4, 0)]);
+    e.apply(m2, [0, tc(1, 1)]);
+    expect('truco: con el ancho de bastos la mano sigue (se puede mentir con un truco)', !e.handOver && e.turn == o2);
   }
   // perdido por perdido: si el no quiero le da la partida al otro, la compu quiere
   {

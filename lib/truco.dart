@@ -387,16 +387,18 @@ class Truco {
     tricks.last.add((seat, card));
     lastEvent = '';
     if (tricks.last.length < players) {
-      // ¿la mano ya está decidida? (nadie del otro equipo puede ganar ni empatar esta baza,
-      // y con esta baza se define la mano): entonces termina ya, sin tirar las cartas que quedan
+      // ¿la mano ya está decidida a la vista de todos? Solo si la carta de la mesa no puede ser
+      // superada ni empatada por NINGUNA carta que todavía no apareció (el as de espadas, o el
+      // de bastos si el de espadas ya salió...). Lo que tiene cada uno en la mano no se mira:
+      // mientras haya una chance, se puede seguir cantando y mintiendo.
       final t = tricks.last;
       final top = t.map((e) => power(e.$2)).reduce(max);
       final topTeams = t.where((e) => power(e.$2) == top).map((e) => team(e.$1)).toSet();
       if (topTeams.length == 1) {
         final tt = topTeams.first;
-        final playedSeats = t.map((e) => e.$1).toSet();
-        final canAnswer = [for (var p = 0; p < players; p++) if (!playedSeats.contains(p) && team(p) != tt) p].any((p) => hands[p].any((c) => power(c) >= top));
-        if (!canAnswer) {
+        final seen = {for (var p = 0; p < players; p++) ...played[p]};
+        final unseenMax = [for (var i = 0; i < 48; i++) if (esNumber(i) != 8 && esNumber(i) != 9 && !seen.contains(i)) power(i)].fold<int>(0, max);
+        if (top > unseenMax) {
           trickWinner.add(tt);
           final result = _decided();
           if (result >= 0) {
