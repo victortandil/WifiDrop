@@ -52,6 +52,11 @@ class _SolitairePageState extends State<SolitairePage> {
   int? _winner; // asiento; -1 = empate
   int _confetti = 0;
   int? _shake; // carta que no tiene lugar (tiembla)
+  // arrastrar: de dónde sale, desde qué carta y cuánto se movió
+  int _dragSrc = -1, _dragIdx = -1;
+  Offset _dragDelta = Offset.zero, _dragAt = Offset.zero;
+  final _tableKey = GlobalKey();
+  ({double cw, double gap, double left0, double topY, double tabY})? _geo;
   Map<String, dynamic>? _saved;
 
   String get _me => appState.me.id;
@@ -297,6 +302,37 @@ class _SolitairePageState extends State<SolitairePage> {
     _play(m);
   }
 
+  /// Soltar las cartas arrastradas: van a la columna o pila que quedó debajo del dedo.
+  void _drop() {
+    final g = _g, geo = _geo, src = _dragSrc, idx = _dragIdx;
+    final box = _tableKey.currentContext?.findRenderObject() as RenderBox?;
+    setState(() {
+      _dragSrc = -1;
+      _dragDelta = Offset.zero;
+    });
+    if (g == null || geo == null || box == null || src < 0) return;
+    final p = box.globalToLocal(_dragAt);
+    final step = geo.cw + geo.gap;
+    final col = ((p.dx - geo.left0) / step).floor().clamp(0, 6);
+    final int dst;
+    if (p.dy < geo.tabY - geo.gap) {
+      if (col < 3) return; // arriba a la izquierda están el mazo y el descarte
+      dst = Klondike.found0 + col - 3;
+    } else {
+      dst = col;
+    }
+    // a la pila se sube la del palo que corresponde aunque se suelte en otra
+    final card = g.cardAt(src, idx);
+    final target = dst >= Klondike.found0 && card != null ? Klondike.found0 + Klondike.suit(card) : dst;
+    final m = [1, src, idx, target];
+    if (dst == src || !g.valid(m)) {
+      if (dst != src) HapticFeedback.lightImpact();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _play(m);
+  }
+
   Future<void> _autoUp() async {
     for (var k = 0; k < 60 && mounted; k++) {
       final m = _g?.nextToFoundation();
@@ -444,7 +480,7 @@ class _SolitairePageState extends State<SolitairePage> {
       const SizedBox(height: 8),
       Text(
         _players == 1
-            ? 'El solitario de siempre: ordená las cartas en las cuatro pilas, del As al Rey. Tocá una carta y va sola adonde puede ir.'
+            ? 'El solitario de siempre: ordená las cartas en las cuatro pilas, del As al Rey. Tocá una carta y va sola adonde puede ir, o arrastrala adonde quieras.'
             : 'Carrera: todos reciben las mismas cartas. Gana quien sube más cartas a las pilas antes de que se termine el tiempo (o el primero que las sube todas).',
         textAlign: TextAlign.center,
         style: const TextStyle(color: Colors.white70),
@@ -589,7 +625,8 @@ class _SolitairePageState extends State<SolitairePage> {
     final left0 = (w - (cw * 7 + gap * 6)) / 2;
     double x(int col) => left0 + col * (cw + gap);
     final topY = gap, tabY = gap * 2 + ch + 6;
-    final children = <Widget>[];
+    _geo = (cw: cw, gap: gap, left0: left0, topY: topY, tabY: tabY);
+    final children = <Widget>[], dragged = <Widget>[];
     // lugares vacíos
     Widget slot(double l, double t, {int suit = -1, VoidCallback? onTap, IconData? icon}) => Positioned(
           left: l,
@@ -618,16 +655,41 @@ class _SolitairePageState extends State<SolitairePage> {
       children.add(slot(x(c), tabY));
     }
     // cartas
-    void card(int id, double l, double t, bool up, {VoidCallback? onTap, int z = 0}) {
-      children.add(AnimatedPositioned(
+    void card(int id, double l, double t, bool up, {VoidCallback? onTap, int src = -1, int idx = -1}) {
+      final inDrag = _dragSrc >= 0 && src == _dragSrc && (src < 7 ? idx >= _dragIdx : idx == _dragIdx);
+      final canDrag = !locked && up && src >= 0;
+      (inDrag ? dragged : children).add(AnimatedPositioned(
         key: ValueKey('c$id'),
-        duration: const Duration(milliseconds: 230),
+        duration: inDrag ? Duration.zero : const Duration(milliseconds: 230),
         curve: Curves.easeOutCubic,
-        left: l + (_shake == id ? sin(_tick * 3.0) * 4 : 0),
-        top: t,
+        left: l + (_shake == id ? sin(_tick * 3.0) * 4 : 0) + (inDrag ? _dragDelta.dx : 0),
+        top: t + (inDrag ? _dragDelta.dy : 0),
         width: cw,
         height: ch,
-        child: GestureDetector(onTap: locked ? null : onTap, child: _Card(id: id, up: up, w: cw)),
+        child: GestureDetector(
+          onTap: locked ? null : onTap,
+          onPanStart: canDrag
+              ? (d) => setState(() {
+                    _dragSrc = src;
+                    _dragIdx = idx;
+                    _dragDelta = Offset.zero;
+                    _dragAt = d.globalPosition;
+                  })
+              : null,
+          onPanUpdate: canDrag
+              ? (d) => setState(() {
+                    _dragDelta += d.delta;
+                    _dragAt = d.globalPosition;
+                  })
+              : null,
+          onPanEnd: canDrag ? (_) => _drop() : null,
+          onPanCancel: canDrag ? () => setState(() => _dragSrc = -1) : null,
+          child: AnimatedScale(
+            scale: inDrag ? 1.06 : 1,
+            duration: const Duration(milliseconds: 120),
+            child: _Card(id: id, up: up, w: cw),
+          ),
+        ),
       ));
     }
 
@@ -639,12 +701,12 @@ class _SolitairePageState extends State<SolitairePage> {
     final wst = g.discard;
     for (var k = max(0, wst.length - 3); k < wst.length; k++) {
       final off = (k - max(0, wst.length - 3)) * cw * .22;
-      card(wst[k], x(1) + off, topY, true, onTap: k == wst.length - 1 ? () => _tapCard(Klondike.waste, k) : null);
+      card(wst[k], x(1) + off, topY, true, onTap: k == wst.length - 1 ? () => _tapCard(Klondike.waste, k) : null, src: k == wst.length - 1 ? Klondike.waste : -1, idx: k);
     }
     for (var f = 0; f < 4; f++) {
       final pile = g.found[f];
       for (var k = max(0, pile.length - 2); k < pile.length; k++) {
-        card(pile[k], x(3 + f), topY, true, onTap: k == pile.length - 1 ? () => _tapCard(Klondike.found0 + f, k) : null);
+        card(pile[k], x(3 + f), topY, true, onTap: k == pile.length - 1 ? () => _tapCard(Klondike.found0 + f, k) : null, src: k == pile.length - 1 ? Klondike.found0 + f : -1, idx: k);
       }
     }
     for (var c = 0; c < 7; c++) {
@@ -662,11 +724,11 @@ class _SolitairePageState extends State<SolitairePage> {
       var y = tabY;
       for (var i = 0; i < col.length; i++) {
         final up = i >= down;
-        card(col[i], x(c), y, up, onTap: up ? () => _tapCard(c, i) : null);
+        card(col[i], x(c), y, up, onTap: up ? () => _tapCard(c, i) : null, src: c, idx: i);
         y += up ? uStep : dStep;
       }
     }
-    return Stack(clipBehavior: Clip.none, children: children);
+    return Stack(key: _tableKey, clipBehavior: Clip.none, children: [...children, ...dragged]);
   }
 }
 

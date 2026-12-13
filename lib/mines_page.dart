@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -59,6 +60,9 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
   int _confetti = 0;
   DateTime? _startAt;
   int? _best;
+  int _clockSec = 0; // tiempo por jugada (por turnos)
+  DateTime _turnStart = DateTime.now();
+  Map<String, dynamic>? _saved;
   // animación: casillas que se acaban de abrir (aparecen en onda desde donde se tocó)
   Set<int> _fresh = {};
   int _from = -1;
@@ -101,6 +105,10 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
         g.apply(0, [mine]);
       }
       _g = g;
+      if (!_classic) {
+        _clockSec = 20;
+        _turnStart = DateTime.now().subtract(const Duration(seconds: 6));
+      }
       _startAt = DateTime.now().subtract(const Duration(seconds: 42));
       for (var i = 0; i < g.mine.length && _flags.length < 3; i++) {
         if (g.mine[i] && g.opened[i] < 0 && g.around(i).any((j) => g.opened[j] >= 0)) _flags.add(i);
@@ -116,10 +124,72 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
       }
     }
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _loop());
+    if (widget.solo) _loadSave();
   }
+
+  // ---------------- guardar y seguir después (solo) ----------------
+  Future<void> _loadSave() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('mines_solo');
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = Mines.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), (j['lv'] as num).toInt(), j['moves'] as List);
+      if (g.over || g.history.isEmpty) return;
+      if (mounted && _g == null) setState(() => _saved = j);
+    } catch (_) {}
+  }
+
+  void _resume() {
+    final j = _saved!;
+    final n = (j['n'] as num).toInt();
+    setState(() {
+      _classic = n == 1;
+      _level = (j['lv'] as num).toInt();
+      _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
+      _seats = [for (final x in j['seats'] as List) '$x'];
+      _g = Mines.replay(n, (j['seed'] as num).toInt(), _classic ? _level : 1, j['moves'] as List);
+      _flags
+        ..clear()
+        ..addAll([for (final x in j['flags'] as List? ?? const []) (x as num).toInt()]);
+      _startAt = DateTime.now().subtract(Duration(seconds: (j['secs'] as num?)?.toInt() ?? 0));
+      _turnStart = DateTime.now();
+      _saved = null;
+      _endShown = false;
+    });
+    if (_classic) _loadBest();
+    _audio.play('start');
+  }
+
+  Future<void> _save() async {
+    final g = _g;
+    if (!widget.solo || g == null || MinesPage.demo.isNotEmpty) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (g.over || g.history.isEmpty) {
+        await p.remove('mines_solo');
+        return;
+      }
+      await p.setString(
+          'mines_solo',
+          jsonEncode({
+            'n': g.players,
+            'seed': g.seed,
+            'lv': _level,
+            'seats': _seats,
+            'moves': g.history,
+            'flags': _flags.toList(),
+            'clockS': _clockSec,
+            'secs': _startAt == null ? 0 : DateTime.now().difference(_startAt!).inSeconds,
+          }));
+    } catch (_) {}
+  }
+
+  double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
 
   @override
   void dispose() {
+    _save();
     _anim.dispose();
     _timer?.cancel();
     _sub?.cancel();
@@ -145,6 +215,9 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
       _endShown = false;
       _startAt = null;
       _flagMode = false;
+      _saved = null;
+      _turnStart = DateTime.now();
+      if (_classic) _clockSec = 0;
     });
     if (_classic) _loadBest();
     _audio.play('start');
@@ -175,7 +248,21 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
         _thinking = false;
       });
     }
-    if (g != null && _classic && !g.over && _startAt != null) setState(() {});
+    // se terminó el tiempo de la jugada: la compu destapa por esa persona
+    if (g != null && _host && !g.classic && _clockSec > 0 && !g.over && _seats[g.turn] != _cpu && _left <= 0) {
+      final s = g.turn;
+      final m = g.cpu(s, _rnd, level: 1);
+      if (m != null) {
+        if (_seats[s] == _me) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('⏱ Se te terminó el tiempo: la compu destapó por vos')));
+        }
+        _doMove(s, m);
+        return;
+      }
+    }
+    if (g != null && ((_classic && !g.over && _startAt != null) || (_clockSec > 0 && !g.over))) setState(() {});
     if (_room != null && _host && _tick % 8 == 0) _send();
   }
 
@@ -183,8 +270,10 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
     final g = _g!;
     final before = List.of(g.opened);
     if (!g.apply(seat, m)) return;
+    _turnStart = DateTime.now();
     _afterMove(before, m[0]);
     _send();
+    _save();
   }
 
   void _afterMove(List<int> before, int cell) {
@@ -242,7 +331,9 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
       _g = Mines.replay(g.players, g.seed, _classic ? _level : 1, g.history.sublist(0, k));
       _fresh = {};
       _endShown = false;
+      _turnStart = DateTime.now();
     });
+    _save();
     HapticFeedback.selectionClick();
     _audio.play('tap', volume: .6);
   }
@@ -267,6 +358,7 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
       HapticFeedback.selectionClick();
       _audio.play('tap', volume: .4);
       setState(() => _flags.contains(cell) ? _flags.remove(cell) : _flags.add(cell));
+      _save();
       return;
     }
     if (_flags.contains(cell) || g.turn != _mySeat) return;
@@ -276,6 +368,7 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
     }
     final before = List.of(g.opened);
     if (!g.apply(_mySeat, [cell])) return;
+    _turnStart = DateTime.now();
     _afterMove(before, cell);
     final n = g.history.length - 1;
     for (final ms in const [0, 600, 1800]) {
@@ -289,7 +382,15 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
   Future<void> _send() async {
     final room = _room, g = _g;
     if (room == null || !room.isHost || g == null) return;
-    await room.send({'ev': 'st', 'n': g.players, 'seed': g.seed, 'seats': _seats, 'moves': g.history});
+    await room.send({
+      'ev': 'st',
+      'n': g.players,
+      'seed': g.seed,
+      'seats': _seats,
+      'moves': g.history,
+      'clockS': _clockSec,
+      'el': DateTime.now().difference(_turnStart).inMilliseconds,
+    });
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -311,6 +412,8 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
     if (d['ev'] != 'st' || src != _room!.host) return;
     final moves = d['moves'] as List? ?? const [];
     final n = (d['n'] as num).toInt(), seed = (d['seed'] as num).toInt();
+    _clockSec = (d['clockS'] as num?)?.toInt() ?? 0;
+    _turnStart = DateTime.now().subtract(Duration(milliseconds: (d['el'] as num?)?.toInt() ?? 0));
     final g = _g;
     if (g == null || g.seed != seed || moves.length != g.history.length) {
       final before = g != null && g.seed == seed ? List.of(g.opened) : null;
@@ -451,11 +554,30 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
           _lbl('COMPU (${_players - humans})'),
           _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
         ],
+        _lbl('TIEMPO POR JUGADA'),
+        _chips(const [(0, 'Sin límite'), (10, '⏱ 10 s'), (20, '⏱ 20 s'), (30, '⏱ 30 s'), (60, '⏱ 1 min')], _clockSec, (v) => _clockSec = v),
+        if (_clockSec > 0)
+          const Padding(
+            padding: EdgeInsets.only(top: 6, left: 4),
+            child: Text('El tiempo vuelve a empezar en cada jugada. Si se te acaba, la compu destapa por vos.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          ),
       ] else ...[
         _lbl('TAMAÑO'),
         _chips(const [(0, 'Fácil 9×9'), (1, 'Medio 16×16'), (2, 'Difícil 16×30')], _level, (v) => _level = v),
       ],
       const SizedBox(height: 22),
+      if (_saved != null) ...[
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFBBF7D0), width: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+            onPressed: _resume,
+            icon: const Icon(Icons.restore_rounded),
+            label: Text('Seguir la partida guardada (${(_saved!['n'] as num) == 1 ? 'clásico' : 'por turnos'})', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       SizedBox(
         height: 62,
         child: FilledButton.icon(
@@ -584,6 +706,15 @@ class _MinesPageState extends State<MinesPage> with SingleTickerProviderStateMix
         Container(width: 14, height: 14, decoration: BoxDecoration(color: _cols[s], shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text('${_name(_seats[s])} · ${g.score[s]}', style: TextStyle(color: turn ? Colors.black : Colors.white, fontWeight: FontWeight.w800)),
+        if (_clockSec > 0 && turn) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: _left < 5 ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(8)),
+            child: Text(_fmt(_left.ceil()),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+        ],
       ]),
     );
   }
