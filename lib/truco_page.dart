@@ -176,6 +176,60 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     super.dispose();
   }
 
+  // ---------------- lo que la compu recuerda de mí entre partidas ----------------
+  List<int> _profile = List.filled(6, 0); // lo que se sabía al empezar esta partida
+  List<int> _liesNow = [];
+
+  Future<List<int>> _loadProfile() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final v = [for (final x in p.getStringList('truco_perfil') ?? const <String>[]) int.tryParse(x) ?? 0];
+      if (v.length != 6) return List.filled(6, 0);
+      // lo más reciente pesa más: si ya hay mucho, se achica a la mitad
+      return v[0] + v[2] > 40 || v[4] > 60 ? [for (final x in v) x ~/ 2] : v;
+    } catch (_) {
+      return List.filled(6, 0);
+    }
+  }
+
+  void _applyProfile(List<int> base) {
+    final g = _g;
+    if (g == null || _mySeat < 0) return;
+    _profile = base;
+    g.prior[_mySeat] = List.of(base);
+    _liesNow = [for (var s = 0; s < g.players; s++) ...[g.trucoLies[s], g.envLies[s]]];
+  }
+
+  Future<void> _saveProfile() async {
+    final g = _g;
+    if (g == null || _mySeat < 0 || TrucoPage.demo.isNotEmpty) return;
+    final now = g.profileOf(_mySeat);
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList('truco_perfil', [for (var k = 0; k < 6; k++) '${_profile[k] + now[k]}']);
+    } catch (_) {}
+  }
+
+  /// Después de cada mano: si se descubrió que una persona mintió, una compu rival se lo dice.
+  void _commentLies(Truco g) {
+    if (_liesNow.length != g.players * 2) _liesNow = List.filled(g.players * 2, 0);
+    for (var s = 0; s < g.players; s++) {
+      final dt = g.trucoLies[s] - _liesNow[2 * s], de = g.envLies[s] - _liesNow[2 * s + 1];
+      _liesNow[2 * s] = g.trucoLies[s];
+      _liesNow[2 * s + 1] = g.envLies[s];
+      if ((dt <= 0 && de <= 0) || _seats[s] == _cpu) continue;
+      final rivals = [for (var c = 0; c < g.players; c++) if (_seats[c] == _cpu && c % 2 != s % 2) c];
+      if (rivals.isEmpty) continue;
+      final who = rivals.first;
+      final t = dt > 0 ? TrucoDichos.pick('dt', TrucoDichos.descubiertoTruco) : TrucoDichos.pick('de', TrucoDichos.descubiertoEnvido);
+      Future.delayed(const Duration(milliseconds: 1400), () {
+        if (!mounted) return;
+        setState(() => _say(who, t));
+        TrucoVoz.instance.say(t);
+      });
+    }
+  }
+
   // ---------------- guardar (solo) ----------------
   Future<void> _loadSave() async {
     try {
@@ -200,6 +254,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Truco.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, _flor, j['moves'] as List);
       syncHands(_g!.hands);
+      _applyProfile([for (final x in (j['pf'] as List?) ?? const [0, 0, 0, 0, 0, 0]) (x as num).toInt()]);
       _saved = null;
       _endShown = false;
       _turnStart = DateTime.now();
@@ -217,7 +272,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         return;
       }
       await p.setString('truco_solo',
-          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'sty': _style, 'clockS': _clockSec}));
+          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'sty': _style, 'clockS': _clockSec, 'pf': _profile}));
     } catch (_) {}
   }
 
@@ -237,6 +292,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       _endShown = false;
       _saved = null;
       _turnStart = DateTime.now();
+    });
+    final started = _g;
+    _loadProfile().then((base) {
+      if (mounted && _g == started) _applyProfile(base);
     });
     _audio.play('start');
     dealFromScratch(n);
@@ -352,6 +411,8 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _audio.play('shake', volume: .6);
     }
     if (g.handOver && m[0] != -1) {
+      _commentLies(g);
+      _saveProfile();
       final mine = g.lastHandTeam == _myTeam;
       Future.delayed(const Duration(milliseconds: 500), () => _audio.play(mine ? 'crown' : 'bad', volume: .7));
     }
@@ -387,7 +448,20 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     final c = prev != null && prev[0] == 1 ? prev[1] : Truco.truco;
     final level = const [0, 0, 2, 3, 1, 2, 3][c.clamp(0, 6)];
     final cpu = _seats[seat] == _cpu;
-    final text = cpu ? TrucoDichos.pick(yes ? 'q' : 'nq', yes ? TrucoDichos.quiero : TrucoDichos.noQuiero) : (yes ? '¡Quiero!' : 'No quiero.');
+    // si al que cantó ya lo conoce, se lo dice
+    final from = prev != null && prev[0] == 1 && g.movers.length >= 2 ? g.movers[g.movers.length - 2] : -1;
+    final known = from >= 0 && _seats[from] != _cpu && g.judged(from, envido: c <= Truco.faltaEnvido) >= 2;
+    final rate = from >= 0 ? g.lieRate(from, envido: c <= Truco.faltaEnvido) : .25;
+    var list = yes ? TrucoDichos.quiero : TrucoDichos.noQuiero;
+    var key = yes ? 'q' : 'nq';
+    if (known && yes && rate > .4) {
+      list = TrucoDichos.noTeCreo;
+      key = 'ntc';
+    } else if (known && !yes && rate < .2) {
+      list = TrucoDichos.respeto;
+      key = 'rsp';
+    }
+    final text = cpu ? TrucoDichos.pick(key, list) : (yes ? '¡Quiero!' : 'No quiero.');
     _say(seat, text);
     TrucoVoz.instance.say(text, level: yes ? level : 0);
   }
@@ -982,14 +1056,24 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     );
   }
 
+  /// (índice, carta, cuántas) para dibujar la mano en abanico.
+  List<(int, int, int)> _fan(List<int> cards) => [for (var k = 0; k < cards.length; k++) (k, cards[k], cards.length)];
+
   Widget _myHand(Truco g, int me) {
     final canPlay = g.canPlay(me);
     return SizedBox(
       key: _handKey,
       height: 142,
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (final c in g.hands[me].where((c) => !inFlight.contains(c)))
-          SwipeCard(
+        // en abanico, como se tienen en la mano
+        for (final (k, c, n) in _fan(g.hands[me].where((c) => !inFlight.contains(c)).toList()))
+          Transform.translate(
+            key: ValueKey('fan$c'),
+          offset: Offset(0, ((k - (n - 1) / 2).abs()) * 7),
+          child: Transform.rotate(
+            angle: (k - (n - 1) / 2) * .1,
+            origin: const Offset(0, 170),
+            child: SwipeCard(
             key: ValueKey('sw$c'),
             enabled: canPlay,
             onPlay: () => _act([0, c]),
@@ -998,6 +1082,8 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
               padding: EdgeInsets.only(left: 5, right: 5, top: canPlay ? 0 : 16),
               child: SpanishCard(id: c, up: true, w: 80, dim: !canPlay && !g.handOver),
             ),
+          ),
+          ),
           ),
       ]),
     );

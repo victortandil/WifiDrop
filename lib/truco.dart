@@ -22,6 +22,10 @@ class Truco {
   late List<int> envSeen = List.filled(players, 0), envLies = List.filled(players, 0);
   /// Cuántas veces le cantaron y cuántas dijo «no quiero».
   late List<int> faced = List.filled(players, 0), folds = List.filled(players, 0);
+  /// Lo que ya se sabía de cada uno por partidas anteriores (lo pone la pantalla, no se rearma):
+  /// [truco juzgados, truco mentidos, envido juzgados, envido mentidos, le cantaron, no quiso].
+  late List<List<int>> prior = List.generate(players, (_) => List.filled(6, 0));
+  List<int> profileOf(int s) => [trucoSeen[s], trucoLies[s], envSeen[s], envLies[s], faced[s], folds[s]];
   final List<(int, bool)> _callsHand = []; // (asiento, ¿envido?) cantados en esta mano
   int handNo = -1, dealer = -1;
   List<List<int>> hands = [];
@@ -500,15 +504,18 @@ class Truco {
 
   /// Qué tan seguido miente [s] (0..1), con una idea previa de 1 de cada 4 mientras no hay datos.
   double lieRate(int s, {bool envido = false}) =>
-      envido ? (envLies[s] + 1) / (envSeen[s] + 4) : (trucoLies[s] + 1) / (trucoSeen[s] + 4);
+      envido ? (envLies[s] + prior[s][3] + 1) / (envSeen[s] + prior[s][2] + 4) : (trucoLies[s] + prior[s][1] + 1) / (trucoSeen[s] + prior[s][0] + 4);
+
+  /// Cuántos cantos de [s] ya se pudieron juzgar (esta partida y las anteriores).
+  int judged(int s, {bool envido = false}) => envido ? envSeen[s] + prior[s][2] : trucoSeen[s] + prior[s][0];
 
   /// Qué tan seguido se achica el equipo contrario de [seat] cuando le cantan.
   double foldRate(int seat) {
     var f = 1, n = 3;
     for (var s = 0; s < players; s++) {
       if (team(s) == team(seat)) continue;
-      f += folds[s];
-      n += faced[s];
+      f += folds[s] + prior[s][5];
+      n += faced[s] + prior[s][4];
     }
     return f / n;
   }

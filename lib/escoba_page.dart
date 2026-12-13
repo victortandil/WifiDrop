@@ -624,8 +624,15 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
           key: _handKey,
           height: 150,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (final c in g.hands[_mySeat].where((c) => !inFlight.contains(c)))
-              SwipeCard(
+            // en abanico, como se tienen en la mano
+            for (final (k, c, n) in _fan(g.hands[_mySeat].where((c) => !inFlight.contains(c)).toList()))
+              Transform.translate(
+            key: ValueKey('fan$c'),
+              offset: Offset(0, ((k - (n - 1) / 2).abs()) * 7),
+              child: Transform.rotate(
+                angle: (k - (n - 1) / 2) * .1,
+                origin: const Offset(0, 170),
+                child: SwipeCard(
                 key: ValueKey('sw$c'),
                 enabled: myTurn,
                 onPlay: () => _swipePlay(c),
@@ -636,11 +643,16 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
                   child: SpanishCard(id: c, up: true, w: 84, selected: _sel == c, dim: !myTurn),
                 ),
               ),
+              ),
+              ),
           ]),
         ),
       _bottomBar(g, myTurn, valid),
     ]);
   }
+
+  /// (índice, carta, cuántas) para dibujar la mano en abanico.
+  List<(int, int, int)> _fan(List<int> cards) => [for (var k = 0; k < cards.length; k++) (k, cards[k], cards.length)];
 
   /// La jugada que levantó: la carta tirada llega, se marcan las que se lleva y vuelan al jugador.
   Widget _captureShow(Escoba g, double tw) {

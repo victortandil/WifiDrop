@@ -111,6 +111,24 @@ class TrucoDichos {
   static const mejores = ['Las mías son mejores: {n}.', '{n}, son mejores.', '{n}, y gano yo.', 'Tengo {n}, son mejores.', '¡{n}! Las mías son mejores.'];
   static const primero = ['Tengo {n}.', '{n}.', '{n} de mano.', 'Tengo {n}, a ver.'];
 
+  // la compu descubre una mentira, o ya conoce al rival
+  static const descubiertoTruco = [
+    '¡Ya te conozco, mentiroso!', '¿Con eso cantabas truco? Te tengo junado.', '¡Mirá lo que tenía! Puro humo.',
+    'Truco con nada… ¡qué caradura!', 'Me la anoto: la próxima te digo quiero sin pensarlo.', 'Se te vio la hilacha.',
+    'Así que cantabas con nada… Tomo nota.', '¡Mentiroso! Esa no me la olvido.',
+  ];
+  static const descubiertoEnvido = [
+    '¿Envido con eso? Te tengo calado.', 'Cantaste envido con poquito, ¿eh? Me acuerdo.', 'Ese envido era de mentira, ya lo sé.',
+    '¡Qué envido flojito! La próxima te lo quiero.',
+  ];
+  static const noTeCreo = [
+    'Quiero, que a vos no te creo nada.', '¡Quiero! Ya te conozco.', 'Quiero, vos siempre mentís.', 'Quiero, a ver si esta vez tenés algo.',
+    'Dale, quiero. No me asustás más.', 'Quiero, que de vos no me fío.',
+  ];
+  static const respeto = [
+    'No quiero, que vos cuando cantás, tenés.', 'No quiero, con vos no me hago el vivo.', 'Andá, no quiero. Vos no mentís.', 'No quiero, te creo.',
+  ];
+
   static String pick(String key, List<String> list) {
     final used = _last[key] ??= [];
     var k = _r.nextInt(list.length);

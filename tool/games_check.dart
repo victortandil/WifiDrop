@@ -803,6 +803,11 @@ void main() {
     }
     expect('truco: la compu se acuerda de quien cantó truco sin nada (${before.toStringAsFixed(2)} → ${g.lieRate(a).toStringAsFixed(2)})',
         g.handOver && g.trucoLies[a] == 1 && g.lieRate(a) > before && g.faced[b] == 1 && g.folds[b] == 0);
+    // lo que se recuerda de partidas anteriores también cuenta
+    final pr = Truco(2, 8);
+    final r0 = pr.lieRate(0);
+    pr.prior[0] = [10, 8, 0, 0, 0, 0];
+    expect('truco: recuerda al mentiroso de otras partidas (${r0.toStringAsFixed(2)} → ${pr.lieRate(0).toStringAsFixed(2)})', pr.lieRate(0) > .6 && pr.judged(0) == 10);
     // estilo: la mentirosa canta truco con cartas malas mucho más que la prudente
     int calls(int style) {
       var n = 0;
