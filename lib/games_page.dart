@@ -18,7 +18,7 @@ import 'escoba_page.dart';
 import 'truco_page.dart';
 import 'conga_page.dart';
 import 'doble_page.dart';
-import 'dice_page.dart';
+import 'generala_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -48,7 +48,7 @@ class GamesPage extends StatelessWidget {
     ('truco', 'Uno contra uno o en parejas · envido, truco y flor'),
     ('conga', 'Hasta 4 · juntá escaleras y tríos, cortá y hacé -10'),
     ('doble', 'Hasta 4 · cartas de colores con lado claro y oscuro'),
-    ('generala', 'En preparación · probá los dados: sacudí el teléfono'),
+    ('generala', 'Hasta 4 · dados 3D: sacudí el teléfono para tirar'),
     ('bn', 'Hundí la flota escondida'),
     ('ahg', 'Adiviná la palabra letra por letra'),
     ('ppt', 'Piedra, papel o tijera'),
@@ -67,6 +67,7 @@ class GamesPage extends StatelessWidget {
         'truco' => 'truco',
         'conga' => 'conga',
         'doble' => 'doble',
+        'generala' => 'generala',
         'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 'arcade',
         _ => 'games'
       };
@@ -82,7 +83,7 @@ class GamesPage extends StatelessWidget {
       case 'chess':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
       case 'generala':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const DicePage()));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const GeneralaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'doble':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const DoblePage(peerId: 'cpu', mid: '', solo: true)));
       case 'conga':
@@ -111,7 +112,7 @@ class GamesPage extends StatelessWidget {
   /// Cuántos rivales se pueden sumar (los juegos por turnos son de a dos).
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
-        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' => 3,
+        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' || 'generala' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };

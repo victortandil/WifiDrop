@@ -56,7 +56,7 @@ String gameStatus(Game g, String me) {
     if (me != g.b) return '👀 Adivina ${g.nameOf(g.b)}';
     return '${g.x['pend'] ?? ''}'.isNotEmpty ? '⏳ Esperando…' : '👉 Elegí una letra';
   }
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'escoba', 'truco', 'conga', 'doble', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'escoba', 'truco', 'conga', 'doble', 'generala', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return '⚡ En vivo · tocá para entrar';
   if (g.type == 'dam' && g.turn == me && g.x['lock'] != null) return '⚡ ¡Seguí comiendo!';
   return g.turn == me ? '👉 Te toca' : '⏳ Turno de ${g.nameOf(g.turn)}';
 }
@@ -64,7 +64,7 @@ String gameStatus(Game g, String me) {
 /// ¿Le toca a [id]? (para iluminar su lugar)
 bool gameActive(Game g, String id) {
   if (g.over) return false;
-  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'escoba', 'truco', 'conga', 'doble', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
+  if (const ['tet', 'pac', 'tut', 'quiz', 'chess', 'dam4', 'lin4', 'mines', 'soli', 'poker', 'escoba', 'truco', 'conga', 'doble', 'generala', 'tank', 'bomb', 'ship', 'race', 'climb', 'circus', 'moto'].contains(g.type)) return true;
   if (g.type == 'ppt') return g.board[id == g.a ? 0 : 1].isEmpty;
   if (g.type == 'ahg') return g.board.isEmpty ? id == g.a : (id == g.b ? '${g.x['pend'] ?? ''}'.isEmpty : '${g.x['pend'] ?? ''}'.isNotEmpty);
   return g.turn == id;
@@ -158,6 +158,7 @@ class _GameBoardState extends State<GameBoard> {
       'truco' => _simplePreview('¡TRUCO!', 'Truco'),
       'conga' => _simplePreview('✂️ -10 ✂️', 'La Conga'),
       'doble' => _simplePreview('🌗 +5 🌗', 'Doble Cara'),
+      'generala' => _simplePreview('🎲 50 🎲', 'Generala'),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => _arcadePreview(),
       _ => _ppt(),
     };

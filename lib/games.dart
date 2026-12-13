@@ -63,6 +63,7 @@ class Game {
       case 'truco':
       case 'conga':
       case 'doble':
+      case 'generala':
       case 'soli':
       case 'lin4':
       case 'tank':

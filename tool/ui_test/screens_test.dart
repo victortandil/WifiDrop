@@ -38,7 +38,7 @@ import 'package:wifidrop/escoba_page.dart';
 import 'package:wifidrop/truco_page.dart';
 import 'package:wifidrop/conga_page.dart';
 import 'package:wifidrop/doble_page.dart';
-import 'package:wifidrop/dice_page.dart';
+import 'package:wifidrop/generala_page.dart';
 import 'package:wifidrop/solitaire_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
@@ -334,10 +334,12 @@ void main() {
             nav.push(MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
           }));
     }
-    testWidgets('dados $k', (t) => shot(t, '${k}_37_dados', s, (nav) async {
-          DicePage.demo = '1';
-          nav.push(MaterialPageRoute(builder: (_) => const DicePage()));
-        }));
+    for (final mode in ['', '1']) {
+      testWidgets('generala $mode $k', (t) => shot(t, '${k}_37_generala_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+            GeneralaPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const GeneralaPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+    }
     for (final mode in ['', '2', '4', 'o']) {
       testWidgets('doble $mode $k', (t) => shot(t, '${k}_36_doble_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
             DoblePage.demo = mode;

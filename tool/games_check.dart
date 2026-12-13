@@ -14,6 +14,7 @@ import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
 import 'package:wifidrop/dice_physics.dart';
+import 'package:wifidrop/generala.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -843,6 +844,52 @@ void main() {
       cnt[w.topFace(w.dice.first)]++;
     }
     expect('dados: caras parejas en 360 tiros ${cnt.sublist(1)}', cnt.sublist(1).every((c) => c >= 30 && c <= 95));
+  }
+
+  // ---------- generala ----------
+  {
+    final g = Generala(2);
+    int sc(List<int> d, int cat, {bool serv = false}) => g.scoreFor(0, cat, d, serv: serv);
+    expect('generala: números suman', sc([3, 3, 5, 3, 1], 2) == 9 && sc([3, 3, 5, 3, 1], 0) == 1 && sc([3, 3, 5, 3, 1], 5) == 0);
+    expect('generala: escaleras (y 3-4-5-6-1)', sc([5, 4, 3, 2, 1], Generala.escalera) == 20 && sc([2, 3, 4, 5, 6], Generala.escalera, serv: true) == 25 &&
+        sc([3, 4, 5, 6, 1], Generala.escalera) == 20 && sc([1, 2, 3, 4, 6], Generala.escalera) == 0 && Generala(2, alAs: false).scoreFor(0, Generala.escalera, [3, 4, 5, 6, 1], serv: false) == 0);
+    expect('generala: full, póker y generala', sc([2, 2, 5, 5, 5], Generala.full) == 30 && sc([2, 2, 5, 5, 5], Generala.full, serv: true) == 35 && sc([2, 2, 2, 2, 2], Generala.full) == 0 &&
+        sc([4, 4, 4, 4, 1], Generala.poker) == 40 && sc([4, 4, 4, 4, 4], Generala.poker, serv: true) == 45 && sc([6, 6, 6, 6, 6], Generala.generala) == 50);
+    expect('generala: doble solo con la generala anotada', sc([6, 6, 6, 6, 6], Generala.doble) == 0);
+    // tiros: guardados no pueden cambiar, máximo 3, primero hay que tirar todo
+    final t = Generala(2);
+    final okFirst = !t.apply(0, [0, 3, 1, 2, 3, 4, 5]) && t.apply(0, [0, 0, 1, 2, 3, 4, 5]);
+    final badHeld = !t.apply(0, [0, 1, 6, 2, 3, 4, 5]);
+    final goodHeld = t.apply(0, [0, 1, 1, 6, 6, 6, 6]) && t.apply(0, [0, 1, 1, 6, 6, 6, 5]);
+    final noFourth = !t.apply(0, [0, 1, 1, 2, 2, 2, 2]);
+    expect('generala: reglas de los tiros', okFirst && badHeld && goodHeld && noFourth);
+    // generala servida gana
+    final sv = Generala(2);
+    sv.apply(0, [0, 0, 4, 4, 4, 4, 4]);
+    sv.apply(0, [1, Generala.generala]);
+    expect('generala: la servida gana la partida', sv.over && sv.winner == 0 && sv.servidaWin);
+    // partidas de la compu completas
+    var ended = 0, same = true, full = true;
+    for (var k = 0; k < 10; k++) {
+      final r = Random(k);
+      final n = 1 + k % 4;
+      final p = Generala(n, alAs: k.isEven);
+      for (var ply = 0; ply < 400 && !p.over; ply++) {
+        final s = p.turn;
+        if (p.throws > 0 && p.cpuStops(s, level: k % 3)) {
+          if (!p.apply(s, [1, p.cpuCategory(s)])) break;
+        } else {
+          final mask = p.throws == 0 ? 0 : p.cpuHold(s, r, level: k % 3);
+          final vals = [for (var i = 0; i < 5; i++) mask & (1 << i) != 0 ? p.dice[i] : 1 + r.nextInt(6)];
+          if (!p.apply(s, [0, mask, ...vals])) break;
+        }
+      }
+      if (p.over) ended++;
+      if (!p.servidaWin && !p.tableFull) full = false;
+      final re = Generala.replay(n, p.alAs, p.history);
+      if (re.winner != p.winner || [for (var s = 0; s < n; s++) re.total(s)].join() != [for (var s = 0; s < n; s++) p.total(s)].join()) same = false;
+    }
+    expect('generala: partidas de la compu terminan ($ended de 10), con la tabla llena y se rearman igual', ended == 10 && full && same);
   }
 
   // ---------- sabelotodo ----------

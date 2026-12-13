@@ -112,6 +112,51 @@ class DiceWorld {
     return Quat(a * sin(2 * pi * u2), a * cos(2 * pi * u2), b * sin(2 * pi * u3), b * cos(2 * pi * u3));
   }
 
+  /// Orientación con la cara [face] hacia arriba (+z) y un giro [yaw] sobre la vertical.
+  static Quat faceUp(int face, double yaw) {
+    const normals = {1: V3(0, 0, 1), 6: V3(0, 0, -1), 2: V3(1, 0, 0), 5: V3(-1, 0, 0), 3: V3(0, 1, 0), 4: V3(0, -1, 0)};
+    final n = normals[face]!;
+    final Quat align;
+    if (face == 1) {
+      align = Quat.identity;
+    } else if (face == 6) {
+      align = Quat.axisAngle(const V3(1, 0, 0), pi);
+    } else {
+      align = Quat.axisAngle(n.cross(const V3(0, 0, 1)), pi / 2);
+    }
+    return Quat.axisAngle(const V3(0, 0, 1), yaw) * align;
+  }
+
+  /// Muestra un tiro ya hecho (de otro jugador): los dados caen derechos con esas caras.
+  void dropShowing(List<int> faces, Random r, {Set<int> skip = const {}}) {
+    for (var k = 0; k < dice.length && k < faces.length; k++) {
+      if (skip.contains(k)) continue;
+      final d = dice[k];
+      d.held = false;
+      d.asleep = false;
+      d.still = 0;
+      d.q = faceUp(faces[k], r.nextDouble() * pi * 2);
+      d.p = V3(size + r.nextDouble() * (width - 2 * size), size + r.nextDouble() * (height - 2 * size), depth * .7);
+      d.v = V3((r.nextDouble() - .5) * 300, (r.nextDouble() - .5) * 300, -200);
+      d.w = V3(0, 0, (r.nextDouble() - .5) * 6);
+    }
+    // que no arranquen encimados
+    for (var it = 0; it < 30; it++) {
+      for (var i = 0; i < dice.length; i++) {
+        for (var j = i + 1; j < dice.length; j++) {
+          final a = dice[i], b = dice[j];
+          if (a.held || b.held) continue;
+          final dv = a.p - b.p;
+          if (dv.len < size * 1.5) {
+            final n = V3(dv.x, dv.y, 0).unit;
+            a.p = V3((a.p.x + n.x * size * .4).clamp(size, width - size), (a.p.y + n.y * size * .4).clamp(size, height - size), a.p.z);
+            b.p = V3((b.p.x - n.x * size * .4).clamp(size, width - size), (b.p.y - n.y * size * .4).clamp(size, height - size), b.p.z);
+          }
+        }
+      }
+    }
+  }
+
   /// Tirada sin sacudir (botón o arrastre): velocidad y giro al azar hacia arriba.
   void toss(Random r, {double power = 1}) {
     for (final d in dice) {
@@ -275,7 +320,9 @@ class DiceWorld {
 
   void _pair(int i, int j, bool report) {
     final a = dice[i], b = dice[j];
-    if ((a.asleep || a.held) && (b.asleep || b.held)) return;
+    // los guardados están apartados, fuera de la caja
+    if (a.held || b.held) return;
+    if (a.asleep && b.asleep) return;
     final dc = a.p - b.p;
     if (dc.len > size * 1.8) return;
     // seguridad: que los centros no se metan uno en otro

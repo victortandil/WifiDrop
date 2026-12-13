@@ -22,6 +22,7 @@ import 'escoba_page.dart';
 import 'truco_page.dart';
 import 'conga_page.dart';
 import 'doble_page.dart';
+import 'generala_page.dart';
 import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
@@ -45,6 +46,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
       'truco' => TrucoPage(peerId: peerId, mid: mid),
       'conga' => CongaPage(peerId: peerId, mid: mid),
       'doble' => DoblePage(peerId: peerId, mid: mid),
+      'generala' => GeneralaPage(peerId: peerId, mid: mid),
       'soli' => SolitairePage(peerId: peerId, mid: mid),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
