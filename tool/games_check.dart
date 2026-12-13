@@ -787,6 +787,41 @@ void main() {
     expect('truco: chance de ganar el envido con 27 es razonable (${e1.toStringAsFixed(2)})', e1 > .45 && e1 < .95);
   }
 
+  // leer al rival: quien canta truco sin nada queda marcado como mentiroso
+  {
+    int cc(int n, int suit) => suit * 12 + n - 1;
+    final g = Truco(2, 7);
+    final a = g.turn, b = 1 - a;
+    g.hands[a] = [cc(4, 1), cc(5, 1), cc(6, 2)];
+    g.hands[b] = [cc(12, 1), cc(11, 1), cc(10, 2)];
+    g.envValues = [for (var s = 0; s < 2; s++) Truco.envidoOf(g.hands[s])];
+    final before = g.lieRate(a);
+    g.apply(a, [1, Truco.truco]);
+    g.apply(b, [2]);
+    for (var k = 0; k < 8 && !g.handOver; k++) {
+      g.apply(g.turn, [0, g.hands[g.turn].first]);
+    }
+    expect('truco: la compu se acuerda de quien cantó truco sin nada (${before.toStringAsFixed(2)} → ${g.lieRate(a).toStringAsFixed(2)})',
+        g.handOver && g.trucoLies[a] == 1 && g.lieRate(a) > before && g.faced[b] == 1 && g.folds[b] == 0);
+    // estilo: la mentirosa canta truco con cartas malas mucho más que la prudente
+    int calls(int style) {
+      var n = 0;
+      for (var k = 0; k < 300; k++) {
+        final t = Truco(2, 9);
+        final s = t.turn;
+        t.hands[s] = [cc(4, 1), cc(5, 3), cc(6, 2)];
+        t.hands[1 - s] = [cc(12, 1), cc(11, 1), cc(10, 2)];
+        t.envValues = [for (var x = 0; x < 2; x++) Truco.envidoOf(t.hands[x])];
+        final m = t.cpu(s, Random(k), level: 1, style: style);
+        if (m[0] == 1 && m[1] == Truco.truco) n++;
+      }
+      return n;
+    }
+
+    final shy = calls(0), liar = calls(2);
+    expect('truco: la compu mentirosa canta más truco con cartas malas que la prudente ($liar vs $shy de 300)', liar > shy + 15);
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;

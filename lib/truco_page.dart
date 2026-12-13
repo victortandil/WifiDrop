@@ -55,7 +55,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   Timer? _timer;
   int _tick = 0;
 
-  int _players = 2, _level = 1, _target = 30, _clockSec = 0;
+  int _players = 2, _level = 1, _style = 1, _target = 30, _clockSec = 0;
   bool _flor = false;
   List<String> _seats = [];
   Truco? _g;
@@ -195,6 +195,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       _target = (j['t'] as num).toInt();
       _flor = j['f'] == true;
       _level = (j['lv'] as num?)?.toInt() ?? 1;
+      _style = (j['sty'] as num?)?.toInt() ?? 1;
       _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Truco.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, _flor, j['moves'] as List);
@@ -216,7 +217,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         return;
       }
       await p.setString('truco_solo',
-          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'clockS': _clockSec}));
+          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'sty': _style, 'clockS': _clockSec}));
     } catch (_) {}
   }
 
@@ -301,7 +302,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             _thinking = false;
             return;
           }
-          _doMove(who, g.cpu(who, _rnd, level: _level, partnerEnv: _answers['$who:e'], partnerTruco: _answers['$who:t']));
+          _doMove(who, g.cpu(who, _rnd, level: _level, style: _style, partnerEnv: _answers['$who:e'], partnerTruco: _answers['$who:t']));
           _thinking = false;
         });
       }
@@ -699,6 +700,8 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       if ((_players == 2 ? 2 : 4) > humans) ...[
         _lbl('COMPU'),
         _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
+        _lbl('ESTILO DE LA COMPU'),
+        _chips(const [(0, '😇 Prudente'), (1, '🃏 Normal'), (2, '🤥 Mentirosa')], _style, (v) => _style = v),
       ],
       _lbl('SE JUEGA A'),
       _chips(const [(15, '15 (sin buenas)'), (30, '30 (malas y buenas)')], _target, (v) => _target = v),

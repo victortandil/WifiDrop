@@ -15,6 +15,14 @@ class Truco {
   final int players, seed, target;
   final bool flor;
   List<int> score = [0, 0]; // por equipo (0: asientos pares, 1: impares)
+  // ---- lo que se aprende mirando jugar a cada uno (todo a la vista, se rearma igual) ----
+  /// Cantos de truco que se pudieron juzgar (se vieron sus tres cartas) y cuántos fueron mentira.
+  late List<int> trucoSeen = List.filled(players, 0), trucoLies = List.filled(players, 0);
+  /// Lo mismo con el envido (se supo su tanto).
+  late List<int> envSeen = List.filled(players, 0), envLies = List.filled(players, 0);
+  /// Cuántas veces le cantaron y cuántas dijo «no quiero».
+  late List<int> faced = List.filled(players, 0), folds = List.filled(players, 0);
+  final List<(int, bool)> _callsHand = []; // (asiento, ¿envido?) cantados en esta mano
   int handNo = -1, dealer = -1;
   List<List<int>> hands = [];
   List<List<int>> played = []; // por asiento: cartas tiradas, en orden
@@ -133,6 +141,7 @@ class Truco {
     responder = -1;
     handOver = false;
     events = [];
+    _callsHand.clear();
     lastEvent = '';
     envValues = [for (var s = 0; s < players; s++) envidoOf(hands[s])];
     florPts = [0, 0];
@@ -257,6 +266,7 @@ class Truco {
           }
         }
         _rec(seat, m);
+        _callsHand.add((seat, c <= faltaEnvido));
         pending = c;
         pendingFrom = seat;
         responder = _firstOpponent(seat);
@@ -268,6 +278,8 @@ class Truco {
         if (pending == 0 || responder != seat) return false;
         _rec(seat, m);
         final yes = m[0] == 2;
+        faced[seat]++;
+        if (!yes) folds[seat]++;
         events.add('${_who(seat)}: ${yes ? 'Quiero' : 'No quiero'}');
         lastEvent = yes ? 'Quiero' : 'No quiero';
         if (pending <= faltaEnvido) {
@@ -454,9 +466,57 @@ class Truco {
     return -1;
   }
 
+  /// Al terminar la mano, con lo que quedó a la vista: ¿los que cantaron tenían con qué?
+  void _judgeCalls(int winnerTeam) {
+    final (said, _) = envSung();
+    final doneT = <int>{}, doneE = <int>{};
+    for (final (s, isEnv) in _callsHand) {
+      if (isEnv) {
+        if (doneE.contains(s)) continue;
+        final v = said[s] ?? (played[s].length == 3 ? envidoOf(played[s]) : -1);
+        if (v < 0) continue;
+        doneE.add(s);
+        envSeen[s]++;
+        if (v < 25) {
+          envLies[s]++;
+          events.add('${_who(s)} cantó envido con $v');
+        }
+      } else {
+        // con las tres a la vista se sabe; con dos, solo si perdió (si tenía una buena, la habría jugado)
+        final n = played[s].length;
+        if (doneT.contains(s) || n < 2 || (n == 2 && team(s) == winnerTeam)) continue;
+        doneT.add(s);
+        trucoSeen[s]++;
+        final p = played[s].map(power).toList()..sort((a, b) => b - a);
+        final strong = p[0] >= 11 || p[0] + p[1] >= 17;
+        if (!strong && p[0] < 9) {
+          trucoLies[s]++;
+          events.add('${_who(s)} cantó truco sin nada');
+        }
+      }
+    }
+    _callsHand.clear();
+  }
+
+  /// Qué tan seguido miente [s] (0..1), con una idea previa de 1 de cada 4 mientras no hay datos.
+  double lieRate(int s, {bool envido = false}) =>
+      envido ? (envLies[s] + 1) / (envSeen[s] + 4) : (trucoLies[s] + 1) / (trucoSeen[s] + 4);
+
+  /// Qué tan seguido se achica el equipo contrario de [seat] cuando le cantan.
+  double foldRate(int seat) {
+    var f = 1, n = 3;
+    for (var s = 0; s < players; s++) {
+      if (team(s) == team(seat)) continue;
+      f += folds[s];
+      n += faced[s];
+    }
+    return f / n;
+  }
+
   int lastHandTeam = -1, lastHandPts = 0;
 
   void _endHand(int t, int pts) {
+    _judgeCalls(t);
     score[t] += pts;
     lastHandTeam = t;
     lastHandPts = pts;
@@ -697,12 +757,17 @@ class Truco {
   /// («¿tenés envido?», «¿tenés para el truco?»); null si no preguntó.
   double strengthOf(int seat) => _strength(seat);
 
-  List<int> cpu(int seat, Random r, {int level = 1, bool? partnerEnv, bool? partnerTruco}) {
+  /// [style]: 0 prudente, 1 normal, 2 mentirosa.
+  List<int> cpu(int seat, Random r, {int level = 1, int style = 1, bool? partnerEnv, bool? partnerTruco}) {
     final own = envidoOf(allCards(seat));
     // si el compañero dice que tiene, la pareja juega con eso (cuenta como un envido de 29)
     final env = partnerEnv == true ? max(own, 29) : (partnerEnv == false ? own - 1 : own);
     final str = _strength(seat) + (partnerTruco == true ? .3 : (partnerTruco == false ? -.15 : 0));
-    final bluff = r.nextDouble() < [.08, .18, .26][level];
+    // cuánto miente: según el nivel y el estilo; en difícil, además, más si el rival se achica seguido
+    var bluffP = [.06, .16, .22][level] * const [.35, 1.0, 1.9][style];
+    if (level == 2) bluffP *= .5 + 1.5 * foldRate(seat);
+    final bluff = r.nextDouble() < bluffP;
+    final shift = const [.05, 0.0, -.04][style]; // la prudente pide más para cantar
     // en normal y difícil piensa como una persona: recuerda lo que salió y lo que se cantó,
     // imagina lo que pueden tener los demás y calcula sus chances
     final smart = level > 0;
@@ -720,7 +785,9 @@ class Truco {
         if (smart) {
           final q = envQ();
           if (q > .8 && opts.isNotEmpty && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
-          final needQ = pending == faltaEnvido ? .6 : (envCalls.length > 1 ? .52 : .42);
+          // si el que cantó suele mentir en el envido, se le cree menos
+          final liar = lieRate(pendingFrom, envido: true) - .25;
+          final needQ = (pending == faltaEnvido ? .6 : (envCalls.length > 1 ? .52 : .42)) + shift - liar * (level == 2 ? .35 : .2);
           return [q >= needQ || (bluff && pending == envido && q > .25) ? 2 : 3];
         }
         if (env >= 31 && opts.isNotEmpty && level > 0 && r.nextBool()) return [1, opts.contains(realEnvido) ? realEnvido : opts.first];
@@ -738,8 +805,9 @@ class Truco {
       if (pending == truco && canEnvido(seat) && env >= 27) return [1, env >= 30 ? realEnvido : envido];
       if (smart) {
         // si cantó, algo tendrá (aunque puede estar mintiendo)
-        final p = win - (level == 2 ? .04 : .07);
-        final needP = [0, 0, 0, 0, .33, .4, .45][pending];
+        // ...y lo que se sabe de quien cantó: al mentiroso se le cree menos, al serio más
+        final p = win - (level == 2 ? .2 : .14) * (.5 - lieRate(pendingFrom));
+        final needP = [0, 0, 0, 0, .33, .4, .45][pending] + shift;
         if (trucoOption(seat) > 0 && (p > .74 || (bluff && r.nextDouble() < .3))) return [1, trucoOption(seat)];
         return [p >= needP || (bluff && p > needP - .12) ? 2 : 3];
       }
@@ -757,12 +825,12 @@ class Truco {
     // mi turno de tirar: ¿canto algo antes?
     if (canEnvido(seat) && envCalls.isEmpty && smart) {
       final q = envQ();
-      if (q > .58 || (bluff && env >= 20)) return [1, q > .85 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
+      if (q > .58 + shift || (bluff && env >= 20)) return [1, q > .85 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
     } else if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 20))) return [1, env >= 31 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
     final to = trucoOption(seat);
     // cantar truco con buenas cartas, o mentir (sobre todo al final, cuando quedan pocas cartas)
     final lateHand = !firstTrick;
-    if (smart && to > 0 && pending == 0 && (win > [0, 0, 0, 0, .62, .7, .78][to] || (bluff && (to == truco || level == 2)) || (lateHand && r.nextDouble() < .08))) return [1, to];
+    if (smart && to > 0 && pending == 0 && (win > [0, 0, 0, 0, .62, .7, .78][to] + shift || (bluff && (to == truco || level == 2)) || (lateHand && r.nextDouble() < .08))) return [1, to];
     if (!smart && to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && (to == truco || level == 2)) || (lateHand && level > 0 && r.nextDouble() < .08))) return [1, to];
     final pick = _pickCard(seat, level, r);
     if (deals == null || hands[seat].length < 2) return [0, pick];
