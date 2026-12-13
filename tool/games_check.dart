@@ -595,7 +595,7 @@ void main() {
   }() && sm.valid([0]));
 
   // ---------- póker ----------
-  int c(String s) {
+  int pc(String s) {
     // 'As', 'Kh', '10d', '2c' → carta
     final suit = 'shdc'.indexOf(s[s.length - 1]);
     final r = s.substring(0, s.length - 1);
@@ -603,7 +603,7 @@ void main() {
     return suit * 13 + n;
   }
 
-  int sc(String h) => Poker.score([for (final x in h.split(' ')) c(x)]);
+  int sc(String h) => Poker.score([for (final x in h.split(' ')) pc(x)]);
   expect('póker: el orden de las manos', [
     sc('As Ks Qs Js 10s'), sc('9h 9d 9s 9c 2h'), sc('3h 3d 3s 7c 7h'), sc('2h 7h 9h Jh Kh'), sc('5c 6d 7h 8s 9c'),
     sc('Qc Qd Qs 2h 7c'), sc('Jc Jd 4s 4h Ac'), sc('10c 10d 3s 8h Kc'), sc('Ac Kd 9s 6h 3c'),

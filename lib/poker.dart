@@ -426,14 +426,14 @@ class Poker {
     if (level == 0) eq = (eq + (r.nextDouble() - .5) * .3).clamp(0, 1);
     final call = toCall;
     final potNow = pot;
-    final odds = call == 0 ? 0 : call / (potNow + call);
+    final double odds = call == 0 ? 0 : call / (potNow + call);
     final stack = chips[seat] + bet[seat];
     final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
     final strong = .5 + .5 / (opp + 1); // con más rivales hace falta más
     final bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
     int raiseTo(double frac) {
       final want = curBet + max(minRaise, (potNow * frac).round());
-      return min(stack, max(want, curBet + minRaise));
+      return min<int>(stack, max<int>(want, curBet + minRaise));
     }
 
     if (eq > strong + .15 || (eq > strong && r.nextInt(3) == 0) || (call == 0 && r.nextDouble() < bluff)) {
