@@ -36,6 +36,7 @@ if "WRITE_EXTERNAL_STORAGE" not in xml:
 queries = """    <queries>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     </queries>
 """
 if "<queries>" not in xml:

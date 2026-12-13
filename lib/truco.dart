@@ -488,7 +488,7 @@ class Truco {
     // si el compañero dice que tiene, la pareja juega con eso (cuenta como un envido de 29)
     final env = partnerEnv == true ? max(own, 29) : (partnerEnv == false ? own - 1 : own);
     final str = _strength(seat) + (partnerTruco == true ? .3 : (partnerTruco == false ? -.15 : 0));
-    final bluff = r.nextDouble() < [.05, .1, .14][level];
+    final bluff = r.nextDouble() < [.08, .18, .26][level];
     // responder un canto
     if (pending != 0 && responder == seat) {
       if (pending <= faltaEnvido) {
@@ -500,13 +500,16 @@ class Truco {
       // truco: "el envido está primero"
       if (pending == truco && canEnvido(seat) && env >= 27) return [1, env >= 30 ? realEnvido : envido];
       final need = [0, 0, 0, 0, .55, .7, .85][pending];
-      if (str > need + .25 && trucoOption(seat) > 0 && level > 0) return [1, trucoOption(seat)];
+      // subir: con buenas cartas, o de mentira para que el otro se asuste
+      if (trucoOption(seat) > 0 && level > 0 && (str > need + .25 || (bluff && r.nextDouble() < .35))) return [1, trucoOption(seat)];
       return [str >= need || bluff ? 2 : 3];
     }
     // mi turno de tirar: ¿canto algo antes?
-    if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 22))) return [1, env >= 31 ? realEnvido : envido];
+    if (canEnvido(seat) && envCalls.isEmpty && (env >= 27 || (bluff && env >= 20))) return [1, env >= 31 ? realEnvido : (bluff && level == 2 && r.nextBool() ? realEnvido : envido)];
     final to = trucoOption(seat);
-    if (to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && to == truco))) return [1, to];
+    // cantar truco con buenas cartas, o mentir (sobre todo al final, cuando quedan pocas cartas)
+    final lateHand = !firstTrick;
+    if (to > 0 && pending == 0 && (str > [0, 0, 0, 0, .75, .9, 1.05][to] || (bluff && (to == truco || level == 2)) || (lateHand && level > 0 && r.nextDouble() < .08))) return [1, to];
     return [0, _pickCard(seat, level, r)];
   }
 

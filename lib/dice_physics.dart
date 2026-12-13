@@ -81,7 +81,7 @@ class DiceWorld {
   /// px por metro: con 1 px lógico ≈ 0,16 mm, un metro son unos 6300 px.
   static const pxPerMeter = 6300.0;
   V3 accel = const V3(0, 0, -9.81 * pxPerMeter); // aceleración relativa a la caja
-  double restitution = .38, friction = .42, dieRestitution = .3;
+  double restitution = .36, friction = .62, dieRestitution = .28;
   double time = 0;
   /// Si es true, mover el teléfono no despierta a los dados (entre tiros).
   bool noWake = false;
@@ -258,7 +258,12 @@ class DiceWorld {
     const up = V3(0, 0, 1); // se asientan contra el piso de la caja
     for (final d in dice) {
       if (d.asleep || d.held) continue;
-      if (d.contact && d.v.len < 90 && d.w.len < 4) {
+      // paño áspero: cuando ya va despacio, frena rápido (rozamiento de rodadura)
+      if (d.contact && d.v.len < 300 && d.w.len < 9) {
+        d.v = d.v * .988;
+        d.w = d.w * .978;
+      }
+      if (d.contact && d.v.len < 110 && d.w.len < 4.5) {
         d.v = d.v * .93;
         d.w = d.w * .9;
         final l = d.q.unrot(up);

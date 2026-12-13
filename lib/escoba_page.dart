@@ -561,6 +561,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
             Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 10, children: [
               for (var k = 0; k < g.table.length; k++)
                 GestureDetector(
+                  key: ValueKey('tb${g.table[k]}'),
                   onTap: myTurn ? () => _tapTable(k) : null,
                   child: AnimatedSlide(
                     offset: _pick.contains(k) ? const Offset(0, -.08) : Offset.zero,

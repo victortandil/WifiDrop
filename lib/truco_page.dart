@@ -18,6 +18,7 @@ import 'playing_cards.dart';
 import 'spanish_cards.dart';
 import 'swipe_card.dart';
 import 'truco.dart';
+import 'truco_voz.dart';
 
 const _cpu = 'cpu';
 const _gold = Color(0xFFD4AF37);
@@ -108,6 +109,9 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       if (mounted) setState(() {});
     });
     _audio.startMusic();
+    TrucoVoz.instance.init().then((_) {
+      if (mounted) setState(() {});
+    });
     final demo = TrucoPage.demo;
     if (demo.isNotEmpty) {
       _players = demo == '4' ? 4 : 2;
@@ -168,6 +172,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     _sub?.cancel();
     _room?.dispose();
     _audio.stopMusic();
+    TrucoVoz.instance.stop();
     super.dispose();
   }
 
@@ -317,8 +322,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   void _after(int seat, List<int> m) {
     final g = _g!;
     if (g.envAt == g.history.length) {
-      _envTick = _tick;
-      Future.delayed(const Duration(milliseconds: 700), () => _audio.play(g.envTeamWon == _myTeam ? 'good' : 'bad', volume: .7));
+      // si se quiso, primero se cantan los tantos en orden; después el cartel
+      final steps = g.envWinner >= 0 ? _envSequence(g) : 0;
+      _envTick = _tick + steps * 5;
+      Future.delayed(Duration(milliseconds: 700 + steps * 1250), () => _audio.play(g.envTeamWon == _myTeam ? 'good' : 'bad', volume: .7));
     }
     if (m[0] == -1) _question = null;
     switch (m[0]) {
@@ -326,17 +333,19 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _audio.play('place', volume: .7);
         if (g.tricks.isNotEmpty && g.tricks.last.isEmpty && g.trickWinner.isNotEmpty && !g.handOver) _audio.play('tap', volume: .5);
       case 1:
-        _say(seat, '¡${Truco.callNames[m[1]].toUpperCase()}!');
+        _sayCall(seat, m[1]);
         _audio.play(m[1] >= Truco.truco ? 'boom' : 'shake', volume: .8);
         HapticFeedback.mediumImpact();
       case 2:
-        _say(seat, '¡QUIERO!');
+        _sayAnswer(seat, true);
         _audio.play('good', volume: .7);
       case 3:
-        _say(seat, 'NO QUIERO');
+        _sayAnswer(seat, false);
         _audio.play('bad', volume: .6);
       case 4:
-        _say(seat, 'ME VOY AL MAZO');
+        final t = _seats[seat] == _cpu ? TrucoDichos.pick('mazo', TrucoDichos.mazo) : 'Me voy al mazo.';
+        _say(seat, t);
+        TrucoVoz.instance.say(t);
         _audio.play('splash', volume: .6);
       case -1:
         _audio.play('shake', volume: .6);
@@ -347,6 +356,76 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     }
     _dealAnim();
     if (g.over) _finish();
+  }
+
+  /// La jugada anterior (para saber si un canto es respuesta: «quiero retruco», «envido envido»).
+  List<int>? _prevMove(Truco g) => g.history.length >= 2 ? g.history[g.history.length - 2] : null;
+
+  void _sayCall(int seat, int c) {
+    final g = _g!;
+    final prev = _prevMove(g);
+    final answering = prev != null && prev[0] == 1;
+    final cpu = _seats[seat] == _cpu;
+    final (String plain, String key, List<String> list, int level) = switch (c) {
+      Truco.envido when answering && prev?[1] == Truco.envido => ('Envido envido', 'ee', TrucoDichos.envidoEnvido, 1),
+      Truco.envido => ('Envido', 'e', TrucoDichos.envido, 0),
+      Truco.realEnvido => ('Real envido', 're', TrucoDichos.realEnvido, 2),
+      Truco.faltaEnvido => ('Falta envido', 'fe', TrucoDichos.faltaEnvido, 3),
+      Truco.truco => ('Truco', 't', TrucoDichos.truco, 1),
+      Truco.retruco => (answering ? 'Quiero retruco' : 'Retruco', 'rt', TrucoDichos.retruco, 2),
+      _ => (answering ? 'Quiero vale cuatro' : 'Vale cuatro', 'v4', TrucoDichos.valeCuatro, 3),
+    };
+    final text = cpu ? TrucoDichos.pick(key, list) : '¡$plain!';
+    _say(seat, text);
+    TrucoVoz.instance.say(text, level: level);
+  }
+
+  void _sayAnswer(int seat, bool yes) {
+    final g = _g!;
+    final prev = _prevMove(g);
+    final c = prev != null && prev[0] == 1 ? prev[1] : Truco.truco;
+    final level = const [0, 0, 2, 3, 1, 2, 3][c.clamp(0, 6)];
+    final cpu = _seats[seat] == _cpu;
+    final text = cpu ? TrucoDichos.pick(yes ? 'q' : 'nq', yes ? TrucoDichos.quiero : TrucoDichos.noQuiero) : (yes ? '¡Quiero!' : 'No quiero.');
+    _say(seat, text);
+    TrucoVoz.instance.say(text, level: yes ? level : 0);
+  }
+
+  /// Los tantos se cantan en orden desde la mano: el que tiene más dice su número
+  /// («las mías son mejores»), el que no le gana dice «son buenas»; los compañeros del que va ganando no hablan.
+  int _envSequence(Truco g) {
+    final order = [for (var k = 0; k < g.players; k++) (g.mano + k) % g.players];
+    final steps = <(int, String, String)>[];
+    var best = -1, bestSeat = -1;
+    for (final s in order) {
+      final v = g.envValues[s];
+      final cpu = _seats[s] == _cpu;
+      if (bestSeat < 0) {
+        final t = cpu ? TrucoDichos.pick('p1', TrucoDichos.primero) : '{n}.';
+        steps.add((s, t.replaceAll('{n}', '$v'), t.replaceAll('{n}', TrucoVoz.numero(v))));
+        best = v;
+        bestSeat = s;
+      } else if (s % 2 == bestSeat % 2) {
+        continue;
+      } else if (v > best) {
+        final t = cpu ? TrucoDichos.pick('mj', TrucoDichos.mejores) : 'Las mías son mejores: {n}.';
+        steps.add((s, t.replaceAll('{n}', '$v'), t.replaceAll('{n}', TrucoVoz.numero(v))));
+        best = v;
+        bestSeat = s;
+      } else {
+        final t = cpu ? TrucoDichos.pick('sb', TrucoDichos.sonBuenas) : 'Son buenas.';
+        steps.add((s, t, t));
+      }
+    }
+    for (var k = 0; k < steps.length; k++) {
+      final (s, shown, spoken) = steps[k];
+      Future.delayed(Duration(milliseconds: 500 + k * 1250), () {
+        if (!mounted) return;
+        setState(() => _say(s, shown));
+        TrucoVoz.instance.say(spoken);
+      });
+    }
+    return steps.length;
   }
 
   void _say(int seat, String text) {
@@ -559,6 +638,15 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             },
             icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
           ),
+          IconButton(
+            iconSize: 28,
+            tooltip: 'Voces',
+            onPressed: () async {
+              await TrucoVoz.instance.setEnabled(!TrucoVoz.instance.enabled);
+              setState(() {});
+            },
+            icon: Icon(TrucoVoz.instance.enabled ? Icons.record_voice_over_rounded : Icons.voice_over_off_rounded),
+          ),
           const SizedBox(width: 6),
         ],
       ),
@@ -682,6 +770,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       // nombre y cartas en la mano (los demás, boca abajo)
       if (!me) {
         children.add(Align(
+          key: ValueKey('rival$s'),
           alignment: a,
           child: Padding(
             key: _seatKeys[s] ??= GlobalKey(),
@@ -713,6 +802,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         final dx = (k - (played.length - 1) / 2) * cw * .62;
         final pos = Offset(cx + (a.y != 0 ? dx : 0) + toward.dx * 6, cy + (a.x != 0 ? dx * 1.2 : 0) + toward.dy * 6);
         children.add(Positioned(
+          key: ValueKey('pc${g.handNo}_${s}_$k'),
           left: pos.dx - cw / 2,
           top: pos.dy - cw * .78,
           child: TweenAnimationBuilder<double>(
@@ -737,7 +827,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       }
     }
     // globo de lo que se cantó
-    if (_tick - _bubbleAt < 12 && _bubbleSeat >= 0 && _bubbleSeat < g.players) {
+    if (_tick - _bubbleAt < 14 && _bubbleSeat >= 0 && _bubbleSeat < g.players) {
       final a = _spot(g, _bubbleSeat);
       children.add(Align(
         key: const ValueKey('bubble'),
@@ -756,7 +846,8 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
               border: Border.all(color: _gold, width: 2),
               boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 10)],
             ),
-            child: Text(_bubble, style: const TextStyle(color: Color(0xFF7F1D1D), fontWeight: FontWeight.w900, fontSize: 20, letterSpacing: 1)),
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: Text(_bubble, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF7F1D1D), fontWeight: FontWeight.w900, fontSize: 17)),
           ),
         ),
       ));
@@ -787,7 +878,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       ));
     }
     // cómo salió el envido: los tantos de cada uno y quién se llevó los puntos
-    if (_tick - _envTick < 18 && g.envAt >= 0) children.add(Align(key: const ValueKey('envPanel'), alignment: const Alignment(0, -.15), child: _envPanel(g)));
+    if (_tick >= _envTick && _tick - _envTick < 18 && g.envAt >= 0) children.add(Align(key: const ValueKey('envPanel'), alignment: const Alignment(0, -.15), child: _envPanel(g)));
     // resultado de la mano
     if (g.handOver) {
       children.add(Align(
