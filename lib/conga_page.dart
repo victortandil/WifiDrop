@@ -52,6 +52,12 @@ class _CongaPageState extends State<CongaPage> {
   int _flashAt = -100;
   String _flash = '';
   Map<String, dynamic>? _saved;
+  // carta que viaja del mazo o del pozo a una mano: (id, carta, asiento, boca arriba, desde, hasta)
+  final List<(int, int, int, bool, Offset, Offset)> _flying = [];
+  final Set<int> _hidden = {};
+  int _flyId = 0;
+  final _stackKey = GlobalKey(), _deckKey = GlobalKey(), _pileKey = GlobalKey(), _handKey = GlobalKey();
+  final Map<int, GlobalKey> _seatKeys = {};
   DateTime _turnStart = DateTime.now();
   double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
 
@@ -247,8 +253,61 @@ class _CongaPageState extends State<CongaPage> {
     _save();
   }
 
+  Offset? _centerOf(GlobalKey k) {
+    final box = k.currentContext?.findRenderObject() as RenderBox?;
+    final root = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || root == null || !box.attached) return null;
+    return box.localToGlobal(box.size.center(Offset.zero), ancestor: root);
+  }
+
+  Widget _flight((int, int, int, bool, Offset, Offset) f) {
+    final (id, card, seat, faceUp, from, to) = f;
+    final toMe = seat == _mySeat;
+    const w = 62.0;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('fly$id'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeInOutCubic,
+      onEnd: () => setState(() {
+        _flying.removeWhere((x) => x.$1 == id);
+        _hidden.remove(card);
+      }),
+      builder: (_, v, __) {
+        final p = Offset.lerp(from, to, v)! - Offset(0, sin(v * pi) * 46);
+        return Positioned(
+          left: p.dx - w / 2,
+          top: p.dy - w * .78,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: sin(v * pi) * .5 * (toMe ? 1 : -1),
+              child: Transform.scale(
+                scale: toMe ? 1 + .12 * sin(v * pi) : 1 - .6 * v,
+                child: SpanishCard(id: card, up: faceUp || (toMe && v > .5), w: w),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _after(int seat, List<int> m) {
     final g = _g!;
+    if (m[0] == -1) {
+      _hidden.clear();
+      _flying.clear();
+    }
+    if ((m[0] == 0 || m[0] == 1) && g.hands[seat].isNotEmpty) {
+      // la carta que tomó viaja hasta su mano
+      final c = g.hands[seat].last;
+      final from = _centerOf(m[0] == 0 ? _deckKey : _pileKey);
+      final to = seat == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[seat] ??= GlobalKey());
+      if (from != null && to != null) {
+        _hidden.add(c);
+        _flying.add((_flyId++, c, seat, m[0] == 1, from, to));
+      }
+    }
     if (seat == _mySeat || m[0] == -1) _sel = null;
     switch (m[0]) {
       case -1:
@@ -387,10 +446,11 @@ class _CongaPageState extends State<CongaPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: Stack(children: [
+      body: Stack(key: _stackKey, children: [
         const Positioned.fill(child: FeltMat()),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
         if (g != null && _tick - _flashAt < 10) Positioned.fill(child: IgnorePointer(child: _flashBanner())),
+        for (final f in List.of(_flying)) _flight(f),
         Positioned.fill(child: Confetti(shot: _confetti)),
       ]),
     );
@@ -505,8 +565,9 @@ class _CongaPageState extends State<CongaPage> {
   Widget _rival(Conga g, int s) {
     final turn = !g.roundOver && g.turn == s;
     final col = _seatCols[s % 4];
-    final n = g.hands[s].length;
+    final n = g.hands[s].where((c) => !_hidden.contains(c)).length;
     return AnimatedContainer(
+      key: _seatKeys[s] ??= GlobalKey(),
       duration: const Duration(milliseconds: 250),
       margin: const EdgeInsets.symmetric(horizontal: 3),
       padding: const EdgeInsets.all(6),
@@ -548,6 +609,7 @@ class _CongaPageState extends State<CongaPage> {
         Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
           // mazo
           GestureDetector(
+            key: _deckKey,
             onTap: canDraw ? () => _act([0]) : null,
             child: Column(children: [
               glow(
@@ -567,6 +629,7 @@ class _CongaPageState extends State<CongaPage> {
           const SizedBox(width: 28),
           // pozo
           GestureDetector(
+            key: _pileKey,
             onTap: canDraw && g.pile.isNotEmpty ? () => _act([1]) : null,
             onDoubleTap: null,
             child: DragTarget<int>(
@@ -618,7 +681,7 @@ class _CongaPageState extends State<CongaPage> {
 
   /// Mi mano ordenada: primero las combinaciones (cada una con su color) y después lo suelto.
   Widget _myHand(Conga g, int me) {
-    final split = g.best(g.hands[me]);
+    final split = g.best([for (final c in g.hands[me]) if (!_hidden.contains(c)) c]);
     final order = <(int, int)>[]; // (carta, combinación o -1)
     for (var k = 0; k < split.melds.length; k++) {
       for (final c in split.melds[k].cards) {
@@ -629,7 +692,7 @@ class _CongaPageState extends State<CongaPage> {
       order.add((c, -1));
     }
     final myTurn = g.turn == me && g.drew && !g.roundOver;
-    return LayoutBuilder(builder: (context, box) {
+    return LayoutBuilder(key: _handKey, builder: (context, box) {
       final n = order.length;
       final w = min(74.0, (box.maxWidth - 20) / (n * .78 + .3));
       final step = w * .78;
@@ -652,7 +715,7 @@ class _CongaPageState extends State<CongaPage> {
   }
 
   Widget _handCard(Conga g, int c, int meld, double w, bool myTurn) {
-    final fresh = g.lastActor == _mySeat && g.drew && g.hands[_mySeat].last == c;
+    const fresh = false;
     final card = Column(mainAxisSize: MainAxisSize.min, children: [
       SpanishCard(id: c, up: true, w: w, selected: _sel == c, dim: c == g.tookFromPile && myTurn),
       Container(

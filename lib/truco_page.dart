@@ -241,7 +241,7 @@ class _TrucoPageState extends State<TrucoPage> {
         if (!_waitingNext) {
           _waitingNext = true;
           final n = g.history.length;
-          Future.delayed(const Duration(milliseconds: 4200), () {
+          Future.delayed(Duration(milliseconds: g.envWinner >= 0 ? 7000 : 4200), () {
             _waitingNext = false;
             if (mounted && _g == g && g.history.length == n && g.handOver && !g.over) _doMove(0, [-1]);
           });
@@ -786,8 +786,35 @@ class _TrucoPageState extends State<TrucoPage> {
               g.over ? (g.winner == _myTeam ? '🏆 ¡Ganamos la partida!' : '🏆 Ganaron ellos') : '${_teamName(g.lastHandTeam)} +${g.lastHandPts}',
               style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 20),
             ),
-            for (final e in g.events.where((e) => e.startsWith('Envido') || e.contains('Flor')).take(3))
+            for (final e in g.events.where((e) => e.contains('Flor')).take(2))
               Text(_fix(e), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
+            // el que ganó el envido muestra sus cartas
+            if (g.envWinner >= 0) ...[
+              const SizedBox(height: 8),
+              Text('${_name(g.envWinner)} muestra su envido: ${g.envValues[g.envWinner]}',
+                  style: TextStyle(color: _teamCols[g.envWinner % 2 == _myTeam ? 0 : 1], fontWeight: FontWeight.w900, fontSize: 14)),
+              const SizedBox(height: 6),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, c) in Truco.envidoCards(g.allCards(g.envWinner)).indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('ec${g.handNo}_$c'),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: Duration(milliseconds: 700 + i * 250),
+                      curve: Curves.easeOutBack,
+                      builder: (_, v, ch) => Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, .002)
+                          ..rotateY((1 - v) * pi),
+                        child: v < .5 ? const SpanishCard(id: 0, up: false, w: 54) : ch,
+                      ),
+                      child: SpanishCard(id: c, up: true, w: 54, selected: true),
+                    ),
+                  ),
+              ]),
+            ],
           ]),
         ),
       ));

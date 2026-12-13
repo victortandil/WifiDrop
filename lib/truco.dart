@@ -76,6 +76,27 @@ class Truco {
     return best;
   }
 
+  /// Las cartas que forman el envido (las que se muestran al final de la mano).
+  static List<int> envidoCards(List<int> cards) {
+    var best = -1;
+    var pick = <int>[];
+    for (var a = 0; a < cards.length; a++) {
+      if (_envVal(cards[a]) > best) {
+        best = _envVal(cards[a]);
+        pick = [cards[a]];
+      }
+    }
+    for (var a = 0; a < cards.length; a++) {
+      for (var b = a + 1; b < cards.length; b++) {
+        if (esSuit(cards[a]) == esSuit(cards[b]) && 20 + _envVal(cards[a]) + _envVal(cards[b]) > best) {
+          best = 20 + _envVal(cards[a]) + _envVal(cards[b]);
+          pick = [cards[a], cards[b]];
+        }
+      }
+    }
+    return pick;
+  }
+
   static bool hasFlor(List<int> cards) => cards.length == 3 && cards.every((c) => esSuit(c) == esSuit(cards.first));
 
   List<int> allCards(int seat) => [...hands[seat], ...played[seat]];
@@ -98,6 +119,10 @@ class Truco {
     tricks = [[]];
     trickWinner = [];
     envCalls = [];
+    envWinner = -1;
+    envAt = -1;
+    envPts = 0;
+    envTeamWon = -1;
     envTeam = -1;
     envDone = false;
     trucoLevel = 1;

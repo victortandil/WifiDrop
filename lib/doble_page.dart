@@ -93,6 +93,13 @@ class _DoblePageState extends State<DoblePage> {
   int _bubbleSeat = -1, _bubbleAt = -100;
   String _bubble = '';
   Map<String, dynamic>? _saved;
+  // cartas que viajan del mazo a una mano: (id, carta, asiento, desde, hasta)
+  final List<(int, int, int, Offset, Offset)> _flying = [];
+  final Set<int> _hidden = {}; // ya están en la mano pero todavía vuelan
+  List<int>? _sizes;
+  int _flyId = 0;
+  final _stackKey = GlobalKey(), _deckKey = GlobalKey(), _handKey = GlobalKey();
+  final Map<int, GlobalKey> _seatKeys = {};
   DateTime _turnStart = DateTime.now();
   double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
 
@@ -274,8 +281,82 @@ class _DoblePageState extends State<DoblePage> {
     _flashAt = _tick;
   }
 
+  Offset? _centerOf(GlobalKey k) {
+    final box = k.currentContext?.findRenderObject() as RenderBox?;
+    final root = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || root == null || !box.attached) return null;
+    return box.localToGlobal(box.size.center(Offset.zero), ancestor: root);
+  }
+
+  /// Lo que cada uno robó desde la última jugada vuela del mazo a su mano, de a una.
+  void _drawFlights() {
+    final g = _g!;
+    final old = _sizes;
+    _sizes = [for (final h in g.hands) h.length];
+    if (old == null || old.length != g.players || g.roundOver) return;
+    final from = _centerOf(_deckKey);
+    if (from == null) return;
+    for (var s = 0; s < g.players; s++) {
+      final d = g.hands[s].length - old[s] + (g.movers.isNotEmpty && g.movers.last == s && g.lastPlayed >= 0 ? 1 : 0);
+      if (d <= 0) continue;
+      final to = s == _mySeat ? _centerOf(_handKey) : _centerOf(_seatKeys[s] ??= GlobalKey());
+      if (to == null) continue;
+      final cards = g.hands[s].sublist(max(0, g.hands[s].length - d));
+      for (var i = 0; i < cards.length; i++) {
+        final c = cards[i];
+        _hidden.add(c);
+        Future.delayed(Duration(milliseconds: 120 + i * 170), () {
+          if (!mounted) return;
+          setState(() => _flying.add((_flyId++, c, s, from, to)));
+          _audio.play('tap', volume: .35);
+        });
+      }
+    }
+  }
+
+  Widget _flight((int, int, int, Offset, Offset) f) {
+    final g = _g!;
+    final (id, card, seat, from, to) = f;
+    final toMe = seat == _mySeat;
+    const w = 60.0;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('fly$id'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeInOutCubic,
+      onEnd: () => setState(() {
+        _flying.removeWhere((x) => x.$1 == id);
+        _hidden.remove(card);
+      }),
+      builder: (_, v, __) {
+        final p = Offset.lerp(from, to, v)! - Offset(0, sin(v * pi) * 50);
+        final sc = toMe ? 1 + .15 * sin(v * pi) : 1 - .55 * v;
+        return Positioned(
+          left: p.dx - w / 2,
+          top: p.dy - w * .75,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: v * pi * 2 * (toMe ? 1 : -1) * .5,
+              child: Transform.scale(
+                scale: sc,
+                // a mí me llega mostrando su cara; a los demás, el otro lado
+                child: DobleCard(face: toMe && v > .55 ? g.face(card) : g.backFace(card), dark: toMe && v > .55 ? g.darkSide : !g.darkSide, w: w),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _after(int seat, List<int> m, int flipsBefore) {
     final g = _g!;
+    if (m[0] == -1) {
+      _sizes = null;
+      _hidden.clear();
+      _flying.clear();
+    }
+    _drawFlights();
     switch (m[0]) {
       case -1:
         _audio.play('shake', volume: .6);
@@ -494,7 +575,7 @@ class _DoblePageState extends State<DoblePage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: Stack(children: [
+      body: Stack(key: _stackKey, children: [
         // el tapete cambia con un fundido cuando se voltea
         Positioned.fill(
           child: AnimatedSwitcher(
@@ -505,6 +586,7 @@ class _DoblePageState extends State<DoblePage> {
         ),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
         if (g != null && _tick - _flashAt < 9) Positioned.fill(child: IgnorePointer(child: _flashBanner())),
+        for (final f in List.of(_flying)) _flight(f),
         Positioned.fill(child: Confetti(shot: _confetti)),
       ]),
     );
@@ -617,9 +699,10 @@ class _DoblePageState extends State<DoblePage> {
   Widget _rival(Doble g, int s) {
     final turn = !g.roundOver && g.turn == s;
     final hl = g.darkSide ? const Color(0xFFF0ABFC) : const Color(0xFF1D4ED8);
-    final n = g.hands[s].length;
+    final vis = [for (final c in g.hands[s]) if (!_hidden.contains(c)) c];
+    final n = vis.length;
     final show = min(n, 8);
-    return Stack(clipBehavior: Clip.none, children: [
+    return Stack(key: _seatKeys[s] ??= GlobalKey(), clipBehavior: Clip.none, children: [
       AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -640,7 +723,7 @@ class _DoblePageState extends State<DoblePage> {
               for (var k = 0; k < show; k++)
                 Transform.translate(
                   offset: Offset((k - (show - 1) / 2) * 8, 0),
-                  child: Transform.rotate(angle: (k - (show - 1) / 2) * .07, child: DobleCard(face: g.backFace(g.hands[s][k]), dark: !g.darkSide, w: 24)),
+                  child: Transform.rotate(angle: (k - (show - 1) / 2) * .07, child: DobleCard(face: g.backFace(vis[k]), dark: !g.darkSide, w: 24)),
                 ),
             ]),
           ),
@@ -699,6 +782,7 @@ class _DoblePageState extends State<DoblePage> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             // mazo: se ve el otro lado de la carta de arriba
             GestureDetector(
+              key: _deckKey,
               onTap: canDraw ? () => _act([1]) : null,
               child: Column(children: [
                 AnimatedContainer(
@@ -769,13 +853,13 @@ class _DoblePageState extends State<DoblePage> {
   }
 
   Widget _myHand(Doble g, int me) {
-    final hand = List.of(g.hands[me])
+    final hand = [for (final c in g.hands[me]) if (!_hidden.contains(c)) c]
       ..sort((a, b) {
         final fa = g.face(a), fb = g.face(b);
         return fa - fb;
       });
     final myTurn = g.turn == me && !g.roundOver;
-    return LayoutBuilder(builder: (context, box) {
+    return LayoutBuilder(key: _handKey, builder: (context, box) {
       final n = hand.length;
       final w = min(72.0, max(44.0, (box.maxWidth - 16) / max(1, n * .62 + .4)));
       final step = n <= 1 ? 0.0 : min(w * .82, (box.maxWidth - 16 - w) / (n - 1));
