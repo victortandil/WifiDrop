@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,7 +35,55 @@ class TacticaPage extends StatefulWidget {
   State<TacticaPage> createState() => _TacticaPageState();
 }
 
-class _TacticaPageState extends State<TacticaPage> {
+class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStateMixin {
+  // efectos sobre el mapa: bombas, explosiones y tropas que marchan
+  final List<_Fx> _fx = [];
+  late final Ticker _fxTicker = createTicker((_) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _fx.removeWhere((f) => now > f.start + f.dur);
+    if (_fx.isEmpty) _fxTicker.stop();
+    if (mounted) setState(() {});
+  });
+
+  void _addFx(_Fx f) {
+    _fx.add(f);
+    if (!_fxTicker.isActive) _fxTicker.start();
+  }
+
+  /// Ataque: una bomba por dado del atacante, en arco; impactos en el defensor y, si cae, explosión grande.
+  void _attackFx(Tactica g, int s) {
+    final from = Offset(TacticaMap.bx(g.lastFrom), TacticaMap.by(g.lastFrom)), to = Offset(TacticaMap.bx(g.lastTo), TacticaMap.by(g.lastTo));
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final n = g.lastAtk.length;
+    for (var k = 0; k < n; k++) {
+      final st = now + k * 140;
+      // cada bomba cae un poco corrida
+      final jitter = Offset((k - (n - 1) / 2) * 7, (k.isEven ? -1 : 1) * 4.0);
+      _addFx(_Fx(0, from, to + jitter, _cols[s], st, 720));
+      _addFx(_Fx(1, to + jitter, to + jitter, const Color(0xFFFFA726), st + 700, 420));
+    }
+    Future.delayed(const Duration(milliseconds: 650), () => _audio.play('shoot', volume: .5));
+    // si el atacante perdió ejércitos, chispas en su país (el contraataque)
+    if (g.lastAtkLoss > 0) _addFx(_Fx(1, from, from, const Color(0xFF60A5FA), now + 900, 380));
+    if (g.lastConquest) {
+      _addFx(_Fx(2, to, to, _cols[s], now + 140 * (n - 1) + 760, 1200));
+      Future.delayed(Duration(milliseconds: 140 * (n - 1) + 760), () {
+        _audio.play('boom', volume: .9);
+        HapticFeedback.heavyImpact();
+      });
+    }
+  }
+
+  /// Tropas que marchan al país conquistado (o al reagrupar).
+  void _marchFx(int from, int to, int k, Color col) {
+    final a = Offset(TacticaMap.bx(from), TacticaMap.by(from)), b = Offset(TacticaMap.bx(to), TacticaMap.by(to));
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < min(k, 5); i++) {
+      _addFx(_Fx(3, a, b, col, now + i * 170, 950));
+    }
+    _audio.play('place', volume: .5);
+  }
+
   final _audio = GameAudio.instance;
   final _rnd = Random();
   final _dice = DiceTableController();
@@ -124,6 +173,7 @@ class _TacticaPageState extends State<TacticaPage> {
 
   @override
   void dispose() {
+    _fxTicker.dispose();
     _save();
     _timer?.cancel();
     _sub?.cancel();
@@ -271,6 +321,7 @@ class _TacticaPageState extends State<TacticaPage> {
         _audio.play('tap', volume: .4);
       case 1:
         _bAt = _tick;
+        _attackFx(g, s);
         _audio.play(g.lastDefLoss > g.lastAtkLoss ? 'boom' : 'hit', volume: .7);
         if (g.lastConquest) {
           _audio.play('crown', volume: .6);
@@ -283,6 +334,10 @@ class _TacticaPageState extends State<TacticaPage> {
             });
           }
         }
+      case 2:
+        _marchFx(g.lastFrom, g.lastTo, m[1], _cols[s]);
+      case 4:
+        _marchFx(m[1], m[2], m[3], _cols[s]);
       case 6:
         _showFlash('${_name(s)} canjeó tarjetas');
         _audio.play('coin', volume: .7);
@@ -354,7 +409,10 @@ class _TacticaPageState extends State<TacticaPage> {
       return;
     }
     final k = await _numberSheet('¿Cuántos ejércitos pasás a ${TacticaMap.paises[g.lastTo].name}?', 1, mx, mx);
-    if (mounted && _g == g && g.phase == 3) _act([2, k ?? 1]);
+    if (mounted && _g == g && g.phase == 3) {
+      _act([2, k ?? 1]);
+      _closeBattle();
+    }
   }
 
   Future<void> _askRegroup(int from, int to) async {
@@ -696,7 +754,11 @@ class _TacticaPageState extends State<TacticaPage> {
                   }
                   if (best >= 0) _tapCountry(best);
                 },
-                child: CustomPaint(size: mapSize, painter: _MapPainter(g, _sel, _targets(g), _tick, _cols, me: _mySeat)),
+                child: CustomPaint(
+                  size: mapSize,
+                  painter: _MapPainter(g, _sel, _targets(g), _tick, _cols, me: _mySeat),
+                  foregroundPainter: _FxPainter(_fx, DateTime.now().millisecondsSinceEpoch),
+                ),
               ),
             ),
           );
@@ -1247,4 +1309,130 @@ class _Geo {
     }
     return -1;
   }
+}
+
+/// Un efecto del mapa: 0 bomba en arco, 1 impacto, 2 explosión de conquista, 3 tropa que marcha.
+class _Fx {
+  final int kind;
+  final Offset from, to;
+  final Color col;
+  final int start, dur;
+  _Fx(this.kind, this.from, this.to, this.col, this.start, this.dur);
+}
+
+class _FxPainter extends CustomPainter {
+  final List<_Fx> fx;
+  final int now;
+  _FxPainter(this.fx, this.now);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 1000, size.height / 560);
+    for (final f in fx) {
+      final t = (now - f.start) / f.dur;
+      if (t < 0 || t > 1) continue;
+      switch (f.kind) {
+        case 0:
+          _bomb(canvas, f, t);
+        case 1:
+          _impact(canvas, f.to, t, f.col, 22);
+        case 2:
+          _blast(canvas, f, t);
+        case 3:
+          _trooper(canvas, f, t);
+      }
+    }
+    canvas.restore();
+  }
+
+  Offset _arc(_Fx f, double t) {
+    final d = (f.to - f.from).distance;
+    final h = min(140.0, 30 + d * .35);
+    return Offset.lerp(f.from, f.to, t)! - Offset(0, sin(t * pi) * h);
+  }
+
+  void _bomb(Canvas c, _Fx f, double t) {
+    final e = Curves.easeIn.transform(t);
+    // estela de chispas
+    for (var k = 1; k <= 6; k++) {
+      final tt = max(0.0, e - k * .035);
+      c.drawCircle(_arc(f, tt), 3.2 - k * .4, Paint()..color = Color.lerp(const Color(0xFFFFE082), const Color(0xFFFF5722), k / 6)!.withValues(alpha: .7 - k * .1));
+    }
+    final p = _arc(f, e);
+    c.drawCircle(p, 9, Paint()
+      ..color = f.col.withValues(alpha: .6)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    c.drawCircle(p, 5.5, Paint()..shader = ui.Gradient.radial(p - const Offset(1.5, 2), 7, const [Color(0xFF9CA3AF), Color(0xFF1F2937)]));
+    // mecha encendida
+    c.drawCircle(p + const Offset(3, -5), 2 + sin(t * 40).abs(), Paint()..color = const Color(0xFFFFEB3B));
+  }
+
+  void _impact(Canvas c, Offset p, double t, Color col, double size) {
+    final r = size * Curves.easeOut.transform(t);
+    c.drawCircle(p, r, Paint()
+      ..color = col.withValues(alpha: (1 - t) * .8)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 + 6 * t));
+    c.drawCircle(p, r * .45, Paint()..color = const Color(0xFFFFF8E1).withValues(alpha: (1 - t) * .9));
+  }
+
+  void _blast(Canvas c, _Fx f, double t) {
+    final p = f.to;
+    // destello
+    c.drawCircle(p, 60 * Curves.easeOut.transform(min(1, t * 2)), Paint()
+      ..color = Colors.white.withValues(alpha: max(0, .9 - t * 1.6))
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));
+    // bola de fuego
+    _impact(c, p, min(1, t * 1.4), const Color(0xFFFF6D00), 46);
+    // onda expansiva
+    c.drawCircle(p, 18 + 70 * t, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4 * (1 - t)
+      ..color = f.col.withValues(alpha: (1 - t) * .9));
+    // escombros que vuelan y caen
+    for (var k = 0; k < 14; k++) {
+      final a = k / 14 * pi * 2 + k * .37;
+      final sp = 55 + (k * 23) % 40;
+      final q = p + Offset(cos(a) * sp * t, sin(a) * sp * t + 60 * t * t);
+      c.drawCircle(q, 2.6 * (1 - t) + .6, Paint()..color = Color.lerp(const Color(0xFFFFD54F), const Color(0xFF5D4037), t)!);
+    }
+    // humo
+    for (var k = 0; k < 5; k++) {
+      final q = p + Offset((k - 2) * 9.0, -30 * t - k * 3);
+      c.drawCircle(q, 10 + 14 * t, Paint()
+        ..color = const Color(0xFF374151).withValues(alpha: max(0, .5 - t * .5))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    }
+  }
+
+  void _trooper(Canvas c, _Fx f, double t) {
+    final e = Curves.easeInOut.transform(t);
+    final p = Offset.lerp(f.from, f.to, e)! - Offset(0, sin(t * pi * 6).abs() * 3); // pasito
+    final fade = t < .1 ? t * 10 : (t > .9 ? (1 - t) * 10 : 1.0);
+    // polvo
+    c.drawCircle(p + const Offset(0, 8), 6, Paint()
+      ..color = const Color(0xFFD6D3D1).withValues(alpha: .25 * fade)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    // soldadito: escudo del color del jugador con borde blanco
+    final body = Path()
+      ..moveTo(p.dx, p.dy - 9)
+      ..lineTo(p.dx + 7, p.dy - 5)
+      ..lineTo(p.dx + 6, p.dy + 3)
+      ..lineTo(p.dx, p.dy + 8)
+      ..lineTo(p.dx - 6, p.dy + 3)
+      ..lineTo(p.dx - 7, p.dy - 5)
+      ..close();
+    c.drawPath(body, Paint()
+      ..color = f.col.withValues(alpha: .6 * fade)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    c.drawPath(body, Paint()..color = f.col.withValues(alpha: fade));
+    c.drawPath(body, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = Colors.white.withValues(alpha: fade));
+    c.drawCircle(p - const Offset(0, 1), 2.2, Paint()..color = Colors.white.withValues(alpha: fade));
+  }
+
+  @override
+  bool shouldRepaint(_FxPainter old) => true;
 }
