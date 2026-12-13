@@ -15,6 +15,7 @@ import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
 import 'package:wifidrop/dice_physics.dart';
 import 'package:wifidrop/generala.dart';
+import 'package:wifidrop/tactica.dart';
 import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
@@ -890,6 +891,75 @@ void main() {
       if (re.winner != p.winner || [for (var s = 0; s < n; s++) re.total(s)].join() != [for (var s = 0; s < n; s++) p.total(s)].join()) same = false;
     }
     expect('generala: partidas de la compu terminan ($ended de 10), con la tabla llena y se rearman igual', ended == 10 && full && same);
+  }
+
+  // ---------- táctica global ----------
+  {
+    var sym = true;
+    for (var i = 0; i < TacticaMap.adj.length; i++) {
+      for (final j in TacticaMap.adj[i]) {
+        if (!TacticaMap.adj[j].contains(i) || i == j) sym = false;
+      }
+    }
+    // todo el mapa conectado
+    final seen = <int>{0};
+    final q = [0];
+    while (q.isNotEmpty) {
+      for (final o in TacticaMap.adj[q.removeLast()]) {
+        if (seen.add(o)) q.add(o);
+      }
+    }
+    expect('táctica: 44 países, 6 continentes, vecinos de ida y vuelta y todo conectado',
+        TacticaMap.paises.length == 44 && sym && seen.length == 44 && [for (var c = 0; c < 6; c++) TacticaMap.inCont(c).length].join(',') == '8,7,8,7,10,4');
+    // dados: empate gana el que defiende
+    final t = Tactica(2, 3);
+    while (t.phase == 0) {
+      t.apply(t.turn, t.cpu(t.turn, Random(1)));
+    }
+    t.apply(t.turn, [0, t.owner.indexOf(t.turn), t.pending]);
+    final s0 = t.turn;
+    var from = -1, to = -1;
+    for (var c = 0; c < 44 && from < 0; c++) {
+      if (t.owner[c] == s0 && t.armies[c] >= 2) {
+        for (final o in TacticaMap.adj[c]) {
+          if (t.owner[o] != s0) {
+            from = c;
+            to = o;
+            break;
+          }
+        }
+      }
+    }
+    var diceOk = false;
+    if (from >= 0) {
+      final a = t.atkDice(from), d = t.defDice(to);
+      final fa = t.armies[from], fd = t.armies[to];
+      t.apply(s0, [1, from, to, ...List.filled(a, 4), ...List.filled(d, 4)]);
+      diceOk = t.armies[from] == fa - min(a, d) && t.armies[to] == fd;
+    }
+    expect('táctica: en el empate gana el que defiende', diceOk);
+    expect('táctica: canjes (3 iguales, 3 distintos, comodín)', t.validExchange([0, 3, 6]) && t.validExchange([0, 1, 2]) && t.validExchange([0, 3, 44]) && !t.validExchange([0, 3, 1]));
+    var ended = 0, same = true, sane = true, plies = 0;
+    for (var k = 0; k < 10; k++) {
+      final np = 2 + k % 5;
+      final g = Tactica(np, 300 + k);
+      final r = Random(k);
+      for (var ply = 0; ply < 40000 && !g.over; ply++) {
+        final s = g.turn;
+        var m = g.cpu(s, r, level: k % 3);
+        if (m[0] == 1) m = [...m, for (var i = 0; i < g.atkDice(m[1]) + g.defDice(m[2]); i++) 1 + r.nextInt(6)];
+        if (!g.apply(s, m)) {
+          sane = false;
+          break;
+        }
+        plies++;
+        if (g.armies.any((a) => a < 0) || g.owner.any((o) => o < 0 || o >= np)) sane = false;
+      }
+      if (g.over) ended++;
+      final re = Tactica.replay(np, g.seed, g.history);
+      if (re.winner != g.winner || re.owner.join(',') != g.owner.join(',') || re.armies.join(',') != g.armies.join(',')) same = false;
+    }
+    expect('táctica: partidas de la compu terminan ($ended de 10, ${plies ~/ 10} jugadas en promedio), todo válido y se rearman igual', ended == 10 && same && sane);
   }
 
   // ---------- sabelotodo ----------
