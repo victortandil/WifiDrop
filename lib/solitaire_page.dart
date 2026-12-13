@@ -727,13 +727,18 @@ class _SolitairePageState extends State<SolitairePage> {
             duration: const Duration(milliseconds: 120),
             child: glow
                 ? DecoratedBox(
-                    position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(cw * .12),
-                      border: Border.all(color: const Color(0xFFFACC15), width: 3),
-                      boxShadow: const [BoxShadow(color: Color(0xAAFACC15), blurRadius: 12, spreadRadius: 2)],
+                      boxShadow: const [BoxShadow(color: Color(0xCCFACC15), blurRadius: 14, spreadRadius: 3)],
                     ),
-                    child: _Card(id: id, up: up, w: cw),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(cw * .12),
+                        border: Border.all(color: const Color(0xFFFACC15), width: 3),
+                      ),
+                      child: _Card(id: id, up: up, w: cw),
+                    ),
                   )
                 : _Card(id: id, up: up, w: cw),
           ),
