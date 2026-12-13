@@ -468,8 +468,8 @@ class _EscobaPageState extends State<EscobaPage> {
     final myTurn = !g.roundOver && !g.over && g.turn == _mySeat;
     final sw = MediaQuery.of(context).size.width;
     final tw = min(64.0, (sw - 40) / max(4, g.table.length.clamp(4, 6)) - 8);
-    final selSum = _sel == null ? 0 : Escoba.value(_sel!) + _pick.fold(0, (a, k) => a + (k < g.table.length ? Escoba.value(g.table[k]) : 0));
-    final valid = _sel != null && _pick.isNotEmpty && g.captures(_sel!).contains(_pick.fold(0, (a, k) => a | (1 << k)));
+    final selSum = _sel == null ? 0 : Escoba.value(_sel!) + _pick.fold<int>(0, (a, k) => a + (k < g.table.length ? Escoba.value(g.table[k]) : 0));
+    final valid = _sel != null && _pick.isNotEmpty && g.captures(_sel!).contains(_pick.fold<int>(0, (a, k) => a | (1 << k)));
     final flash = (_tick - _escobaFlash) < 10 && g.lastEscoba;
     return Column(children: [
       // rivales
@@ -640,7 +640,7 @@ class _EscobaPageState extends State<EscobaPage> {
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
       child: Row(children: [
         big('Tirar', Icons.south_rounded, const Color(0xFF1D4ED8), myTurn && _sel != null ? () => _act([_sel!, 0]) : null),
-        big('Llevar', Icons.cleaning_services_rounded, _gold, myTurn && valid ? () => _act([_sel!, _pick.fold(0, (a, k) => a | (1 << k))]) : null),
+        big('Llevar', Icons.cleaning_services_rounded, _gold, myTurn && valid ? () => _act([_sel!, _pick.fold<int>(0, (a, k) => a | (1 << k))]) : null),
         if (me >= 0)
           Padding(
             padding: const EdgeInsets.only(left: 6),
