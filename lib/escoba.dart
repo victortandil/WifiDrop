@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'spanish_cards.dart';
+import 'spanish_deck.dart';
 
 /// Escoba de 15 (baraja de 40), de 2 a 4 jugadores, cada uno para sí.
 /// Valores: 1..7 lo que dicen, sota (10) = 8, caballo (11) = 9, rey (12) = 10.
