@@ -136,7 +136,7 @@ class Poker {
   }
 
   bool apply(int seat, List<int> m) {
-    if (over || m.isEmpty) return false;
+    if (over || m.isEmpty || seat < 0 || seat >= players) return false;
     if (m[0] == 8) {
       if (!handOver) return false;
       history.add(List.of(m));

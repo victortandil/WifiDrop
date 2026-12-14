@@ -246,7 +246,7 @@ class Truco {
 
   // ---------------- jugar ----------------
   bool apply(int seat, List<int> m) {
-    if (over || m.isEmpty) return false;
+    if (over || m.isEmpty || seat < 0 || seat >= players) return false;
     if (m[0] == -1) {
       if (!handOver) return false;
       _rec(seat, m);

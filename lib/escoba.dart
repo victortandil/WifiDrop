@@ -103,7 +103,7 @@ class Escoba {
   }
 
   bool apply(int seat, List<int> mv) {
-    if (over || mv.isEmpty) return false;
+    if (over || mv.isEmpty || seat < 0 || seat >= players) return false;
     if (mv[0] == -1) {
       if (!roundOver) return false;
       history.add(List.of(mv));
@@ -239,6 +239,7 @@ class Escoba {
 
   List<int> cpu(int seat, Random r, {int level = 1, Persona persona = Persona.normal}) {
     final hand = hands[seat];
+    if (hand.isEmpty) return [-1]; // sin cartas no hay jugada (por ejemplo, entre rondas)
     var best = [hand.first, 0];
     var bestScore = -1 << 30;
     for (final c in hand) {

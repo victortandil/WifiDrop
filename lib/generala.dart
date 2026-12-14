@@ -85,7 +85,7 @@ class Generala {
   int get actor => over ? -1 : turn;
 
   bool apply(int seat, List<int> mv) {
-    if (mv.isEmpty) return false;
+    if (mv.isEmpty || seat < 0 || seat >= players) return false;
     if (mv[0] == 0) {
       if (mv.length < 7) return false;
       final vals = mv.sublist(2, 7);

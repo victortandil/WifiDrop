@@ -191,7 +191,7 @@ class Doble {
   }
 
   bool apply(int seat, List<int> mv) {
-    if (!canMove(seat, mv)) return false;
+    if (seat < 0 || seat >= players || !canMove(seat, mv)) return false;
     history.add(List.of(mv));
     movers.add(seat);
     lastActor = seat;

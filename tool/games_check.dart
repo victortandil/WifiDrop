@@ -1045,6 +1045,9 @@ void _games(List<(String, bool)> pre) {
     fuzz('poker', (k) => Poker(k.isOdd ? Poker.draw : Poker.holdem, [2, 3, 5][k % 3], k), (g, a, r) => (g as Poker).cpu(a, r, level: 2), actor: (g) => (g as Poker).turn);
     fuzz('generala', (k) => Generala([1, 2, 4][k % 3]), null);
     fuzz('tactica', (k) => Tactica([2, 3, 4][k % 3], k), (g, a, r) => (g as Tactica).cpu(a, r, level: 1));
+    fuzz('ajedrez', (k) => _ChessFuzz(Chess(k.isOdd ? 4 : 2)), null);
+    fuzz('damas', (k) => Damas4([2, 4][k % 2]), null);
+    fuzz('4 en línea', (k) => Linea4([2, 3, 4][k % 3]), null);
     expect('jugadas rotas: ningún juego se cae (${errors.isEmpty ? 'ok' : errors.join(' || ')})', errors.isEmpty);
   }
 
@@ -1379,4 +1382,17 @@ void _games(List<(String, bool)> pre) {
 
   print(ok ? 'JUEGOS: OK' : 'JUEGOS: FALLA');
   if (!ok) throw Exception('juegos');
+}
+
+
+/// Para probar el ajedrez con jugadas rotas con la misma herramienta que los demás juegos.
+class _ChessFuzz {
+  final Chess c;
+  _ChessFuzz(this.c);
+  int get players => c.players;
+  bool get over => c.over;
+  bool apply(int s, List<int> m) {
+    if (m.length >= 2 && m[0] < 0) return c.timeout(m[1]);
+    return m.length >= 2 && c.play(s, m[0], m[1], promo: m.length > 2 ? m[2] : Chess.queen);
+  }
 }

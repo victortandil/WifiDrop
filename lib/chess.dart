@@ -642,12 +642,13 @@ class Chess {
   static Chess replay(int players, List moves) {
     final g = Chess(players);
     for (final m in moves) {
-      final l = [for (final x in m as List) (x as num).toInt()];
+      if (m is! List || m.length < 2 || m.any((x) => x is! num)) continue; // jugada rota: se ignora
+      final l = [for (final x in m) (x as num).toInt()];
       if (l[0] < 0) {
         g.timeout(l[1]);
         continue;
       }
-      if (!g.play(g.turn, l[0], l[1], promo: l[2])) break;
+      if (!g.play(g.turn, l[0], l[1], promo: l.length > 2 ? l[2] : queen)) break;
     }
     return g;
   }
