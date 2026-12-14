@@ -1030,7 +1030,7 @@ void _games(List<(String, bool)> pre) {
               if (a >= 0) g.apply(a, cpu(g, a, r));
               else g.apply(0, [-1]);
             } catch (e, st) {
-              if (errors.length < 6) errors.add('$name jugando la compu: $e ${st.toString().split('\n').firstWhere((l) => l.contains('lib/'), orElse: () => '')}');
+              if (errors.length < 6) errors.add('$name jugando la compu: $e ${st.toString().split('\n').where((l) => l.contains('wifidrop/')).take(3).join(' < ')}');
               break;
             }
           }

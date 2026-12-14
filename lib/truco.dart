@@ -879,6 +879,7 @@ class Truco {
 
   /// [style]: 0 prudente, 1 normal, 2 mentirosa.
   List<int> cpu(int seat, Random r, {int level = 1, int style = 1, Persona persona = Persona.normal, bool? partnerEnv, bool? partnerTruco}) {
+    if (handOver) return [-1]; // la mano terminó: lo único que queda es pedir la siguiente
     // con flor, lo primero es cantarla
     if (canFlor(seat)) return [7];
     final own = envidoOf(allCards(seat));
