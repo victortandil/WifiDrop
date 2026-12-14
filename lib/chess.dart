@@ -301,7 +301,7 @@ class Chess {
 
   /// Jugada real del asiento [seat]. Devuelve false si no vale.
   bool play(int seat, int from, int to, {int promo = queen}) {
-    if (over || seat != turn || ownerOf(board[from]) != seat) return false;
+    if (over || seat != turn || from < 0 || from >= board.length || to < 0 || to >= board.length || ownerOf(board[from]) != seat) return false;
     if (!legal(seat).contains((from, to))) return false;
     if (promo < knight || promo > queen) promo = queen;
     final victimOwner = ownerOf(board[to]);
@@ -370,7 +370,7 @@ class Chess {
   /// Se le terminó el tiempo a [seat]: en el de 2 pierde; en el de 4 queda afuera.
   /// Queda en el historial como [-1, asiento, 0] para poder rearmar la partida.
   bool timeout(int seat) {
-    if (over || !alive[seat]) return false;
+    if (over || seat < 0 || seat >= players || !alive[seat]) return false;
     history.add([-1, seat, 0]);
     movers.add(seat);
     if (players == 2) {
