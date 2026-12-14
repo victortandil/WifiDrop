@@ -302,6 +302,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       if (mounted && _g == started) _applyProfile(base);
     });
     _audio.play('start');
+    _announceFlor(_g!);
     dealFromScratch(n);
     _dealAnim();
     _send();
@@ -413,6 +414,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _audio.play('splash', volume: .6);
       case -1:
         _audio.play('shake', volume: .6);
+        _announceFlor(g);
     }
     if (g.handOver && m[0] != -1) {
       _commentLies(g);
@@ -866,6 +868,35 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     return const [Alignment(0, 1), Alignment(1, 0), Alignment(0, -1), Alignment(-1, 0)][rel];
   }
 
+  /// Quién tiene flor en esta mano (con flor, no hay envido).
+  List<int> _florSeats(Truco g) => g.flor && g.firstTrick ? [for (var s = 0; s < g.players; s++) if (Truco.hasFlor(g.allCards(s))) s] : const [];
+
+  /// Al repartir: el que tiene flor la canta (en voz alta y en un globo).
+  void _announceFlor(Truco g) {
+    final fs = _florSeats(g);
+    for (var k = 0; k < fs.length; k++) {
+      final s = fs[k];
+      final t = _seats[s] == _cpu ? TrucoDichos.pick('flor', TrucoDichos.flor) : '¡Flor!';
+      Future.delayed(Duration(milliseconds: 1500 + k * 1300), () {
+        if (!mounted || _g != g) return;
+        setState(() => _say(s, t));
+        TrucoVoz.instance.say(t, level: 2);
+      });
+    }
+  }
+
+  /// Aviso cuando no se puede cantar envido porque hubo flor.
+  Widget _florNote(Truco g) {
+    final fs = _florSeats(g);
+    if (fs.isEmpty) return const SizedBox.shrink();
+    final names = fs.map(_name).join(' y ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text('🌸 $names ${fs.length > 1 ? 'tienen' : 'tiene'} flor (+3): en esta mano no hay envido',
+          textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF9A8D4), fontWeight: FontWeight.w800, fontSize: 12.5)),
+    );
+  }
+
   /// Cómo te ve la compu: qué tan seguido cree que mentís (con lo de antes y lo de esta partida).
   Widget _readChip(Truco g, int me) {
     final t = (g.lieRate(me) * 100).round(), e = (g.lieRate(me, envido: true) * 100).round();
@@ -1242,6 +1273,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         child: Column(children: [
           Text('${_name(g.pendingFrom)} cantó ${Truco.callNames[g.pending]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
+          _florNote(g),
           askRow,
           Row(children: [
             btn('Quiero', const Color(0xFF16A34A), () => _act([2]), icon: Icons.check_rounded),
@@ -1259,6 +1291,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         Text(myTurn ? '👉 Te toca: tirá una carta o cantá' : (g.pending != 0 ? 'Esperando respuesta…' : 'Juega ${_name(g.actor)}…'),
             style: TextStyle(color: myTurn ? const Color(0xFFFDE68A) : Colors.white70, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
+        _florNote(g),
         askRow,
         Row(children: [
           btn('Envido', const Color(0xFF3B82F6), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null, icon: Icons.record_voice_over_rounded),

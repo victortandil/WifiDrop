@@ -121,6 +121,7 @@ class TrucoDichos {
     '¿Envido con eso? Te tengo calado.', 'Cantaste envido con poquito, ¿eh? Me acuerdo.', 'Ese envido era de mentira, ya lo sé.',
     '¡Qué envido flojito! La próxima te lo quiero.',
   ];
+  static const flor = ['¡Flor!', '¡Flor, flor!', 'Tengo flor.', '¡Flor! Y se terminó el envido.', 'Flor, compañero.'];
   static const noTeCreo = [
     'Quiero, que a vos no te creo nada.', '¡Quiero! Ya te conozco.', 'Quiero, vos siempre mentís.', 'Quiero, a ver si esta vez tenés algo.',
     'Dale, quiero. No me asustás más.', 'Quiero, que de vos no me fío.',
