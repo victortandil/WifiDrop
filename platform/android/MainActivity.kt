@@ -405,6 +405,16 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "location" -> {
+                    if (LocateKit.hasPermission(applicationContext)) {
+                        LocateKit.locate(applicationContext) { m -> try { result.success(m) } catch (e: Exception) { } }
+                    } else if (Build.VERSION.SDK_INT >= 23) {
+                        locResult = result
+                        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 9)
+                    } else {
+                        result.success(null)
+                    }
+                }
                 "canFullScreen" -> result.success(CallKit.canFullScreen(applicationContext))
                 "openFullScreenSettings" -> {
                     try {
@@ -561,6 +571,20 @@ class MainActivity : FlutterActivity() {
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+    }
+
+    private var locResult: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 9) return
+        val r = locResult ?: return
+        locResult = null
+        if (LocateKit.hasPermission(applicationContext)) {
+            LocateKit.locate(applicationContext) { m -> try { r.success(m) } catch (e: Exception) { } }
+        } else {
+            try { r.success(mapOf("denied" to true)) } catch (e: Exception) { }
         }
     }
 

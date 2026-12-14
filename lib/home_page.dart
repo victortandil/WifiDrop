@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'aliases.dart';
+import 'locate.dart';
 import 'calls.dart';
 import 'far_page.dart';
 import 'notes.dart';
@@ -791,6 +792,12 @@ class _HomePageState extends State<HomePage> {
                     context,
                     MaterialPageRoute(
                         builder: (_) => Platform.isWindows ? RemoteDesktopPage(peer: peer) : RemotePage(peer: peer)));
+              }
+            : null,
+        onLocate: !isAll && !peer!.web && peer.has('locate') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
+            ? () {
+                Navigator.pop(ctx);
+                Locate.ask(context, peer);
               }
             : null,
         onRing: !isAll &&
@@ -1851,6 +1858,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onCapture;
   final VoidCallback? onBrowse;
   final VoidCallback? onRing;
+  final VoidCallback? onLocate;
   final VoidCallback? onRemote;
   final VoidCallback? onPrint;
   final VoidCallback? onTalk;
@@ -1874,6 +1882,7 @@ class _SendSheet extends StatelessWidget {
     this.onCapture,
     this.onBrowse,
     this.onRing,
+    this.onLocate,
     this.onRemote,
     this.onPrint,
     this.onTalk,
@@ -1947,6 +1956,7 @@ class _SendSheet extends StatelessWidget {
                   (onCapture == null ? 0 : 1) +
                   (onBrowse == null ? 0 : 1) +
                   (onRing == null ? 0 : 1) +
+                  (onLocate == null ? 0 : 1) +
                   (onRemote == null ? 0 : 1) +
                   (onPrint == null ? 0 : 1) +
                   (onTalk == null ? 0 : 1) +
@@ -1993,6 +2003,7 @@ class _SendSheet extends StatelessWidget {
                     label: Platform.isWindows ? 'Escritorio' : 'Controlar',
                     onTap: onRemote!),
               if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
+              if (onLocate != null) BigAction(icon: Icons.location_on_rounded, label: 'Ubicación', onTap: onLocate!),
             ],
           ),
           if (versionNote != null) ...[

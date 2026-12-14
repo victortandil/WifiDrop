@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'aliases.dart';
 import 'call_mesh.dart';
 import 'games_page.dart';
 import 'live_room.dart';
@@ -731,7 +732,10 @@ class _CallPageState extends State<CallPage> {
         if (hasVideo)
           RTCVideoView(r,
               objectFit: s.sharingPeers.contains(id) ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
-        else
+        else if (Aliases.photo(id) != null) ...[
+          Image.file(File(Aliases.photo(id)!), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+          if (r == null) const Center(child: Text('Conectando…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 8)]))),
+        ] else
           Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               CircleAvatar(radius: 38, backgroundColor: kAccent.withValues(alpha: .35), child: Text(s.name(id).characters.first.toUpperCase(), style: const TextStyle(fontSize: 32, color: Colors.white))),
@@ -778,13 +782,29 @@ class _CallPageState extends State<CallPage> {
             Expanded(
               child: Stack(children: [
                 if (people.isEmpty)
-                  Center(
-                    child: CircleAvatar(
-                      radius: 64,
-                      backgroundColor: kAccent.withValues(alpha: .3),
-                      child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
-                    ),
-                  )
+                  () {
+                    // mientras suena o conecta: la foto del otro (si le puse una) de fondo
+                    final who = s.ringing || !s.outgoing ? s.host : (s.invited.length == 1 ? s.invited.first : null);
+                    final ph = who == null ? null : Aliases.photo(who);
+                    if (ph != null) {
+                      return Positioned.fill(
+                        child: Container(
+                          margin: const EdgeInsets.all(6),
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
+                          foregroundDecoration: const BoxDecoration(color: Color(0x33000000)),
+                          child: Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+                        ),
+                      );
+                    }
+                    return Center(
+                      child: CircleAvatar(
+                        radius: 64,
+                        backgroundColor: kAccent.withValues(alpha: .3),
+                        child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
+                      ),
+                    );
+                  }()
                 else
                   LayoutBuilder(builder: (context, box) {
                     final n = people.length;
