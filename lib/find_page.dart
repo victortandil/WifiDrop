@@ -66,7 +66,10 @@ class _RemoteFindPageState extends State<RemoteFindPage> {
         _error = 'No se pudo buscar en ${p.name}. ¿Está prendido y emparejado?';
         _results = null;
       } else {
-        (_results, _personal, _windows) = r;
+        final (res, personal, windows) = r;
+        _results = res;
+        _personal = personal;
+        _windows = windows;
       }
     });
   }
