@@ -1075,7 +1075,9 @@ class TransferServer {
       // ----- Medir la conexión: bajar o subir datos de relleno -----
       if (path == '/api/speed') {
         if (req.method == 'GET') {
-          final n = (int.tryParse(req.uri.queryParameters['bytes'] ?? '') ?? 0).clamp(0, 64 << 20);
+          // «bytes» (Medir la conexión) o «mb» (la prueba de velocidad de Diagnóstico, más vieja)
+          final q = req.uri.queryParameters;
+          final n = (int.tryParse(q['bytes'] ?? '') ?? (int.tryParse(q['mb'] ?? '') ?? 0) * (1 << 20)).clamp(0, 64 << 20);
           req.response.headers
             ..set('Content-Type', 'application/octet-stream')
             ..set('Content-Length', '$n')
