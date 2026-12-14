@@ -854,7 +854,6 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
             Text('Tenés: $name', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 13)),
           ],
         ]),
-          ),
       ]),
     );
   }
