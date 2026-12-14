@@ -678,3 +678,24 @@ Future<String?> showFan(BuildContext context, Offset at, List<(String, IconData,
     },
   );
 }
+
+
+/// Cambio de pantalla sin tapar el fondo: la que sale se desvanece y la que entra aparece
+/// con un leve deslizamiento. (El efecto de fábrica pinta un color liso detrás durante el cambio,
+/// y el fondo de la app desaparecía un instante.)
+class SoftPageTransitions extends PageTransitionsBuilder {
+  const SoftPageTransitions();
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+    final enter = CurvedAnimation(parent: animation, curve: const Interval(.25, 1, curve: Curves.easeOutCubic), reverseCurve: const Interval(.25, 1, curve: Curves.easeInCubic));
+    final leave = CurvedAnimation(parent: secondaryAnimation, curve: const Interval(0, .45, curve: Curves.easeOut), reverseCurve: const Interval(0, .45, curve: Curves.easeIn));
+    return FadeTransition(
+      opacity: Tween(begin: 1.0, end: 0.0).animate(leave),
+      child: FadeTransition(
+        opacity: enter,
+        child: SlideTransition(position: Tween(begin: const Offset(.04, 0), end: Offset.zero).animate(enter), child: child),
+      ),
+    );
+  }
+}
