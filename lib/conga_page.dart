@@ -844,7 +844,19 @@ class _CongaPageState extends State<CongaPage> {
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       for (final c in g.reveal[s]!.loose) Padding(padding: const EdgeInsets.all(1), child: Opacity(opacity: .75, child: SpanishCard(id: c, up: true, w: 30))),
                     ]),
-                  if (g.laidOff[s] > 0) Text('acomodó ${g.laidOff[s]}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                  // las que acomodó en los juegos del que cortó: no suman puntos
+                  if (g.laidOff[s] > 0)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('acomodó en ${g.cutter >= 0 ? _name(g.cutter) : 'el que cortó'}:', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      const SizedBox(width: 4),
+                      for (final c in (s < g.laidCards.length ? g.laidCards[s] : const <int>[]))
+                        Container(
+                          margin: const EdgeInsets.all(1),
+                          decoration: BoxDecoration(border: Border.all(color: _gold, width: 1.5), borderRadius: BorderRadius.circular(5)),
+                          child: SpanishCard(id: c, up: true, w: 26),
+                        ),
+                      const Text(' (no suma)', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                    ]),
                 ]),
               ]),
             ),

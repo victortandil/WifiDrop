@@ -119,21 +119,56 @@ class Calls {
       case 'bye':
         if (s == null || s.id != id) return;
         s.drop(from.id);
+      case 'screen':
+        if (s == null || s.id != id) return;
+        m['on'] == true ? s.sharingPeers.add(from.id) : s.sharingPeers.remove(from.id);
+        s.touch();
     }
   }
 
   static Timer? _ringTimer;
+  static const _ch = MethodChannel('wifidrop/net');
+
+  /// Deja de sonar (al atender, rechazar o cortar).
+  static void stopRinging() {
+    _ringTimer?.cancel();
+    if (Platform.isAndroid) _ch.invokeMethod('callStop').catchError((_) => null);
+  }
+
+  /// Android 14+: para que la llamada aparezca con el celular bloqueado hace falta un permiso.
+  static Future<void> checkFullScreen(BuildContext context) async {
+    if (!Platform.isAndroid) return;
+    final ok = await _ch.invokeMethod<bool>('canFullScreen').catchError((_) => true) ?? true;
+    if (ok || !context.mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Para que las llamadas suenen con el celular bloqueado'),
+        content: const Text('Android pide un permiso: «Mostrar notificaciones a pantalla completa». Te llevo a activarlo.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ahora no')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Activar')),
+        ],
+      ),
+    );
+    if (go == true) await _ch.invokeMethod('openFullScreenSettings').catchError((_) => null);
+  }
 
   static void _ring(CallSession s, Peer from) {
     final what = s.video ? 'videollamada' : 'llamada';
     final group = s.invited.length > 1 ? ' (grupo de ${s.invited.length + 1})' : '';
-    Notifier.showAlways('📞 ${from.name} te está llamando', 'Toca para atender la $what$group');
     _ringTimer?.cancel();
-    _ringTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) {
-      if (current != s || !s.ringing) return t.cancel();
-      HapticFeedback.vibrate();
-      SystemSound.play(SystemSoundType.alert);
-    });
+    if (Platform.isAndroid) {
+      // tono de llamada, vibración y pantalla completa, aunque el celular esté bloqueado
+      _ch.invokeMethod('callIncoming', {'name': '${from.name}$group', 'video': s.video}).catchError((_) => null);
+    } else {
+      Notifier.showAlways('📞 ${from.name} te está llamando', 'Atendé la $what$group en WiFiDrop');
+      Notifier.bringToFront();
+      _ringTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) {
+        if (current != s || !s.ringing) return t.cancel();
+        SystemSound.play(SystemSoundType.alert);
+      });
+    }
     // si no atiende en 45 segundos, se da por no atendida
     Future.delayed(const Duration(seconds: 45), () {
       if (current == s && s.ringing) s.decline();
@@ -246,6 +281,7 @@ class CallSession {
   /// Atender.
   Future<void> accept() async {
     ringing = false;
+    Calls.stopRinging();
     touch();
     if (!await openMedia()) {
       await close('No se pudo usar ${video ? 'la cámara o el micrófono' : 'el micrófono'}');
@@ -261,6 +297,7 @@ class CallSession {
 
   Future<void> decline() async {
     ringing = false;
+    Calls.stopRinging();
     final h = appState.peers[host];
     if (h != null) await client.sendCall(h, {'t': 'decline', 'call': id});
     await close(null);
@@ -291,6 +328,8 @@ class CallSession {
   Future<void> close(String? reason) async {
     if (endedReason != null) return;
     endedReason = reason ?? '';
+    Calls.stopRinging();
+    if (sharing) await stopShare();
     for (final pc in pcs.values) {
       await pc.close();
     }
@@ -322,6 +361,85 @@ class CallSession {
     for (final t in local?.getVideoTracks() ?? <MediaStreamTrack>[]) {
       t.enabled = !camOff;
     }
+    touch();
+  }
+
+  // ---------------- compartir pantalla ----------------
+  bool sharing = false;
+  MediaStream? _screen;
+  /// Quiénes están mostrando su pantalla (para verla entera, sin recortar).
+  final Set<String> sharingPeers = {};
+
+  Future<void> _replaceVideo(MediaStreamTrack? t) async {
+    for (final pc in pcs.values) {
+      for (final sender in await pc.getSenders()) {
+        if (sender.track?.kind == 'video') await sender.replaceTrack(t);
+      }
+    }
+  }
+
+  Future<void> _tellScreen(bool on) async {
+    for (final x in pcs.keys) {
+      final p = appState.peers[x];
+      if (p != null) unawaited(client.sendCall(p, {'t': 'screen', 'call': id, 'on': on}));
+    }
+  }
+
+  /// Muestra la pantalla de este equipo en lugar de la cámara. Devuelve el error, o null.
+  Future<String?> startShare(BuildContext context) async {
+    if (!video) return 'Se puede compartir la pantalla en las videollamadas';
+    try {
+      if (Platform.isAndroid) {
+        if (!await Helper.requestCapturePermission()) return 'No diste permiso para compartir la pantalla';
+        await Calls._ch.invokeMethod('shareServiceStart');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        _screen = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+      } else {
+        final sources = await desktopCapturer.getSources(types: [SourceType.Screen]);
+        if (sources.isEmpty) return 'No se encontró ninguna pantalla';
+        var src = sources.first;
+        if (sources.length > 1 && context.mounted) {
+          final pick = await showDialog<DesktopCapturerSource>(
+            context: context,
+            builder: (c) => SimpleDialog(
+              title: const Text('¿Qué pantalla mostrás?'),
+              children: [for (final x in sources) SimpleDialogOption(onPressed: () => Navigator.pop(c, x), child: Text(x.name))],
+            ),
+          );
+          if (pick == null) return null;
+          src = pick;
+        }
+        _screen = await navigator.mediaDevices.getDisplayMedia({
+          'video': {'deviceId': {'exact': src.id}, 'mandatory': {'frameRate': 15.0}},
+          'audio': false,
+        });
+      }
+      final t = _screen!.getVideoTracks().firstOrNull;
+      if (t == null) return 'No se pudo capturar la pantalla';
+      await _replaceVideo(t);
+      localRenderer.srcObject = _screen;
+      sharing = true;
+      await _tellScreen(true);
+      touch();
+      return null;
+    } catch (e) {
+      if (Platform.isAndroid) await Calls._ch.invokeMethod('shareServiceStop').catchError((_) => null);
+      return 'No se pudo compartir la pantalla';
+    }
+  }
+
+  Future<void> stopShare() async {
+    if (!sharing) return;
+    sharing = false;
+    await _replaceVideo(local?.getVideoTracks().firstOrNull);
+    for (final t in _screen?.getTracks() ?? <MediaStreamTrack>[]) {
+      await t.stop();
+    }
+    await _screen?.dispose();
+    _screen = null;
+    localRenderer.srcObject = local;
+    if (Platform.isAndroid) await Calls._ch.invokeMethod('shareServiceStop').catchError((_) => null);
+    await _tellScreen(false);
     touch();
   }
 
@@ -413,7 +531,8 @@ class _CallPageState extends State<CallPage> {
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
         if (hasVideo)
-          RTCVideoView(r, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+          RTCVideoView(r,
+              objectFit: s.sharingPeers.contains(id) ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
         else
           Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -479,7 +598,7 @@ class _CallPageState extends State<CallPage> {
                     height: 150,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: RTCVideoView(s.localRenderer, mirror: true, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+                      child: RTCVideoView(s.localRenderer, mirror: !s.sharing, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
                     ),
                   ),
               ]),
@@ -497,7 +616,17 @@ class _CallPageState extends State<CallPage> {
                       if (s.video)
                         _round(s.camOff ? Icons.videocam_off_rounded : Icons.videocam_rounded, s.camOff ? const Color(0xFF64748B) : const Color(0xFF334155), s.toggleCam,
                             tip: s.camOff ? 'Prender cámara' : 'Apagar cámara'),
-                      if (s.video && Platform.isAndroid) _round(Icons.cameraswitch_rounded, const Color(0xFF334155), s.switchCam, tip: 'Cambiar cámara'),
+                      if (s.video && Platform.isAndroid && !s.sharing) _round(Icons.cameraswitch_rounded, const Color(0xFF334155), s.switchCam, tip: 'Cambiar cámara'),
+                      if (s.video && s.started != null)
+                        _round(s.sharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded, s.sharing ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                            () async {
+                          if (s.sharing) {
+                            await s.stopShare();
+                            return;
+                          }
+                          final err = await s.startShare(context);
+                          if (err != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+                        }, tip: s.sharing ? 'Dejar de compartir' : 'Compartir pantalla'),
                       if (Platform.isAndroid)
                         _round(s.speaker ? Icons.volume_up_rounded : Icons.hearing_rounded, const Color(0xFF334155), s.toggleSpeaker,
                             tip: s.speaker ? 'Pasar al auricular' : 'Altavoz'),

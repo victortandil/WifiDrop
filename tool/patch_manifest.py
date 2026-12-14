@@ -20,6 +20,7 @@ perms = [
     "android.permission.WAKE_LOCK",
     "android.permission.RECORD_AUDIO",
     "android.permission.CAMERA",
+    "android.permission.USE_FULL_SCREEN_INTENT",
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.BLUETOOTH_CONNECT",
     "android.permission.READ_MEDIA_IMAGES",
@@ -132,6 +133,13 @@ mirror = """        <service
 """
 if "MirrorService" not in xml:
     service += mirror
+share = """        <service
+            android:name=".ScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
+"""
+if "ScreenShareService" not in xml:
+    service += share
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
 

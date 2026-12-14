@@ -63,6 +63,8 @@ class Conga {
   List<CongaSplit?> reveal = [];
   List<int> roundPts = [];
   List<int> laidOff = [];
+  /// Qué cartas acomodó cada uno en lo que bajó el que cortó (para mostrarlas).
+  List<List<int>> laidCards = [];
   int lastDrawFrom = -1, lastDiscard = -1, lastActor = -1;
   final List<List<int>> history = [];
   final List<int> movers = [];
@@ -120,6 +122,7 @@ class Conga {
     reveal = List.filled(players, null);
     roundPts = List.filled(players, 0);
     laidOff = List.filled(players, 0);
+    laidCards = List.generate(players, (_) => <int>[]);
     drew = false;
     tookFromPile = -1;
     lastDrawFrom = -1;
@@ -388,6 +391,7 @@ class Conga {
             }
             loose.remove(c);
             laidOff[s]++;
+            laidCards[s].add(c);
             changed = true;
             break;
           }

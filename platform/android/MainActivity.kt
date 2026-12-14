@@ -351,6 +351,44 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "callIncoming" -> {
+                    CallKit.incoming(applicationContext, call.argument<String>("name") ?: "Llamada", call.argument<Boolean>("video") == true)
+                    result.success(true)
+                }
+                "callStop" -> {
+                    CallKit.stop(applicationContext)
+                    // ya no hace falta mostrarse sobre la pantalla bloqueada
+                    intent?.removeExtra("wd_call")
+                    if (Build.VERSION.SDK_INT >= 27) {
+                        setShowWhenLocked(false)
+                        setTurnScreenOn(false)
+                    }
+                    result.success(true)
+                }
+                "canFullScreen" -> result.success(CallKit.canFullScreen(applicationContext))
+                "openFullScreenSettings" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "shareServiceStart" -> {
+                    try {
+                        val i = Intent(this, ScreenShareService::class.java)
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "shareServiceStop" -> {
+                    try { startService(Intent(this, ScreenShareService::class.java).setAction("stop")) } catch (e: Exception) { }
+                    result.success(true)
+                }
                 "notifAccessEnabled" -> {
                     val list = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
                     result.success(list.contains(packageName))
@@ -474,8 +512,27 @@ class MainActivity : FlutterActivity() {
         handleIntent(intent)
     }
 
+    /// Abierta por una llamada: se muestra sobre la pantalla bloqueada y la prende.
+    private fun callWindow(intent: Intent?) {
+        if (intent?.getBooleanExtra("wd_call", false) != true) return
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        callWindow(intent)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        callWindow(intent)
         setIntent(intent)
         handleIntent(intent)
     }
