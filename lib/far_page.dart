@@ -159,13 +159,25 @@ class _FarPageState extends State<FarPage> {
             if (FarTrust.devices.isNotEmpty) Text('CONTACTOS QUE ESTÁN LEJOS', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
             for (final d in FarTrust.sorted)
               Card(
-                child: ListTile(
-                  leading: _face(d['id']!, 40),
-                  title: Text(appState.chatName(d['id']!) == 'Dispositivo' ? d['name']! : appState.chatName(d['id']!)),
-                  subtitle: Text(RemoteSessions.of(d['id']!) != null
-                      ? (RemoteSessions.of(d['id']!)!.limited ? 'Conectado solo para llamadas' : 'Conectado')
-                      : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)')),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      _face(d['id']!, 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(appState.chatName(d['id']!) == 'Dispositivo' ? d['name']! : appState.chatName(d['id']!),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                          Text(
+                              RemoteSessions.of(d['id']!) != null
+                                  ? (RemoteSessions.of(d['id']!)!.limited ? 'Conectado solo para llamadas' : 'Conectado')
+                                  : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)'),
+                              style: TextStyle(color: kMuted, fontSize: 13)),
+                        ]),
+                      ),
+                    ]),
+                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                     IconButton(tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: _busy ? null : () => _ring(d['id']!, false)),
                     IconButton(tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: _busy ? null : () => _ring(d['id']!, true)),
                     if (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited)
@@ -219,6 +231,7 @@ class _FarPageState extends State<FarPage> {
                         PopupMenuItem(value: 'block', child: Text('Bloquear')),
                       ],
                     ),
+                    ]),
                   ]),
                 ),
               ),
@@ -455,7 +468,7 @@ class FarBar extends StatelessWidget {
       builder: (context, _, __) => ValueListenableBuilder<int>(
         valueListenable: RemoteSessions.changed,
         builder: (context, _, __) {
-          final list = [for (final d in FarTrust.sorted) if (RemoteSessions.of(d['id']!) == null) d];
+          final list = [for (final d in FarTrust.sorted) if (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited) d];
           if (list.isEmpty) return const SizedBox.shrink();
           return SizedBox(
             height: 54,
@@ -465,10 +478,15 @@ class FarBar extends StatelessWidget {
               for (final d in list)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    avatar: _face(d['id']!, 24),
-                    label: Text(d['name']!),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage())),
+                  child: Builder(
+                    builder: (chip) => GestureDetector(
+                      onLongPress: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage())),
+                      child: ActionChip(
+                        avatar: _face(d['id']!, 24),
+                        label: Text(appState.chatName(d['id']!) == 'Dispositivo' ? d['name']! : appState.chatName(d['id']!)),
+                        onPressed: () => _fan(chip, d['id']!, d['name']!),
+                      ),
+                    ),
                   ),
                 ),
             ]),
@@ -503,4 +521,83 @@ Widget _face(String id, double size) {
       ),
     ]),
   );
+}
+
+
+/// Menú en abanico sobre un contacto lejano: llamar, videollamada o conectar.
+Future<void> _fan(BuildContext chip, String id, String name) async {
+  final box = chip.findRenderObject() as RenderBox?;
+  if (box == null) return;
+  final nav = Navigator.of(chip, rootNavigator: true);
+  final messenger = ScaffoldMessenger.maybeOf(chip);
+  final screen = MediaQuery.sizeOf(chip);
+  final c = box.localToGlobal(box.size.center(Offset.zero));
+  // el abanico se abre hacia arriba, sin salirse por los costados
+  final cx = c.dx.clamp(96.0, screen.width - 96.0);
+  final pick = await showGeneralDialog<String>(
+    context: chip,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar',
+    barrierColor: Colors.black38,
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionBuilder: (ctx, a, b, child) {
+      final t = Curves.easeOutBack.transform(a.value.clamp(0.0, 1.0));
+      const items = [
+        ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A), -1.0),
+        ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB), 0.0),
+        ('link', Icons.link_rounded, 'Conectar', Color(0xFF7C3AED), 1.0),
+      ];
+      return Stack(children: [
+        for (final (key, icon, label, color, k) in items)
+          Positioned(
+            // tres botones en arco: los de los costados un poco más abajo
+            left: cx + k * 82 * t - 32,
+            top: c.dy - (k == 0 ? 112 : 84) * t - 32,
+            child: Opacity(
+              opacity: a.value.clamp(0.0, 1.0),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Material(
+                  color: color,
+                  shape: const CircleBorder(),
+                  elevation: 8,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.pop(ctx, key),
+                    child: SizedBox(width: 64, height: 64, child: Icon(icon, color: Colors.white, size: 30)),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Material(
+                  color: Colors.transparent,
+                  child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12, shadows: [Shadow(blurRadius: 6)])),
+                ),
+              ]),
+            ),
+          ),
+      ]);
+    },
+  );
+  if (pick == null) return;
+  void say(String t) {
+    if (t.isEmpty) return;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  if (pick == 'link') {
+    final cur = RemoteSessions.of(id);
+    if (cur != null) {
+      await FarTrust.upgrade(cur);
+      say('Esperando que $name acepte…');
+    } else {
+      say('Conectando con $name…');
+      say(await FarTrust.call(id, say) ?? '✓ ¡Conectados con $name!');
+    }
+    return;
+  }
+  say('Llamando a $name…');
+  final err = await FarTrust.ring(nav.context, id, video: pick == 'video', onStatus: (_) {});
+  if (err != null) say(err);
 }
