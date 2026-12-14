@@ -98,24 +98,27 @@ class NoteSpots {
 
   /// La ubicación libre más cercana a [want] (esquina superior izquierda, en píxeles del tablero).
   /// Primero evita los dispositivos y las otras notas; si no hay lugar, al menos los dispositivos.
-  static Offset free(Offset want, List<Rect> obs, List<Rect> notes) {
-    final w = note.width, h = note.height;
+  static Offset free(Offset want, List<Rect> obs, List<Rect> notes, {Size? size}) => freeOk(want, obs, notes, size: size).$1;
+
+  /// Igual que [free], y además dice si encontró un lugar que no tapa nada.
+  static (Offset, bool) freeOk(Offset want, List<Rect> obs, List<Rect> notes, {Size? size}) {
+    final w = (size ?? note).width, h = (size ?? note).height;
     final maxX = max(0.0, board.width - w), maxY = max(0.0, board.height - h);
     Rect at(Offset o) => Rect.fromLTWH(o.dx, o.dy, w, h);
     final start = Offset(want.dx.clamp(0.0, maxX), want.dy.clamp(0.0, maxY));
-    if (!_hits(at(start), obs)) return start;
+    if (!_hits(at(start), obs)) return (start, true);
     final cands = <Offset>[
       for (var y = 0.0; y <= maxY; y += 12)
         for (var x = 0.0; x <= maxX; x += 12) Offset(x, y),
       Offset(maxX, maxY),
     ]..sort((a, b) => (a - start).distanceSquared.compareTo((b - start).distanceSquared));
     for (final c in cands) {
-      if (!_hits(at(c), obs) && !_hits(at(c).deflate(10), notes)) return c;
+      if (!_hits(at(c), obs) && !_hits(at(c).deflate(10), notes)) return (c, true);
     }
     for (final c in cands) {
-      if (!_hits(at(c), obs)) return c;
+      if (!_hits(at(c), obs)) return (c, true);
     }
-    return start; // la pantalla está llena: queda donde la pusieron
+    return (start, false); // la pantalla está llena: queda donde la pusieron
   }
 
   /// Fracciones (0..1) para una nota nueva: el primer hueco libre empezando arriba a la izquierda.
@@ -136,6 +139,7 @@ class NotesBoard extends StatefulWidget {
 
 class _NotesBoardState extends State<NotesBoard> {
   final _key = GlobalKey();
+  double _lastW = 0;
   String? _dragging;
   Offset _drag = Offset.zero; // posición mientras se arrastra (fracciones 0..1)
 
@@ -146,7 +150,28 @@ class _NotesBoardState extends State<NotesBoard> {
       builder: (context, _, __) => ValueListenableBuilder<int>(
       valueListenable: Notes.version,
       builder: (context, _, __) => LayoutBuilder(builder: (context, box) {
-        final w = (box.maxWidth * .34).clamp(110.0, 180.0);
+        final full = (box.maxWidth * .34).clamp(110.0, 180.0);
+        // si no entran sin tapar dispositivos, se achican (hasta la mitad)
+        final obs0 = NoteSpots.localObstacles();
+        var w = full;
+        for (final k in _dragging != null && _lastW > 0 ? const <double>[] : const [1.0, .82, .68, .55]) {
+          w = full * k;
+          final hh = w * 1.05, mx = max(0.0, box.maxWidth - w), my = max(0.0, box.maxHeight - hh);
+          final tried = <Rect>[];
+          var all = true;
+          for (final n in Notes.visible) {
+            final want = Offset(((n['x'] as num?)?.toDouble() ?? .1).clamp(0.0, 1.0) * mx, ((n['y'] as num?)?.toDouble() ?? .1).clamp(0.0, 1.0) * my);
+            final (p, ok) = NoteSpots.freeOk(want, obs0, tried, size: Size(w, hh));
+            if (!ok) {
+              all = false;
+              break;
+            }
+            tried.add(Rect.fromLTWH(p.dx, p.dy, w, hh));
+          }
+          if (all) break;
+        }
+        if (_dragging != null && _lastW > 0) w = _lastW; // mientras se arrastra no se recalcula
+        _lastW = w;
         final h = w * 1.05;
         final scale = w / 170;
         // dónde está el tablero en la pantalla (lo del cuadro anterior alcanza)
@@ -162,7 +187,7 @@ class _NotesBoardState extends State<NotesBoard> {
         }
         NoteSpots.board = Size(box.maxWidth, box.maxHeight);
         NoteSpots.note = Size(w, h);
-        final obs = NoteSpots.localObstacles();
+        final obs = obs0;
         final maxX = max(0.0, box.maxWidth - w), maxY = max(0.0, box.maxHeight - h);
         // cada nota va donde la dejaron, salvo que acá tape un dispositivo: entonces al hueco más cercano
         final placed = <Rect>[];
