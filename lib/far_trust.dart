@@ -176,7 +176,9 @@ class FarTrust {
     try {
       final pc = await createPeerConnection(await RemoteSessions.iceConfig());
       final dcReady = Completer<RTCDataChannel>();
+      DataChannelLink? link;
       pc.onDataChannel = (dc) {
+        link ??= DataChannelLink(dc);
         if (!dcReady.isCompleted) dcReady.complete(dc);
       };
       final offer = call['offer'] as Map;
@@ -186,8 +188,8 @@ class FarTrust {
       await FireLite.put('rv/$rid/answer', {'nonce': nonce, 'sdp': answer?.sdp, 'type': answer?.type});
       final dc = await dcReady.future.timeout(const Duration(seconds: 40));
       await RemoteSessions.whenOpen(dc);
-      await FireLite.delete('rv/$rid/call');
-      await RemoteSessions.startSession(true, pc, dc, 60);
+      await RemoteSessions.startSession(true, pc, dc, 60, link: link);
+      unawaited(FireLite.delete('rv/$rid/call'));
     } catch (_) {
       _toast('No se pudo conectar con $name');
     }
@@ -206,6 +208,7 @@ class FarTrust {
       await FireLite.signIn();
       final pc = await createPeerConnection(await RemoteSessions.iceConfig());
       final dc = await pc.createDataChannel('wifidrop', RTCDataChannelInit()..ordered = true);
+      final link = DataChannelLink(dc);
       await pc.setLocalDescription(await pc.createOffer({}));
       final offer = await RemoteSessions.gathered(pc);
       await FireLite.delete('rv/$rid/answer');
@@ -237,7 +240,7 @@ class FarTrust {
       await pc.setRemoteDescription(RTCSessionDescription('${answer['sdp']}', '${answer['type']}'));
       onStatus('Conectando…');
       await RemoteSessions.whenOpen(dc);
-      await RemoteSessions.startSession(false, pc, dc, 60);
+      await RemoteSessions.startSession(false, pc, dc, 60, link: link);
       return null;
     } catch (_) {
       return 'No se pudo conectar. Puede ser la red de alguno de los dos.';

@@ -139,6 +139,7 @@ class RemoteSession {
   bool tempPaired = false;
   String? myPairKey;
   String? pendingSecret; // clave propuesta para recordarse (equipo de confianza)
+  bool gotHello = false;
   int idleMinutes; // 0 = sin límite
   DateTime lastActivity = DateTime.now();
   /// Segundos que quedan (lo calcula el que invitó y se lo pasa al otro). null = sin límite.
@@ -208,8 +209,8 @@ class RemoteSessions {
   static Future<Map<String, dynamic>> iceConfig() => _iceConfig();
   static Future<RTCSessionDescription?> gathered(RTCPeerConnection pc) => _gathered(pc);
   static Future<void> whenOpen(RTCDataChannel dc) => _whenOpen(dc);
-  static Future<RemoteSession> startSession(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes) async {
-    await _start(host, pc, dc, idleMinutes);
+  static Future<RemoteSession> startSession(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link}) async {
+    await _start(host, pc, dc, idleMinutes, link: link);
     return active.last;
   }
 
@@ -263,7 +264,9 @@ class RemoteSessions {
     try {
       final pc = await createPeerConnection(await _iceConfig());
       final dcReady = Completer<RTCDataChannel>();
+      DataChannelLink? link;
       pc.onDataChannel = (dc) {
+        link ??= DataChannelLink(dc); // escuchar desde ya: lo primero que manda el otro no se pierde
         if (!dcReady.isCompleted) dcReady.complete(dc);
       };
       final offer = guest['offer'] as Map;
@@ -274,8 +277,8 @@ class RemoteSessions {
       await FireLite.put('invites/$id/host', {...(host is Map ? Map<String, dynamic>.from(host) : {}), 'answer': {'sdp': answer?.sdp, 'type': answer?.type}});
       final dc = await dcReady.future.timeout(const Duration(seconds: 40));
       await _whenOpen(dc);
-      await FireLite.delete('invites/$id');
-      await _start(true, pc, dc, idleMinutes);
+      await _start(true, pc, dc, idleMinutes, link: link);
+      unawaited(FireLite.delete('invites/$id'));
       onStatus('✓ Conectado con ${guest['name'] ?? 'el otro equipo'}');
     } catch (_) {
       await FireLite.delete('invites/$id');
@@ -295,6 +298,7 @@ class RemoteSessions {
     try {
       final pc = await createPeerConnection(await _iceConfig());
       final dc = await pc.createDataChannel('wifidrop', RTCDataChannelInit()..ordered = true);
+      final link = DataChannelLink(dc);
       await pc.setLocalDescription(await pc.createOffer({}));
       final offer = await _gathered(pc);
       final me = appState.me;
@@ -315,7 +319,7 @@ class RemoteSessions {
       }
       await pc.setRemoteDescription(RTCSessionDescription('${answer['sdp']}', '${answer['type']}'));
       await _whenOpen(dc);
-      await _start(false, pc, dc, 60);
+      await _start(false, pc, dc, 60, link: link);
       return null;
     } catch (_) {
       return 'No se pudo conectar. Puede ser la red de alguno de los dos: probá de nuevo.';
@@ -335,21 +339,29 @@ class RemoteSessions {
 
   // ---------------- la conexión en marcha ----------------
 
-  static Future<void> _start(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes) async {
+  static Future<void> _start(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link}) async {
     final me = appState.me;
-    final tunnel = Tunnel(DataChannelLink(dc), targets: [me.port, me.tlsPort], remoteTargets: 2, initiator: !host);
+    final tunnel = Tunnel(link ?? DataChannelLink(dc), targets: [me.port, me.tlsPort], remoteTargets: 2, initiator: !host);
     await tunnel.start();
     final s = RemoteSession(host: host, pc: pc, tunnel: tunnel, idleMinutes: idleMinutes);
     active.add(s);
     final pairKey = host ? base64Url.encode(List.generate(24, (_) => Random.secure().nextInt(256))) : null;
     s.myPairKey = pairKey;
     tunnel.controls.listen((m) => _onControl(s, m));
-    await tunnel.sendControl({
+    final hello = {
       'hello': me.toJson(),
       'fp': Security.fingerprint,
       if (pairKey != null) 'pairKey': pairKey,
       if (host) 'idle': idleMinutes,
-    });
+    };
+    await tunnel.sendControl(hello);
+    // por las dudas, se repite hasta saber del otro (si el primero se perdió, el otro no nos vería)
+    unawaited(() async {
+      for (var i = 0; i < 20 && active.contains(s) && !s.gotHello; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (active.contains(s) && !s.gotHello) await tunnel.sendControl({...hello, 'again': true});
+      }
+    }());
     pc.onConnectionState = (st) {
       if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed || st == RTCPeerConnectionState.RTCPeerConnectionStateClosed) end(s);
     };
@@ -360,6 +372,19 @@ class RemoteSessions {
 
   static Future<void> _onControl(RemoteSession s, Map<String, dynamic> m) async {
     if (m['hello'] is Map) {
+      final first = !s.gotHello;
+      s.gotHello = true;
+      // si el otro repite su saludo porque no supo de nosotros, le contestamos
+      if (m['again'] == true || first) {
+        if (m['again'] == true) {
+          await s.tunnel.sendControl({
+            'hello': appState.me.toJson(),
+            'fp': Security.fingerprint,
+            if (s.myPairKey != null) 'pairKey': s.myPairKey,
+            if (s.host) 'idle': s.idleMinutes,
+          });
+        }
+      }
       final h = Map<String, dynamic>.from(m['hello'] as Map);
       final id = '${h['id']}';
       s.peerId = id;
