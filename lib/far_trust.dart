@@ -1,0 +1,246 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart' as c;
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'live_room.dart';
+import 'main.dart';
+import 'notifier.dart';
+import 'remote_link.dart';
+
+/// Equipos de otro lugar que se recuerdan: se conectan sin código, tocándolos.
+/// Cada vez que uno llama, el otro tiene que aceptar («¿Dejar entrar a…?»).
+///
+/// Se encuentran en Firebase en un lugar secreto que solo conocen los dos (sale de una clave
+/// que se pasaron por la conexión cifrada la primera vez).
+class FarTrust {
+  /// [{id, name, type, secret}]
+  static List<Map<String, String>> devices = [];
+  static final ValueNotifier<int> changed = ValueNotifier(0);
+  /// Hasta cuándo se vio a cada uno con la app abierta (para «disponible»).
+  static final Map<String, DateTime> seen = {};
+  static Timer? _timer;
+  static int _ticks = 0;
+  static final Set<String> _handled = {}; // llamadas ya respondidas
+  static bool _busy = false;
+
+  static String _rid(String secret) => c.sha256.convert(utf8.encode('$secret|rv')).toString();
+
+  static bool available(String id) => seen[id] != null && DateTime.now().difference(seen[id]!).inSeconds < 150;
+
+  static Future<void> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final j = jsonDecode(p.getString('farTrusted') ?? '[]') as List;
+      devices = [for (final x in j) Map<String, String>.from((x as Map).map((k, v) => MapEntry('$k', '$v')))];
+    } catch (_) {}
+    changed.value++;
+    _timer ??= Timer.periodic(const Duration(seconds: 6), (_) => _poll());
+  }
+
+  static Future<void> _save() async {
+    try {
+      (await SharedPreferences.getInstance()).setString('farTrusted', jsonEncode(devices));
+    } catch (_) {}
+    changed.value++;
+  }
+
+  static bool isTrusted(String id) => devices.any((d) => d['id'] == id);
+
+  static Future<void> forget(String id) async {
+    devices.removeWhere((d) => d['id'] == id);
+    await _save();
+  }
+
+  // ---------------- recordar (durante una conexión con código) ----------------
+
+  /// Propone al otro que se recuerden. El otro tiene que aceptar.
+  static Future<void> propose(RemoteSession s) async {
+    final secret = base64Url.encode(List.generate(32, (_) => Random.secure().nextInt(256)));
+    s.pendingSecret = secret;
+    await s.tunnel.sendControl({'trust': secret, 'name': appState.me.name, 'type': appState.me.type.name});
+  }
+
+  static Future<void> onControl(RemoteSession s, Map<String, dynamic> m) async {
+    if (m['trust'] is String) {
+      final ctx = LiveAlerts.navKey.currentContext;
+      if (ctx == null) return;
+      final ok = await showDialog<bool>(
+        context: ctx,
+        builder: (c) => AlertDialog(
+          title: Text('¿Recordar a ${s.peerName}?'),
+          content: Text('Va a quedar como equipo de confianza: la próxima vez se conectan tocándolo, sin código. '
+              'Igual, cada vez que ${s.peerName} quiera entrar, te va a preguntar.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Recordar')),
+          ],
+        ),
+      );
+      if (ok == true) {
+        await _add(s.peerId, s.peerName, '${m['type'] ?? ''}', m['trust'] as String);
+        await s.tunnel.sendControl({'trustOk': true});
+      } else {
+        await s.tunnel.sendControl({'trustOk': false});
+      }
+    }
+    if (m.containsKey('trustOk')) {
+      final secret = s.pendingSecret;
+      s.pendingSecret = null;
+      if (m['trustOk'] == true && secret != null) {
+        await _add(s.peerId, s.peerName, appState.peers[s.peerId]?.type.name ?? '', secret);
+        _toast('✓ ${s.peerName} quedó como equipo de confianza');
+      } else {
+        _toast('${s.peerName} prefirió no recordarlo');
+      }
+    }
+  }
+
+  static Future<void> _add(String id, String name, String type, String secret) async {
+    devices.removeWhere((d) => d['id'] == id);
+    devices.add({'id': id, 'name': name, 'type': type, 'secret': secret});
+    await _save();
+  }
+
+  static void _toast(String t) {
+    final ctx = LiveAlerts.navKey.currentContext;
+    if (ctx != null) ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  // ---------------- estar atento a llamadas ----------------
+
+  static Future<void> _poll() async {
+    if (_busy || devices.isEmpty || !RemoteConfig.ready) return;
+    _busy = true;
+    _ticks++;
+    try {
+      for (final d in List.of(devices)) {
+        final id = d['id']!;
+        if (RemoteSessions.of(id) != null) continue;
+        final rid = _rid(d['secret']!);
+        // «sigo acá» cada minuto, así el otro sabe que puede llamarme
+        if (_ticks % 10 == 1) await FireLite.put('rv/$rid/seen/${appState.me.id}', DateTime.now().millisecondsSinceEpoch);
+        final node = await FireLite.get('rv/$rid');
+        if (node is! Map) continue;
+        final seenMap = node['seen'];
+        if (seenMap is Map && seenMap[id] is num) {
+          final at = DateTime.fromMillisecondsSinceEpoch((seenMap[id] as num).toInt());
+          final was = available(id);
+          seen[id] = at;
+          if (was != available(id)) changed.value++;
+        }
+        final call = node['call'];
+        if (call is Map && call['from'] == id && call['offer'] is Map) {
+          final nonce = '${call['nonce']}';
+          final age = DateTime.now().millisecondsSinceEpoch - ((call['at'] as num?)?.toInt() ?? 0);
+          if (!_handled.contains(nonce) && age < 90000) {
+            _handled.add(nonce);
+            unawaited(_incoming(d, rid, Map<String, dynamic>.from(call)));
+          }
+        }
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  static Future<void> _incoming(Map<String, String> d, String rid, Map<String, dynamic> call) async {
+    final name = d['name']!;
+    Notifier.showAlways('🌐 $name quiere conectarse', 'Abrí WiFiDrop para dejarlo entrar');
+    final ctx = LiveAlerts.navKey.currentContext;
+    bool? ok;
+    if (ctx != null) {
+      ok = await showDialog<bool>(
+        context: ctx,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          icon: const Icon(Icons.public_rounded, size: 40),
+          title: Text('¿Dejar entrar a $name?'),
+          content: Text('$name (equipo de confianza) se quiere conectar desde otro lugar.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Dejar entrar')),
+          ],
+        ),
+      ).timeout(const Duration(seconds: 80), onTimeout: () => null);
+    }
+    final nonce = '${call['nonce']}';
+    if (ok != true) {
+      await FireLite.put('rv/$rid/answer', {'nonce': nonce, 'denied': true});
+      return;
+    }
+    try {
+      final pc = await createPeerConnection(await RemoteSessions.iceConfig());
+      final dcReady = Completer<RTCDataChannel>();
+      pc.onDataChannel = (dc) {
+        if (!dcReady.isCompleted) dcReady.complete(dc);
+      };
+      final offer = call['offer'] as Map;
+      await pc.setRemoteDescription(RTCSessionDescription('${offer['sdp']}', '${offer['type']}'));
+      await pc.setLocalDescription(await pc.createAnswer({}));
+      final answer = await RemoteSessions.gathered(pc);
+      await FireLite.put('rv/$rid/answer', {'nonce': nonce, 'sdp': answer?.sdp, 'type': answer?.type});
+      final dc = await dcReady.future.timeout(const Duration(seconds: 40));
+      await RemoteSessions.whenOpen(dc);
+      await FireLite.delete('rv/$rid/call');
+      await RemoteSessions.startSession(true, pc, dc, 60);
+    } catch (_) {
+      _toast('No se pudo conectar con $name');
+    }
+  }
+
+  // ---------------- llamar ----------------
+
+  /// Llama a un equipo de confianza. Devuelve null si conectó, o el motivo si no.
+  static Future<String?> call(String id, void Function(String) onStatus) async {
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return 'Ese equipo ya no es de confianza.';
+    final rid = _rid(d['secret']!);
+    final nonce = '${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(1 << 20)}';
+    onStatus('Llamando a ${d['name']}…');
+    try {
+      await FireLite.signIn();
+      final pc = await createPeerConnection(await RemoteSessions.iceConfig());
+      final dc = await pc.createDataChannel('wifidrop', RTCDataChannelInit()..ordered = true);
+      await pc.setLocalDescription(await pc.createOffer({}));
+      final offer = await RemoteSessions.gathered(pc);
+      await FireLite.delete('rv/$rid/answer');
+      if (!await FireLite.put('rv/$rid/call', {
+        'from': appState.me.id,
+        'nonce': nonce,
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'offer': {'sdp': offer?.sdp, 'type': offer?.type},
+      })) {
+        await pc.close();
+        return 'No se pudo llamar. ¿Hay internet?';
+      }
+      onStatus('Esperando que ${d['name']} acepte…');
+      Map? answer;
+      for (var i = 0; i < 60 && answer == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        final a = await FireLite.get('rv/$rid/answer');
+        if (a is Map && '${a['nonce']}' == nonce) answer = a;
+      }
+      if (answer == null) {
+        await pc.close();
+        await FireLite.delete('rv/$rid/call');
+        return '${d['name']} no respondió. ¿Tiene WiFiDrop abierto?';
+      }
+      if (answer['denied'] == true) {
+        await pc.close();
+        return '${d['name']} no aceptó la conexión.';
+      }
+      await pc.setRemoteDescription(RTCSessionDescription('${answer['sdp']}', '${answer['type']}'));
+      onStatus('Conectando…');
+      await RemoteSessions.whenOpen(dc);
+      await RemoteSessions.startSession(false, pc, dc, 60);
+      return null;
+    } catch (_) {
+      return 'No se pudo conectar. Puede ser la red de alguno de los dos.';
+    }
+  }
+}

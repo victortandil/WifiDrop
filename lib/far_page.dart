@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'far_trust.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -124,11 +125,22 @@ class _FarPageState extends State<FarPage> {
                   leading: const Icon(Icons.public_rounded),
                   title: Text(s.peerName.isEmpty ? 'Conectando…' : s.peerName),
                   subtitle: Text('Se corta en ${farLeft(s.left)} sin actividad'),
-                  trailing: IconButton(
-                    tooltip: 'Cortar',
-                    icon: Icon(Icons.link_off_rounded, color: kDanger),
-                    onPressed: () => RemoteSessions.end(s),
-                  ),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (s.peerId.isNotEmpty && !FarTrust.isTrusted(s.peerId))
+                      IconButton(
+                        tooltip: 'Recordar este equipo (de confianza)',
+                        icon: const Icon(Icons.bookmark_add_rounded),
+                        onPressed: () {
+                          FarTrust.propose(s);
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Le preguntamos a ${s.peerName} si quiere recordarlo…')));
+                        },
+                      ),
+                    IconButton(
+                      tooltip: 'Cortar',
+                      icon: Icon(Icons.link_off_rounded, color: kDanger),
+                      onPressed: () => RemoteSessions.end(s),
+                    ),
+                  ]),
                   onTap: s.host ? () => farIdleSheet(context, s) : null,
                 ),
               ),
@@ -136,9 +148,69 @@ class _FarPageState extends State<FarPage> {
         },
       );
 
+  /// Equipos de confianza: conectar tocándolos, sin código.
+  Widget _trusted() => ValueListenableBuilder<int>(
+        valueListenable: FarTrust.changed,
+        builder: (context, _, __) {
+          if (FarTrust.devices.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('EQUIPOS DE CONFIANZA', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
+            for (final d in FarTrust.devices)
+              Card(
+                child: ListTile(
+                  leading: Icon(Icons.circle, size: 14, color: FarTrust.available(d['id']!) ? kOk : kMuted),
+                  title: Text(d['name']!),
+                  subtitle: Text(RemoteSessions.of(d['id']!) != null
+                      ? 'Conectado'
+                      : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)')),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (RemoteSessions.of(d['id']!) == null)
+                      FilledButton.tonal(onPressed: _busy ? null : () => _call(d['id']!), child: const Text('Conectar')),
+                    IconButton(
+                      tooltip: 'Olvidar',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: Text('¿Olvidar a ${d['name']}?'),
+                            content: const Text('No va a poder volver a conectarse sin un código nuevo.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+                              TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Olvidar')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) await FarTrust.forget(d['id']!);
+                      },
+                    ),
+                  ]),
+                ),
+              ),
+            const SizedBox(height: 18),
+          ]);
+        },
+      );
+
+  Future<void> _call(String id) async {
+    setState(() {
+      _busy = true;
+      _status = '';
+    });
+    final err = await FarTrust.call(id, (t) {
+      if (mounted) setState(() => _status = t);
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = err ?? '✓ ¡Conectados!';
+    });
+  }
+
   Widget _inviteTab() {
     final inv = _invite;
     return ListView(padding: const EdgeInsets.all(18), children: [
+      _trusted(),
       Text('Invitá a alguien que esté en otro lugar (otra casa, otra ciudad). Le aparecés como un equipo más: pueden mandarse archivos, chatear, usar las notas y jugar.',
           style: TextStyle(color: kMuted)),
       const SizedBox(height: 16),
@@ -305,6 +377,43 @@ class FarTimer extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+
+/// En la pantalla principal: los equipos de confianza de otro lugar que no están conectados.
+/// Tocar uno lo llama (el otro tiene que aceptar).
+class FarBar extends StatelessWidget {
+  const FarBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FarTrust.changed,
+      builder: (context, _, __) => ValueListenableBuilder<int>(
+        valueListenable: RemoteSessions.changed,
+        builder: (context, _, __) {
+          final list = [for (final d in FarTrust.devices) if (RemoteSessions.of(d['id']!) == null) d];
+          if (list.isEmpty) return const SizedBox.shrink();
+          return SizedBox(
+            height: 54,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), children: [
+              Center(child: Text('🌐 Lejos:', style: TextStyle(color: kMuted, fontSize: 13))),
+              const SizedBox(width: 8),
+              for (final d in list)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    avatar: Icon(Icons.circle, size: 12, color: FarTrust.available(d['id']!) ? kOk : kMuted),
+                    label: Text(d['name']!),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage())),
+                  ),
+                ),
+            ]),
+          );
+        },
+      ),
     );
   }
 }

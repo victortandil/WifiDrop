@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'far_trust.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -137,6 +138,7 @@ class RemoteSession {
   String peerId = '', peerName = '';
   bool tempPaired = false;
   String? myPairKey;
+  String? pendingSecret; // clave propuesta para recordarse (equipo de confianza)
   int idleMinutes; // 0 = sin límite
   DateTime lastActivity = DateTime.now();
   /// Segundos que quedan (lo calcula el que invitó y se lo pasa al otro). null = sin límite.
@@ -200,6 +202,15 @@ class RemoteSessions {
     };
     await done.future.timeout(const Duration(seconds: 5), onTimeout: () {});
     return pc.getLocalDescription();
+  }
+
+  // para «equipos de confianza» (far_trust.dart)
+  static Future<Map<String, dynamic>> iceConfig() => _iceConfig();
+  static Future<RTCSessionDescription?> gathered(RTCPeerConnection pc) => _gathered(pc);
+  static Future<void> whenOpen(RTCDataChannel dc) => _whenOpen(dc);
+  static Future<RemoteSession> startSession(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes) async {
+    await _start(host, pc, dc, idleMinutes);
+    return active.last;
   }
 
   // ---------------- invitar ----------------
@@ -382,6 +393,7 @@ class RemoteSessions {
       changed.value++;
     }
     if (m['bye'] == true) end(s, notify: false);
+    if (m.containsKey('trust') || m.containsKey('trustOk')) await FarTrust.onControl(s, m);
   }
 
   static void _onTick(RemoteSession s) {

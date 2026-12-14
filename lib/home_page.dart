@@ -1784,6 +1784,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                 ]),
               ),
+              if (!_selecting) const FarBar(),
               if (Pending.offline.isNotEmpty && !_selecting) _offlineBar(),
               if (appState.transfers.isNotEmpty)
                 ConstrainedBox(

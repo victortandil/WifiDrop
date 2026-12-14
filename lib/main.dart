@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'far_trust.dart';
 import 'error_log.dart';
 import 'live_room.dart';
 import 'notes.dart';
@@ -114,6 +115,7 @@ Future<void> main(List<String> args) async {
   await Pending.init();
   await Groups.load();
   await Notes.load();
+  await FarTrust.load();
   await Scheduled.init();
   appState.refresh();
   UpdateCheck.start(appState);
