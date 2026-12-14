@@ -23,6 +23,7 @@ class Calls {
 
   /// Llamar a uno o varios equipos.
   static Future<void> start(BuildContext context, List<Peer> to, {required bool video}) async {
+    if (current?.endedReason != null) current = null; // una llamada que ya terminó no bloquea
     if (current != null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ya estás en una llamada')));
       return;
@@ -66,6 +67,7 @@ class Calls {
   static Future<void> onSignal(Peer from, Map<String, dynamic> m) async {
     final t = '${m['t']}';
     final id = '${m['call']}';
+    if (current?.endedReason != null) current = null;
     final s = current;
     switch (t) {
       case 'ring':
@@ -388,11 +390,10 @@ class CallSession {
   }
 
   Future<void> decline() async {
-    ringing = false;
-    Calls.stopRinging();
+    // se corta enseguida; el aviso al que llamó va aparte (si tarda o falla, no deja la llamada colgada)
     final h = appState.peers[host];
-    if (h != null) await client.sendCall(h, {'t': 'decline', 'call': id});
     await close(null);
+    if (h != null) unawaited(client.sendCall(h, {'t': 'decline', 'call': id}).catchError((_) => false));
   }
 
   /// Corta: avisa a todos.
@@ -421,23 +422,36 @@ class CallSession {
   Future<void> close(String? reason) async {
     if (endedReason != null) return;
     endedReason = reason ?? '';
-    Calls.stopRinging();
-    if (sharing) await stopShare();
-    for (final pc in pcs.values) {
-      await pc.close();
+    ringing = false;
+    // primero se libera la llamada: aunque algo de la limpieza falle, se puede volver a llamar
+    if (Calls.current == this) Calls.current = null;
+    touch();
+    Future<void> safe(FutureOr<void> Function() f) async {
+      try {
+        await Future.sync(f).timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
+
+    await safe(Calls.stopRinging);
+    if (sharing) await safe(stopShare);
+    for (final pc in [...pcs.values]) {
+      await safe(pc.close);
     }
     pcs.clear();
-    for (final r in renderers.values) {
-      r.srcObject = null;
-      await r.dispose();
+    for (final r in [...renderers.values]) {
+      await safe(() async {
+        r.srcObject = null;
+        await r.dispose();
+      });
     }
     renderers.clear();
     for (final t in local?.getTracks() ?? <MediaStreamTrack>[]) {
-      await t.stop();
+      await safe(t.stop);
     }
-    await local?.dispose();
-    localRenderer.srcObject = null;
-    if (Calls.current == this) Calls.current = null;
+    final l = local;
+    if (l != null) await safe(l.dispose);
+    // la vista propia solo existe si se llegó a abrir la cámara o el micrófono
+    if (l != null) await safe(() => localRenderer.srcObject = null);
     touch();
   }
 
