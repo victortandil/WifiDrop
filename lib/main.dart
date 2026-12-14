@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'far_trust.dart';
 import 'error_log.dart';
+import 'aliases.dart';
 import 'calls.dart';
 import 'game_invite.dart';
 import 'live_room.dart';
@@ -57,6 +58,7 @@ Future<void> main(List<String> args) async {
   RecentGames.load(); // orden de los juegos: los últimos jugados primero
   server = TransferServer(appState);
   client = TransferClient(appState);
+  Profiles.fetcher = client.avatarBytes;
   discovery = Discovery(appState)..manualConnect = client.connectHost;
   // Identidad cifrada del dispositivo (se genera una sola vez)
   var securityOk = false;

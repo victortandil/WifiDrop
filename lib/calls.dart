@@ -732,8 +732,8 @@ class _CallPageState extends State<CallPage> {
         if (hasVideo)
           RTCVideoView(r,
               objectFit: s.sharingPeers.contains(id) ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
-        else if (Aliases.photo(id) != null) ...[
-          Image.file(File(Aliases.photo(id)!), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+        else if (photoFor(id) != null) ...[
+          Image.file(File(photoFor(id)!), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
           if (r == null) const Center(child: Text('Conectando…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 8)]))),
         ] else
           Center(
@@ -785,7 +785,7 @@ class _CallPageState extends State<CallPage> {
                   () {
                     // mientras suena o conecta: la foto del otro (si le puse una) de fondo
                     final who = s.ringing || !s.outgoing ? s.host : (s.invited.length == 1 ? s.invited.first : null);
-                    final ph = who == null ? null : Aliases.photo(who);
+                    final ph = who == null ? null : photoFor(who);
                     if (ph != null) {
                       return Positioned.fill(
                         child: Container(

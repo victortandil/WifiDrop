@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'aliases.dart';
+import 'main.dart';
 import 'state.dart';
 
 final bool isDesktopPlatform = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -135,7 +136,7 @@ class Avatar extends StatelessWidget {
 
   Widget _build(BuildContext context) {
     final isAll = type == null;
-    final photo = isAll ? null : Aliases.photo(id);
+    final photo = isAll ? null : (id == appState.me.id ? Profiles.myPath : photoFor(id));
     final circle = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       width: size,

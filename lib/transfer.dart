@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'file_find.dart';
+import 'aliases.dart';
 import 'calls.dart';
 import 'locate.dart';
 import 'notes.dart';
@@ -319,6 +320,10 @@ class TransferServer {
       final verifiedId = _verified(req, secure);
       // lo que llega por el túnel de «Conectar desde lejos» cuenta como actividad en conjunto
       if (req.connectionInfo?.remoteAddress.isLoopback == true) RemoteSessions.touch(path);
+      // conexión de lejos «solo para llamadas»: no puede pedir nada más
+      if (req.connectionInfo?.remoteAddress.isLoopback == true && RemoteSessions.limitedBlocks(verifiedId, path)) {
+        return await _json(req, 403, {'error': 'limited'});
+      }
       // Modo "solo emparejados": rechazar lo que no venga firmado por un emparejado
       if (state.onlyPaired && verifiedId == null) {
         if (_gated.contains(path) || path.startsWith('/web/')) return await _json(req, 403, {'error': 'pairing'});
@@ -1157,6 +1162,14 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      // foto de perfil de este equipo (la ven los demás, como el nombre)
+      if (req.method == 'GET' && path == '/api/avatar') {
+        final f = Profiles.myPath == null ? null : File(Profiles.myPath!);
+        if (f == null || !f.existsSync()) return await _json(req, 404, {'error': 'none'});
+        req.response.headers.contentType = ContentType('image', 'jpeg');
+        req.response.add(await f.readAsBytes());
+        return await req.response.close();
+      }
       if (path == '/api/ping') return await _json(req, 200, state.me.toJson());
       if (path == '/api/speed') {
         // prueba de velocidad: manda N MB de relleno (máx. 50)
@@ -1676,6 +1689,28 @@ class TransferClient {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Baja la foto de perfil de un equipo (null si no tiene o no se pudo).
+  Future<List<int>?> avatarBytes(String peerId) async {
+    final p = state.peers[peerId];
+    if (p == null || p.web) return null;
+    try {
+      final req = await _open(p, 'GET', '/api/avatar');
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      final out = <int>[];
+      await for (final c in res.timeout(const Duration(seconds: 10))) {
+        out.addAll(c);
+        if (out.length > 400000) return null;
+      }
+      return out;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'aliases.dart';
 import 'android_bg.dart';
 import 'main.dart';
 import 'net_util.dart';
@@ -134,7 +135,30 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(children: [
-                        Avatar(id: appState.me.id, type: appState.me.type, size: 64),
+                        GestureDetector(
+                          onTap: () async {
+                            final act = Profiles.myPath == null
+                                ? 'pick'
+                                : await showModalBottomSheet<String>(
+                                    context: context,
+                                    builder: (c) => SafeArea(
+                                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                        ListTile(leading: const Icon(Icons.photo_rounded), title: const Text('Cambiar mi foto'), onTap: () => Navigator.pop(c, 'pick')),
+                                        ListTile(leading: const Icon(Icons.delete_outline_rounded), title: const Text('Sacar mi foto'), onTap: () => Navigator.pop(c, 'clear')),
+                                      ]),
+                                    ),
+                                  );
+                            if (act == 'pick' && await Profiles.pickMine()) appState.myPhotoChanged();
+                            if (act == 'clear') {
+                              await Profiles.clearMine();
+                              appState.myPhotoChanged();
+                            }
+                          },
+                          child: Stack(children: [
+                            Avatar(id: appState.me.id, type: appState.me.type, size: 64),
+                            const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 11, child: Icon(Icons.photo_camera_rounded, size: 13))),
+                          ]),
+                        ),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Text(appState.me.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),

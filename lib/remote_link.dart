@@ -145,6 +145,8 @@ class RemoteSession {
   DateTime lastActivity = DateTime.now();
   /// La confianza se propuso sola (por la invitación), sin preguntar.
   bool autoTrust = false;
+  /// Conectado solo para llamarse: el otro no puede ver archivos, chatear ni nada más hasta que se acepte.
+  bool limited = false;
   /// Segundos que quedan (lo calcula el que invitó y se lo pasa al otro). null = sin límite.
   int? left;
   Timer? _tick;
@@ -212,8 +214,8 @@ class RemoteSessions {
   static Future<Map<String, dynamic>> iceConfig() => _iceConfig();
   static Future<RTCSessionDescription?> gathered(RTCPeerConnection pc) => _gathered(pc);
   static Future<void> whenOpen(RTCDataChannel dc) => _whenOpen(dc);
-  static Future<RemoteSession> startSession(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link}) async {
-    await _start(host, pc, dc, idleMinutes, link: link);
+  static Future<RemoteSession> startSession(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link, bool limited = false}) async {
+    await _start(host, pc, dc, idleMinutes, link: link, limited: limited);
     return active.last;
   }
 
@@ -342,11 +344,11 @@ class RemoteSessions {
 
   // ---------------- la conexión en marcha ----------------
 
-  static Future<void> _start(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link}) async {
+  static Future<void> _start(bool host, RTCPeerConnection pc, RTCDataChannel dc, int idleMinutes, {DataChannelLink? link, bool limited = false}) async {
     final me = appState.me;
     final tunnel = Tunnel(link ?? DataChannelLink(dc), targets: [me.port, me.tlsPort], remoteTargets: 2, initiator: !host);
     await tunnel.start();
-    final s = RemoteSession(host: host, pc: pc, tunnel: tunnel, idleMinutes: idleMinutes);
+    final s = RemoteSession(host: host, pc: pc, tunnel: tunnel, idleMinutes: idleMinutes)..limited = limited;
     active.add(s);
     final pairKey = host ? base64Url.encode(List.generate(24, (_) => Random.secure().nextInt(256))) : null;
     s.myPairKey = pairKey;
@@ -408,6 +410,7 @@ class RemoteSessions {
         version: h['ver'] as String?,
         caps: [for (final x in (h['caps'] as List? ?? const [])) '$x'],
         fp: m['fp'] as String?,
+        av: h['av'] is String ? h['av'] as String : null,
       );
       appState.upsertPeer(p);
       // emparejados mientras dure la conexión (la clave viaja cifrada por el canal)
@@ -428,7 +431,7 @@ class RemoteSessions {
       changed.value++;
     }
     if (m['bye'] == true) end(s, notify: false);
-    if (m.containsKey('trust') || m.containsKey('trustOk')) await FarTrust.onControl(s, m);
+    if (m.containsKey('trust') || m.containsKey('trustOk') || m.containsKey('full')) await FarTrust.onControl(s, m);
   }
 
   static void _onTick(RemoteSession s) {
@@ -450,6 +453,16 @@ class RemoteSessions {
     final c = Calls.current;
     final inCall = c != null && c.endedReason == null && (c.host == s.peerId || c.invited.contains(s.peerId) || c.pcs.containsKey(s.peerId));
     if (s.left == 0 && !inCall) end(s);
+  }
+
+  static const _callOnlyPaths = {'/api/call', '/api/hello', '/api/ping', '/api/avatar'};
+
+  /// ¿Hay que rechazar este pedido que llegó por un túnel? (conexión solo para llamadas)
+  static bool limitedBlocks(String? verifiedId, String path) {
+    if (active.isEmpty || _callOnlyPaths.contains(path) || path.startsWith('/api/local/')) return false;
+    if (verifiedId != null) return of(verifiedId)?.limited == true;
+    // sin firma no se sabe de cuál túnel vino: si hay alguno limitado, no pasa
+    return active.any((s) => s.limited);
   }
 
   /// Llamado por el servidor cuando llega un pedido por el túnel.

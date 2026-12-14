@@ -41,6 +41,8 @@ class Peer {
   /// Puerto del servidor cifrado (0 = no tiene) y huella de su certificado.
   int tlsPort;
   String? fp;
+  /// Versión de su foto de perfil (null o vacío = no tiene).
+  String? av;
 
   Peer({
     required this.id,
@@ -53,6 +55,7 @@ class Peer {
     this.caps = legacyCaps,
     this.tlsPort = 0,
     this.fp,
+    this.av,
     DateTime? lastSeen,
   })  : realName = name,
         lastSeen = lastSeen ?? DateTime.now();
@@ -66,6 +69,7 @@ class Peer {
         'caps': caps,
         if (tlsPort > 0) 'tls': tlsPort,
         if (fp != null) 'fp': fp,
+        if ((av ?? '').isNotEmpty) 'av': av,
       };
 
   factory Peer.fromJson(Map<String, dynamic> m, {String ip = ''}) => Peer(
@@ -78,6 +82,7 @@ class Peer {
         caps: m['caps'] is List ? [for (final c in m['caps'] as List) '$c'] : legacyCaps,
         tlsPort: (m['tls'] as num?)?.toInt() ?? 0,
         fp: m['fp'] as String?,
+        av: m['av'] is String ? m['av'] as String : null,
       );
 
   /// Usa el canal cifrado si el otro lo tiene.
@@ -890,7 +895,8 @@ class AppState extends ChangeNotifier {
       name = '${_animals[rnd.nextInt(_animals.length)]} ${_traits[rnd.nextInt(_traits.length)]}';
       await _prefs.setString('name', name);
     }
-    me = Peer(id: id, name: name, type: type, port: httpPort, version: appVersion, caps: appCaps);
+    await Profiles.load();
+    me = Peer(id: id, name: name, type: type, port: httpPort, version: appVersion, caps: appCaps, av: Profiles.myVersion);
     final def = await _resolveSaveDir();
     defaultSaveDir = def.path;
     saveDir = def;
@@ -1251,6 +1257,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cambió mi foto de perfil: se anuncia la versión nueva.
+  void myPhotoChanged() {
+    me.av = Profiles.myVersion;
+    notifyListeners();
+  }
+
   /// Marca como leído un chat (por ejemplo, al entrar a jugar desde el aviso).
   void markChatRead(String id) {
     if (chatUnread.remove(id) != null) notifyListeners();
@@ -1323,6 +1335,7 @@ class AppState extends ChangeNotifier {
   /// Devuelve true si el dispositivo es nuevo.
   bool upsertPeer(Peer p) {
     final old = peers[p.id];
+    if (!p.web) unawaited(Profiles.sync(p.id, p.av));
     if (old == null) {
       peers[p.id] = p;
       notifyListeners();
@@ -1346,6 +1359,7 @@ class AppState extends ChangeNotifier {
       ..caps = p.caps
       ..tlsPort = p.tlsPort
       ..fp = p.fp
+      ..av = p.av
       ..lastSeen = DateTime.now();
     if (changed) notifyListeners();
     return false;

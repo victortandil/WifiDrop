@@ -161,13 +161,27 @@ class _FarPageState extends State<FarPage> {
                   leading: Icon(Icons.circle, size: 14, color: FarTrust.available(d['id']!) ? kOk : kMuted),
                   title: Text(d['name']!),
                   subtitle: Text(RemoteSessions.of(d['id']!) != null
-                      ? 'Conectado'
+                      ? (RemoteSessions.of(d['id']!)!.limited ? 'Conectado solo para llamadas' : 'Conectado')
                       : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: _busy ? null : () => _ring(d['id']!, false)),
                     IconButton(tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: _busy ? null : () => _ring(d['id']!, true)),
-                    if (RemoteSessions.of(d['id']!) == null)
-                      IconButton(tooltip: 'Conectar (archivos, chat, juegos)', icon: const Icon(Icons.link_rounded), onPressed: _busy ? null : () => _call(d['id']!)),
+                    if (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited)
+                      IconButton(
+                        tooltip: 'Conectar para archivos, chat y juegos (el otro tiene que aceptar)',
+                        icon: const Icon(Icons.link_rounded),
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                final cur = RemoteSessions.of(d['id']!);
+                                if (cur != null) {
+                                  FarTrust.upgrade(cur);
+                                  setState(() => _status = 'Esperando que ${d['name']} acepte…');
+                                } else {
+                                  _call(d['id']!);
+                                }
+                              },
+                      ),
                     PopupMenuButton<String>(
                       onSelected: (v) async {
                         if (v == 'block') {
