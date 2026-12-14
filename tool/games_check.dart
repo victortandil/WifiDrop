@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'dart:convert';
 import 'dart:io';
 // Prueba de los juegos: turnos, ganadores, empates y jugadas inválidas.
 import 'dart:math';
@@ -14,6 +16,7 @@ import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/spanish_deck.dart';
 import 'package:wifidrop/personas.dart';
 import 'package:wifidrop/file_find.dart';
+import 'package:wifidrop/tunnel.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
@@ -27,7 +30,73 @@ import 'package:wifidrop/tutti.dart';
 Future<void> main() async {
   final pre = <(String, bool)>[];
   await _checkFind((w, c) => pre.add((w, c)));
+  await _checkTunnel((w, c) => pre.add((w, c)));
   _games(pre);
+}
+
+/// Conexión desde otro lugar: el túnel lleva HTTP, subidas grandes y websockets como en la misma red.
+Future<void> _checkTunnel(void Function(String, bool) expect) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((req) async {
+    if (req.uri.path == '/ws') {
+      final ws = await WebSocketTransformer.upgrade(req);
+      ws.listen((m) => ws.add('eco: $m'));
+      return;
+    }
+    if (req.method == 'POST') {
+      var n = 0, sum = 0;
+      await for (final b in req) {
+        n += b.length;
+        for (final x in b) {
+          sum = (sum + x) & 0xFFFFFF;
+        }
+      }
+      req.response.write('$n/$sum');
+    } else {
+      req.response.write('hola desde lejos');
+    }
+    await req.response.close();
+  });
+  final pair = MemoryLinkPair();
+  final a = Tunnel(pair.a, targetPort: 1, initiator: true);
+  final b = Tunnel(pair.b, targetPort: server.port, initiator: false);
+  final port = await a.start();
+  await b.start();
+  final http = HttpClient();
+  try {
+    final r1 = await (await http.get('127.0.0.1', port, '/')).close();
+    final t1 = await utf8.decodeStream(r1);
+    expect('túnel: un pedido común llega al otro equipo ($t1)', t1 == 'hola desde lejos');
+    // 3 MB que tienen que llegar enteros y sin cambios
+    final data = Uint8List.fromList(List.generate(3 << 20, (i) => (i * 31 + 7) & 0xFF));
+    var sum = 0;
+    for (final x in data) {
+      sum = (sum + x) & 0xFFFFFF;
+    }
+    final req = await http.post('127.0.0.1', port, '/up');
+    req.contentLength = data.length;
+    req.add(data);
+    final t2 = await utf8.decodeStream(await req.close());
+    expect('túnel: un archivo de 3 MB llega entero ($t2)', t2 == '${data.length}/$sum');
+    // varias conexiones a la vez
+    final many = await Future.wait([for (var i = 0; i < 8; i++) http.get('127.0.0.1', port, '/').then((q) => q.close()).then(utf8.decodeStream)]);
+    expect('túnel: 8 conexiones a la vez', many.every((x) => x == 'hola desde lejos'));
+    final ws = await WebSocket.connect('ws://127.0.0.1:$port/ws');
+    ws.add('truco');
+    final echo = await ws.first.timeout(const Duration(seconds: 5));
+    await ws.close();
+    expect('túnel: los juegos en vivo (websocket) andan ($echo)', echo == 'eco: truco');
+    final ctl = b.controls.first.timeout(const Duration(seconds: 3));
+    await a.sendControl({'expira': 123});
+    expect('túnel: mensajes de control (tiempo restante)', (await ctl)['expira'] == 123);
+  } catch (e) {
+    expect('túnel: sin errores ($e)', false);
+  } finally {
+    http.close(force: true);
+    await a.close();
+    await b.close();
+    await server.close(force: true);
+  }
 }
 
 /// Herramienta «Buscar en la PC»: busca por nombre sin importar tildes ni mayúsculas.
