@@ -115,9 +115,23 @@ class NoteSpots {
     for (final c in cands) {
       if (!_hits(at(c), obs) && !_hits(at(c).deflate(10), notes)) return (c, true);
     }
+    // no hay hueco sin pisar otra nota: la que menos pise (así se ven las dos, escalonadas)
+    Offset? best;
+    var bestArea = double.infinity;
     for (final c in cands) {
-      if (!_hits(at(c), obs)) return (c, true);
+      final r = at(c);
+      if (_hits(r, obs)) continue;
+      var area = 0.0;
+      for (final o in notes) {
+        final i = r.intersect(o);
+        if (i.width > 0 && i.height > 0) area += i.width * i.height;
+      }
+      if (area < bestArea) {
+        bestArea = area;
+        best = c;
+      }
     }
+    if (best != null) return (best, true);
     return (start, false); // la pantalla está llena: queda donde la pusieron
   }
 
