@@ -19,6 +19,14 @@ class Escoba {
   List<List<int>> taken = [];
   List<int> escobas = [];
   int lastTaker = -1, turn = 0;
+  // ---- cómo juega cada uno (a la vista de todos; se rearma igual) ----
+  /// Veces que tiró una carta con la que podía levantar, y cuántas no levantó (o no hizo la escoba que tenía).
+  late List<int> chances = List.filled(players, 0), misses = List.filled(players, 0);
+  /// Lo que se sabía de partidas anteriores: [chances, misses] por asiento (lo pone la pantalla).
+  late List<List<int>> prior = List.generate(players, (_) => [0, 0]);
+  List<int> profileOf(int s) => [chances[s], misses[s]];
+  /// Qué tan seguido se le pasan las jugadas (0..1); al principio se supone 1 de cada 8.
+  double missRate(int s) => (misses[s] + prior[s][1] + .5) / (chances[s] + prior[s][0] + 4);
   bool roundOver = false;
   int? winner;
   List<List<String>> breakdown = []; // por jugador: qué puntos sumó en la mano
@@ -105,7 +113,13 @@ class Escoba {
     if (roundOver || seat != turn || mv.length < 2) return false;
     final card = mv[0], mask = mv[1];
     if (!hands[seat].contains(card)) return false;
-    if (mask != 0 && !captures(card).contains(mask)) return false;
+    final caps = captures(card);
+    if (mask != 0 && !caps.contains(mask)) return false;
+    if (caps.isNotEmpty) {
+      chances[seat]++;
+      final full = (1 << table.length) - 1;
+      if (mask == 0 || (caps.contains(full) && mask != full)) misses[seat]++;
+    }
     hands[seat].remove(card);
     history.add(List.of(mv));
     movers.add(seat);
@@ -195,6 +209,8 @@ class Escoba {
     final next = (seat + 1) % players;
     final h = hands[next].length;
     if (u == 0 || h == 0) return 0;
+    // si al siguiente se le pasan seguido las jugadas, el peligro es menor
+    final careless = (1.15 - missRate(next) * 1.5).clamp(.4, 1.2);
     var r = 0.0;
     final n = t.length;
     for (var v = 1; v <= 10; v++) {
@@ -217,7 +233,7 @@ class Escoba {
         }
       }
     }
-    return r;
+    return r * careless;
   }
 
   List<int> cpu(int seat, Random r, {int level = 1}) {

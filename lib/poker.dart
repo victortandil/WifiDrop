@@ -19,6 +19,21 @@ class Poker {
   /// Cuántas cartas cambió cada uno en el tradicional (lo ven todos; -1 = todavía no cambió)
   /// y cuáles tiró cada uno (eso solo lo sabe él).
   List<int> changed = [];
+  // ---- cómo juega cada uno (a la vista; se rearma igual) ----
+  /// Subió en esta mano · quién subió último.
+  List<bool> raised = [];
+  int lastRaiser = -1;
+  /// Veces que subió y se vieron las cartas, y cuántas de esas perdió (farol o se agrandó).
+  late List<int> shownRaises = List.filled(players, 0), lostRaises = List.filled(players, 0);
+  /// Veces que le apostaron y cuántas se retiró.
+  late List<int> facedBets = List.filled(players, 0), foldsToBet = List.filled(players, 0);
+  /// Lo de partidas anteriores: [subidas vistas, perdidas, le apostaron, se retiró].
+  late List<List<int>> prior = List.generate(players, (_) => [0, 0, 0, 0]);
+  List<int> profileOf(int s) => [shownRaises[s], lostRaises[s], facedBets[s], foldsToBet[s]];
+  /// Qué tan seguido sube sin tener (0..1); al principio 1 de cada 4.
+  double bluffRate(int s) => (lostRaises[s] + prior[s][1] + 1) / (shownRaises[s] + prior[s][0] + 4);
+  /// Qué tan seguido se retira cuando le apuestan; al principio 1 de cada 3.
+  double foldRate(int s) => (foldsToBet[s] + prior[s][3] + 1) / (facedBets[s] + prior[s][2] + 3);
   List<List<int>> thrown = [];
   List<int> bet = [], put = [];
   int street = 0; // holdem 0..3 + 4 final · tradicional 0 apuesta, 1 cambio, 2 apuesta, 3 final
@@ -74,6 +89,8 @@ class Poker {
     won = List.filled(players, 0);
     handWinners = [];
     showdown = false;
+    raised = List.filled(players, false);
+    lastRaiser = -1;
     board = [];
     handOver = false;
     hole = List.generate(players, (_) => <int>[]);
@@ -146,6 +163,11 @@ class Poker {
       }
       return true;
     }
+    final facing = toCall > 0;
+    if (facing && (m[0] == 0 || m[0] == 1 || m[0] == 2)) {
+      facedBets[seat]++;
+      if (m[0] == 0) foldsToBet[seat]++;
+    }
     switch (m[0]) {
       case 0:
         folded[seat] = true;
@@ -160,6 +182,8 @@ class Poker {
         if (to - curBet >= minRaise) minRaise = to - curBet;
         _pay(seat, to - bet[seat]);
         curBet = max(curBet, bet[seat]);
+        raised[seat] = true;
+        lastRaiser = seat;
         for (var s = 0; s < players; s++) {
           if (s != seat) acted[s] = false;
         }
@@ -336,6 +360,14 @@ class Poker {
     }
     final topWon = won.reduce(max);
     handWinners = [for (var s = 0; s < players; s++) if (won[s] == topWon && topWon > 0) s];
+    if (showdown) {
+      for (final s in contenders) {
+        if (s < raised.length && raised[s]) {
+          shownRaises[s]++;
+          if (!handWinners.contains(s)) lostRaises[s]++;
+        }
+      }
+    }
     handOver = true;
     final live = [for (var s = 0; s < players; s++) if (chips[s] > 0) s];
     if (live.length <= 1) winner = live.isEmpty ? -1 : live.first;
@@ -480,7 +512,17 @@ class Poker {
     final stack = chips[seat] + bet[seat];
     final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
     final strong = .5 + .5 / (opp + 1); // con más rivales hace falta más
-    final bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
+    var bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
+    if (level > 0) {
+      // memoria: si al que subió se lo vio subir sin tener, se le cree menos; si los rivales
+      // se retiran seguido, conviene tirarles más faroles
+      if (call > 0 && lastRaiser >= 0 && lastRaiser != seat) eq = (eq + (bluffRate(lastRaiser) - .25) * (level == 2 ? .3 : .2)).clamp(0, 1);
+      final rivals = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s];
+      if (rivals.isNotEmpty) {
+        final fr = rivals.map(foldRate).reduce((a, b) => a + b) / rivals.length;
+        bluff *= .5 + 1.5 * fr;
+      }
+    }
     int raiseTo(double frac) {
       final int want = curBet + max<int>(minRaise, (potNow * frac).round());
       return min<int>(stack, max<int>(want, curBet + minRaise));

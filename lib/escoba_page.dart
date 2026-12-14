@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'player_memory.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -75,6 +76,14 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
   bool get _host => widget.solo || EscobaPage.demo.isNotEmpty || (_room?.isHost ?? true);
   List<String> get _humans => widget.solo || _room == null ? [_me] : _room!.players;
   int get _mySeat => _seats.indexOf(_me);
+  final _mem = PlayerMemory('escoba_perfil', 2);
+  void _bindMem({bool resumed = false}) {
+    final g = _g;
+    final me = _mySeat;
+    if (g == null || me < 0 || EscobaPage.demo.isNotEmpty) return;
+    _mem.bind(g, g.profileOf(me), (b) => g.prior[me] = b, resumed: resumed);
+  }
+
   String _name(int s) {
     final id = _seats[s];
     if (id == _cpu) return 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}';
@@ -176,6 +185,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Escoba.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, j['moves'] as List);
       syncHands(_g!.hands);
+      _bindMem(resumed: true);
       _saved = null;
       _endShown = false;
     });
@@ -206,6 +216,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
     setState(() {
       _seats = seats;
       _g = Escoba(n, _rnd.nextInt(1 << 30), target: _target);
+      _bindMem();
       _sel = null;
       _pick = {};
       _endShown = false;
@@ -264,6 +275,7 @@ class _EscobaPageState extends State<EscobaPage> with CardFlights {
     final g = _g!;
     if (!g.apply(seat, m)) return;
     _turnStart = DateTime.now();
+    if (_mySeat >= 0) _mem.save(g, g.profileOf(_mySeat));
     _after(m);
     _send();
     _save();

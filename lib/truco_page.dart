@@ -866,11 +866,27 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     return const [Alignment(0, 1), Alignment(1, 0), Alignment(0, -1), Alignment(-1, 0)][rel];
   }
 
+  /// Cómo te ve la compu: qué tan seguido cree que mentís (con lo de antes y lo de esta partida).
+  Widget _readChip(Truco g, int me) {
+    final t = (g.lieRate(me) * 100).round(), e = (g.lieRate(me, envido: true) * 100).round();
+    final face = t >= 40 ? '🤥' : (t <= 15 ? '😇' : '🤔');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .5), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white24)),
+      child: Text('$face La compu cree que mentís: truco $t% · envido $e%', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+    );
+  }
+
   Widget _playing(Truco g) {
     final me = _mySeat;
     return Column(children: [
       _scoreboard(g),
-      Expanded(child: LayoutBuilder(builder: (context, box) => _table(g, box.maxWidth, box.maxHeight))),
+      Expanded(
+        child: Stack(children: [
+          Positioned.fill(child: LayoutBuilder(builder: (context, box) => _table(g, box.maxWidth, box.maxHeight))),
+          if (me >= 0 && _level > 0 && _seats.contains(_cpu)) Positioned(left: 8, bottom: 2, child: IgnorePointer(child: _readChip(g, me))),
+        ]),
+      ),
       if (me >= 0) _myHand(g, me),
       _actions(g, me),
     ]);

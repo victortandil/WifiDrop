@@ -45,6 +45,16 @@ class Conga {
   List<int> pile = [];
   /// Lo que levantó cada uno del pozo en esta ronda (todos lo vieron): pista de qué juegos arma.
   List<List<int>> picks = [];
+  // ---- cómo juega cada uno ----
+  /// Turnos jugados en esta ronda por cada uno.
+  late List<int> turnsRound = List.filled(players, 0);
+  /// Cuántas veces cortó y cuántos turnos le llevó en total.
+  late List<int> cuts = List.filled(players, 0), cutTurns = List.filled(players, 0);
+  /// Lo de partidas anteriores: [cortes, turnos] (lo pone la pantalla).
+  late List<List<int>> prior = List.generate(players, (_) => [0, 0]);
+  List<int> profileOf(int s) => [cuts[s], cutTurns[s]];
+  /// En cuántos turnos suele cortar (al principio se supone 10).
+  double cutSpeed(int s) => (cutTurns[s] + prior[s][1] + 10) / (cuts[s] + prior[s][0] + 1);
   bool roundOver = false;
   int? winner;
   int cutter = -1;
@@ -95,6 +105,7 @@ class Conga {
     _reshuffles = 0;
     hands = List.generate(players, (_) => <int>[]);
     picks = List.generate(players, (_) => <int>[]);
+    turnsRound = List.filled(players, 0);
     for (var k = 0; k < 7; k++) {
       for (var j = 1; j <= players; j++) {
         final s = (dealer + j) % players;
@@ -308,12 +319,16 @@ class Conga {
         picks[seat].remove(mv[1]);
         pile.add(mv[1]);
         lastDiscard = mv[1];
+        turnsRound[seat]++;
         _endTurn();
       case 3:
         hands[seat].remove(mv[1]);
         picks[seat].remove(mv[1]);
         pile.add(mv[1]);
         lastDiscard = mv[1];
+        turnsRound[seat]++;
+        cuts[seat]++;
+        cutTurns[seat] += turnsRound[seat];
         _cut(seat);
     }
     return true;
@@ -450,6 +465,18 @@ class Conga {
   }
 
   /// ¿Tirar [c] le sirve al que sigue? (se acuerda de lo que levantó del pozo)
+  /// Apuro (0..1): si algún rival suele cortar rápido y ya está por llegar a su turno de cortar,
+  /// conviene largar las cartas que suman muchos puntos.
+  double urgency(int seat) {
+    var u = 0.0;
+    for (var s = 0; s < players; s++) {
+      if (s == seat || out[s]) continue;
+      final left = cutSpeed(s) - turnsRound[s];
+      u = max(u, ((4 - left) / 4).clamp(0.0, 1.0));
+    }
+    return u;
+  }
+
   int danger(int c, int nextSeat) => isJoker(c) ? 3 : picks[nextSeat].where((p) => related(p, c)).length;
 
   /// Descarte pensado: pocos puntos sueltos, sin regalarle al siguiente lo que viene juntando
@@ -457,12 +484,13 @@ class Conga {
   int smartDiscard(int seat, List<int> hand, int level) {
     final unseen = unseenBy(seat);
     final nx = _next(seat);
+    final hurry = urgency(seat);
     var bestKey = double.infinity;
     var bestCard = -1;
     for (final c in hand.toSet()) {
       if (c == tookFromPile) continue;
       final rest = List.of(hand)..remove(c);
-      final key = best(rest).points + danger(c, nx) * (level == 2 ? 6 : 4) + outs(c, rest, unseen) * .6 - value(c) * .05;
+      final key = best(rest).points + danger(c, nx) * (level == 2 ? 6 : 4) + outs(c, rest, unseen) * .6 * (1 - hurry * .6) - value(c) * (.05 + hurry * .6);
       if (key < bestKey) {
         bestKey = key;
         bestCard = c;
@@ -508,7 +536,7 @@ class Conga {
     }
     if (cutCard >= 0) {
       // en difícil espera a bajar todo si todavía tiene tiempo
-      final waitForMinus10 = level >= 2 && cutPts > 0 && deckLeft > 12 && r.nextDouble() < .4;
+      final waitForMinus10 = level >= 2 && cutPts > 0 && deckLeft > 12 && urgency(seat) < .3 && r.nextDouble() < .4;
       if (!waitForMinus10) return [3, cutCard];
     }
     if (level >= 1) {

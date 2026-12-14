@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'player_memory.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -65,6 +66,14 @@ class _CongaPageState extends State<CongaPage> {
   bool get _host => widget.solo || CongaPage.demo.isNotEmpty || (_room?.isHost ?? true);
   List<String> get _humans => widget.solo || _room == null ? [_me] : _room!.players;
   int get _mySeat => _seats.indexOf(_me);
+  final _mem = PlayerMemory('conga_perfil', 2);
+  void _bindMem({bool resumed = false}) {
+    final g = _g;
+    final me = _mySeat;
+    if (g == null || me < 0 || CongaPage.demo.isNotEmpty) return;
+    _mem.bind(g, g.profileOf(me), (b) => g.prior[me] = b, resumed: resumed);
+  }
+
   String _name(int s) {
     final id = _seats[s];
     if (id == _cpu) return _seats.length == 2 ? 'Compu' : 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}';
@@ -158,6 +167,7 @@ class _CongaPageState extends State<CongaPage> {
       _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = _replay(j);
+      _bindMem(resumed: true);
       _saved = null;
       _endShown = false;
       _turnStart = DateTime.now();
@@ -192,6 +202,7 @@ class _CongaPageState extends State<CongaPage> {
     setState(() {
       _seats = seats;
       _g = Conga(n, _rnd.nextInt(1 << 30), target: _target, deck40: _deck40, cutLimit: _cutLimit);
+      _bindMem();
       _sel = null;
       _endShown = false;
       _saved = null;
@@ -249,6 +260,7 @@ class _CongaPageState extends State<CongaPage> {
     final g = _g!;
     if (!g.apply(seat, m)) return;
     _turnStart = DateTime.now();
+    if (_mySeat >= 0) _mem.save(g, g.profileOf(_mySeat));
     _after(seat, m);
     _send();
     _save();

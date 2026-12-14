@@ -827,6 +827,33 @@ void main() {
     expect('truco: la compu mentirosa canta más truco con cartas malas que la prudente ($liar vs $shy de 300)', liar > shy + 15);
   }
 
+  // memoria del estilo en escoba, conga y póker
+  {
+    // escoba: si tira una carta con la que podía levantar y no levanta, se le anota
+    final e = Escoba(2, 21);
+    var found = false;
+    for (var k = 0; k < 60 && !found && !e.over; k++) {
+      final s = e.turn;
+      final cs = e.hands[s].where((x) => e.captures(x).isNotEmpty).toList();
+      final c = cs.isEmpty ? null : cs.first;
+      if (c != null) {
+        e.apply(s, [c, 0]);
+        found = true;
+        expect('escoba: se acuerda de las jugadas que se le pasan a cada uno (${e.misses[s]} de ${e.chances[s]})', e.misses[s] == 1 && e.chances[s] == 1 && e.missRate(s) > .12);
+      } else {
+        e.apply(s, e.cpu(s, Random(k)));
+      }
+    }
+    final c = Conga(2, 4);
+    c.prior[1] = [5, 20];
+    c.turnsRound[1] = 3;
+    expect('conga: recuerda al que corta rápido (${c.cutSpeed(1).toStringAsFixed(1)} turnos) y se apura', c.cutSpeed(1) < 6 && c.urgency(0) > 0);
+    final p = Poker(Poker.holdem, 2, 3);
+    final b0 = p.bluffRate(1);
+    p.prior[1] = [10, 7, 10, 1];
+    expect('póker: recuerda al farolero (${b0.toStringAsFixed(2)} → ${p.bluffRate(1).toStringAsFixed(2)}) y al que no se retira (${p.foldRate(1).toStringAsFixed(2)})', p.bluffRate(1) > .55 && p.foldRate(1) < .2);
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;
