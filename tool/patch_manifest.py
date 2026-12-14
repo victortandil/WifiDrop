@@ -22,6 +22,7 @@ perms = [
     "android.permission.WAKE_LOCK",
     "android.permission.RECORD_AUDIO",
     "android.permission.CAMERA",
+    "android.permission.USE_BIOMETRIC",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.USE_FULL_SCREEN_INTENT",

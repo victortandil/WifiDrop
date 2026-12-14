@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'aliases.dart';
 import 'android_bg.dart';
+import 'app_lock.dart';
 import 'main.dart';
 import 'net_util.dart';
 import 'phone_link.dart';
@@ -477,6 +478,37 @@ class _SettingsPageState extends State<SettingsPage> {
                 ]),
 
                 // Apariencia
+                _section(Icons.lock_rounded, 'Bloqueo de la app', [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.password_rounded, size: 30),
+                    title: const Text('Pedir clave al abrir WiFiDrop'),
+                    subtitle: Text(Platform.isAndroid ? 'Con una clave propia, o con la huella / el desbloqueo del teléfono. Se pide una vez cada vez que se abre.' : 'Con una clave propia. Se pide una vez cada vez que se abre.',
+                        style: TextStyle(color: kMuted)),
+                    value: AppLock.enabled,
+                    onChanged: (v) async {
+                      if (v) {
+                        final pin = await AppLock.askNewPin(context);
+                        if (pin != null) await AppLock.enable(pin);
+                      } else {
+                        await AppLock.disable();
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  if (AppLock.enabled && Platform.isAndroid)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.fingerprint_rounded, size: 30),
+                      title: const Text('Entrar con la huella'),
+                      subtitle: Text('O con el desbloqueo del teléfono, sin escribir la clave', style: TextStyle(color: kMuted)),
+                      value: AppLock.biometric,
+                      onChanged: (v) async {
+                        await AppLock.setBiometric(v);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                ]),
                 _section(Icons.palette_rounded, 'Apariencia', [
                   Row(children: [
                     _themeOption(Icons.brightness_auto_rounded, 'Automático', 'system'),

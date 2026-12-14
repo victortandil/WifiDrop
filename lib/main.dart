@@ -3,6 +3,7 @@ import 'dart:io';
 import 'far_trust.dart';
 import 'error_log.dart';
 import 'aliases.dart';
+import 'app_lock.dart';
 import 'calls.dart';
 import 'game_invite.dart';
 import 'live_room.dart';
@@ -119,6 +120,7 @@ Future<void> main(List<String> args) async {
   await Pending.init();
   await Groups.load();
   await Notes.load();
+  await AppLock.load();
   await FarTrust.load();
   await Scheduled.init();
   appState.refresh();
@@ -226,6 +228,8 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               const GameInviteBanner(),
               // Android: videollamada en la ventanita flotante
               const CallPipView(),
+              // bloqueo de la app (si está activado en Ajustes)
+              const LockOverlay(),
             ]),
           ),
           home: const HomePage(),

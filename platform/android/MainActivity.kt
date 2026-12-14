@@ -405,6 +405,31 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "biometric" -> {
+                    if (Build.VERSION.SDK_INT < 28) { result.success("none"); return@setMethodCallHandler }
+                    var replied = false
+                    fun reply(v: String) { if (!replied) { replied = true; try { result.success(v) } catch (e: Exception) { } } }
+                    try {
+                        val ex = mainExecutor
+                        val b = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                            .setTitle("WiFiDrop").setSubtitle("Desbloqueá para entrar")
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                        } else {
+                            b.setNegativeButton("Usar la clave de la app", ex) { _, _ -> reply("fail") }
+                        }
+                        b.build().authenticate(android.os.CancellationSignal(), ex, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(r: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) { reply("ok") }
+                            override fun onAuthenticationError(code: Int, msg: CharSequence?) {
+                                // 11: sin huellas cargadas · 12: sin lector · 14: el teléfono no tiene bloqueo
+                                reply(if (code == 11 || code == 12 || code == 14) "none" else "fail")
+                            }
+                        })
+                    } catch (e: Exception) {
+                        reply("none")
+                    }
+                }
                 "location" -> {
                     if (LocateKit.hasPermission(applicationContext)) {
                         LocateKit.locate(applicationContext) { m -> try { result.success(m) } catch (e: Exception) { } }

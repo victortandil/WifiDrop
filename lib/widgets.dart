@@ -55,10 +55,30 @@ class ColorTheme {
   final String id, name;
   final List<Color> colors; // degradado de íconos y botones
   final Color accentDark, accentLight;
-  const ColorTheme(this.id, this.name, this.colors, this.accentDark, this.accentLight);
+  /// Temas sobrios: traen sus propios fondos y van sin imagen ni degradados de fondo.
+  final Palette? dark, light;
+  const ColorTheme(this.id, this.name, this.colors, this.accentDark, this.accentLight, {this.dark, this.light});
+  bool get flat => dark != null;
 }
 
-const colorThemes = [
+Palette _p(int bg, int card, int card2, int muted, int text, int accent, bool dark) => Palette(
+      bg: Color(bg), card: Color(card), card2: Color(card2), muted: Color(muted), text: Color(text), accent: Color(accent),
+      onAccent: dark ? const Color(0xFF0B1220) : Colors.white, track: dark ? const Color(0x1FFFFFFF) : const Color(0x1F000000));
+
+ColorTheme _sober(String id, String name, List<int> d, List<int> l) => ColorTheme(
+    id, name, [Color(d[5]), Color(l[5])], Color(d[5]), Color(l[5]),
+    dark: _p(d[0], d[1], d[2], d[3], d[4], d[5], true), light: _p(l[0], l[1], l[2], l[3], l[4], l[5], false));
+
+final colorThemes = <ColorTheme>[
+  // sobrios (estilo de sistema y de apps de mensajes): colores planos, sin fantasía
+  _sober('sistema', 'Sistema', [0xFF202020, 0xFF2B2B2B, 0xFF373737, 0xFF9E9E9E, 0xFFFFFFFF, 0xFF60CDFF], [0xFFF3F3F3, 0xFFFFFFFF, 0xFFE5E5E5, 0xFF5F5F5F, 0xFF1A1A1A, 0xFF0067C0]),
+  _sober('verde', 'Verde mensajes', [0xFF0B141A, 0xFF1F2C34, 0xFF2A3942, 0xFF8696A0, 0xFFE9EDEF, 0xFF00A884], [0xFFF0F2F5, 0xFFFFFFFF, 0xFFE9EDEF, 0xFF667781, 0xFF111B21, 0xFF008069]),
+  _sober('azul', 'Azul mensajes', [0xFF0E1621, 0xFF17212B, 0xFF242F3D, 0xFF7F91A4, 0xFFF5F5F5, 0xFF5EB5F7], [0xFFF4F4F5, 0xFFFFFFFF, 0xFFE7EBF0, 0xFF707579, 0xFF0F1419, 0xFF3390EC]),
+  _sober('carbon', 'Carbón', [0xFF121212, 0xFF1E1E1E, 0xFF2A2A2A, 0xFF9AA0A6, 0xFFE8EAED, 0xFF8AB4F8], [0xFFFAFAFA, 0xFFFFFFFF, 0xFFECEFF1, 0xFF5F6368, 0xFF202124, 0xFF1A73E8]),
+  _sober('pizarra', 'Pizarra', [0xFF111827, 0xFF1F2937, 0xFF374151, 0xFF9CA3AF, 0xFFF9FAFB, 0xFF93C5FD], [0xFFF9FAFB, 0xFFFFFFFF, 0xFFE5E7EB, 0xFF6B7280, 0xFF111827, 0xFF1D4ED8]),
+  _sober('arena', 'Arena', [0xFF1C1917, 0xFF292524, 0xFF44403C, 0xFFA8A29E, 0xFFFAFAF9, 0xFFD6B38A], [0xFFFAF7F2, 0xFFFFFFFF, 0xFFEDE6DA, 0xFF78716C, 0xFF1C1917, 0xFF92400E]),
+  _sober('vino', 'Vino', [0xFF1A1416, 0xFF261C1F, 0xFF35272B, 0xFFA3989B, 0xFFF5F0F1, 0xFFD98A9A], [0xFFFAF6F7, 0xFFFFFFFF, 0xFFEFE4E6, 0xFF7A6B6F, 0xFF231A1C, 0xFF9F1239]),
+
   ColorTheme('oceano', 'Océano', [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)], Color(0xFF38BDF8), Color(0xFF0284C7)),
   ColorTheme('atardecer', 'Atardecer', [Color(0xFFFB923C), Color(0xFFF43F5E), Color(0xFFA855F7)], Color(0xFFFB923C), Color(0xFFEA580C)),
   ColorTheme('bosque', 'Bosque', [Color(0xFF34D399), Color(0xFF14B8A6), Color(0xFF84CC16)], Color(0xFF34D399), Color(0xFF059669)),
@@ -67,13 +87,17 @@ const colorThemes = [
   ColorTheme('grafito', 'Grafito', [Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF38BDF8)], Color(0xFF94A3B8), Color(0xFF475569)),
 ];
 
-ColorTheme currentColors = colorThemes.first;
+ColorTheme currentColors = colorThemes.firstWhere((c) => c.id == 'oceano');
 bool _isDark = true;
 
 /// Arma la paleta con el modo (oscuro/claro) y los colores elegidos.
 void applyPalette({required bool dark, required String colorId}) {
   _isDark = dark;
-  currentColors = colorThemes.firstWhere((c) => c.id == colorId, orElse: () => colorThemes.first);
+  currentColors = colorThemes.firstWhere((c) => c.id == colorId, orElse: () => colorThemes.firstWhere((c) => c.id == 'oceano'));
+  if (currentColors.flat) {
+    pal = dark ? currentColors.dark! : currentColors.light!;
+    return;
+  }
   pal = dark
       ? Palette.dark.withAccent(currentColors.accentDark, const Color(0xFF0B1220))
       : Palette.light.withAccent(currentColors.accentLight, Colors.white);
@@ -401,6 +425,7 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final asset = size.width > size.height ? 'assets/bg_desktop.jpg' : 'assets/bg_phone.jpg';
+    if (currentColors.flat) return Stack(fit: StackFit.expand, children: [ColoredBox(color: kBg), child]);
     if (plainBackground) {
       // fondo liso con un toque del color elegido
       return Stack(fit: StackFit.expand, children: [
