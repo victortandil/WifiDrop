@@ -47,7 +47,7 @@ class Aliases {
   /// Elige una foto y guarda una copia propia (así no depende de que el original siga ahí).
   static Future<bool> pickPhoto(String id) async {
     final r = await FilePicker.pickFiles(type: FileType.image);
-    final src = r?.files.single.path;
+    final src = r.isEmpty ? null : r.first.path;
     if (src == null) return false;
     final dir = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}apodos');
     await dir.create(recursive: true);
