@@ -135,6 +135,7 @@ class NotesBoard extends StatefulWidget {
 }
 
 class _NotesBoardState extends State<NotesBoard> {
+  final _key = GlobalKey();
   String? _dragging;
   Offset _drag = Offset.zero; // posición mientras se arrastra (fracciones 0..1)
 
@@ -148,16 +149,17 @@ class _NotesBoardState extends State<NotesBoard> {
         final w = (box.maxWidth * .34).clamp(110.0, 180.0);
         final h = w * 1.05;
         final scale = w / 170;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final me = context.mounted ? context.findRenderObject() : null;
-          if (me is RenderBox && me.attached && me.hasSize) {
-            final o = me.localToGlobal(Offset.zero);
-            if (o != NoteSpots.origin) {
-              NoteSpots.origin = o;
-              NoteSpots.changed.value++;
-            }
+        // dónde está el tablero en la pantalla (lo del cuadro anterior alcanza)
+        final rb = _key.currentContext?.findRenderObject();
+        if (rb is RenderBox && rb.attached && rb.hasSize) {
+          final o = rb.localToGlobal(Offset.zero);
+          if (o != NoteSpots.origin) {
+            NoteSpots.origin = o;
+            WidgetsBinding.instance.addPostFrameCallback((_) => NoteSpots.changed.value++);
           }
-        });
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) => NoteSpots.changed.value++);
+        }
         NoteSpots.board = Size(box.maxWidth, box.maxHeight);
         NoteSpots.note = Size(w, h);
         final obs = NoteSpots.localObstacles();
@@ -175,7 +177,7 @@ class _NotesBoardState extends State<NotesBoard> {
           placed.add(Rect.fromLTWH(p.dx, p.dy, w, h));
         }
         NoteSpots.placed = placed;
-        return Stack(clipBehavior: Clip.none, children: [
+        return Stack(key: _key, clipBehavior: Clip.none, children: [
           for (final n in Notes.visible)
             Builder(builder: (context) {
               final id = '${n['id']}';

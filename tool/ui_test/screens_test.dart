@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wifidrop/notes.dart';
+import 'package:wifidrop/notes_board.dart';
 import 'package:wifidrop/speed_page.dart';
 import 'package:wifidrop/find_page.dart';
 import 'package:wifidrop/chat_page.dart';
@@ -164,6 +165,11 @@ void main() {
             {'id': 'n2', 'text': 'Reunión a las 18', 'color': 0xFFF48FB1, 'font': 'marcador', 'size': 22, 'bold': true, 'italic': false, 'under': true, 'x': .9, 'y': .55, 'rot': .04, 'by': 'Victor', 'editedBy': 'Victor', 'at': 3, 'z': 2, 'replies': [], 'deleted': false},
           ]);
           await t.pump();
+          await t.pump(const Duration(milliseconds: 500));
+          await t.pump(const Duration(milliseconds: 500));
+          if (NoteSpots.obstacles.isEmpty || NoteSpots.origin == Offset.zero) {
+            problems.add('[notas $k] obstáculos ${NoteSpots.obstacles.length}, origen ${NoteSpots.origin}');
+          }
         }));
     testWidgets('notaeditor $k', (t) => shot(t, '${k}_1_nota_editor', s, (_) async {
           await t.tap(find.byIcon(Icons.post_add_rounded));
