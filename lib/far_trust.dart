@@ -7,9 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'calls.dart';
 import 'live_room.dart';
 import 'main.dart';
-import 'notifier.dart';
 import 'remote_link.dart';
 
 /// Equipos de otro lugar que se recuerdan: se conectan sin código, tocándolos.
@@ -37,6 +37,7 @@ class FarTrust {
       final p = await SharedPreferences.getInstance();
       final j = jsonDecode(p.getString('farTrusted') ?? '[]') as List;
       devices = [for (final x in j) Map<String, String>.from((x as Map).map((k, v) => MapEntry('$k', '$v')))];
+      blocked = (jsonDecode(p.getString('farBlocked') ?? '{}') as Map).map((k, v) => MapEntry('$k', '$v'));
     } catch (_) {}
     changed.value++;
     _timer ??= Timer.periodic(const Duration(seconds: 6), (_) => _poll());
@@ -44,7 +45,9 @@ class FarTrust {
 
   static Future<void> _save() async {
     try {
-      (await SharedPreferences.getInstance()).setString('farTrusted', jsonEncode(devices));
+      final p = await SharedPreferences.getInstance();
+      await p.setString('farTrusted', jsonEncode(devices));
+      await p.setString('farBlocked', jsonEncode(blocked));
     } catch (_) {}
     changed.value++;
   }
@@ -59,18 +62,43 @@ class FarTrust {
   // ---------------- recordar (durante una conexión con código) ----------------
 
   /// Propone al otro que se recuerden. El otro tiene que aceptar.
-  static Future<void> propose(RemoteSession s) async {
+  /// [auto]: es la invitación misma la que los deja como contactos (no se pregunta).
+  static Future<void> propose(RemoteSession s, {bool auto = false}) async {
     final secret = base64Url.encode(List.generate(32, (_) => Random.secure().nextInt(256)));
     s.pendingSecret = secret;
-    await s.tunnel.sendControl({'trust': secret, 'name': appState.me.name, 'type': appState.me.type.name});
+    s.autoTrust = auto;
+    await s.tunnel.sendControl({'trust': secret, 'name': appState.me.name, 'type': appState.me.type.name, if (auto) 'auto': true});
+  }
+
+  // ---------------- bloquear ----------------
+  /// {id: nombre}
+  static Map<String, String> blocked = {};
+  static bool isBlocked(String id) => blocked.containsKey(id);
+
+  /// Bloquea un contacto: se corta, se olvida y no puede volver a conectarse ni a llamar.
+  static Future<void> block(String id, String name) async {
+    blocked[id] = name;
+    devices.removeWhere((d) => d['id'] == id);
+    final s = RemoteSessions.of(id);
+    if (s != null) unawaited(RemoteSessions.end(s));
+    await _save();
+  }
+
+  static Future<void> unblock(String id) async {
+    blocked.remove(id);
+    await _save();
   }
 
   static Future<void> onControl(RemoteSession s, Map<String, dynamic> m) async {
     if (m['trust'] is String) {
+      if (isBlocked(s.peerId)) {
+        await s.tunnel.sendControl({'trustOk': false});
+        return;
+      }
       final ctx = LiveAlerts.navKey.currentContext;
-      if (ctx == null) return;
-      final ok = await showDialog<bool>(
-        context: ctx,
+      if (m['auto'] != true && ctx == null) return;
+      final ok = m['auto'] == true ? true : await showDialog<bool>(
+        context: ctx!,
         builder: (c) => AlertDialog(
           title: Text('¿Recordar a ${s.peerName}?'),
           content: Text('Va a quedar como equipo de confianza: la próxima vez se conectan tocándolo, sin código. '
@@ -82,6 +110,7 @@ class FarTrust {
         ),
       );
       if (ok == true) {
+        if (m['auto'] == true) _toast('✓ ${s.peerName} quedó como contacto: se pueden llamar cuando quieran');
         await _add(s.peerId, s.peerName, '${m['type'] ?? ''}', m['trust'] as String);
         await s.tunnel.sendControl({'trustOk': true});
       } else {
@@ -93,8 +122,8 @@ class FarTrust {
       s.pendingSecret = null;
       if (m['trustOk'] == true && secret != null) {
         await _add(s.peerId, s.peerName, appState.peers[s.peerId]?.type.name ?? '', secret);
-        _toast('✓ ${s.peerName} quedó como equipo de confianza');
-      } else {
+        _toast(s.autoTrust ? '✓ ${s.peerName} quedó como contacto: se pueden llamar cuando quieran' : '✓ ${s.peerName} quedó como equipo de confianza');
+      } else if (!s.autoTrust) {
         _toast('${s.peerName} prefirió no recordarlo');
       }
     }
@@ -150,29 +179,10 @@ class FarTrust {
 
   static Future<void> _incoming(Map<String, String> d, String rid, Map<String, dynamic> call) async {
     final name = d['name']!;
-    Notifier.showAlways('🌐 $name quiere conectarse', 'Abrí WiFiDrop para dejarlo entrar');
-    final ctx = LiveAlerts.navKey.currentContext;
-    bool? ok;
-    if (ctx != null) {
-      ok = await showDialog<bool>(
-        context: ctx,
-        barrierDismissible: false,
-        builder: (c) => AlertDialog(
-          icon: const Icon(Icons.public_rounded, size: 40),
-          title: Text('¿Dejar entrar a $name?'),
-          content: Text('$name (equipo de confianza) se quiere conectar desde otro lugar.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Dejar entrar')),
-          ],
-        ),
-      ).timeout(const Duration(seconds: 80), onTimeout: () => null);
-    }
+    // un contacto entra directo (para eso se invitaron); si no lo querés más, se bloquea
+    if (isBlocked(d['id']!)) return;
+    _toast('🌐 $name se está conectando desde lejos');
     final nonce = '${call['nonce']}';
-    if (ok != true) {
-      await FireLite.put('rv/$rid/answer', {'nonce': nonce, 'denied': true});
-      return;
-    }
     try {
       final pc = await createPeerConnection(await RemoteSessions.iceConfig());
       final dcReady = Completer<RTCDataChannel>();
@@ -221,7 +231,7 @@ class FarTrust {
         await pc.close();
         return 'No se pudo llamar. ¿Hay internet?';
       }
-      onStatus('Esperando que ${d['name']} acepte…');
+      onStatus('Buscando a ${d['name']}…');
       Map? answer;
       for (var i = 0; i < 60 && answer == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 1500));
@@ -245,5 +255,25 @@ class FarTrust {
     } catch (_) {
       return 'No se pudo conectar. Puede ser la red de alguno de los dos.';
     }
+  }
+
+  /// Llamada de voz o video a un contacto que está lejos: se conecta (si hace falta) y lo llama.
+  static Future<String?> ring(BuildContext context, String id, {required bool video, required void Function(String) onStatus}) async {
+    if (RemoteSessions.of(id) == null) {
+      final err = await call(id, onStatus);
+      if (err != null) return err;
+    }
+    // esperar a que se presente (unos segundos) para poder llamarlo
+    for (var i = 0; i < 40; i++) {
+      final p = appState.peers[id];
+      if (p != null && appState.isTrusted(id)) {
+        if (!p.has('call')) return '${p.name} tiene una versión que no sabe recibir llamadas.';
+        if (!context.mounted) return null;
+        await Calls.start(context, [p], video: video);
+        return null;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return 'Se conectó, pero no se pudo iniciar la llamada. Probá de nuevo.';
   }
 }

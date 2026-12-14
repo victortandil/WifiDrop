@@ -152,9 +152,9 @@ class _FarPageState extends State<FarPage> {
   Widget _trusted() => ValueListenableBuilder<int>(
         valueListenable: FarTrust.changed,
         builder: (context, _, __) {
-          if (FarTrust.devices.isEmpty) return const SizedBox.shrink();
+          if (FarTrust.devices.isEmpty && FarTrust.blocked.isEmpty) return const SizedBox.shrink();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('EQUIPOS DE CONFIANZA', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
+            if (FarTrust.devices.isNotEmpty) Text('CONTACTOS QUE ESTÁN LEJOS', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
             for (final d in FarTrust.devices)
               Card(
                 child: ListTile(
@@ -164,12 +164,27 @@ class _FarPageState extends State<FarPage> {
                       ? 'Conectado'
                       : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: _busy ? null : () => _ring(d['id']!, false)),
+                    IconButton(tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: _busy ? null : () => _ring(d['id']!, true)),
                     if (RemoteSessions.of(d['id']!) == null)
-                      FilledButton.tonal(onPressed: _busy ? null : () => _call(d['id']!), child: const Text('Conectar')),
-                    IconButton(
-                      tooltip: 'Olvidar',
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      onPressed: () async {
+                      IconButton(tooltip: 'Conectar (archivos, chat, juegos)', icon: const Icon(Icons.link_rounded), onPressed: _busy ? null : () => _call(d['id']!)),
+                    PopupMenuButton<String>(
+                      onSelected: (v) async {
+                        if (v == 'block') {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: Text('¿Bloquear a ${d['name']}?'),
+                              content: const Text('Se corta la conexión y no va a poder llamarte ni conectarse, ni siquiera con un código nuevo, hasta que lo desbloquees.'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+                                TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Bloquear')),
+                              ],
+                            ),
+                          );
+                          if (ok == true) await FarTrust.block(d['id']!, d['name']!);
+                          return;
+                        }
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (c) => AlertDialog(
@@ -183,14 +198,44 @@ class _FarPageState extends State<FarPage> {
                         );
                         if (ok == true) await FarTrust.forget(d['id']!);
                       },
+                      itemBuilder: (c) => const [
+                        PopupMenuItem(value: 'forget', child: Text('Olvidar')),
+                        PopupMenuItem(value: 'block', child: Text('Bloquear')),
+                      ],
                     ),
                   ]),
                 ),
               ),
+            if (FarTrust.blocked.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('BLOQUEADOS', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
+              for (final e in FarTrust.blocked.entries)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.block_rounded),
+                  title: Text(e.value),
+                  trailing: TextButton(onPressed: () => FarTrust.unblock(e.key), child: const Text('Desbloquear')),
+                ),
+            ],
             const SizedBox(height: 18),
           ]);
         },
       );
+
+  Future<void> _ring(String id, bool video) async {
+    setState(() {
+      _busy = true;
+      _status = '';
+    });
+    final err = await FarTrust.ring(context, id, video: video, onStatus: (t) {
+      if (mounted) setState(() => _status = t);
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = err ?? '';
+    });
+  }
 
   Future<void> _call(String id) async {
     setState(() {

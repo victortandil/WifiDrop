@@ -143,6 +143,8 @@ class RemoteSession {
   bool gotHello = false;
   int idleMinutes; // 0 = sin límite
   DateTime lastActivity = DateTime.now();
+  /// La confianza se propuso sola (por la invitación), sin preguntar.
+  bool autoTrust = false;
   /// Segundos que quedan (lo calcula el que invitó y se lo pasa al otro). null = sin límite.
   int? left;
   Timer? _tick;
@@ -390,6 +392,11 @@ class RemoteSessions {
       final id = '${h['id']}';
       s.peerId = id;
       s.peerName = '${h['name']}';
+      if (FarTrust.isBlocked(id)) {
+        // un contacto bloqueado no entra, ni con un código
+        await end(s);
+        return;
+      }
       final tls = (h['tls'] as num?)?.toInt() ?? 0;
       final p = Peer(
         id: id,
@@ -411,6 +418,8 @@ class RemoteSessions {
       }
       if (m['idle'] is num) s.idleMinutes = (m['idle'] as num).toInt();
       changed.value++;
+      // el que invitó deja al otro como contacto: desde ahora se llaman directo, sin código
+      if (first && s.host && !FarTrust.isTrusted(id)) unawaited(FarTrust.propose(s, auto: true));
     }
     if (m['touch'] == true) s.lastActivity = DateTime.now();
     if (m.containsKey('left')) {
