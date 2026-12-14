@@ -421,6 +421,7 @@ class RemoteSessions {
       }
       if (m['idle'] is num) s.idleMinutes = (m['idle'] as num).toInt();
       changed.value++;
+      if (first) unawaited(FarTrust.touched(id));
       // el que invitó deja al otro como contacto: desde ahora se llaman directo, sin código
       if (first && s.host && !FarTrust.isTrusted(id)) unawaited(FarTrust.propose(s, auto: true));
     }

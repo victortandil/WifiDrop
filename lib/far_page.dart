@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'main.dart';
 import 'remote_link.dart';
+import 'state.dart';
 import 'widgets.dart';
 
 /// Opciones de tiempo sin actividad para la conexión (minutos; 0 = sin límite).
@@ -155,11 +157,11 @@ class _FarPageState extends State<FarPage> {
           if (FarTrust.devices.isEmpty && FarTrust.blocked.isEmpty) return const SizedBox.shrink();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (FarTrust.devices.isNotEmpty) Text('CONTACTOS QUE ESTÁN LEJOS', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
-            for (final d in FarTrust.devices)
+            for (final d in FarTrust.sorted)
               Card(
                 child: ListTile(
-                  leading: Icon(Icons.circle, size: 14, color: FarTrust.available(d['id']!) ? kOk : kMuted),
-                  title: Text(d['name']!),
+                  leading: _face(d['id']!, 40),
+                  title: Text(appState.chatName(d['id']!) == 'Dispositivo' ? d['name']! : appState.chatName(d['id']!)),
                   subtitle: Text(RemoteSessions.of(d['id']!) != null
                       ? (RemoteSessions.of(d['id']!)!.limited ? 'Conectado solo para llamadas' : 'Conectado')
                       : (FarTrust.available(d['id']!) ? 'Disponible' : 'No disponible (WiFiDrop cerrado)')),
@@ -453,7 +455,7 @@ class FarBar extends StatelessWidget {
       builder: (context, _, __) => ValueListenableBuilder<int>(
         valueListenable: RemoteSessions.changed,
         builder: (context, _, __) {
-          final list = [for (final d in FarTrust.devices) if (RemoteSessions.of(d['id']!) == null) d];
+          final list = [for (final d in FarTrust.sorted) if (RemoteSessions.of(d['id']!) == null) d];
           if (list.isEmpty) return const SizedBox.shrink();
           return SizedBox(
             height: 54,
@@ -464,7 +466,7 @@ class FarBar extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ActionChip(
-                    avatar: Icon(Icons.circle, size: 12, color: FarTrust.available(d['id']!) ? kOk : kMuted),
+                    avatar: _face(d['id']!, 24),
                     label: Text(d['name']!),
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage())),
                   ),
@@ -475,4 +477,30 @@ class FarBar extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// La cara de un contacto lejano: su foto (o su ícono) con el puntito de conectado / disponible.
+Widget _face(String id, double size) {
+  final on = RemoteSessions.of(id) != null;
+  return SizedBox(
+    width: size,
+    height: size,
+    child: Stack(children: [
+      Avatar(id: id, type: appState.chatType(id) ?? DeviceType.phone, size: size),
+      Positioned(
+        right: 0,
+        bottom: 0,
+        child: Container(
+          width: size * .32,
+          height: size * .32,
+          decoration: BoxDecoration(
+            color: on || FarTrust.available(id) ? kOk : kMuted,
+            shape: BoxShape.circle,
+            border: Border.all(color: kCard, width: 1.5),
+          ),
+        ),
+      ),
+    ]),
+  );
 }

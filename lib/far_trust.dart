@@ -53,6 +53,21 @@ class FarTrust {
     changed.value++;
   }
 
+  /// Se conectó recién con este contacto (para ordenar la lista por recientes).
+  static Future<void> touched(String id) async {
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return;
+    d['last'] = '${DateTime.now().millisecondsSinceEpoch}';
+    await _save();
+  }
+
+  /// Los contactos ordenados: primero los conectados, después los disponibles; dentro de cada grupo, los más recientes.
+  static List<Map<String, String>> get sorted {
+    int rank(Map<String, String> d) => RemoteSessions.of(d['id']!) != null ? 0 : (available(d['id']!) ? 1 : 2);
+    int last(Map<String, String> d) => int.tryParse(d['last'] ?? '') ?? 0;
+    return [...devices]..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : last(b) - last(a));
+  }
+
   static bool isTrusted(String id) => devices.any((d) => d['id'] == id);
 
   static Future<void> forget(String id) async {
@@ -150,7 +165,7 @@ class FarTrust {
 
   static Future<void> _add(String id, String name, String type, String secret) async {
     devices.removeWhere((d) => d['id'] == id);
-    devices.add({'id': id, 'name': name, 'type': type, 'secret': secret});
+    devices.add({'id': id, 'name': name, 'type': type, 'secret': secret, 'last': '${DateTime.now().millisecondsSinceEpoch}'});
     await _save();
   }
 
