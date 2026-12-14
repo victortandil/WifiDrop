@@ -19,6 +19,9 @@ perms = [
 
     "android.permission.WAKE_LOCK",
     "android.permission.RECORD_AUDIO",
+    "android.permission.CAMERA",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.BLUETOOTH_CONNECT",
     "android.permission.READ_MEDIA_IMAGES",
     "android.permission.READ_MEDIA_VIDEO",
     "android.permission.READ_MEDIA_AUDIO",

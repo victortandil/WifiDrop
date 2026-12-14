@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'file_find.dart';
+import 'calls.dart';
 import 'notes.dart';
 import 'remote_link.dart';
 import 'thumbs.dart';
@@ -1065,6 +1066,16 @@ class TransferServer {
         return await _json(req, 200, state.me.toJson());
       }
 
+      // ----- Llamadas de voz y video: señales entre emparejados -----
+      if (req.method == 'POST' && path == '/api/call') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final from = state.peers[verifiedId];
+        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        unawaited(Calls.onSignal(from, body));
+        return await _json(req, 200, {'ok': true});
+      }
+
       // ----- Notas compartidas: se juntan y se devuelven las de este equipo -----
       if (req.method == 'POST' && path == '/api/notes') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
@@ -1651,6 +1662,20 @@ class TransferClient {
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), ...body})));
       final res = await req.close().timeout(const Duration(seconds: 8));
+      await res.drain<void>();
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Llamadas: manda una señal (sonar, atender, oferta, respuesta, cortar…).
+  Future<bool> sendCall(Peer p, Map<String, dynamic> m) async {
+    try {
+      final req = await _open(p, 'POST', '/api/call');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(m)));
+      final res = await req.close().timeout(const Duration(seconds: 10));
       await res.drain<void>();
       return res.statusCode == 200;
     } catch (_) {

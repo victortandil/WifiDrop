@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'calls.dart';
 import 'far_page.dart';
 import 'notes.dart';
 import 'notes_board.dart';
@@ -760,6 +761,12 @@ class _HomePageState extends State<HomePage> {
                 printOnPc(context, peer);
               }
             : null,
+        onCall: !isAll && !peer!.web && peer.has('call') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
+            ? (video) {
+                Navigator.pop(ctx);
+                Calls.start(context, [peer], video: video);
+              }
+            : null,
         onTalk: !isAll &&
                 !peer!.web &&
                 peer.has('talk') &&
@@ -1186,6 +1193,32 @@ class _HomePageState extends State<HomePage> {
           Text('${g['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           Text('$online de ${ids.length} conectados', style: TextStyle(color: kMuted)),
           const SizedBox(height: 16),
+          // llamar a todos los del grupo que estén conectados, al mismo tiempo
+          Builder(builder: (_) {
+            final callable = [
+              for (final id in ids)
+                if (appState.peers[id] case final p? when p.has('call') && appState.isTrusted(id) && !appState.identityChanged(p)) p
+            ];
+            if (callable.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(children: [
+                Expanded(
+                  child: BigAction(icon: Icons.call_rounded, label: 'Llamar a todos', onTap: () {
+                    Navigator.pop(ctx);
+                    Calls.start(context, callable, video: false);
+                  }),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: BigAction(icon: Icons.videocam_rounded, label: 'Video con todos', onTap: () {
+                    Navigator.pop(ctx);
+                    Calls.start(context, callable, video: true);
+                  }),
+                ),
+              ]),
+            );
+          }),
           Row(children: [
             Expanded(
               child: BigAction(icon: Icons.forum_rounded, label: 'Chat del grupo', onTap: () {
@@ -1820,6 +1853,8 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onRemote;
   final VoidCallback? onPrint;
   final VoidCallback? onTalk;
+  /// Llamar (false) o videollamada (true).
+  final void Function(bool video)? onCall;
   final VoidCallback? onSchedule;
   final VoidCallback? onOpenOnPc;
   final VoidCallback? onGallery;
@@ -1841,6 +1876,7 @@ class _SendSheet extends StatelessWidget {
     this.onRemote,
     this.onPrint,
     this.onTalk,
+    this.onCall,
     this.onSchedule,
     this.onOpenOnPc,
     this.onGallery,
@@ -1904,6 +1940,7 @@ class _SendSheet extends StatelessWidget {
                   (onRemote == null ? 0 : 1) +
                   (onPrint == null ? 0 : 1) +
                   (onTalk == null ? 0 : 1) +
+                  (onCall == null ? 0 : 2) +
                   (onSchedule == null ? 0 : 1) +
                   (onOpenOnPc == null ? 0 : 1) +
                   (onGallery == null ? 0 : 1) +
@@ -1936,6 +1973,8 @@ class _SendSheet extends StatelessWidget {
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),
               if (onSchedule != null) BigAction(icon: Icons.schedule_send_rounded, label: 'Programar', onTap: onSchedule!),
+              if (onCall != null) BigAction(icon: Icons.call_rounded, label: 'Llamar', onTap: () => onCall!(false)),
+              if (onCall != null) BigAction(icon: Icons.videocam_rounded, label: 'Video', onTap: () => onCall!(true)),
               if (onTalk != null) BigAction(icon: Icons.record_voice_over_rounded, label: 'Hablar', onTap: onTalk!),
               if (onPrint != null) BigAction(icon: Icons.print_rounded, label: 'Imprimir', onTap: onPrint!),
               if (onRemote != null)
