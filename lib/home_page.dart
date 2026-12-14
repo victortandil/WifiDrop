@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'aliases.dart';
 import 'calls.dart';
 import 'far_page.dart';
 import 'notes.dart';
@@ -1906,9 +1907,18 @@ class _SendSheet extends StatelessWidget {
             Avatar(id: id, type: type, size: 38),
             const SizedBox(width: 10),
             Flexible(
-              child: Text(name,
-                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+              child: ListenableBuilder(
+                listenable: Aliases.changed,
+                builder: (context, _) => Text(type != null ? appState.chatName(id) : name,
+                    overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+              ),
             ),
+            if (type != null && appState.peers[id] != null)
+              IconButton(
+                tooltip: 'Cambiar cómo lo veo (nombre y foto, solo en este equipo)',
+                onPressed: () => editAlias(context, id, appState.peers[id]?.realName ?? name),
+                icon: const Icon(Icons.edit_rounded, size: 20),
+              ),
             if (trustPeer != null)
               ListenableBuilder(
                 listenable: appState,

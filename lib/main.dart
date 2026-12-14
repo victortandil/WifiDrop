@@ -3,6 +3,7 @@ import 'dart:io';
 import 'far_trust.dart';
 import 'error_log.dart';
 import 'calls.dart';
+import 'game_invite.dart';
 import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
@@ -218,6 +219,10 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               const LiveAlertBanner(),
               // llamar a los otros jugadores / volver a la llamada achicada
               const CallFloat(),
+              // invitación a jugar: aparece en cualquier pantalla
+              const GameInviteBanner(),
+              // Android: videollamada en la ventanita flotante
+              const CallPipView(),
             ]),
           ),
           home: const HomePage(),

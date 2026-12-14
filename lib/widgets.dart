@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'aliases.dart';
 import 'state.dart';
 
 final bool isDesktopPlatform = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -130,8 +131,11 @@ class Avatar extends StatelessWidget {
   const Avatar({super.key, required this.id, this.type, this.size = 96, this.progress, this.highlight = false});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable: Aliases.changed, builder: (context, v, c) => _build(context));
+
+  Widget _build(BuildContext context) {
     final isAll = type == null;
+    final photo = isAll ? null : Aliases.photo(id);
     final circle = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       width: size,
@@ -139,6 +143,7 @@ class Avatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: isAll ? null : colorFor(id),
+        image: photo == null ? null : DecorationImage(image: ResizeImage(FileImage(File(photo)), width: 256), fit: BoxFit.cover),
         gradient: isAll ? const LinearGradient(colors: [Color(0xFF6366F1), Color(0xFFEC4899)]) : null,
         border: highlight
             ? Border.all(color: kAccent, width: 4)
@@ -147,7 +152,7 @@ class Avatar extends StatelessWidget {
             ? [BoxShadow(color: kAccent.withValues(alpha: .5), blurRadius: 24)]
             : (size >= 60 ? [BoxShadow(color: (isAll ? const Color(0xFF818CF8) : colorFor(id)).withValues(alpha: .45), blurRadius: 22, offset: const Offset(0, 6))] : null),
       ),
-      child: Icon(isAll ? Icons.groups_rounded : iconFor(type!), color: Colors.white, size: size * .48),
+      child: photo != null ? null : Icon(isAll ? Icons.groups_rounded : iconFor(type ?? DeviceType.phone), color: Colors.white, size: size * .48),
     );
     if (progress == null) return circle;
     return SizedBox(

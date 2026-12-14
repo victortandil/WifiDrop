@@ -365,6 +365,42 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "callActive" -> {
+                    val on = call.argument<Boolean>("on") == true
+                    val video = call.argument<Boolean>("video") == true
+                    pipAllowed = on && video
+                    try {
+                        val i = Intent(applicationContext, CallService::class.java)
+                        if (on) {
+                            i.putExtra("video", video)
+                            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                        } else {
+                            i.action = "stop"
+                            startService(i)
+                        }
+                    } catch (e: Exception) {
+                    }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        try {
+                            setPictureInPictureParams(android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(android.util.Rational(3, 4)).setAutoEnterEnabled(pipAllowed).build())
+                        } catch (e: Exception) {
+                        }
+                    }
+                    result.success(true)
+                }
+                "pipHold" -> {
+                    // mientras se abre algo del sistema (permiso de pantalla, elegir archivo) no se achica
+                    pipHold = call.argument<Boolean>("on") == true
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        try {
+                            setPictureInPictureParams(android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(android.util.Rational(3, 4)).setAutoEnterEnabled(pipAllowed && !pipHold).build())
+                        } catch (e: Exception) {
+                        }
+                    }
+                    result.success(true)
+                }
                 "canFullScreen" -> result.success(CallKit.canFullScreen(applicationContext))
                 "openFullScreenSettings" -> {
                     try {
@@ -522,6 +558,24 @@ class MainActivity : FlutterActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
+    }
+
+    /// En una videollamada, al salir de la app queda una ventanita con el video (como WhatsApp).
+    private var pipAllowed = false
+    private var pipHold = false
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!pipAllowed || pipHold || Build.VERSION.SDK_INT < 26 || Build.VERSION.SDK_INT >= 31) return
+        try {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4)).build())
+        } catch (e: Exception) {
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        channel?.invokeMethod("pip", isInPictureInPictureMode)
     }
 
     override fun onResume() {

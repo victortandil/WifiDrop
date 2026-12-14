@@ -19,7 +19,7 @@ class Groups {
     final data = {
       'name': name,
       'members': [for (final p in peers) p.id],
-      'names': {for (final p in peers) p.id: p.name},
+      'names': {for (final p in peers) p.id: p.realName},
     };
     if (existing != null) {
       existing.addAll(data);

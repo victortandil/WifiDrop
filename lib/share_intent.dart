@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'calls.dart';
+
 import 'mirror.dart';
 import 'schedule.dart';
 import 'phone_link.dart';
@@ -23,6 +25,7 @@ class ShareIntent {
       if (call.method == 'mirrorFrame' && call.arguments is Uint8List) Mirror.onFrame(call.arguments as Uint8List);
       if (call.method == 'mirrorStopped') Mirror.onStopped();
       if (call.method == 'scheduledTick') await Scheduled.tickNow();
+      if (call.method == 'pip') Calls.inPip.value = call.arguments == true;
       if (call.method == 'phoneNotification' && call.arguments is Map) PhoneLink.onPhoneNotification(call.arguments as Map);
       return null;
     });

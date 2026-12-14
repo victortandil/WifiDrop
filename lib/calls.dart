@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'call_mesh.dart';
+import 'games_page.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'notifier.dart';
@@ -49,7 +50,7 @@ class Calls {
     }
     if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallPage(session: s)));
     final members = [appState.me.id, ...to.map((p) => p.id)];
-    final names = {appState.me.id: appState.me.name, for (final p in to) p.id: p.name};
+    final names = {appState.me.id: appState.me.name, for (final p in to) p.id: p.realName};
     for (final p in to) {
       unawaited(_send(p, {'t': 'ring', 'call': s.id, 'video': video, 'host': s.host, 'members': members, 'names': names}));
     }
@@ -127,6 +128,16 @@ class Calls {
         m['on'] == true ? s.sharingPeers.add(from.id) : s.sharingPeers.remove(from.id);
         s.touch();
     }
+  }
+
+  /// Android: la app está en la ventanita flotante (picture-in-picture).
+  static final ValueNotifier<bool> inPip = ValueNotifier(false);
+
+  /// Avisa a Android que hay una llamada en curso: así el micrófono (y la cámara) siguen andando
+  /// si se cambia de app, y en las videollamadas la app queda en una ventanita al salir.
+  static void native(bool on, bool video) {
+    if (!Platform.isAndroid) return;
+    _ch.invokeMethod('callActive', {'on': on, 'video': video}).catchError((_) => null);
   }
 
   /// Cuántas pantallas de llamada hay abiertas (0 = la llamada está achicada).
@@ -321,6 +332,7 @@ class CallSession {
         renderers[peerId] = r;
       }
       r.srcObject = e.streams.first;
+      if (started == null) Calls.native(true, video);
       started ??= DateTime.now();
       mesh.connected(peerId);
       touch();
@@ -433,6 +445,8 @@ class CallSession {
     }
 
     await safe(Calls.stopRinging);
+    Calls.native(false, video);
+    Calls.inPip.value = false;
     if (sharing) await safe(stopShare);
     for (final pc in [...pcs.values]) {
       await safe(pc.close);
@@ -500,7 +514,9 @@ class CallSession {
     if (noCamera) return 'Para mostrar la pantalla hace falta que la cámara esté habilitada en esta llamada';
     try {
       if (Platform.isAndroid) {
-        if (!await Helper.requestCapturePermission()) return 'No diste permiso para compartir la pantalla';
+        await Calls._ch.invokeMethod('pipHold', {'on': true}).catchError((_) => null);
+        final ok = await Helper.requestCapturePermission().whenComplete(() => Calls._ch.invokeMethod('pipHold', {'on': false}).catchError((_) => null));
+        if (!ok) return 'No diste permiso para compartir la pantalla';
         await Calls._ch.invokeMethod('shareServiceStart');
         await Future<void>.delayed(const Duration(milliseconds: 300));
         _screen = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
@@ -749,6 +765,13 @@ class _CallPageState extends State<CallPage> {
                           final err = await s.startShare(context);
                           if (err != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
                         }, tip: s.sharing ? 'Dejar de compartir' : 'Compartir pantalla'),
+                      if (s.started != null && s.pcs.isNotEmpty)
+                        _round(Icons.sports_esports_rounded, const Color(0xFF7C3AED), () {
+                          // se achica la llamada y se elige el juego: la llamada sigue mientras juegan
+                          final nav = Navigator.of(context);
+                          nav.pop();
+                          nav.push(MaterialPageRoute(builder: (_) => const GamesPage()));
+                        }, tip: 'Invitar a jugar'),
                       if (Platform.isAndroid)
                         _round(s.speaker ? Icons.volume_up_rounded : Icons.hearing_rounded, const Color(0xFF334155), s.toggleSpeaker,
                             tip: s.speaker ? 'Pasar al auricular' : 'Altavoz'),
@@ -801,7 +824,8 @@ class _CallFloatState extends State<CallFloat> {
           final st = s.started;
           final secs = st == null ? 0 : DateTime.now().difference(st).inSeconds;
           final t = st == null ? 'Conectando…' : '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
-          body = Material(
+          final rv = s.video ? s.renderers.values.where((r) => r.srcObject != null).firstOrNull : null;
+          final pill = Material(
             color: const Color(0xF0166534),
             borderRadius: BorderRadius.circular(30),
             elevation: 6,
@@ -832,6 +856,29 @@ class _CallFloatState extends State<CallFloat> {
               ),
             ]),
           );
+          // videollamada achicada: se sigue viendo a la otra persona en una ventanita
+          body = rv == null
+              ? pill
+              : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  GestureDetector(
+                    onTap: Calls.reopen,
+                    child: Container(
+                      width: 112,
+                      height: 150,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF22C55E), width: 2),
+                        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
+                      ),
+                      child: RTCVideoView(rv,
+                          objectFit: s.sharingPeers.isNotEmpty ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  pill,
+                ]);
         } else if (s == null && room != null) {
           final to = Calls.callable(room.others.where((o) => room.silence(o) < 12));
           if (to.isNotEmpty) {
@@ -860,6 +907,45 @@ class _CallFloatState extends State<CallFloat> {
           child: GestureDetector(
             onPanUpdate: (d) => setState(() => _pos = (_pos ?? pos) + d.delta),
             child: body,
+          ),
+        );
+      },
+    );
+  }
+}
+
+
+/// Android: cuando la app está en la ventanita flotante, se ve solo el video de la llamada.
+class CallPipView extends StatelessWidget {
+  const CallPipView({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Calls.inPip, Calls.changed]),
+      builder: (context, _) {
+        final s = Calls.current;
+        if (!Calls.inPip.value || s == null) return const SizedBox.shrink();
+        final rv = s.renderers.values.where((r) => r.srcObject != null).firstOrNull;
+        return Positioned.fill(
+          child: Container(
+            color: Colors.black,
+            child: Stack(children: [
+              if (rv != null)
+                Positioned.fill(child: RTCVideoView(rv, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover))
+              else
+                Center(child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white54, size: 48)),
+              if (s.local != null && !s.camOff)
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  width: 46,
+                  height: 62,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: RTCVideoView(s.localRenderer, mirror: !s.sharing, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+                  ),
+                ),
+            ]),
           ),
         );
       },

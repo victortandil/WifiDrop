@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math';
 
+import 'aliases.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,7 +23,11 @@ DeviceType parseType(Object? s) =>
 
 class Peer {
   final String id;
-  String name;
+  /// El nombre que el dispositivo se puso.
+  String realName;
+  /// Cómo lo veo yo: el apodo que le puse (solo en este equipo) o su nombre.
+  String get name => Aliases.name(id) ?? realName;
+  set name(String v) => realName = v;
   DeviceType type;
   String ip;
   int port;
@@ -39,7 +44,7 @@ class Peer {
 
   Peer({
     required this.id,
-    required this.name,
+    required String name,
     required this.type,
     this.ip = '',
     this.port = 0,
@@ -49,11 +54,12 @@ class Peer {
     this.tlsPort = 0,
     this.fp,
     DateTime? lastSeen,
-  }) : lastSeen = lastSeen ?? DateTime.now();
+  })  : realName = name,
+        lastSeen = lastSeen ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'name': name,
+        'name': realName,
         'type': type.name,
         'port': port,
         'ver': version,
@@ -434,6 +440,9 @@ class AppState extends ChangeNotifier {
 
   /// Revancha recibida: (chat de quien la propone, partida nueva, partida anterior).
   Stream<(String, String, String)> get rematchIn => _rematchIn.stream;
+  /// Invitaciones nuevas a jugar: (quién, id de la partida).
+  final _inviteIn = StreamController<(String, String)>.broadcast();
+  Stream<(String, String)> get gameInvites => _inviteIn.stream;
 
   /// Tetris de a dos: lo que manda el otro mientras juega (peerId, datos).
   Stream<(String, Map<String, dynamic>)> get tetrisLive => _tetrisIn.stream;
@@ -501,7 +510,7 @@ class AppState extends ChangeNotifier {
 
   void receiveClipboard(Peer from, String text) {
     _remember(from.id);
-    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.realName, 'type': from.type.name};
     _push(from.id, ChatMessage('📋 $text', mine: false));
     _saveChats();
     ClipHistory.add(text, from: from.name);
@@ -868,6 +877,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> init(DeviceType type) async {
     _prefs = await SharedPreferences.getInstance();
+    await Aliases.load();
+    Aliases.changed.addListener(notifyListeners);
     final rnd = Random();
     var id = _prefs.getString('id');
     if (id == null) {
@@ -1030,14 +1041,17 @@ class AppState extends ChangeNotifier {
 
   String chatName(String id) => id == 'all'
       ? 'Todos'
-      : (peers[id]?.name ?? '${chatPeers[id]?['name'] ?? (id.startsWith('g:') ? 'Grupo' : 'Dispositivo')}');
+      : (peers[id]?.name ?? Aliases.name(id) ?? '${chatPeers[id]?['name'] ?? (id.startsWith('g:') ? 'Grupo' : 'Dispositivo')}');
+
+  /// El nombre propio del otro (sin mi apodo): para lo que se le manda a los demás.
+  String realChatName(String id) => peers[id]?.realName ?? '${chatPeers[id]?['name'] ?? 'Dispositivo'}';
 
   DeviceType? chatType(String id) =>
       id == 'all' ? null : (peers[id]?.type ?? parseType(chatPeers[id]?['type']));
 
   void _remember(String id) {
     final p = peers[id];
-    if (p != null) chatPeers[id] = {'name': p.name, 'type': p.type.name};
+    if (p != null) chatPeers[id] = {'name': p.realName, 'type': p.type.name};
   }
 
   void _push(String id, ChatMessage m) {
@@ -1089,7 +1103,7 @@ class AppState extends ChangeNotifier {
   }
 
   void receiveText(Peer from, String text, {String? mid, Map<String, dynamic>? reply}) {
-    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.realName, 'type': from.type.name};
     _remember(from.id);
     _push(from.id, ChatMessage(text, mine: false, id: mid, replyTo: reply));
     if (openChat != from.id) {
@@ -1104,7 +1118,7 @@ class AppState extends ChangeNotifier {
   late Directory voiceDir;
 
   void receiveVoice(Peer from, String path, int ms) {
-    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.realName, 'type': from.type.name};
     _remember(from.id);
     _push(from.id, ChatMessage('🎤 Nota de voz', mine: false, audio: path, ms: ms));
     if (openChat != from.id) {
@@ -1146,7 +1160,7 @@ class AppState extends ChangeNotifier {
   /// Jugada (o partida nueva) que llega del otro equipo.
   void receiveGame(Peer from, String mid, Map<String, dynamic> game) {
     _remember(from.id);
-    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.name, 'type': from.type.name};
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.realName, 'type': from.type.name};
     final list = chats[from.id];
     final existing = list?.where((x) => x.id == mid).firstOrNull;
     game = Game.wire(game); // un secreto ajeno nunca se acepta
@@ -1167,7 +1181,11 @@ class AppState extends ChangeNotifier {
       target = ChatMessage('🎮 ${Game.names[game['type']] ?? 'Juego'}', mine: false, id: mid, game: game);
       _push(from.id, target);
       final re = (game['x'] as Map?)?['re'];
-      if (re is String && re.isNotEmpty) _rematchIn.add((from.id, mid, re));
+      if (re is String && re.isNotEmpty) {
+        _rematchIn.add((from.id, mid, re));
+      } else {
+        _inviteIn.add((from.id, mid));
+      }
     }
     // flota propia nueva y respuesta automática a disparos / letras
     final g = Game.fromJson(target.game!);
@@ -1231,6 +1249,11 @@ class AppState extends ChangeNotifier {
     if (m.audio != null) File(m.audio!).delete().catchError((_) => File(m.audio!));
     _saveChats();
     notifyListeners();
+  }
+
+  /// Marca como leído un chat (por ejemplo, al entrar a jugar desde el aviso).
+  void markChatRead(String id) {
+    if (chatUnread.remove(id) != null) notifyListeners();
   }
 
   void clearChat(String id) {
@@ -1305,7 +1328,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-    final changed = old.name != p.name ||
+    final changed = old.realName != p.realName ||
         old.ip != p.ip ||
         old.type != p.type ||
         old.port != p.port ||
@@ -1314,7 +1337,7 @@ class AppState extends ChangeNotifier {
         old.caps.length != p.caps.length ||
         old.fp != p.fp;
     old
-      ..name = p.name
+      ..realName = p.realName
       ..ip = p.ip
       ..type = p.type
       ..port = p.port

@@ -14,6 +14,8 @@ perms = [
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+    "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    "android.permission.FOREGROUND_SERVICE_CAMERA",
     "android.permission.MANAGE_EXTERNAL_STORAGE",
     "android.permission.SCHEDULE_EXACT_ALARM",
 
@@ -140,8 +142,19 @@ share = """        <service
 """
 if "ScreenShareService" not in xml:
     service += share
+callsvc = """        <service
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera"/>
+"""
+if "CallService" not in xml:
+    service += callsvc
 if "WifiDropService" not in xml:
     xml = xml.replace("</application>", service + "    </application>", 1)
+
+# videollamadas: la app puede quedar en una ventanita (picture-in-picture)
+if 'supportsPictureInPicture' not in xml:
+    xml = xml.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:supportsPictureInPicture="true"\n            android:resizeableActivity="true"', 1)
 
 # Permisos "especiales" (el usuario los da a mano en Ajustes): se marcan para que el análisis no los rechace
 if 'xmlns:tools=' not in xml:

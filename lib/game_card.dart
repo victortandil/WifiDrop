@@ -87,7 +87,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
     a: appState.me.id,
     b: peerId,
     aName: appState.me.name,
-    bName: appState.chatName(peerId),
+    bName: appState.realChatName(peerId),
   );
   if (type == 'ahg') {
     if (!context.mounted) return;

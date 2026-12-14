@@ -117,3 +117,44 @@ class ScreenShareService : Service() {
         return START_NOT_STICKY
     }
 }
+
+/// Servicio en primer plano durante una llamada: Android corta el micrófono (y la cámara)
+/// de las apps en segundo plano si no hay uno.
+class CallService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val video = intent?.getBooleanExtra("video", false) == true
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel("encurso", "Llamada en curso", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = PendingIntent.getActivity(this, 7703, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "encurso") else @Suppress("DEPRECATION") Notification.Builder(this)
+        b.setSmallIcon(R.drawable.ic_qs_wifidrop).setContentTitle(if (video) "Videollamada en curso" else "Llamada en curso")
+            .setContentText("Tocá para volver a WiFiDrop").setOngoing(true).setContentIntent(open)
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                if (video) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                startForeground(7702, b.build(), type)
+            } else {
+                startForeground(7702, b.build())
+            }
+        } catch (e: Exception) {
+            // si Android no deja (por ejemplo, sin permiso de cámara), al menos el micrófono
+            try {
+                if (Build.VERSION.SDK_INT >= 30) startForeground(7702, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } catch (e2: Exception) {
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+}

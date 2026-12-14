@@ -184,9 +184,9 @@ class LiveRoom {
 Future<(String, String)?> createRoom(String type, List<String> ids, {String? rematchOf}) async {
   if (ids.isEmpty) return null;
   final me = appState.me;
-  final g = Game(type: type, a: me.id, b: ids.first, aName: me.name, bName: appState.chatName(ids.first));
+  final g = Game(type: type, a: me.id, b: ids.first, aName: me.name, bName: appState.realChatName(ids.first));
   g.x['players'] = [me.id, ...ids];
-  g.x['names'] = {me.id: me.name, for (final i in ids) i: appState.chatName(i)};
+  g.x['names'] = {me.id: me.name, for (final i in ids) i: appState.realChatName(i)};
   if (rematchOf != null) g.x['re'] = rematchOf;
   String? mid;
   for (final id in ids) {
