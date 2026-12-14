@@ -1260,10 +1260,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             Row(children: [
               for (final o in fo)
                 btn(
-                  const ['Me achico', 'Contraflor', 'Al resto', 'Quiero', 'No quiero'][o],
+                  const ['Flor (3 y 3)', 'Contraflor', 'Al resto', 'Quiero', 'No quiero'][o],
                   switch (o) {
                     Truco.florQuiero => const Color(0xFF16A34A),
-                    Truco.florNoQuiero || Truco.florAchico => const Color(0xFFDC2626),
+                    Truco.florNoQuiero => const Color(0xFFDC2626),
                     Truco.florContra => const Color(0xFFDB2777),
                     _ => _gold,
                   },

@@ -122,7 +122,7 @@ class TrucoDichos {
     '¡Qué envido flojito! La próxima te lo quiero.',
   ];
   static const flor = ['¡Flor!', '¡Flor, flor!', 'Tengo flor.', '¡Flor! Y se terminó el envido.', 'Flor, compañero.'];
-  static const achico = ['Con flor me achico.', 'Con flor me achico, la tuya es mejor.', 'Me achico, me achico.', 'Con flor me achico, esta vez.'];
+  static const achico = ['Yo también tengo flor.', 'Flor y flor: tres y tres.', '¡Yo también tengo flor!', 'Flor acá también, quedamos tres y tres.'];
   static const contraflor = ['¡Contraflor!', '¡Contraflor, compañero!', 'Tengo flor y te digo: ¡contraflor!', '¡Contraflor, a ver quién la tiene más grande!'];
   static const contraflorResto = ['¡Contraflor al resto!', '¡Contraflor al resto, y que sea lo que Dios quiera!', 'Todo o nada: ¡contraflor al resto!'];
   static const noTeCreo = [

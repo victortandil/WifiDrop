@@ -395,7 +395,7 @@ class Truco {
     _checkWin();
   }
 
-  static const florNames = ['Con flor me achico', 'Contraflor', 'Contraflor al resto', 'Quiero', 'No quiero'];
+  static const florNames = ['Flor y flor (3 cada uno)', 'Contraflor', 'Contraflor al resto', 'Quiero', 'No quiero'];
 
   void _florAnswer(int seat, int a) {
     events.add('${_who(seat)}: ${florNames[a]}');
@@ -418,7 +418,10 @@ class Truco {
 
     switch (a) {
       case florAchico:
-        award(team(florFirst), 4);
+        // las dos cantaron flor y nadie subió con contraflor: 3 para cada uno
+        florPts[team(florFirst)] += 3;
+        score[team(florFirst)] += 3;
+        award(team(seat), 3);
       case florContra:
         florPending = 7;
         florFrom = seat;
@@ -432,7 +435,8 @@ class Truco {
       case florQuiero:
         final b = best();
         events.add('Flor: ${[for (var s = 0; s < players; s++) if (hasFlor(allCards(s))) '${_who(s)} ${florValue(s)}'].join(' · ')}');
-        award(team(b), florPending == 7 ? 6 : max(1, target - max(score[0], score[1])));
+        // al resto: lo que le falta al otro (al que pierde) para ganar
+        award(team(b), florPending == 7 ? 6 : max(1, target - score[1 - team(b)]));
       case florNoQuiero:
         award(team(florFrom), florPending == 8 && _florWasContra ? 6 : 4);
     }
