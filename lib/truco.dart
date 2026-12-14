@@ -209,6 +209,8 @@ class Truco {
   bool canEnvido(int seat) {
     if (handOver || envDone || !firstTrick || florPending != 0) return false;
     if (hasFlorNow(seat) && !florLost.contains(seat)) return false; // con flor se canta flor
+    // subir un envido que me cantaron: se puede aunque yo ya haya tirado mi carta
+    if (pending >= envido && pending <= faltaEnvido && responder == seat) return true;
     if (played[seat].isNotEmpty) return false;
     if (pending == 0) return turn == seat && trucoLevel == 1; // con el truco querido ya no hay envido
     // "el envido está primero": al responder un truco (solo el primer truco) se puede cantar envido

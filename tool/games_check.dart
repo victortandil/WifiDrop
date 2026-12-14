@@ -1110,6 +1110,27 @@ void _games(List<(String, bool)> pre) {
       l.apply(h2, [0, l.hands[h2].first]);
       expect('truco: si tira sin cantar la flor, la pierde', l.florLost.contains(h2) && l.florPts.every((x) => x == 0));
 
+      // pelea de envido: el mano tira, el otro canta, y el mano puede subir aunque ya tiró
+      for (var sd = 1; sd < 400; sd++) {
+        final e = Truco(2, sd, target: 15, flor: false);
+        final mano = e.turn;
+        if (!e.apply(mano, [0, e.hands[mano].first])) continue;
+        final otro = e.turn;
+        if (!e.apply(otro, [1, Truco.envido])) continue;
+        final o1 = e.envidoOptions(mano);
+        expect('truco: me cantan envido después de tirar y puedo subir (envido, real, falta)',
+            o1.contains(Truco.envido) && o1.contains(Truco.realEnvido) && o1.contains(Truco.faltaEnvido));
+        e.apply(mano, [1, Truco.realEnvido]);
+        final o2 = e.envidoOptions(otro);
+        expect('truco: después del real envido solo se sube a falta envido (no se vuelve a envido)', o2.length == 1 && o2.first == Truco.faltaEnvido);
+        e.apply(otro, [1, Truco.faltaEnvido]);
+        expect('truco: después de la falta envido no se sube más', e.envidoOptions(mano).isEmpty);
+        e.apply(mano, [2]);
+        expect('truco: falta envido querida a 15 desde 0: gana la partida y la mano no sigue',
+            e.over && e.handOver && !e.canPlay(0) && !e.canPlay(1) && !e.apply(e.turn, [-1]));
+        break;
+      }
+
       Truco duel() {
         final g = Truco(2, seedBoth, target: 30, flor: true);
         g.apply(g.turn, [7]);
