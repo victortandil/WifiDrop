@@ -57,6 +57,9 @@ class LiveRoom {
     return LiveRoom._(mid, me, g.a, ids, names);
   }
 
+  /// La partida en vivo abierta ahora (para ofrecer llamar a los demás jugadores).
+  static final ValueNotifier<LiveRoom?> active = ValueNotifier(null);
+
   bool get isHost => me == host;
   List<String> get others => players.where((p) => p != me).toList();
   String name(String id) => id == me ? 'Vos' : (appState.peers[id]?.name ?? names[id] ?? 'Jugador');
@@ -65,6 +68,7 @@ class LiveRoom {
   Stream<(String, Map<String, dynamic>)> get stream => _out.stream;
 
   void start() {
+    active.value = this;
     _sub = appState.tetrisLive.listen((e) {
       final (peer, d) = e;
       if (d['mid'] != mid || !players.contains(peer)) return;
@@ -127,6 +131,7 @@ class LiveRoom {
   void dispose() {
     // aviso a los demás de que salí a propósito (si la partida sigue)
     send({'ev': 'bye', 'over': over});
+    if (active.value == this) active.value = null;
     _hb?.cancel();
     _watch?.cancel();
     if (LiveAlerts.current.value?.mid == mid) LiveAlerts.current.value = null;

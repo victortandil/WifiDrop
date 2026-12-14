@@ -127,6 +127,44 @@ class Calls {
     }
   }
 
+  /// Cuántas pantallas de llamada hay abiertas (0 = la llamada está achicada).
+  static final ValueNotifier<int> pageOpen = ValueNotifier(0);
+
+  /// Abre la pantalla de la llamada en curso (desde el botón flotante).
+  static void reopen() {
+    final s = current;
+    if (s == null || pageOpen.value > 0) return;
+    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => CallPage(session: s)));
+  }
+
+  /// Equipos a los que se puede llamar entre estos ids (conectados y con la app que sabe llamar).
+  static List<Peer> callable(Iterable<String> ids) => [
+        for (final x in ids)
+          if (x != appState.me.id && (appState.peers[x]?.has('call') ?? false)) appState.peers[x]!,
+      ];
+
+  /// Elegir voz o video y llamar.
+  static Future<void> offer(BuildContext context, List<Peer> to) async {
+    if (to.isEmpty) return;
+    final video = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(to.length == 1 ? 'Llamar a ${to.first.name}' : 'Llamar a ${to.length}: ${to.map((p) => p.name).join(', ')}',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          ListTile(leading: const Icon(Icons.call_rounded, size: 30), title: const Text('Llamada de voz'), onTap: () => Navigator.pop(c, false)),
+          ListTile(leading: const Icon(Icons.videocam_rounded, size: 30), title: const Text('Videollamada'), onTap: () => Navigator.pop(c, true)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (video == null || !context.mounted) return;
+    await start(context, to, video: video);
+  }
+
   static Timer? _ringTimer;
   static const _ch = MethodChannel('wifidrop/net');
 
@@ -535,6 +573,7 @@ class _CallPageState extends State<CallPage> {
     });
     s.changed.addListener(_onChange);
     keepScreenOn(true);
+    Calls.pageOpen.value++;
   }
 
   void _onChange() {
@@ -555,8 +594,9 @@ class _CallPageState extends State<CallPage> {
     _clock?.cancel();
     s.changed.removeListener(_onChange);
     keepScreenOn(false);
-    // si se sale de la pantalla sin cortar, se corta
-    if (s.endedReason == null) s.ringing ? s.decline() : s.hangup();
+    Calls.pageOpen.value--;
+    // si sale mientras suena, es rechazar; si la llamada ya está en curso, sigue (queda el botón flotante)
+    if (s.endedReason == null && s.ringing) s.decline();
     super.dispose();
   }
 
@@ -619,7 +659,17 @@ class _CallPageState extends State<CallPage> {
         backgroundColor: const Color(0xFF0B1020),
         body: SafeArea(
           child: Column(children: [
-            const SizedBox(height: 14),
+            if (!s.ringing)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70),
+                  label: const Text('Achicar (la llamada sigue)', style: TextStyle(color: Colors.white70)),
+                ),
+              )
+            else
+              const SizedBox(height: 14),
             Text(title, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
             Text(_status, style: const TextStyle(color: Colors.white70, fontSize: 15)),
             if (waiting.isNotEmpty && !s.ringing && s.started != null)
@@ -694,6 +744,111 @@ class _CallPageState extends State<CallPage> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+/// Botón flotante: durante una partida en vivo ofrece llamar a los otros jugadores,
+/// y mientras hay una llamada achicada muestra el tiempo para volver a ella o cortar.
+class CallFloat extends StatefulWidget {
+  const CallFloat({super.key});
+  @override
+  State<CallFloat> createState() => _CallFloatState();
+}
+
+class _CallFloatState extends State<CallFloat> {
+  static Offset? _pos;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && (Calls.current != null || LiveRoom.active.value != null)) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Calls.changed, Calls.pageOpen, LiveRoom.active]),
+      builder: (context, _) {
+        final s = Calls.current;
+        final room = LiveRoom.active.value;
+        Widget? body;
+        if (s != null && s.endedReason == null && !s.ringing && Calls.pageOpen.value == 0) {
+          final st = s.started;
+          final secs = st == null ? 0 : DateTime.now().difference(st).inSeconds;
+          final t = st == null ? 'Conectando…' : '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+          body = Material(
+            color: const Color(0xF0166534),
+            borderRadius: BorderRadius.circular(30),
+            elevation: 6,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(30),
+                onTap: Calls.reopen,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 6),
+                    Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+              ),
+              IconButton(
+                tooltip: s.muted ? 'Activar micrófono' : 'Silenciar',
+                visualDensity: VisualDensity.compact,
+                onPressed: s.toggleMute,
+                icon: Icon(s.muted ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Cortar',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => s.hangup(),
+                icon: const Icon(Icons.call_end_rounded, color: Color(0xFFFCA5A5), size: 20),
+              ),
+            ]),
+          );
+        } else if (s == null && room != null) {
+          final to = Calls.callable(room.others.where((o) => room.silence(o) < 12));
+          if (to.isNotEmpty) {
+            body = Material(
+              color: const Color(0xCC1E293B),
+              shape: const CircleBorder(),
+              elevation: 6,
+              child: IconButton(
+                tooltip: 'Llamar a ${to.map((p) => p.name).join(', ')}',
+                onPressed: () {
+                  final c = LiveAlerts.navKey.currentContext;
+                  if (c != null) Calls.offer(c, Calls.callable(room.others));
+                },
+                icon: const Icon(Icons.phone_in_talk_rounded, color: Colors.white),
+              ),
+            );
+          }
+        }
+        if (body == null) return const SizedBox.shrink();
+        final size = MediaQuery.of(context).size;
+        final pos = _pos ?? Offset(8, size.height * .42);
+        return Positioned(
+          left: pos.dx.clamp(0, size.width - 60),
+          top: pos.dy.clamp(MediaQuery.of(context).padding.top, size.height - 60),
+          // se puede arrastrar para que no tape el juego
+          child: GestureDetector(
+            onPanUpdate: (d) => setState(() => _pos = (_pos ?? pos) + d.delta),
+            child: body,
+          ),
+        );
+      },
     );
   }
 }

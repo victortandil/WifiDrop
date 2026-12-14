@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'far_trust.dart';
 import 'error_log.dart';
+import 'calls.dart';
 import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
@@ -215,6 +216,8 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               child ?? const SizedBox(),
               // aviso de partidas en vivo: alguien salió o perdió la conexión
               const LiveAlertBanner(),
+              // llamar a los otros jugadores / volver a la llamada achicada
+              const CallFloat(),
             ]),
           ),
           home: const HomePage(),

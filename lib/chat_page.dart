@@ -11,6 +11,7 @@ import 'main.dart';
 import 'notifier.dart';
 import 'emoji_data.dart';
 import 'game_card.dart';
+import 'calls.dart';
 import 'groups.dart';
 import 'pending.dart';
 import 'state.dart';
@@ -874,6 +875,13 @@ class _ChatPageState extends State<ChatPage> {
                   tooltip: 'Jugar',
                   onPressed: () => startGame(context, id),
                   icon: const Icon(Icons.sports_esports_rounded),
+                  iconSize: 28,
+                ),
+              if (Calls.callable(_isGroup ? members : [id]).isNotEmpty)
+                IconButton(
+                  tooltip: 'Llamar',
+                  onPressed: () => Calls.offer(context, Calls.callable(_isGroup ? members : [id])),
+                  icon: const Icon(Icons.call_rounded),
                   iconSize: 28,
                 ),
               IconButton(
