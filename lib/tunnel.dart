@@ -174,7 +174,7 @@ class Tunnel {
     for (final srv in _servers) {
       await srv.close();
     }
-    await _controls.close();
+    unawaited(_controls.close()); // sin esperar: si nadie escucha, nunca termina
     try {
       await link.close();
     } catch (_) {}
