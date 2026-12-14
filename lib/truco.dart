@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'personas.dart';
 import 'spanish_deck.dart';
 
 /// Truco argentino con la baraja de 40. De 2 (uno contra uno) o de 4 (parejas: 0 y 2 contra 1 y 3).
@@ -56,6 +57,18 @@ class Truco {
   // ---- duelo de flor: las dos parejas tienen flor ----
   /// 0: nada · 1: el segundo decide (achico / contraflor / al resto) · 7: contraflor · 8: contraflor al resto.
   int florPending = 0;
+  /// Quiénes ya cantaron su flor, y quiénes la perdieron por tirar sin cantarla.
+  Set<int> florSung = {}, florLost = {};
+  bool hasFlorNow(int s) => flor && hasFlor(allCards(s));
+
+  /// ¿Puede cantar flor ahora? En su turno antes de tirar la primera carta, o al responder un envido
+  /// (la flor lo anula) o el primer truco.
+  bool canFlor(int seat) {
+    if (!flor || handOver || florPending != 0 || !hasFlorNow(seat)) return false;
+    if (florSung.contains(seat) || florLost.contains(seat) || played[seat].isNotEmpty) return false;
+    if (pending == 0) return turn == seat;
+    return responder == seat && (pending <= faltaEnvido || (pending == truco && trucoLevel == 1));
+  }
   int florResponder = -1, florFrom = -1, florFirst = -1;
   bool _florWasContra = false;
   static const florAchico = 0, florContra = 1, florResto = 2, florQuiero = 3, florNoQuiero = 4;
@@ -169,36 +182,11 @@ class Truco {
     florFrom = -1;
     florFirst = -1;
     _florWasContra = false;
-    // flor: se canta sola; anula el envido
-    if (flor) {
-      final withFlor = [for (var s = 0; s < players; s++) if (hasFlor(hands[s])) s];
-      if (withFlor.isNotEmpty) {
-        envDone = true;
-        final teams = withFlor.map(team).toSet();
-        for (final s in withFlor) {
-          events.add('${_who(s)}: ¡Flor!');
-        }
-        if (teams.length == 1) {
-          florPts[teams.first] = 3 * withFlor.length;
-        } else {
-          // las dos parejas tienen flor: canta primero la más cerca de la mano y el otro decide:
-          // «con flor me achico», «contraflor» o «contraflor al resto»
-          final byMano = List.of(withFlor)..sort((a, b) => _dist(a) - _dist(b));
-          florFirst = byMano.first;
-          florResponder = byMano.firstWhere((x) => team(x) != team(florFirst));
-          florFrom = florFirst;
-          florPending = 1;
-          return;
-        }
-        for (var t = 0; t < 2; t++) {
-          score[t] += florPts[t];
-        }
-        if (_checkWin()) return;
-      }
-    }
+    // la flor la canta cada uno en su turno (antes de tirar su primera carta)
+    florSung = {};
+    florLost = {};
   }
 
-  int _florVal(int s) => 20 + hands[s].fold(0, (a, c) => a + _envVal(c));
   int _dist(int s) => (s - mano + players) % players; // qué tan cerca de la mano
   String _who(int s) => 'J${s + 1}';
 
@@ -219,7 +207,8 @@ class Truco {
 
   /// ¿[seat] puede cantar envido ahora? (en la primera baza, antes de tirar su carta)
   bool canEnvido(int seat) {
-    if (handOver || envDone || !firstTrick) return false;
+    if (handOver || envDone || !firstTrick || florPending != 0) return false;
+    if (hasFlorNow(seat) && !florLost.contains(seat)) return false; // con flor se canta flor
     if (played[seat].isNotEmpty) return false;
     if (pending == 0) return turn == seat && trucoLevel == 1; // con el truco querido ya no hay envido
     // "el envido está primero": al responder un truco (solo el primer truco) se puede cantar envido
@@ -273,9 +262,18 @@ class Truco {
       return true;
     }
     switch (m[0]) {
+      case 7:
+        if (!canFlor(seat)) return false;
+        _rec(seat, m);
+        _singFlor(seat);
+        return true;
       case 0:
         if (!canPlay(seat) || m.length < 2 || !hands[seat].contains(m[1])) return false;
         _rec(seat, m);
+        if (hasFlorNow(seat) && played[seat].isEmpty && !florSung.contains(seat) && !florLost.contains(seat)) {
+          florLost.add(seat);
+          events.add('${_who(seat)} se olvidó de cantar la flor');
+        }
         _play(seat, m[1]);
         return true;
       case 1:
@@ -359,6 +357,44 @@ class Truco {
     return s;
   }
 
+  /// Canta flor: anula el envido; si la otra pareja también tiene, empieza el duelo; si no, +3.
+  void _singFlor(int seat) {
+    florSung.add(seat);
+    events.add('${_who(seat)}: ¡Flor!');
+    lastEvent = 'Flor';
+    envDone = true;
+    if (pending >= envido && pending <= faltaEnvido) {
+      // la flor tapa el envido que estaba cantado
+      envCalls = [];
+      envTeam = -1;
+      final sus = _suspended;
+      _suspended = null;
+      if (sus != null) {
+        pending = sus.$1;
+        pendingFrom = sus.$2;
+        responder = sus.$3;
+      } else {
+        pending = 0;
+        responder = -1;
+        turn = resumeTurn;
+      }
+    }
+    final rivals = [
+      for (var k = 1; k < players; k++)
+        if (team((seat + k) % players) != team(seat) && hasFlorNow((seat + k) % players) && !florLost.contains((seat + k) % players)) (seat + k) % players
+    ];
+    if (rivals.isNotEmpty) {
+      florFirst = seat;
+      florFrom = seat;
+      florResponder = rivals.first;
+      florPending = 1;
+      return;
+    }
+    florPts[team(seat)] += 3;
+    score[team(seat)] += 3;
+    _checkWin();
+  }
+
   static const florNames = ['Con flor me achico', 'Contraflor', 'Contraflor al resto', 'Quiero', 'No quiero'];
 
   void _florAnswer(int seat, int a) {
@@ -374,6 +410,9 @@ class Truco {
       score[t] += pts;
       florPending = 0;
       florResponder = -1;
+      for (var s = 0; s < players; s++) {
+        if (hasFlorNow(s)) florSung.add(s);
+      }
       _checkWin();
     }
 
@@ -620,6 +659,7 @@ class Truco {
   int _whoActs(List<int> m) {
     if (m[0] == -1) return 0;
     if (m[0] == 6) return florResponder;
+    if (m[0] == 7) return pending != 0 ? responder : turn;
     if (m[0] == 2 || m[0] == 3) return responder;
     if (m[0] == 1 && pending != 0) return responder;
     if (m[0] == 4 && responder >= 0 && pending != 0) return responder;
@@ -838,16 +878,20 @@ class Truco {
   double strengthOf(int seat) => _strength(seat);
 
   /// [style]: 0 prudente, 1 normal, 2 mentirosa.
-  List<int> cpu(int seat, Random r, {int level = 1, int style = 1, bool? partnerEnv, bool? partnerTruco}) {
+  List<int> cpu(int seat, Random r, {int level = 1, int style = 1, Persona persona = Persona.normal, bool? partnerEnv, bool? partnerTruco}) {
+    // con flor, lo primero es cantarla
+    if (canFlor(seat)) return [7];
     final own = envidoOf(allCards(seat));
     // si el compañero dice que tiene, la pareja juega con eso (cuenta como un envido de 29)
     final env = partnerEnv == true ? max(own, 29) : (partnerEnv == false ? own - 1 : own);
     final str = _strength(seat) + (partnerTruco == true ? .3 : (partnerTruco == false ? -.15 : 0));
     // cuánto miente: según el nivel y el estilo; en difícil, además, más si el rival se achica seguido
-    var bluffP = [.06, .16, .22][level] * const [.35, 1.0, 1.9][style];
+    // cuánto miente: nivel, estilo y el personaje (La Tana miente mucho; Abuelo Tito, nunca)
+    var bluffP = [.06, .16, .22][level] * const [.35, 1.0, 1.9][style] * persona.bluffMul / Persona.normal.bluffMul;
     if (level == 2) bluffP *= .5 + 1.5 * foldRate(seat);
     final bluff = r.nextDouble() < bluffP;
-    final shift = const [.05, 0.0, -.04][style]; // la prudente pide más para cantar
+    // el cuidadoso pide más para cantar o querer; el agresivo, menos
+    final shift = const [.05, 0.0, -.04][style] + (persona.care - .5) * .12 - (persona.aggr - .5) * .1;
     // en normal y difícil piensa como una persona: recuerda lo que salió y lo que se cantó,
     // imagina lo que pueden tener los demás y calcula sus chances
     final smart = level > 0;

@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'personas.dart';
+
 /// Doble Cara: cartas de colores con dos lados (claro y oscuro). De 2 a 4 jugadores.
 /// Cada carta física tiene una cara clara y una oscura; se juega con el lado activo y los demás
 /// ven el otro lado de tus cartas. Al tirar un VOLTEAR se dan vuelta todas las cartas.
@@ -352,7 +354,7 @@ class Doble {
     return b;
   }
 
-  List<int> cpu(int seat, Random r, {int level = 1}) {
+  List<int> cpu(int seat, Random r, {int level = 1, Persona persona = Persona.normal}) {
     if (roundOver) return [-1];
     final opts = playable(seat);
     if (opts.isEmpty) return drawnCard >= 0 ? [3] : [1];
@@ -363,9 +365,10 @@ class Doble {
       var v = 0;
       if (level == 0) return r.nextInt(10);
       // guardar comodines para después, salvo apuro
-      if (isWild(f)) v -= nextFew ? -10 : 8;
+      // el cuidadoso se guarda los comodines; el impulsivo los larga
+      if (isWild(f)) v -= nextFew ? -10 : (4 + 8 * persona.care).round();
       final k = kindOf(f);
-      if (!isWild(f) && k >= 9) v += nextFew ? 12 : 3; // castigos: mejor cuando el otro está por ganar
+      if (!isWild(f) && k >= 9) v += nextFew ? 12 : (1 + 5 * persona.aggr).round(); // el agresivo castiga enseguida // castigos: mejor cuando el otro está por ganar
       if (!isWild(f) && k <= 8) v += 2 + k ~/ 3; // largar los números altos
       if (!isWild(f) && colorOf(f) == bestColor(seat, except: c)) v += 3;
       // voltear: conviene si mis cartas del otro lado son mejores (menos castigos de 5 en contra)

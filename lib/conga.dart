@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'personas.dart';
 import 'spanish_deck.dart';
 
 /// Una combinación bajada: trío/cuarteto del mismo número o escalera del mismo palo.
@@ -481,16 +482,16 @@ class Conga {
 
   /// Descarte pensado: pocos puntos sueltos, sin regalarle al siguiente lo que viene juntando
   /// y largando primero las cartas que ya no tienen con qué completarse.
-  int smartDiscard(int seat, List<int> hand, int level) {
+  int smartDiscard(int seat, List<int> hand, int level, [Persona persona = Persona.normal]) {
     final unseen = unseenBy(seat);
     final nx = _next(seat);
-    final hurry = urgency(seat);
+    final hurry = (urgency(seat) + (persona.aggr - .5) * .3).clamp(0.0, 1.0);
     var bestKey = double.infinity;
     var bestCard = -1;
     for (final c in hand.toSet()) {
       if (c == tookFromPile) continue;
       final rest = List.of(hand)..remove(c);
-      final key = best(rest).points + danger(c, nx) * (level == 2 ? 6 : 4) + outs(c, rest, unseen) * .6 * (1 - hurry * .6) - value(c) * (.05 + hurry * .6);
+      final key = best(rest).points + danger(c, nx) * (level == 2 ? 6 : 4) * (.5 + persona.care) + outs(c, rest, unseen) * .6 * (1 - hurry * .6) - value(c) * (.05 + hurry * .6);
       if (key < bestKey) {
         bestKey = key;
         bestCard = c;
@@ -499,7 +500,7 @@ class Conga {
     return bestCard;
   }
 
-  List<int> cpu(int seat, Random r, {int level = 1}) {
+  List<int> cpu(int seat, Random r, {int level = 1, Persona persona = Persona.normal}) {
     if (roundOver) return [-1];
     final hand = hands[seat];
     if (!drew) {
@@ -536,11 +537,12 @@ class Conga {
     }
     if (cutCard >= 0) {
       // en difícil espera a bajar todo si todavía tiene tiempo
-      final waitForMinus10 = level >= 2 && cutPts > 0 && deckLeft > 12 && urgency(seat) < .3 && r.nextDouble() < .4;
+      // el agresivo corta apenas puede; el cuidadoso a veces espera a bajar todo
+      final waitForMinus10 = level >= 2 && cutPts > 0 && deckLeft > 12 && urgency(seat) < .3 && r.nextDouble() < .7 * (1 - persona.aggr);
       if (!waitForMinus10) return [3, cutCard];
     }
     if (level >= 1) {
-      final c = smartDiscard(seat, hand, level);
+      final c = smartDiscard(seat, hand, level, persona);
       if (c >= 0) return [2, c];
     }
     final (_, c) = bestDiscard(hand, avoid: tookFromPile);

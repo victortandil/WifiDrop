@@ -11,6 +11,7 @@ import 'package:wifidrop/mines.dart';
 import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/spanish_deck.dart';
+import 'package:wifidrop/personas.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
@@ -883,31 +884,50 @@ void main() {
     expect('truco: siempre se puede cantar envido la primera vez que te toca (o al responder el truco) ($checked casos, $bad mal) ${why.join(' | ')}', bad == 0 && checked > 50);
   }
 
-  // flor contra flor: achico, contraflor y contraflor al resto
+  // flor: se canta en el turno; flor contra flor: achico, contraflor y contraflor al resto
   {
-    Truco? duel(int from) {
-      for (var sd = from; sd < from + 20000; sd++) {
-        final g = Truco(2, sd, target: 30, flor: true);
-        if (g.florPending == 1) return g;
-      }
-      return null;
+    int seedBoth = -1, seedOne = -1;
+    for (var sd = 1; sd < 40000 && (seedBoth < 0 || seedOne < 0); sd++) {
+      final g = Truco(2, sd, target: 30, flor: true);
+      final f0 = g.hasFlorNow(0), f1 = g.hasFlorNow(1);
+      if (f0 && f1 && seedBoth < 0) seedBoth = sd;
+      if (f0 != f1 && seedOne < 0) seedOne = sd;
     }
+    expect('truco: se encontraron repartos con flor', seedBoth > 0 && seedOne > 0);
+    if (seedBoth > 0 && seedOne > 0) {
+      // una sola flor: no se canta sola; en su turno la canta y suma 3; no hay envido
+      final o = Truco(2, seedOne, target: 30, flor: true);
+      final holder = o.hasFlorNow(0) ? 0 : 1;
+      final before = o.score[o.team(holder)];
+      final noEnv = o.envidoOptions(holder).isEmpty;
+      if (o.turn != holder) o.apply(o.turn, [1, Truco.envido]); // el otro canta envido: la flor lo tapa
+      final could = o.canFlor(holder);
+      o.apply(holder, [7]);
+      expect('truco: la flor se canta en el turno (también tapando un envido) y suma 3', noEnv && could && o.score[o.team(holder)] == before + 3 && o.pending == 0 && o.envCalls.isEmpty && !o.canFlor(holder));
+      // si tira sin cantarla, la pierde
+      final l = Truco(2, seedOne, target: 30, flor: true);
+      final h2 = l.hasFlorNow(0) ? 0 : 1;
+      if (l.turn != h2) l.apply(l.turn, [0, l.hands[l.turn].first]);
+      l.apply(h2, [0, l.hands[h2].first]);
+      expect('truco: si tira sin cantar la flor, la pierde', l.florLost.contains(h2) && l.florPts.every((x) => x == 0));
 
-    final a = duel(1);
-    if (a == null) {
-      expect('truco: se encontró un reparto con flor contra flor', false);
-    } else {
+      Truco duel() {
+        final g = Truco(2, seedBoth, target: 30, flor: true);
+        g.apply(g.turn, [7]);
+        return g;
+      }
+
+      final a = duel();
       final first = a.florFirst, resp = a.florResponder;
-      final noPlay = !a.canPlay(a.turn) && a.actor == resp && a.trucoOption(a.turn) == 0;
+      final noPlay = a.florPending == 1 && !a.canPlay(a.turn) && a.actor == resp && a.trucoOption(a.turn) == 0;
       a.apply(resp, [6, Truco.florAchico]);
-      expect('truco: flor contra flor, el segundo decide; «con flor me achico» da 4 al primero', noPlay && a.score[a.team(first)] == 4 && a.florPending == 0 && a.canPlay(a.turn));
-      final b = Truco(2, a.seed, target: 30, flor: true);
+      expect('truco: flor contra flor, el segundo decide; «con flor me achico» da 4 al primero', noPlay && a.score[a.team(first)] == 4 && a.florPending == 0 && a.canPlay(a.turn) && !a.canFlor(resp));
+      final b = duel();
       b.apply(b.florResponder, [6, Truco.florContra]);
       final askFirst = b.actor == b.florFirst && b.florOptions(b.florFirst).contains(Truco.florQuiero);
       b.apply(b.florFirst, [6, Truco.florQuiero]);
-      final win = b.score[0] == 6 || b.score[1] == 6;
-      expect('truco: contraflor querida: la flor más alta se lleva 6', askFirst && win && b.florPending == 0);
-      final c = Truco(2, a.seed, target: 30, flor: true);
+      expect('truco: contraflor querida: la flor más alta se lleva 6', askFirst && (b.score[0] == 6 || b.score[1] == 6) && b.florPending == 0);
+      final c = duel();
       final contraTeam = c.team(c.florResponder);
       c.apply(c.florResponder, [6, Truco.florContra]);
       c.apply(c.florFirst, [6, Truco.florResto]);
@@ -915,13 +935,32 @@ void main() {
       expect('truco: contraflor al resto no querida: 6 para quien la cantó', c.score[1 - contraTeam] == 6 && c.florPending == 0);
       final re = Truco.replay(2, c.seed, 30, true, c.history);
       expect('truco: el duelo de flor se rearma igual', re.score.join(',') == c.score.join(','));
-      // la compu resuelve sola el duelo
-      final d = Truco(2, a.seed, target: 30, flor: true);
-      for (var k = 0; k < 4 && d.florPending != 0; k++) {
+      final d = Truco(2, seedBoth, target: 30, flor: true);
+      for (var k = 0; k < 6 && (d.florPending != 0 || d.florSung.isEmpty); k++) {
         d.apply(d.actor, d.cpu(d.actor, Random(k), level: 2));
       }
-      expect('truco: la compu sabe responder la flor', d.florPending == 0 && d.score.any((x) => x >= 4));
+      expect('truco: la compu canta su flor y sabe responder la contraflor', d.florPending == 0 && d.score.any((x) => x >= 4));
     }
+    // personajes: la mentirosa canta truco con cartas malas mucho más que el abuelo
+    int cc(int n, int suit) => suit * 12 + n - 1;
+    int calls(Persona p) {
+      var n = 0;
+      for (var k = 0; k < 300; k++) {
+        final t = Truco(2, 9);
+        final s0 = t.turn;
+        t.hands[s0] = [cc(4, 1), cc(5, 3), cc(6, 2)];
+        t.hands[1 - s0] = [cc(12, 1), cc(11, 1), cc(10, 2)];
+        t.envValues = [for (var x = 0; x < 2; x++) Truco.envidoOf(t.hands[x])];
+        final m = t.cpu(s0, Random(k), level: 1, persona: p);
+        if (m[0] == 1 && m[1] == Truco.truco) n++;
+      }
+      return n;
+    }
+
+    final tana = calls(Persona.all[1]), tito = calls(Persona.all[7]);
+    expect('personajes: ${Persona.all[1].name} miente mucho más que ${Persona.all[7].name} ($tana vs $tito de 300)', tana > tito + 30);
+    final names = {for (var s = 1; s < 4; s++) Persona.forSeat(77, s, [false, true, true, true]).name};
+    expect('personajes: cada compu de la mesa es alguien distinto ($names)', names.length == 3);
   }
 
   // ---------- conga ----------

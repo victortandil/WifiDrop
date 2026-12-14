@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'personas.dart';
+
 /// Póker para 2 a 4: Texas Hold'em o tradicional (5 cartas con un cambio).
 /// Cartas 0..51 (palo = id ~/ 13, número = id % 13 con 0 = As). Sin límite, ciegas que se
 /// duplican cada [blindEvery] manos. Pierde quien se queda sin fichas; gana el último.
@@ -501,7 +503,7 @@ class Poker {
   }
 
   /// Jugada de la compu: 0 fácil, 1 normal, 2 difícil.
-  List<int> cpu(int seat, Random r, {int level = 1}) {
+  List<int> cpu(int seat, Random r, {int level = 1, Persona persona = Persona.normal}) {
     if (drawPhase) return [3, discardFor(seat)];
     final sims = const [60, 160, 320][level];
     var eq = equity(seat, r, sims: sims);
@@ -511,8 +513,9 @@ class Poker {
     final double odds = call == 0 ? 0 : call / (potNow + call);
     final stack = chips[seat] + bet[seat];
     final opp = [for (var s = 0; s < players; s++) if (s != seat && !folded[s]) s].length;
-    final strong = .5 + .5 / (opp + 1); // con más rivales hace falta más
-    var bluff = level == 0 ? .03 : (level == 1 ? .06 : .09);
+    // con más rivales hace falta más; el agresivo sube con menos, el cuidadoso pide más
+    final strong = .5 + .5 / (opp + 1) - (persona.aggr - .5) * .12 + (persona.care - .5) * .06;
+    var bluff = (level == 0 ? .03 : (level == 1 ? .06 : .09)) * persona.bluffMul / Persona.normal.bluffMul;
     if (level > 0) {
       // memoria: si al que subió se lo vio subir sin tener, se le cree menos; si los rivales
       // se retiran seguido, conviene tirarles más faroles
@@ -533,7 +536,7 @@ class Poker {
       if (to > curBet && (to - curBet >= minRaise || to == stack)) return [2, to];
     }
     if (call == 0) return [1];
-    if (eq >= odds + (level == 2 ? .02 : .06) || call <= bb / 2) return [1];
+    if (eq >= odds + (level == 2 ? .02 : .06) + (persona.care - .5) * .08 || call <= bb / 2) return [1];
     return [0];
   }
 }

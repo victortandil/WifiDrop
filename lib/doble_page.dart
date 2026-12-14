@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'personas.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -108,9 +109,12 @@ class _DoblePageState extends State<DoblePage> {
   bool get _host => widget.solo || DoblePage.demo.isNotEmpty || (_room?.isHost ?? true);
   List<String> get _humans => widget.solo || _room == null ? [_me] : _room!.players;
   int get _mySeat => _seats.indexOf(_me);
+  /// El personaje de la compu en ese asiento (cada uno con su forma de jugar).
+  Persona _persona(int s) => Persona.forSeat(_g?.seed ?? 0, s, [for (final x in _seats) x == _cpu]);
+
   String _name(int s) {
     final id = _seats[s];
-    if (id == _cpu) return _seats.length == 2 ? 'Compu' : 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}';
+    if (id == _cpu) return _g == null ? 'Compu' : '${_persona(s).emoji} ${_persona(s).name}';
     return id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador');
   }
 
@@ -262,7 +266,7 @@ class _DoblePageState extends State<DoblePage> {
           _thinking = false;
           return;
         }
-        _doMove(who, g.cpu(who, _rnd, level: _level));
+        _doMove(who, g.cpu(who, _rnd, level: _level, persona: _persona(who)));
         _thinking = false;
       });
     }

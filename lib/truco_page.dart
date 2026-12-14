@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'personas.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -55,7 +56,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   Timer? _timer;
   int _tick = 0;
 
-  int _players = 2, _level = 1, _style = 1, _target = 30, _clockSec = 0;
+  int _players = 2, _level = 1, _style = 1, _rival = -1, _target = 30, _clockSec = 0;
   bool _flor = false;
   List<String> _seats = [];
   Truco? _g;
@@ -82,9 +83,12 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   int get _mySeat => _seats.indexOf(_me);
   int get _myTeam => max<int>(0, _mySeat) % 2;
   double get _left => max(0, _clockSec - DateTime.now().difference(_turnStart).inMilliseconds / 1000);
+  /// El personaje de la compu en ese asiento (cada uno con su forma de jugar).
+  Persona _persona(int s) => Persona.forSeat(_g?.seed ?? 0, s, [for (final x in _seats) x == _cpu], pick: _rival);
+
   String _name(int s) {
     final id = _seats[s];
-    if (id == _cpu) return _seats.length == 2 ? 'Compu' : 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}';
+    if (id == _cpu) return _g == null ? 'Compu' : '${_persona(s).emoji} ${_persona(s).name}';
     return id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador');
   }
 
@@ -254,6 +258,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       _flor = j['f'] == true;
       _level = (j['lv'] as num?)?.toInt() ?? 1;
       _style = (j['sty'] as num?)?.toInt() ?? 1;
+      _rival = (j['riv'] as num?)?.toInt() ?? -1;
       _clockSec = (j['clockS'] as num?)?.toInt() ?? 0;
       _seats = [for (final x in j['seats'] as List) '$x'];
       _g = Truco.replay((j['n'] as num).toInt(), (j['seed'] as num).toInt(), _target, _flor, j['moves'] as List);
@@ -276,7 +281,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         return;
       }
       await p.setString('truco_solo',
-          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'sty': _style, 'clockS': _clockSec, 'pf': _profile}));
+          jsonEncode({'n': g.players, 'seed': g.seed, 't': g.target, 'f': g.flor, 'seats': _seats, 'moves': g.history, 'lv': _level, 'sty': _style, 'riv': _rival, 'clockS': _clockSec, 'pf': _profile}));
     } catch (_) {}
   }
 
@@ -302,7 +307,6 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       if (mounted && _g == started) _applyProfile(base);
     });
     _audio.play('start');
-    _announceFlor(_g!);
     dealFromScratch(n);
     _dealAnim();
     _send();
@@ -366,7 +370,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             _thinking = false;
             return;
           }
-          _doMove(who, g.cpu(who, _rnd, level: _level, style: _style, partnerEnv: _answers['$who:e'], partnerTruco: _answers['$who:t']));
+          _doMove(who, g.cpu(who, _rnd, level: _level, style: _style, persona: _persona(who), partnerEnv: _answers['$who:e'], partnerTruco: _answers['$who:t']));
           _thinking = false;
         });
       }
@@ -412,6 +416,11 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _say(seat, t);
         TrucoVoz.instance.say(t);
         _audio.play('splash', volume: .6);
+      case 7:
+        final t = _seats[seat] == _cpu ? TrucoDichos.pick('flor', TrucoDichos.flor) : '¡Flor!';
+        _say(seat, t);
+        TrucoVoz.instance.say(t, level: 2);
+        _audio.play('boom', volume: .7);
       case 6:
         final cpu = _seats[seat] == _cpu;
         final (List<String> list, String key, int lv) = switch (m[1]) {
@@ -427,7 +436,6 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _audio.play(m[1] == Truco.florContra || m[1] == Truco.florResto ? 'boom' : 'shake', volume: .8);
       case -1:
         _audio.play('shake', volume: .6);
-        _announceFlor(g);
     }
     if (g.handOver && m[0] != -1) {
       _commentLies(g);
@@ -768,42 +776,16 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
 
   /// Lo que la compu recuerda de mí (en normal y difícil lo usa para decidir).
   Widget _knownPanel() {
-    final v = _known ?? List.filled(6, 0);
-    final empty = v.every((x) => x == 0);
-    String pct(int lies, int seen) => '${((lies + 1) / (seen + 4) * 100).round()}%';
-    Widget row(String icon, String text) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(icon, style: const TextStyle(fontSize: 16)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.3))),
-          ]),
-        );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: .35),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white24),
+    // lo que sabe de vos no se muestra (para que no se aproveche); solo se puede pedir que se olvide
+    final empty = (_known ?? const [0]).every((x) => x == 0);
+    if (empty) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: _forget,
+        icon: const Icon(Icons.psychology_alt_rounded, color: Colors.white54, size: 18),
+        label: const Text('Que la compu se olvide de cómo juego', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700)),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (empty)
-          row('🤔', 'Todavía no te conoce. Jugá unas manos y va a aprender si mentís o si cantás solo cuando tenés.')
-        else ...[
-          row('🃏', 'Truco: mentiste en ${v[1]} de ${v[0]} cantos que se vieron. Cree que mentís el ${pct(v[1], v[0])} de las veces.'),
-          row('🎯', 'Envido: mentiste en ${v[3]} de ${v[2]}. Cree que mentís el ${pct(v[3], v[2])} de las veces.'),
-          row('🏳️', 'Dijiste «no quiero» ${v[5]} de ${v[4]} veces que te cantaron.'),
-        ],
-        if (!empty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: _forget,
-              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFCA5A5), size: 20),
-              label: const Text('Que se olvide de mí', style: TextStyle(color: Color(0xFFFCA5A5), fontWeight: FontWeight.w800)),
-            ),
-          ),
-      ]),
     );
   }
 
@@ -854,9 +836,13 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       if ((_players == 2 ? 2 : 4) > humans) ...[
         _lbl('COMPU'),
         _chips(const [(0, '🙂 Fácil'), (1, '😐 Normal'), (2, '😈 Difícil')], _level, (v) => _level = v),
-        _lbl('ESTILO DE LA COMPU'),
-        _chips(const [(0, '😇 Prudente'), (1, '🃏 Normal'), (2, '🤥 Mentirosa')], _style, (v) => _style = v),
-        _lbl('LO QUE LA COMPU SABE DE VOS'),
+        _lbl(_players == 2 ? 'TU RIVAL' : 'LA COMPU (el primero)'),
+        _chips([(-1, '🎲 Al azar'), for (var i = 0; i < Persona.all.length; i++) (i, '${Persona.all[i].emoji} ${Persona.all[i].name}')], _rival, (v) => _rival = v),
+        Padding(
+          padding: const EdgeInsets.only(top: 6, left: 4),
+          child: Text(_rival < 0 ? 'Te toca alguien distinto cada partida.' : Persona.all[_rival].blurb,
+              style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+        ),
         _knownPanel(),
       ],
       _lbl('SE JUEGA A'),
@@ -882,7 +868,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
   }
 
   /// Quién tiene flor en esta mano (con flor, no hay envido).
-  List<int> _florSeats(Truco g) => g.flor && g.firstTrick ? [for (var s = 0; s < g.players; s++) if (Truco.hasFlor(g.allCards(s))) s] : const [];
+  List<int> _florSeats(Truco g) => g.flor && g.firstTrick ? [for (var s = 0; s < g.players; s++) if (g.florSung.contains(s)) s] : const [];
 
   /// Al repartir: el que tiene flor la canta (en voz alta y en un globo).
   void _announceFlor(Truco g) {
@@ -910,17 +896,6 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     );
   }
 
-  /// Cómo te ve la compu: qué tan seguido cree que mentís (con lo de antes y lo de esta partida).
-  Widget _readChip(Truco g, int me) {
-    final t = (g.lieRate(me) * 100).round(), e = (g.lieRate(me, envido: true) * 100).round();
-    final face = t >= 40 ? '🤥' : (t <= 15 ? '😇' : '🤔');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .5), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white24)),
-      child: Text('$face La compu cree que mentís: truco $t% · envido $e%', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-    );
-  }
-
   Widget _playing(Truco g) {
     final me = _mySeat;
     return Column(children: [
@@ -928,7 +903,6 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
       Expanded(
         child: Stack(children: [
           Positioned.fill(child: LayoutBuilder(builder: (context, box) => _table(g, box.maxWidth, box.maxHeight))),
-          if (me >= 0 && _level > 0 && _seats.contains(_cpu)) Positioned(left: 8, bottom: 2, child: IgnorePointer(child: _readChip(g, me))),
         ]),
       ),
       if (me >= 0) _myHand(g, me),
@@ -1325,6 +1299,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
           Row(children: [
             btn('Quiero', const Color(0xFF16A34A), () => _act([2]), icon: Icons.check_rounded),
             btn('No quiero', const Color(0xFFDC2626), () => _act([3]), icon: Icons.close_rounded),
+            if (g.canFlor(me)) btn('¡Flor!', const Color(0xFFDB2777), () => _act([7])),
             if (envOpts.isNotEmpty) btn(Truco.callNames[envOpts.first], const Color(0xFF1D4ED8), () => _envidoSheet(envOpts)),
             if (tr > 0) btn(Truco.callNames[tr], _gold, () => _act([1, tr]), fg: Colors.black),
           ]),
@@ -1341,7 +1316,10 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _florNote(g),
         askRow,
         Row(children: [
-          btn('Envido', const Color(0xFF3B82F6), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null, icon: Icons.record_voice_over_rounded),
+          if (g.canFlor(me))
+            btn('¡Flor!', const Color(0xFFDB2777), () => _act([7]), icon: Icons.local_florist_rounded)
+          else
+            btn('Envido', const Color(0xFF3B82F6), envOpts.isNotEmpty ? () => _envidoSheet(envOpts) : null, icon: Icons.record_voice_over_rounded),
           btn(tr > 0 ? Truco.callNames[tr] : 'Truco', _gold, tr > 0 ? () => _act([1, tr]) : null, fg: Colors.black, icon: Icons.flash_on_rounded),
           btn('Al mazo', const Color(0xFF64748B), myTurn ? () => _act([4]) : null, icon: Icons.flag_rounded),
         ]),

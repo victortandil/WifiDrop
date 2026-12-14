@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'personas.dart';
 import 'spanish_deck.dart';
 
 /// Escoba de 15 (baraja de 40), de 2 a 4 jugadores, cada uno para sí.
@@ -236,28 +237,29 @@ class Escoba {
     return r * careless;
   }
 
-  List<int> cpu(int seat, Random r, {int level = 1}) {
+  List<int> cpu(int seat, Random r, {int level = 1, Persona persona = Persona.normal}) {
     final hand = hands[seat];
     var best = [hand.first, 0];
     var bestScore = -1 << 30;
     for (final c in hand) {
       final opts = [0, ...captures(c)];
       for (final m in opts) {
-        var s = r.nextInt(level == 0 ? 30 : 4);
+        // el impulsivo decide más a ojo; el cuidadoso mira más el peligro; el agresivo va por más cartas
+        var s = r.nextInt(level == 0 ? 30 : 4 + ((1 - persona.care) * 6).round());
         final got = [for (var k = 0; k < table.length; k++) if (m & (1 << k) != 0) table[k]];
         final rest = [for (var k = 0; k < table.length; k++) if (m & (1 << k) == 0) table[k]];
         if (m != 0) {
           final all = [...got, c];
-          s += 20 + all.length * 4;
+          s += 20 + (all.length * (3 + 2 * persona.aggr)).round();
           s += all.where((x) => esSuit(x) == 2).length * 5;
           s += all.where((x) => esNumber(x) == 7).length * 8;
           if (all.contains(2 * 12 + 6)) s += 30;
           if (rest.isEmpty) s += 60; // escoba
-          if (level > 0) s -= (_risk(rest, seat) * 3).round();
+          if (level > 0) s -= (_risk(rest, seat) * 3 * (.5 + persona.care)).round();
         } else {
           // tirar: mejor una carta que no regale nada (ni oros ni sietes)
           final after = [...table, c];
-          if (level > 0) s -= (_risk(after, seat) * (level == 2 ? 6 : 4)).round();
+          if (level > 0) s -= (_risk(after, seat) * (level == 2 ? 6 : 4) * (.5 + persona.care)).round();
           if (esNumber(c) == 7) s -= 12;
           if (esSuit(c) == 2) s -= 6;
           if (c == 2 * 12 + 6) s -= 30;

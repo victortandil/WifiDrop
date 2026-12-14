@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'personas.dart';
 import 'player_memory.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -84,7 +85,10 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
   }
 
   String _name(String id) => id == _cpu ? 'Compu' : (id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador'));
-  String _seatName(int s) => _seats[s] == _cpu ? 'Compu ${[for (var k = 0; k <= s; k++) if (_seats[k] == _cpu) k].length}' : _name(_seats[s]);
+  /// El personaje de la compu en ese asiento (cada uno con su forma de jugar).
+  Persona _persona(int s) => Persona.forSeat(_g?.seed ?? 0, s, [for (final x in _seats) x == _cpu]);
+
+  String _seatName(int s) => _seats[s] == _cpu ? (_g == null ? 'Compu' : '${_persona(s).emoji} ${_persona(s).name}') : _name(_seats[s]);
 
   Game? get _game {
     final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
@@ -251,7 +255,7 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
             _thinking = false;
             return;
           }
-          _doMove(g.turn, g.cpu(g.turn, _rnd, level: _level));
+          _doMove(g.turn, g.cpu(g.turn, _rnd, level: _level, persona: _persona(g.turn)));
           _thinking = false;
         });
       }
@@ -850,14 +854,6 @@ class _PokerPageState extends State<PokerPage> with CardFlights {
             Text('Tenés: $name', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 13)),
           ],
         ]),
-        // cómo te ve la compu
-        if (me >= 0 && _level > 0 && _seats.contains(_cpu))
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              '${g.bluffRate(me) >= .4 ? '🎭' : '🙂'} La compu te ve: faroles ${(g.bluffRate(me) * 100).round()}% · te retirás ${(g.foldRate(me) * 100).round()}%',
-              style: const TextStyle(color: Colors.white60, fontSize: 11, fontWeight: FontWeight.w700),
-            ),
           ),
       ]),
     );
