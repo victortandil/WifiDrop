@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'error_log.dart';
 import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
@@ -47,6 +48,7 @@ Future<void> main(List<String> args) async {
   // Windows: si WiFiDrop ya está abierto, pasarle los archivos y salir.
   if (await SingleInstance.handOff(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
+  await ErrorLog.init();
   appState = AppState();
   await appState.init(detectType());
   RecentGames.load(); // orden de los juegos: los últimos jugados primero

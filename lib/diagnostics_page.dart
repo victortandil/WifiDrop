@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'error_log.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'android_bg.dart';
 import 'main.dart';
@@ -211,6 +213,39 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         IconButton(tooltip: 'Revisar de nuevo', onPressed: _running ? null : _run, icon: const Icon(Icons.refresh_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(14), children: [
+        // errores escondidos que quedaron anotados (para mandárselos a quien arregla la app)
+        if (ErrorLog.recent.isNotEmpty)
+          Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.bug_report_rounded),
+              title: Text('Errores recientes (${ErrorLog.recent.length})'),
+              subtitle: const Text('Copialos y mandalos si algo anduvo mal'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                  child: SelectableText(ErrorLog.recent.reversed.take(8).join('\n\n'), style: const TextStyle(fontSize: 11.5, fontFamily: 'monospace')),
+                ),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: ErrorLog.recent.join('\n\n')));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copiados')));
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const Text('Copiar'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await ErrorLog.clear();
+                      if (mounted) setState(() {});
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Borrar'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
         for (final c in _checks)
           Card(
             color: kCard.withValues(alpha: .8),

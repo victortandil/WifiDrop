@@ -188,17 +188,18 @@ class _NotesBoardState extends State<NotesBoard> {
         _lastW = w;
         final h = w * 1.05;
         final scale = w / 170;
-        // dónde está el tablero en la pantalla (lo del cuadro anterior alcanza)
-        final rb = _key.currentContext?.findRenderObject();
-        if (rb is RenderBox && rb.attached && rb.hasSize) {
-          final o = rb.localToGlobal(Offset.zero);
-          if (o != NoteSpots.origin) {
-            NoteSpots.origin = o;
-            WidgetsBinding.instance.addPostFrameCallback((_) => NoteSpots.changed.value++);
+        // dónde está el tablero en la pantalla: se mira después de dibujar (nunca mientras se acomoda)
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final rb = _key.currentContext?.findRenderObject();
+          if (rb is RenderBox && rb.attached && rb.hasSize) {
+            final o = rb.localToGlobal(Offset.zero);
+            if (o != NoteSpots.origin) {
+              NoteSpots.origin = o;
+              NoteSpots.changed.value++;
+            }
           }
-        } else {
-          WidgetsBinding.instance.addPostFrameCallback((_) => NoteSpots.changed.value++);
-        }
+        });
         NoteSpots.board = Size(box.maxWidth, box.maxHeight);
         NoteSpots.note = Size(w, h);
         final obs = obs0;
