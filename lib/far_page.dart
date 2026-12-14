@@ -530,54 +530,12 @@ Future<void> _fan(BuildContext chip, String id, String name) async {
   if (box == null) return;
   final nav = Navigator.of(chip, rootNavigator: true);
   final messenger = ScaffoldMessenger.maybeOf(chip);
-  final screen = MediaQuery.sizeOf(chip);
   final c = box.localToGlobal(box.size.center(Offset.zero));
-  // el abanico se abre hacia arriba, sin salirse por los costados
-  final cx = c.dx.clamp(96.0, screen.width - 96.0);
-  final pick = await showGeneralDialog<String>(
-    context: chip,
-    barrierDismissible: true,
-    barrierLabel: 'Cerrar',
-    barrierColor: Colors.black38,
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
-    transitionBuilder: (ctx, a, b, child) {
-      final t = Curves.easeOutBack.transform(a.value.clamp(0.0, 1.0));
-      const items = [
-        ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A), -1.0),
-        ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB), 0.0),
-        ('link', Icons.link_rounded, 'Conectar', Color(0xFF7C3AED), 1.0),
-      ];
-      return Stack(children: [
-        for (final (key, icon, label, color, k) in items)
-          Positioned(
-            // tres botones en arco: los de los costados un poco más abajo
-            left: cx + k * 82 * t - 32,
-            top: c.dy - (k == 0 ? 112 : 84) * t - 32,
-            child: Opacity(
-              opacity: a.value.clamp(0.0, 1.0),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Material(
-                  color: color,
-                  shape: const CircleBorder(),
-                  elevation: 8,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => Navigator.pop(ctx, key),
-                    child: SizedBox(width: 64, height: 64, child: Icon(icon, color: Colors.white, size: 30)),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Material(
-                  color: Colors.transparent,
-                  child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12, shadows: [Shadow(blurRadius: 6)])),
-                ),
-              ]),
-            ),
-          ),
-      ]);
-    },
-  );
+  final pick = await showFan(chip, c, const [
+    ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A)),
+    ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB)),
+    ('link', Icons.link_rounded, 'Conectar', Color(0xFF7C3AED)),
+  ]);
   if (pick == null) return;
   void say(String t) {
     if (t.isEmpty) return;

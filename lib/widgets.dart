@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -582,4 +583,64 @@ Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) => sho
 void keepScreenOn(bool on) {
   if (!Platform.isAndroid) return;
   const MethodChannel('wifidrop/net').invokeMethod('keepScreenOn', {'on': on}).catchError((_) => null);
+}
+
+
+/// Menú en abanico: botones redondos en arco alrededor de donde se tocó. Devuelve la clave elegida.
+Future<String?> showFan(BuildContext context, Offset at, List<(String, IconData, String, Color)> items) {
+  final screen = MediaQuery.sizeOf(context);
+  final n = items.length;
+  final r = n <= 3 ? 104.0 : 124.0;
+  final spread = n <= 3 ? 52.0 : 66.0; // grados hacia cada lado
+  final reach = r * sin(spread * pi / 180) + 40;
+  final cx = screen.width < reach * 2 ? screen.width / 2 : at.dx.clamp(reach, screen.width - reach);
+  // se abre hacia arriba; si no hay lugar, hacia abajo
+  final up = at.dy > r + 70;
+  return showGeneralDialog<String>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar',
+    barrierColor: Colors.black45,
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionBuilder: (ctx, a, b, child) {
+      final t = Curves.easeOutBack.transform(a.value.clamp(0.0, 1.0));
+      return Stack(children: [
+        for (var i = 0; i < n; i++)
+          () {
+            final ang = (n == 1 ? 0.0 : -spread + 2 * spread * i / (n - 1)) * pi / 180;
+            final (key, icon, label, color) = items[i];
+            return Positioned(
+              left: cx + r * sin(ang) * t - 36,
+              top: at.dy + (up ? -1 : 1) * r * cos(ang) * t - 32,
+              width: 72,
+              child: Opacity(
+                opacity: a.value.clamp(0.0, 1.0),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Material(
+                    color: color,
+                    shape: const CircleBorder(),
+                    elevation: 8,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.pop(ctx, key),
+                      child: SizedBox(width: 62, height: 62, child: Icon(icon, color: Colors.white, size: 29)),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Material(
+                    color: Colors.transparent,
+                    child: Text(label,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12, shadows: [Shadow(blurRadius: 6)])),
+                  ),
+                ]),
+              ),
+            );
+          }(),
+      ]);
+    },
+  );
 }
