@@ -40,6 +40,8 @@ GR
   fi
   python3 tool/patch_manifest.py android/app/src/main/AndroidManifest.xml
   python3 tool/patch_signing.py android/app/build.gradle.kts
+  # la conexión desde lejos (WebRTC) necesita Android 6 o más nuevo
+  sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 23)/' android/app/build.gradle.kts
 fi
 
 if [ "$P" = "windows" ]; then

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'far_page.dart';
 import 'notes.dart';
 import 'notes_board.dart';
 import 'dart:io';
@@ -1716,7 +1717,7 @@ class _HomePageState extends State<HomePage> {
                             runSpacing: 28,
                             children: [
                               if (peers.length > 1 && !_selecting) NoteObstacle(child: _peerTile('all', 'Todos', null)),
-                              for (final p in peers) NoteObstacle(child: _peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type)),
+                              for (final p in peers) NoteObstacle(child: Column(mainAxisSize: MainAxisSize.min, children: [_peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type), FarTimer(peerId: p.id)])),
                               if (peers.length > 1 && !_selecting)
                                 SizedBox(
                                   width: double.infinity,

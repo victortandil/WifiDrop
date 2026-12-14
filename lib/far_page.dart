@@ -1,0 +1,310 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'remote_link.dart';
+import 'widgets.dart';
+
+/// Opciones de tiempo sin actividad para la conexión (minutos; 0 = sin límite).
+const farIdleOptions = [(15, '15 min'), (30, '30 min'), (60, '1 hora'), (120, '2 horas'), (240, '4 horas'), (0, 'Sin límite')];
+
+String farLeft(int? s) {
+  if (s == null) return 'sin límite';
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, x = s % 60;
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:${x.toString().padLeft(2, '0')}' : '$m:${x.toString().padLeft(2, '0')}';
+}
+
+/// «Conectar desde lejos»: invitar con código y clave, o unirse a una invitación.
+class FarPage extends StatefulWidget {
+  final String? code;
+  const FarPage({super.key, this.code});
+  @override
+  State<FarPage> createState() => _FarPageState();
+}
+
+class _FarPageState extends State<FarPage> {
+  int _idle = 60;
+  (String, String)? _invite;
+  String _status = '';
+  bool _busy = false;
+  Completer<void>? _cancel;
+  late final _code = TextEditingController(text: widget.code ?? '');
+  final _key = TextEditingController();
+  String? _joinError;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _makeInvite() async {
+    setState(() {
+      _busy = true;
+      _status = 'Creando la invitación…';
+    });
+    _cancel = Completer<void>();
+    final r = await RemoteSessions.invite(
+      idleMinutes: _idle,
+      cancel: _cancel!.future,
+      onStatus: (t) {
+        if (mounted) setState(() => _status = t);
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _invite = r;
+      if (r == null) _status = 'No se pudo crear la invitación. ¿Hay internet?';
+    });
+  }
+
+  String _shareText((String, String) inv) =>
+      'Te invito a mi WiFiDrop 📲\n\nAbrí WiFiDrop → Herramientas → «Conectar desde lejos» → Unirme, y poné:\n\nCódigo: ${inv.$1}\nClave: ${inv.$2}\n\n(La invitación dura 30 minutos.)';
+
+  Future<void> _join() async {
+    final code = RemoteSessions.codeFrom(_code.text);
+    final key = RemoteSessions.keyFrom(_key.text) ?? RemoteSessions.keyFrom(_code.text);
+    if (code == null || key == null) {
+      setState(() => _joinError = 'Revisá el código (8 letras y números) y la clave (6 números).');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _joinError = null;
+    });
+    final err = await RemoteSessions.join(code, key, (t) {
+      if (mounted) setState(() => _status = t);
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _joinError = err;
+      _status = err == null ? '✓ ¡Conectados! El otro equipo ya aparece en la pantalla principal.' : '';
+    });
+  }
+
+  /// Si pegan el mensaje entero en el código, se completan los dos campos.
+  void _onCodeChanged(String t) {
+    final c = RemoteSessions.codeFrom(t), k = RemoteSessions.keyFrom(t);
+    if (c != null && k != null && t.length > 12) {
+      _code.text = c;
+      _key.text = k;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      initialIndex: widget.code != null ? 1 : 0,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Conectar desde lejos'),
+          bottom: const TabBar(tabs: [Tab(text: 'Invitar'), Tab(text: 'Unirme')]),
+        ),
+        body: TabBarView(children: [_inviteTab(), _joinTab()]),
+      ),
+    );
+  }
+
+  Widget _sessions() => ValueListenableBuilder<int>(
+        valueListenable: RemoteSessions.changed,
+        builder: (context, _, __) {
+          if (RemoteSessions.active.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 18),
+            Text('CONECTADOS AHORA', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
+            for (final s in RemoteSessions.active)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.public_rounded),
+                  title: Text(s.peerName.isEmpty ? 'Conectando…' : s.peerName),
+                  subtitle: Text('Se corta en ${farLeft(s.left)} sin actividad'),
+                  trailing: IconButton(
+                    tooltip: 'Cortar',
+                    icon: Icon(Icons.link_off_rounded, color: kDanger),
+                    onPressed: () => RemoteSessions.end(s),
+                  ),
+                  onTap: s.host ? () => farIdleSheet(context, s) : null,
+                ),
+              ),
+          ]);
+        },
+      );
+
+  Widget _inviteTab() {
+    final inv = _invite;
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Text('Invitá a alguien que esté en otro lugar (otra casa, otra ciudad). Le aparecés como un equipo más: pueden mandarse archivos, chatear, usar las notas y jugar.',
+          style: TextStyle(color: kMuted)),
+      const SizedBox(height: 16),
+      if (inv == null) ...[
+        Text('Se corta sola si no hay actividad durante:', style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (m, label) in farIdleOptions)
+            ChoiceChip(label: Text(label), selected: _idle == m, onSelected: _busy ? null : (_) => setState(() => _idle = m)),
+        ]),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: _busy ? null : _makeInvite,
+          icon: const Icon(Icons.person_add_alt_1_rounded),
+          label: const Text('Crear invitación'),
+        ),
+      ] else ...[
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: kCard.withValues(alpha: .85), borderRadius: BorderRadius.circular(20)),
+          child: Column(children: [
+            Text('Código', style: TextStyle(color: kMuted)),
+            SelectableText(inv.$1, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 4)),
+            const SizedBox(height: 8),
+            Text('Clave', style: TextStyle(color: kMuted)),
+            SelectableText(inv.$2, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 6)),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: () => launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_shareText(inv))}'), mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.chat_rounded),
+              label: const Text('Mandar por WhatsApp'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: _shareText(inv)));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copiado')));
+            },
+            icon: const Icon(Icons.copy_rounded),
+            label: const Text('Copiar'),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () {
+            _cancel?.complete();
+            setState(() {
+              _invite = null;
+              _status = '';
+            });
+          },
+          child: const Text('Cancelar invitación'),
+        ),
+      ],
+      if (_status.isNotEmpty && _invite != null || _busy) ...[
+        const SizedBox(height: 10),
+        Row(children: [
+          if (_busy || _status.startsWith('Esperando') || _status.contains('conectando')) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(_status)),
+        ]),
+      ] else if (_status.isNotEmpty)
+        Padding(padding: const EdgeInsets.only(top: 10), child: Text(_status)),
+      _sessions(),
+    ]);
+  }
+
+  Widget _joinTab() {
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Text('Poné el código y la clave que te pasaron (o pegá el mensaje entero).', style: TextStyle(color: kMuted)),
+      const SizedBox(height: 14),
+      TextField(
+        controller: _code,
+        textCapitalization: TextCapitalization.characters,
+        onChanged: _onCodeChanged,
+        decoration: const InputDecoration(labelText: 'Código', hintText: 'ABCD-EFGH', prefixIcon: Icon(Icons.vpn_key_rounded)),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _key,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Clave', hintText: '6 números', prefixIcon: Icon(Icons.password_rounded)),
+      ),
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: _busy ? null : _join,
+        icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link_rounded),
+        label: Text(_busy ? 'Conectando…' : 'Unirme'),
+      ),
+      if (_busy && _status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_status, style: TextStyle(color: kMuted))),
+      if (_joinError != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_joinError!, style: TextStyle(color: kDanger))),
+      if (!_busy && _joinError == null && _status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status, style: TextStyle(color: kOk))),
+      _sessions(),
+    ]);
+  }
+}
+
+/// El que invitó cambia el tiempo sin actividad o corta.
+Future<void> farIdleSheet(BuildContext context, RemoteSession s) => showModalBottomSheet(
+      context: context,
+      backgroundColor: kCard,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Conexión con ${s.peerName}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('Se corta sola si no hay actividad durante:', style: TextStyle(color: kMuted)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (m, label) in farIdleOptions)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: s.idleMinutes == m,
+                  onSelected: (_) {
+                    RemoteSessions.setIdle(s, m);
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ]),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () {
+                RemoteSessions.end(s);
+                Navigator.pop(ctx);
+              },
+              icon: Icon(Icons.link_off_rounded, color: kDanger),
+              label: Text('Cortar la conexión', style: TextStyle(color: kDanger)),
+            ),
+          ]),
+        ),
+      ),
+    );
+
+/// El reloj debajo de un equipo conectado desde lejos (en los dos equipos).
+class FarTimer extends StatelessWidget {
+  final String peerId;
+  const FarTimer({super.key, required this.peerId});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: RemoteSessions.changed,
+      builder: (context, _, __) {
+        final s = RemoteSessions.of(peerId);
+        if (s == null) return const SizedBox.shrink();
+        final low = s.left != null && s.left! < 120;
+        return GestureDetector(
+          onTap: s.host ? () => farIdleSheet(context, s) : null,
+          child: Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: (low ? kDanger : kAccent).withValues(alpha: .22),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: (low ? kDanger : kAccent).withValues(alpha: .6)),
+            ),
+            child: Text('🌐 ${farLeft(s.left)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: kText, fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        );
+      },
+    );
+  }
+}

@@ -22,9 +22,10 @@ class Tunnel {
   static const chunk = 16 * 1024;
 
   final TunnelLink link;
-  final int targetPort;
+  /// Puertos de los servidores propios a los que se conecta lo que llega (por ejemplo, el común y el cifrado).
+  final List<int> targets;
   final bool initiator; // decide si los números de conexión son pares o impares (para no chocar)
-  ServerSocket? _server;
+  final List<ServerSocket> _servers = [];
   final Map<int, Socket> _socks = {};
   final Map<int, List<Uint8List>> _pending = {}; // datos que llegan antes de terminar de conectar
   int _nextId;
@@ -35,20 +36,31 @@ class Tunnel {
   DateTime lastActivity = DateTime.now();
 
   /// Mensajes de control (JSON) que manda el otro lado: hora de corte, nombre, etc.
-  final _controls = StreamController<Map<String, dynamic>>.broadcast();
+  final _controls = StreamController<Map<String, dynamic>>(); // guarda los que llegan antes de escuchar
   Stream<Map<String, dynamic>> get controls => _controls.stream;
 
   /// Se completa cuando el túnel se cierra (por el otro, por error o a mano).
   final Completer<void> closed = Completer<void>();
 
-  Tunnel(this.link, {required this.targetPort, required this.initiator}) : _nextId = initiator ? 1 : 2;
+  Tunnel(this.link, {int? targetPort, List<int>? targets, int remoteTargets = 1, required this.initiator})
+      : targets = targets ?? [targetPort ?? 0],
+        _remoteTargets = remoteTargets,
+        _nextId = initiator ? 1 : 2;
 
-  int get localPort => _server?.port ?? 0;
+  /// Cuántos servidores tiene el otro lado (se abre un puerto local por cada uno).
+  final int _remoteTargets;
 
-  /// Abre el puerto local y empieza a escuchar el caño. Devuelve el puerto local.
+  /// Puerto local para llegar al servidor número [i] del otro lado.
+  int localPortFor(int i) => i < _servers.length ? _servers[i].port : 0;
+  int get localPort => localPortFor(0);
+
+  /// Abre los puertos locales y empieza a escuchar el caño. Devuelve el primer puerto local.
   Future<int> start() async {
-    _server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    _server!.listen(_accept, onError: (_) {});
+    for (var i = 0; i < _remoteTargets; i++) {
+      final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      _servers.add(srv);
+      srv.listen((sock) => _accept(sock, i), onError: (_) {});
+    }
     _sub = link.messages.listen(_onMessage, onDone: close, onError: (_) => close());
     _pinger = Timer.periodic(const Duration(seconds: 15), (_) => _send(_ping, 0, Uint8List(0)));
     return localPort;
@@ -69,11 +81,11 @@ class Tunnel {
     }
   }
 
-  void _accept(Socket s) {
+  void _accept(Socket s, int target) {
     final id = _nextId;
     _nextId += 2;
     _socks[id] = s;
-    _send(_open, id, Uint8List(0));
+    _send(_open, id, Uint8List.fromList([target]));
     _pipe(id, s);
   }
 
@@ -105,7 +117,9 @@ class Tunnel {
         // el otro abrió una conexión: la conectamos a nuestro propio WiFiDrop
         _pending[id] = [];
         try {
-          final s = await Socket.connect(InternetAddress.loopbackIPv4, targetPort, timeout: const Duration(seconds: 5));
+          final t = payload.isEmpty ? 0 : payload[0];
+          if (t >= targets.length || targets[t] <= 0) throw StateError('sin servidor');
+          final s = await Socket.connect(InternetAddress.loopbackIPv4, targets[t], timeout: const Duration(seconds: 5));
           s.setOption(SocketOption.tcpNoDelay, true);
           final wait = _pending.remove(id);
           if (wait == null) {
@@ -157,7 +171,9 @@ class Tunnel {
       s.destroy();
     }
     _pending.clear();
-    await _server?.close();
+    for (final srv in _servers) {
+      await srv.close();
+    }
     await _controls.close();
     try {
       await link.close();

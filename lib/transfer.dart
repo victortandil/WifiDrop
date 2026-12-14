@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'file_find.dart';
 import 'notes.dart';
+import 'remote_link.dart';
 import 'thumbs.dart';
 
 import 'net_util.dart';
@@ -314,6 +315,8 @@ class TransferServer {
     try {
       final path = req.uri.path;
       final verifiedId = _verified(req, secure);
+      // lo que llega por el túnel de «Conectar desde lejos» cuenta como actividad en conjunto
+      if (req.connectionInfo?.remoteAddress.isLoopback == true) RemoteSessions.touch(path);
       // Modo "solo emparejados": rechazar lo que no venga firmado por un emparejado
       if (state.onlyPaired && verifiedId == null) {
         if (_gated.contains(path) || path.startsWith('/web/')) return await _json(req, 403, {'error': 'pairing'});
