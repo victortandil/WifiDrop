@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'call_mesh.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'notifier.dart';
@@ -37,6 +38,7 @@ class Calls {
       s.invited.add(p.id);
     }
     current = s;
+    await _askFullScreenOnce(context);
     if (!await s.openMedia()) {
       current = null;
       if (context.mounted) {
@@ -52,7 +54,7 @@ class Calls {
     }
     // si nadie atiende en 45 segundos, se corta sola
     Future.delayed(const Duration(seconds: 45), () {
-      if (current == s && s.pcs.isEmpty) s.hangup(reason: 'Nadie atendió');
+      if (current == s && s.mesh.timeout().isNotEmpty) s.hangup(reason: 'Nadie atendió');
     });
   }
 
@@ -88,22 +90,20 @@ class Calls {
         changed.value++;
         _ring(ns, from);
       case 'cancel':
-        if (s != null && s.id == id && s.ringing) s.close('${from.name} cortó');
+        if (s != null && s.id == id && s.ringing) {
+          s.mesh.cancel();
+          s.close('${from.name} cortó');
+        }
       case 'accept':
         // un invitado atendió: el que llamó le pasa quiénes ya están, y el nuevo los llama a todos
         if (s == null || s.id != id) return;
-        s.joined.add(from.id);
-        final already = [for (final x in s.pcs.keys) if (x != from.id) x];
-        await _send(from, {'t': 'peers', 'call': id, 'peers': already});
-        await s.connectTo(from.id);
-        s.touch();
+        await s.run(s.mesh.accept(from.id));
       case 'peers':
         if (s == null || s.id != id) return;
-        for (final x in (m['peers'] as List? ?? const [])) {
-          if ('$x' != appState.me.id) await s.connectTo('$x');
-        }
+        await s.run(s.mesh.peers([for (final x in (m['peers'] as List? ?? const [])) '$x']));
       case 'offer':
         if (s == null || s.id != id) return;
+        if (s.mesh.offer(from.id).isEmpty) return;
         await s.onOffer(from.id, m);
       case 'answer':
         if (s == null || s.id != id) return;
@@ -112,13 +112,14 @@ class Calls {
       case 'busy':
         if (s == null || s.id != id) return;
         s.declined[from.id] = t == 'busy' ? 'está en otra llamada' : 'no atendió';
-        s.touch();
-        if (s.outgoing && s.pcs.isEmpty && s.invited.every((x) => s.declined.containsKey(x))) {
-          s.hangup(reason: s.invited.length == 1 ? '${from.name} ${s.declined[from.id]}' : 'Nadie atendió');
-        }
+        final steps = s.mesh.decline(from.id, busy: t == 'busy');
+        await s.run([
+          for (final st in steps)
+            st.kind == 'end' ? CallStep('end', '', reason: s.invited.length == 1 ? '${from.name} ${s.declined[from.id]}' : st.reason) : st
+        ]);
       case 'bye':
         if (s == null || s.id != id) return;
-        s.drop(from.id);
+        await s.drop(from.id);
       case 'screen':
         if (s == null || s.id != id) return;
         m['on'] == true ? s.sharingPeers.add(from.id) : s.sharingPeers.remove(from.id);
@@ -133,6 +134,13 @@ class Calls {
   static void stopRinging() {
     _ringTimer?.cancel();
     if (Platform.isAndroid) _ch.invokeMethod('callStop').catchError((_) => null);
+  }
+
+  static bool _askedFs = false;
+  static Future<void> _askFullScreenOnce(BuildContext context) async {
+    if (_askedFs || !Platform.isAndroid) return;
+    _askedFs = true;
+    await checkFullScreen(context);
   }
 
   /// Android 14+: para que la llamada aparezca con el celular bloqueado hace falta un permiso.
@@ -194,6 +202,28 @@ class CallSession {
 
   CallSession({required this.id, required this.host, required this.video, required this.outgoing});
 
+  /// Las decisiones (quién se conecta con quién, cuándo se corta), probadas aparte.
+  late final CallMesh mesh = CallMesh(me: appState.me.id, host: host, invited: invited, outgoing: outgoing);
+
+  /// Hace lo que decidió la malla.
+  Future<void> run(List<CallStep> steps) async {
+    for (final st in steps) {
+      final p = appState.peers[st.to];
+      switch (st.kind) {
+        case 'peers':
+          if (p != null) await client.sendCall(p, {'t': 'peers', 'call': id, 'peers': st.peers});
+        case 'offer':
+          await connectTo(st.to);
+        case 'end':
+          await hangup(reason: st.reason);
+      }
+    }
+    joined
+      ..clear()
+      ..addAll(mesh.inCall);
+    touch();
+  }
+
   void touch() {
     changed.value++;
     Calls.changed.value++;
@@ -202,11 +232,20 @@ class CallSession {
   String name(String id) => names[id] ?? appState.peers[id]?.name ?? 'Alguien';
 
   Future<bool> openMedia() async {
+    const audio = {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true};
     try {
-      local = await navigator.mediaDevices.getUserMedia({
-        'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
-        'video': video ? {'facingMode': 'user', 'width': 640, 'height': 480, 'frameRate': 24} : false,
-      });
+      try {
+        local = await navigator.mediaDevices.getUserMedia({
+          'audio': audio,
+          'video': video ? {'facingMode': 'user', 'width': 640, 'height': 480, 'frameRate': 24} : false,
+        });
+      } catch (_) {
+        // sin cámara (o sin permiso): en una videollamada igual entra con la voz
+        if (!video) rethrow;
+        local = await navigator.mediaDevices.getUserMedia({'audio': audio, 'video': false});
+        camOff = true;
+        noCamera = true;
+      }
       await localRenderer.initialize();
       localRenderer.srcObject = local;
       // video: altavoz; voz: auricular (como una llamada común)
@@ -225,7 +264,13 @@ class CallSession {
     final pc = await createPeerConnection(ice);
     pcs[peerId] = pc;
     for (final t in local?.getTracks() ?? <MediaStreamTrack>[]) {
-      await pc.addTrack(t, local!);
+      // si estoy mostrando la pantalla, al que entra tarde también le llega la pantalla
+      final st = sharing && t.kind == 'video' ? _screen?.getVideoTracks().firstOrNull : null;
+      await pc.addTrack(st ?? t, local!);
+    }
+    if (sharing) {
+      final p = appState.peers[peerId];
+      if (p != null) unawaited(client.sendCall(p, {'t': 'screen', 'call': id, 'on': true}));
     }
     pc.onTrack = (e) async {
       if (e.streams.isEmpty) return;
@@ -237,6 +282,7 @@ class CallSession {
       }
       r.srcObject = e.streams.first;
       started ??= DateTime.now();
+      mesh.connected(peerId);
       touch();
     };
     pc.onConnectionState = (st) {
@@ -274,6 +320,7 @@ class CallSession {
     final pc = pcs[peerId];
     if (pc == null) return;
     await pc.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
+    mesh.connected(peerId);
     joined.add(peerId);
     touch();
   }
@@ -292,7 +339,14 @@ class CallSession {
       await close('Se perdió la conexión con quien llamó');
       return;
     }
-    await client.sendCall(h, {'t': 'accept', 'call': id});
+    if (!await client.sendCall(h, {'t': 'accept', 'call': id})) {
+      await close('No se pudo avisar que atendiste: se perdió la conexión');
+      return;
+    }
+    // si en 30 segundos no se conectó con nadie, no queda colgado en «Conectando…»
+    Future.delayed(const Duration(seconds: 30), () {
+      if (endedReason == null && started == null) hangup(reason: 'No se pudo conectar la llamada');
+    });
   }
 
   Future<void> decline() async {
@@ -314,6 +368,7 @@ class CallSession {
 
   /// Alguien se fue de la llamada.
   Future<void> drop(String peerId) async {
+    final steps = mesh.bye(peerId);
     final pc = pcs.remove(peerId);
     await pc?.close();
     final r = renderers.remove(peerId);
@@ -322,7 +377,7 @@ class CallSession {
     joined.remove(peerId);
     declined[peerId] = 'se fue';
     touch();
-    if (pcs.isEmpty && started != null) await close('${name(peerId)} cortó');
+    if (steps.any((x) => x.kind == 'end')) await close('${name(peerId)} cortó');
   }
 
   Future<void> close(String? reason) async {
@@ -366,6 +421,8 @@ class CallSession {
 
   // ---------------- compartir pantalla ----------------
   bool sharing = false;
+  /// Entró a la videollamada sin cámara (no tenía o no dio permiso).
+  bool noCamera = false;
   MediaStream? _screen;
   /// Quiénes están mostrando su pantalla (para verla entera, sin recortar).
   final Set<String> sharingPeers = {};
@@ -388,6 +445,7 @@ class CallSession {
   /// Muestra la pantalla de este equipo en lugar de la cámara. Devuelve el error, o null.
   Future<String?> startShare(BuildContext context) async {
     if (!video) return 'Se puede compartir la pantalla en las videollamadas';
+    if (noCamera) return 'Para mostrar la pantalla hace falta que la cámara esté habilitada en esta llamada';
     try {
       if (Platform.isAndroid) {
         if (!await Helper.requestCapturePermission()) return 'No diste permiso para compartir la pantalla';

@@ -17,6 +17,7 @@ import 'package:wifidrop/spanish_deck.dart';
 import 'package:wifidrop/personas.dart';
 import 'package:wifidrop/file_find.dart';
 import 'package:wifidrop/tunnel.dart';
+import 'package:wifidrop/call_mesh.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
@@ -31,7 +32,95 @@ Future<void> main() async {
   final pre = <(String, bool)>[];
   await _checkFind((w, c) => pre.add((w, c)));
   await _checkTunnel((w, c) => pre.add((w, c)));
+  _checkCalls((w, c) => pre.add((w, c)));
   _games(pre);
+}
+
+/// Llamadas en grupo: con cualquier orden de llegada de las señales, cada par se conecta una sola vez.
+void _checkCalls(void Function(String, bool) expect) {
+  // simula N equipos que se mandan señales en desorden
+  (bool, String) run(int n, Set<String> answer, Random r, {Set<String> decline = const {}}) {
+    final ids = [for (var i = 0; i < n; i++) 'e$i'];
+    final host = ids.first;
+    final mesh = <String, CallMesh>{
+      for (final x in ids) x: CallMesh(me: x, host: host, invited: ids, outgoing: x == host),
+    };
+    final queue = <(String from, String to, String kind, List<String> peers)>[];
+    final offers = <String>[];
+    void doSteps(String me, List<CallStep> steps) {
+      for (final st in steps) {
+        if (st.kind == 'end') continue;
+        queue.add((me, st.to, st.kind, st.peers));
+        if (st.kind == 'offer') offers.add('$me>${st.to}');
+      }
+    }
+
+    // los invitados atienden (o no) en cualquier orden
+    for (final x in ids.skip(1)) {
+      if (answer.contains(x)) queue.add((x, host, 'accept', const []));
+      if (decline.contains(x)) queue.add((x, host, 'decline', const []));
+    }
+    var guard = 0;
+    while (queue.isNotEmpty && guard++ < 5000) {
+      final (from, to, kind, peers) = queue.removeAt(r.nextInt(queue.length)); // desorden total
+      final m = mesh[to]!;
+      switch (kind) {
+        case 'accept':
+          doSteps(to, m.accept(from));
+        case 'decline':
+          doSteps(to, m.decline(from));
+        case 'peers':
+          doSteps(to, m.peers(peers));
+        case 'offer':
+          doSteps(to, m.offer(from));
+        case 'answer':
+          m.connected(from);
+          mesh[from]!.connected(to);
+      }
+    }
+    final inside = [host, ...answer];
+    final pairs = <String>{};
+    for (final o in offers) {
+      final p = o.split('>')..sort();
+      if (!pairs.add(p.join('-'))) return (false, 'par repetido $p');
+    }
+    for (var i = 0; i < inside.length; i++) {
+      for (var j = i + 1; j < inside.length; j++) {
+        final p = [inside[i], inside[j]]..sort();
+        if (!pairs.contains(p.join('-'))) return (false, 'faltó conectar $p');
+        if (!mesh[inside[i]]!.inCall.contains(inside[j])) return (false, '${inside[i]} no ve a ${inside[j]}');
+      }
+    }
+    return (true, '${offers.length} conexiones');
+  }
+
+  var ok = true;
+  var why = '';
+  for (var k = 0; k < 400 && ok; k++) {
+    final r = Random(k);
+    final n = 2 + r.nextInt(5); // de 2 a 6
+    final ans = {for (var i = 1; i < n; i++) if (r.nextDouble() < .75) 'e$i'};
+    final dec = {for (var i = 1; i < n; i++) if (!ans.contains('e$i')) 'e$i'};
+    final (good, w) = run(n, ans, r, decline: dec);
+    if (!good) {
+      ok = false;
+      why = 'n=$n atienden=$ans: $w';
+    }
+  }
+  expect('llamadas en grupo: cada par se conecta una sola vez, aunque atiendan a la vez (400 casos al azar) ${why.isEmpty ? '' : why}', ok);
+
+  final one = CallMesh(me: 'a', host: 'a', invited: ['a', 'b'], outgoing: true);
+  expect('llamadas: si el único invitado no atiende, se corta', one.decline('b').any((s) => s.kind == 'end'));
+  final g = CallMesh(me: 'a', host: 'a', invited: ['a', 'b', 'c'], outgoing: true);
+  g.accept('b');
+  expect('llamadas: si en un grupo uno no atiende, sigue con los demás', g.decline('c').isEmpty && !g.ended);
+  expect('llamadas: cuando se va el último, se corta', g.bye('b').any((s) => s.kind == 'end'));
+  final w = CallMesh(me: 'a', host: 'a', invited: ['a', 'b', 'c'], outgoing: true);
+  w.accept('b');
+  expect('llamadas: si se va uno pero otro todavía está sonando, no se corta', w.bye('b').isEmpty);
+  final dup = CallMesh(me: 'a', host: 'a', invited: ['a', 'b'], outgoing: true);
+  dup.accept('b');
+  expect('llamadas: un «atendí» repetido no conecta dos veces', dup.accept('b').isEmpty);
 }
 
 /// Conexión desde otro lugar: el túnel lleva HTTP, subidas grandes y websockets como en la misma red.
