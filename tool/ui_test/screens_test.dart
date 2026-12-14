@@ -171,6 +171,19 @@ void main() {
             problems.add('[notas $k] obstáculos ${NoteSpots.obstacles.length}, origen ${NoteSpots.origin}');
           }
         }));
+    testWidgets('notasocultas $k', (t) => shot(t, '${k}_1_notas_ocultas', s, (_) async {
+          await Notes.setShown(false);
+          await t.pump();
+        }));
+    testWidgets('sinequipos $k', (t) async {
+      final saved = Map.of(appState.peers);
+      appState.peers.clear();
+      await shot(t, '${k}_1_sin_equipos', s, (_) async {
+        await Notes.setShown(true);
+        await t.pump();
+      });
+      appState.peers.addAll(saved);
+    });
     testWidgets('notaeditor $k', (t) => shot(t, '${k}_1_nota_editor', s, (_) async {
           await t.tap(find.byIcon(Icons.post_add_rounded));
           await t.pump(const Duration(milliseconds: 400));
