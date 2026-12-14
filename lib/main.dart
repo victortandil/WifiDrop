@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
 import 'package:flutter/material.dart';
@@ -190,6 +191,7 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
         _lastLook = look;
         final brightness = dark ? Brightness.dark : Brightness.light;
         return MaterialApp(
+          navigatorKey: LiveAlerts.navKey,
           title: 'WiFiDrop',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
@@ -204,7 +206,13 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               surface: pal.card,
             ),
           ),
-          builder: (context, child) => AppBackground(child: child ?? const SizedBox()),
+          builder: (context, child) => AppBackground(
+            child: Stack(children: [
+              child ?? const SizedBox(),
+              // aviso de partidas en vivo: alguien salió o perdió la conexión
+              const LiveAlertBanner(),
+            ]),
+          ),
           home: const HomePage(),
         );
       },

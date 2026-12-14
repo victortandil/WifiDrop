@@ -7,6 +7,26 @@ import 'games.dart';
 import 'main.dart';
 import 'state.dart';
 
+/// Aviso arriba de todo cuando alguien sale de una partida en vivo o pierde la conexión.
+class LiveAlert {
+  final String mid, text;
+  final bool bad; // true = salió o se cortó; false = volvió (se va solo)
+  const LiveAlert(this.mid, this.text, {this.bad = true});
+}
+
+class LiveAlerts {
+  static final ValueNotifier<LiveAlert?> current = ValueNotifier(null);
+  static final navKey = GlobalKey<NavigatorState>();
+  static void show(LiveAlert a) {
+    current.value = a;
+    if (!a.bad) {
+      Future.delayed(const Duration(seconds: 4), () {
+        if (current.value == a) current.value = null;
+      });
+    }
+  }
+}
+
 /// Sala de un juego en vivo con varios equipos.
 /// Todo pasa por el anfitrión (el que creó la partida): los invitados le mandan a él
 /// y él reenvía a los demás. Así los invitados no necesitan estar unidos entre sí.
@@ -17,6 +37,10 @@ class LiveRoom {
   final _out = StreamController<(String, Map<String, dynamic>)>.broadcast();
   StreamSubscription? _sub;
   final Map<String, DateTime> heard = {};
+  Timer? _hb, _watch;
+  final Set<String> _left = {}, _lost = {};
+  /// La partida terminó: salir ya no es «abandonar».
+  bool over = false;
 
   LiveRoom._(this.mid, this.me, this.host, this.players, this.names);
 
@@ -54,11 +78,58 @@ class LiveRoom {
           if (o != src) _post(o, {...d, 'src': src});
         }
       }
+      // presencia: «sigo acá» y «me fui» los maneja la sala, no el juego
+      if (d['ev'] == 'hb') return _back(src);
+      if (d['ev'] == 'end') {
+        over = true;
+        return;
+      }
+      if (d['ev'] == 'bye') return _bye(src, d['over'] == true);
+      _back(src);
       _out.add((src, d));
     });
+    // «sigo acá» cada 2 segundos, y se vigila a los demás
+    _hb = Timer.periodic(const Duration(seconds: 2), (_) => send({'ev': 'hb'}));
+    send({'ev': 'hb'});
+    _watch = Timer.periodic(const Duration(seconds: 1), (_) => _check());
+  }
+
+  /// Quién importa vigilar: el anfitrión a todos; un invitado, al anfitrión y a los demás (por el anfitrión).
+  void _check() {
+    if (over) return;
+    for (final o in others) {
+      if (_left.contains(o) || _lost.contains(o) || heard[o] == null) continue;
+      if (silence(o) > 12) {
+        _lost.add(o);
+        LiveAlerts.show(LiveAlert(mid, o == host && !isHost
+            ? '📶 Se perdió la conexión con ${name(o)} (el que armó la partida). Esperando que vuelva…'
+            : '📶 ${name(o)} perdió la conexión. Esperando que vuelva…'));
+      }
+    }
+  }
+
+  void _back(String src) {
+    if (_lost.remove(src) && !over) {
+      LiveAlerts.show(LiveAlert(mid, '✓ ${name(src)} volvió', bad: false));
+    }
+  }
+
+  void _bye(String src, bool gameOver) {
+    if (_left.contains(src)) return;
+    _left.add(src);
+    _lost.remove(src);
+    if (over || gameOver) return;
+    LiveAlerts.show(LiveAlert(mid, src == host && !isHost
+        ? '🚪 ${name(src)} salió de la partida. Como era quien la armó, la partida terminó.'
+        : '🚪 ${name(src)} salió de la partida.'));
   }
 
   void dispose() {
+    // aviso a los demás de que salí a propósito (si la partida sigue)
+    send({'ev': 'bye', 'over': over});
+    _hb?.cancel();
+    _watch?.cancel();
+    if (LiveAlerts.current.value?.mid == mid) LiveAlerts.current.value = null;
     _sub?.cancel();
     _out.close();
   }
@@ -93,6 +164,8 @@ class LiveRoom {
 
   /// Guarda el resultado en todas las copias.
   void record(String winner, Map<String, int> scores) {
+    if (!over) send({'ev': 'end'}); // los demás ya saben que terminó: irse no es abandonar
+    over = true;
     for (final m in messages()) {
       if (m.game == null) continue;
       final g = Game.fromJson(m.game!)..finishLive(winner, scores);
@@ -170,4 +243,54 @@ class _RematchWatchState extends State<RematchWatch> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+
+/// El cartel de arriba con el aviso de la partida en vivo.
+class LiveAlertBanner extends StatelessWidget {
+  const LiveAlertBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<LiveAlert?>(
+      valueListenable: LiveAlerts.current,
+      builder: (context, a, _) {
+        if (a == null) return const SizedBox.shrink();
+        return Positioned(
+          left: 12,
+          right: 12,
+          top: MediaQuery.of(context).padding.top + 8,
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 8),
+              decoration: BoxDecoration(
+                color: a.bad ? const Color(0xF2451A03) : const Color(0xF2052E16),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: a.bad ? const Color(0xFFF59E0B) : const Color(0xFF22C55E), width: 1.5),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 14)],
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                Text(a.text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                if (a.bad)
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    TextButton(
+                      onPressed: () => LiveAlerts.current.value = null,
+                      child: const Text('Seguir', style: TextStyle(color: Colors.white70)),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        LiveAlerts.current.value = null;
+                        LiveAlerts.navKey.currentState?.maybePop();
+                      },
+                      child: const Text('Salir del juego', style: TextStyle(color: Color(0xFFFBBF24), fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

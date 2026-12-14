@@ -357,7 +357,7 @@ class RemoteSessions {
       final p = Peer(
         id: id,
         name: s.peerName,
-        type: DeviceType.values.firstWhere((t) => t.name == h['type'], orElse: () => DeviceType.pc),
+        type: parseType(h['type']),
         ip: '127.0.0.1',
         port: s.tunnel.localPortFor(0),
         tlsPort: tls > 0 ? s.tunnel.localPortFor(1) : 0,
