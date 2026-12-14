@@ -9,6 +9,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'file_find.dart';
 import 'thumbs.dart';
 
 import 'net_util.dart';
@@ -266,7 +267,7 @@ class TransferServer {
 
   /// Ruta real dentro de una carpeta compartida, o null si intenta salir de ella.
   String? _resolveShared(String? shareId, String rel) {
-    final sh = state.shares.where((x) => x['id'] == shareId).firstOrNull;
+    final sh = state.readableShares.where((x) => x['id'] == shareId).firstOrNull;
     if (sh == null) return null;
     final parts = rel.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).toList();
     if (parts.any((x) => x == '..' || x == '.' || x.contains(':'))) return null;
@@ -325,14 +326,19 @@ class TransferServer {
       }
 
       // ----- Explorar carpetas compartidas (solo emparejados, por canal cifrado) -----
-      if (req.method == 'GET' && const {'/api/shares', '/api/browse', '/api/fetch', '/api/thumb'}.contains(path)) {
+      if (req.method == 'GET' && const {'/api/shares', '/api/browse', '/api/fetch', '/api/thumb', '/api/find'}.contains(path)) {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
         if (path == '/api/shares') {
           return await _json(req, 200, {
             'shares': [
-              for (final sh in state.shares) {'id': sh['id'], 'name': sh['name'], 'write': sh['write'] == 'true'},
+              for (final sh in state.readableShares) {'id': sh['id'], 'name': sh['name'], 'write': sh['write'] == 'true', 'personal': sh['personal'] == 'true'},
             ],
           });
+        }
+        if (path == '/api/find') {
+          final q = req.uri.queryParameters['q'] ?? '';
+          final found = await findFiles(state.readableShares, q);
+          return await _json(req, 200, {'results': found, 'personal': state.allowFind, 'windows': Platform.isWindows});
         }
         final target = _resolveShared(req.uri.queryParameters['share'], req.uri.queryParameters['path'] ?? '');
         if (target == null) return await _json(req, 404, {'error': 'ruta'});
@@ -1172,6 +1178,13 @@ class TransferClient {
     final j = await _getJson(p, '/api/shares');
     if (j == null || j['_error'] != null) return null;
     return [for (final x in j['shares'] as List) Map<String, dynamic>.from(x as Map)];
+  }
+
+  /// Busca por nombre en lo que [p] deja leer. Devuelve (resultados, ¿deja buscar en lo personal?, ¿es Windows?).
+  Future<(List<Map<String, dynamic>>, bool, bool)?> findRemote(Peer p, String q) async {
+    final j = await _getJson(p, '/api/find', {'q': q});
+    if (j == null || j['_error'] != null) return null;
+    return ([for (final x in j['results'] as List) Map<String, dynamic>.from(x as Map)], j['personal'] == true, j['windows'] == true);
   }
 
   Future<List<Map<String, dynamic>>?> browse(Peer p, String share, String path) async {

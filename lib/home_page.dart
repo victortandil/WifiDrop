@@ -1042,7 +1042,13 @@ class _HomePageState extends State<HomePage> {
     final p = targets.first;
     if (p.incompatible) return 'Tiene WiFiDrop ${p.versionLabel}, incompatible con la tuya ($appVersion). Hay que actualizarlo.';
     if (p.versionDiff < 0) {
-      final missing = p.missingCaps.map((c) => capNames[c] ?? c).join(', ');
+      // los juegos se nombran juntos; lo demás con su nombre en castellano
+      final caps = p.missingCaps;
+      final missing = [
+        for (final c in caps)
+          if (!gameCaps.contains(c) && capNames[c] != null) capNames[c]!,
+        if (caps.any(gameCaps.contains)) 'juegos nuevos',
+      ].join(', ');
       return 'Tiene WiFiDrop ${p.versionLabel} (vos $appVersion)'
           '${missing.isEmpty ? '' : '. No tiene: $missing'}. Conviene actualizarlo.';
     }

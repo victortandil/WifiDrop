@@ -1,3 +1,4 @@
+import 'dart:io';
 // Prueba de los juegos: turnos, ganadores, empates y jugadas inválidas.
 import 'dart:math';
 
@@ -12,6 +13,7 @@ import 'package:wifidrop/poker.dart';
 import 'package:wifidrop/escoba.dart';
 import 'package:wifidrop/spanish_deck.dart';
 import 'package:wifidrop/personas.dart';
+import 'package:wifidrop/file_find.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
@@ -22,7 +24,41 @@ import 'package:wifidrop/solitaire.dart';
 import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
 
-void main() {
+Future<void> main() async {
+  await _checkFind();
+  _games();
+}
+
+/// Herramienta «Buscar en la PC»: busca por nombre sin importar tildes ni mayúsculas.
+Future<void> _checkFind() async {
+  final tmp = await Directory.systemTemp.createTemp('wdfind');
+  try {
+    final sep = Platform.pathSeparator;
+    await Directory('${tmp.path}${sep}Facturas 2026${sep}Luz').create(recursive: true);
+    await File('${tmp.path}${sep}Facturas 2026${sep}Luz${sep}Factura Enero.pdf').writeAsString('x');
+    await File('${tmp.path}${sep}Fotos de Mamá.jpg').writeAsString('x');
+    await Directory('${tmp.path}${sep}node_modules').create();
+    await File('${tmp.path}${sep}node_modules${sep}factura.js').writeAsString('x');
+    await File('${tmp.path}$sep.oculto factura.txt').writeAsString('x');
+    final roots = [
+      {'id': 's1', 'name': 'Compartida', 'path': tmp.path}
+    ];
+    final a = await findFiles(roots, 'FACTURA');
+    final names = a.map((e) => e['name']).toSet();
+    expect('buscar en la PC: encuentra carpetas y archivos en subcarpetas, sin mirar ocultos ni node_modules ($names)',
+        names.containsAll({'Facturas 2026', 'Factura Enero.pdf'}) && !names.contains('factura.js') && !names.contains('.oculto factura.txt'));
+    final b = await findFiles(roots, 'fotos mama');
+    expect('buscar en la PC: no importan tildes ni mayúsculas, y todas las palabras', b.length == 1 && b.first['path'] == 'Fotos de Mamá.jpg');
+    final c = await findFiles(roots, 'enero luz');
+    expect('buscar en la PC: la ruta queda relativa a la carpeta', c.isEmpty);
+    final d = await findFiles(roots, 'enero');
+    expect('buscar en la PC: ruta relativa con barras', d.length == 1 && d.first['path'] == 'Facturas 2026/Luz/Factura Enero.pdf' && d.first['share'] == 's1');
+  } finally {
+    await tmp.delete(recursive: true);
+  }
+}
+
+void _games() {
   var ok = true;
   void expect(String what, bool cond) {
     print('${cond ? 'OK   ' : 'FALLA'} $what');

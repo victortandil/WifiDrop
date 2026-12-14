@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'find_page.dart';
 import 'main.dart';
 import 'state.dart';
 import 'transfer.dart';
@@ -27,7 +28,9 @@ IconData _iconFor(String name, bool dir) {
 /// Explora las carpetas que comparte un dispositivo emparejado y descarga lo que elijas.
 class RemoteBrowserPage extends StatefulWidget {
   final Peer peer;
-  const RemoteBrowserPage({super.key, required this.peer});
+  /// Para abrir directo en una carpeta (por ejemplo, desde la búsqueda).
+  final String? initialShare, initialPath;
+  const RemoteBrowserPage({super.key, required this.peer, this.initialShare, this.initialPath});
   @override
   State<RemoteBrowserPage> createState() => _RemoteBrowserPageState();
 }
@@ -89,14 +92,20 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
       _loading = false;
       _error = s == null ? 'No se pudo conectar. ¿Siguen emparejados?' : null;
     });
-    if (s != null && s.length == 1) _openShare(s.first);
+    final want = widget.initialShare == null || s == null ? null : s.where((x) => '${x['id']}' == widget.initialShare).firstOrNull;
+    if (want != null) {
+      await _openShare(want, path: widget.initialPath);
+    } else if (s != null && s.length == 1) {
+      _openShare(s.first);
+    }
   }
 
-  Future<void> _openShare(Map<String, dynamic> sh) async {
+  Future<void> _openShare(Map<String, dynamic> sh, {String? path}) async {
     _share = '${sh['id']}';
     _shareName = '${sh['name']}';
     _writable = sh['write'] == true;
     _path.clear();
+    if (path != null) _path.addAll(path.split('/').where((x) => x.isNotEmpty));
     await _load();
   }
 
@@ -486,6 +495,12 @@ class _RemoteBrowserPageState extends State<RemoteBrowserPage> {
             Expanded(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16))),
           ]),
           actions: [
+            if (peer.has('find'))
+              IconButton(
+                tooltip: 'Buscar',
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RemoteFindPage(peer: peer))),
+              ),
             if (_share != null && _writable) ...[
               IconButton(tooltip: 'Subir archivos aquí', onPressed: _upload, icon: const Icon(Icons.upload_file_rounded)),
               IconButton(tooltip: 'Nueva carpeta', onPressed: _newFolder, icon: const Icon(Icons.create_new_folder_rounded)),

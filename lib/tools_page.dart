@@ -8,6 +8,7 @@ import 'clip_history.dart';
 import 'cleaner_page.dart';
 import 'diagnostics_page.dart';
 import 'duplicates_page.dart';
+import 'find_page.dart';
 import 'games_page.dart';
 import 'groups.dart';
 import 'main.dart';
@@ -25,8 +26,9 @@ class ToolsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tools = <(IconData, String, String, Widget Function())>[
-      (Icons.sports_esports_rounded, 'Juegos', 'Solo o con alguien: Mordisco, Tetris y más', () => const GamesPage()),
+      (Icons.sports_esports_rounded, 'Juegos', 'Cartas, dados, tablero y más, solo o con alguien', () => const GamesPage()),
       (Icons.manage_search_rounded, 'Buscar en chats', 'Una palabra en todas las conversaciones', () => const ChatSearchPage()),
+      (Icons.travel_explore_rounded, 'Buscar en la PC', 'Encontrar un archivo de otro equipo y bajarlo', () => const RemoteFindPage()),
       (Icons.content_paste_search_rounded, 'Portapapeles', 'Lo último copiado en tus equipos', () => const ClipHistoryPage()),
       (Icons.schedule_send_rounded, 'Programados', 'Envíos a una hora elegida', () => const ScheduledPage()),
       (Icons.groups_rounded, 'Grupos', 'Mandar a varios con un toque', () => const GroupsPage()),

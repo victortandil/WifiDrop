@@ -578,6 +578,35 @@ class AppState extends ChangeNotifier {
   Map<String, String> seenNotifApps = {}; // paquete → nombre (para elegir cuáles silenciar)
 
   bool allowRemote = false; // permitir que los celulares emparejados controlen esta PC
+  bool allowFind = false; // los emparejados pueden buscar y bajar de mis carpetas personales (solo lectura)
+
+  /// Carpetas personales de Windows (Escritorio, Documentos…) que se suman, solo para leer,
+  /// a las compartidas cuando [allowFind] está activado.
+  List<Map<String, String>> get personalShares {
+    if (!allowFind || !Platform.isWindows) return const [];
+    final home = Platform.environment['USERPROFILE'];
+    if (home == null || home.isEmpty) return const [];
+    const names = {'Desktop': 'Escritorio', 'Documents': 'Documentos', 'Downloads': 'Descargas', 'Pictures': 'Imágenes', 'Videos': 'Videos', 'Music': 'Música'};
+    final out = <Map<String, String>>[];
+    for (final (base, tag) in [(home, ''), ('$home\\OneDrive', ' (OneDrive)')]) {
+      for (final e in names.entries) {
+        final path = '$base\\${e.key}';
+        try {
+          if (Directory(path).existsSync()) out.add({'id': '~${e.key}${tag.isEmpty ? '' : '1'}', 'name': '${e.value}$tag', 'path': path, 'write': 'false', 'personal': 'true'});
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
+
+  /// Todo lo que los emparejados pueden leer: lo compartido y, si se permite, lo personal.
+  List<Map<String, String>> get readableShares => [...shares, ...personalShares];
+
+  Future<void> setAllowFind(bool v) async {
+    allowFind = v;
+    await _prefs.setBool('allowFind', v);
+    notifyListeners();
+  }
   bool allowRemoteClean = true; // permitir que un emparejado limpie temporales de este equipo
   bool allowPower = false; // permitir que un emparejado apague, bloquee o suspenda esta PC
   bool closeToTray = true; // Windows: al cerrar la ventana, seguir junto al reloj
@@ -858,6 +887,7 @@ class AppState extends ChangeNotifier {
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
+    allowFind = _prefs.getBool('allowFind') ?? false;
     allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
     allowPower = _prefs.getBool('allowPower') ?? false;
     closeToTray = _prefs.getBool('closeToTray') ?? true;

@@ -1,9 +1,9 @@
 /// Versión de WiFiDrop. Debe coincidir con `version:` de pubspec.yaml (la compilación lo verifica).
-const appVersion = '2.65.1';
+const appVersion = '2.66.0';
 
 /// Funciones que este dispositivo entiende. Se anuncian a los demás para no usar
 /// algo que el otro no tiene (por ejemplo, si quedó con una versión vieja).
-const appCaps = <String>['text', 'files', 'cancel', 'clip', 'folders', 'hello', 'preview', 'resume', 'voice', 'tls', 'pair', 'browse', 'ring', 'notif', 'autoclip', 'remote', 'screen', 'status', 'print', 'talk', 'open', 'show', 'mirror', 'clean', 'react', 'games', 'tetris', 'pacman', 'tutti', 'arcade', 'power', 'quiz', 'chess', 'board4', 'minesoli', 'poker', 'espanola', 'truco', 'conga', 'doble', 'generala', 'tactica'];
+const appCaps = <String>['text', 'files', 'cancel', 'clip', 'folders', 'hello', 'preview', 'resume', 'voice', 'tls', 'pair', 'browse', 'ring', 'notif', 'autoclip', 'remote', 'screen', 'status', 'print', 'talk', 'open', 'show', 'mirror', 'clean', 'react', 'games', 'tetris', 'pacman', 'tutti', 'arcade', 'power', 'quiz', 'chess', 'board4', 'minesoli', 'poker', 'espanola', 'truco', 'conga', 'doble', 'generala', 'tactica', 'find'];
 
 /// Lo que entiende cualquier versión anterior a 1.3 (que todavía no anunciaba nada).
 const legacyCaps = <String>['text', 'files'];
@@ -48,4 +48,9 @@ const capNames = {
   'clean': 'limpieza a distancia',
   'react': 'reacciones y respuestas',
   'games': 'juegos en el chat',
+  'power': 'apagar o suspender la PC',
+  'find': 'buscar archivos de la PC',
 };
+
+/// Capacidades que son juegos: en los avisos se nombran todas juntas como «juegos nuevos».
+const gameCaps = {'tetris', 'pacman', 'tutti', 'arcade', 'quiz', 'chess', 'board4', 'minesoli', 'poker', 'espanola', 'truco', 'conga', 'doble', 'generala', 'tactica'};

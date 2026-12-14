@@ -164,7 +164,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       }
                     }),
                     const SizedBox(width: 10),
-                    _squareButton(Icons.restart_alt_rounded, 'Predeterminada', isDefault ? null : appState.resetSaveDir),
+                    _squareButton(Icons.restart_alt_rounded, 'Restaurar', isDefault ? null : appState.resetSaveDir),
                   ]),
                 ]),
 
@@ -287,6 +287,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: appState.allowRemoteClean,
                     onChanged: appState.setAllowRemoteClean,
                   ),
+                  if (Platform.isWindows)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.manage_search_rounded, size: 30),
+                      title: const Text('Permitir buscar en mis carpetas'),
+                      subtitle: Text(
+                          'Tus equipos emparejados pueden buscar y bajar archivos de Escritorio, Documentos, Descargas, Imágenes, Videos y Música (solo leer: nunca cambiar ni borrar)',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.allowFind,
+                      onChanged: appState.setAllowFind,
+                    ),
                   if (Platform.isWindows)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,

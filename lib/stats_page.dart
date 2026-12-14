@@ -117,11 +117,14 @@ class _StatsPageState extends State<StatsPage> {
             ChoiceChip(label: Text(label), selected: _period == v, onSelected: (_) => setState(() => _period = v)),
         ]),
         const SizedBox(height: 14),
-        Row(children: [
+        // las dos tarjetas a la misma altura
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: _total(Icons.upload_rounded, 'Enviado', t['sb']!, t['sf']!)),
           const SizedBox(width: 12),
           Expanded(child: _total(Icons.download_rounded, 'Recibido', t['rb']!, t['rf']!)),
         ]),
+        ),
         const SizedBox(height: 18),
         _card('Por día', _chart()),
         const SizedBox(height: 18),
@@ -172,8 +175,13 @@ class _StatsPageState extends State<StatsPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           GradientIcon(icon, size: 32),
           const SizedBox(height: 8),
-          Text(fmtSize(bytes), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-          Text('$label · $files ${files == 1 ? 'archivo' : 'archivos'}', style: TextStyle(color: kMuted)),
+          // el número en una sola línea (se achica en pantallas chicas)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(fmtSize(bytes), maxLines: 1, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          ),
+          Text('$label · $files ${files == 1 ? 'archivo' : 'archivos'}', maxLines: 2, style: TextStyle(color: kMuted)),
         ]),
       );
 
