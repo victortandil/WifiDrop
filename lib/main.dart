@@ -198,6 +198,7 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
         final brightness = dark ? Brightness.dark : Brightness.light;
         return MaterialApp(
           navigatorKey: LiveAlerts.navKey,
+          navigatorObservers: [Calls.observer],
           title: 'WiFiDrop',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(

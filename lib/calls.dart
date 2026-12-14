@@ -48,7 +48,7 @@ class Calls {
       }
       return;
     }
-    if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallPage(session: s)));
+    if (context.mounted) Navigator.of(context).push(_route(s));
     final members = [appState.me.id, ...to.map((p) => p.id)];
     final names = {appState.me.id: appState.me.name, for (final p in to) p.id: p.realName};
     for (final p in to) {
@@ -146,9 +146,20 @@ class Calls {
   /// Abre la pantalla de la llamada en curso (desde el botón flotante).
   static void reopen() {
     final s = current;
-    if (s == null || pageOpen.value > 0) return;
-    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => CallPage(session: s)));
+    final nav = LiveAlerts.navKey.currentState;
+    if (s == null || nav == null || callOnTop.value) return;
+    // si la pantalla de la llamada quedó tapada (por ejemplo, por un juego), se saca de abajo y se pone arriba
+    final old = _open;
+    if (old != null && old.isActive) nav.removeRoute(old);
+    nav.push(_route(s));
   }
+
+  static Route<void>? _open;
+  static Route<void> _route(CallSession s) => _open = MaterialPageRoute(settings: const RouteSettings(name: 'llamada'), builder: (_) => CallPage(session: s));
+
+  /// ¿La pantalla de la llamada es la que se ve? (si no, aparece la ventanita flotante)
+  static final ValueNotifier<bool> callOnTop = ValueNotifier(false);
+  static final NavigatorObserver observer = _CallObserver();
 
   /// Equipos a los que se puede llamar entre estos ids (conectados y con la app que sabe llamar).
   static List<Peer> callable(Iterable<String> ids) => [
@@ -232,7 +243,7 @@ class Calls {
     Future.delayed(const Duration(seconds: 45), () {
       if (current == s && s.ringing) s.decline();
     });
-    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => CallPage(session: s)));
+    LiveAlerts.navKey.currentState?.push(_route(s));
   }
 }
 
@@ -446,7 +457,6 @@ class CallSession {
 
     await safe(Calls.stopRinging);
     Calls.native(false, video);
-    Calls.inPip.value = false;
     if (sharing) await safe(stopShare);
     for (final pc in [...pcs.values]) {
       await safe(pc.close);
@@ -815,12 +825,12 @@ class _CallFloatState extends State<CallFloat> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([Calls.changed, Calls.pageOpen, LiveRoom.active]),
+      listenable: Listenable.merge([Calls.changed, Calls.pageOpen, Calls.callOnTop, LiveRoom.active]),
       builder: (context, _) {
         final s = Calls.current;
         final room = LiveRoom.active.value;
         Widget? body;
-        if (s != null && s.endedReason == null && !s.ringing && Calls.pageOpen.value == 0) {
+        if (s != null && s.endedReason == null && !s.ringing && !Calls.callOnTop.value) {
           final st = s.started;
           final secs = st == null ? 0 : DateTime.now().difference(st).inSeconds;
           final t = st == null ? 'Conectando…' : '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
@@ -924,7 +934,9 @@ class CallPipView extends StatelessWidget {
       listenable: Listenable.merge([Calls.inPip, Calls.changed]),
       builder: (context, _) {
         final s = Calls.current;
-        if (!Calls.inPip.value || s == null) return const SizedBox.shrink();
+        if (!Calls.inPip.value) return const SizedBox.shrink();
+        // la llamada terminó estando en la ventanita: negro (Android la cierra enseguida), nunca la app en chiquito
+        if (s == null) return Positioned.fill(child: Container(color: Colors.black));
         final rv = s.renderers.values.where((r) => r.srcObject != null).firstOrNull;
         return Positioned.fill(
           child: Container(
@@ -950,5 +962,23 @@ class CallPipView extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+
+class _CallObserver extends NavigatorObserver {
+  void _top(Route<dynamic>? r) => Calls.callOnTop.value = r?.settings.name == 'llamada';
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _top(route);
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _top(previousRoute);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route.settings.name == 'llamada' && Calls.callOnTop.value && route.isCurrent) Calls.callOnTop.value = false;
+    if (previousRoute != null && previousRoute.isCurrent) _top(previousRoute);
+  }
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute != null && newRoute.isCurrent) _top(newRoute);
   }
 }

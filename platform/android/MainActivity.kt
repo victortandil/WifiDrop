@@ -369,6 +369,10 @@ class MainActivity : FlutterActivity() {
                     val on = call.argument<Boolean>("on") == true
                     val video = call.argument<Boolean>("video") == true
                     pipAllowed = on && video
+                    // cortaron estando en la ventanita: se cierra la ventanita y la app queda minimizada
+                    if (!on && Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) {
+                        try { moveTaskToBack(true) } catch (e: Exception) { }
+                    }
                     try {
                         val i = Intent(applicationContext, CallService::class.java)
                         if (on) {
