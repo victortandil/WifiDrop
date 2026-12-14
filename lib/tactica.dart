@@ -241,6 +241,12 @@ class Tactica {
 
   bool apply(int s, List<int> m) {
     if (over || m.isEmpty || s != turn) return false;
+    // jugadas con países (poner, atacar, reagrupar): los países tienen que existir
+    final countryArgs = switch (m[0]) { 0 => 1, 1 || 4 => 2, _ => 0 };
+    if (m.length < 1 + countryArgs) return false;
+    for (var i = 1; i <= countryArgs; i++) {
+      if (m[i] < 0 || m[i] >= n) return false;
+    }
     final ok = _apply(s, m);
     if (ok) {
       history.add(List.of(m));
