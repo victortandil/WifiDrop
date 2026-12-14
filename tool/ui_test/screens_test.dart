@@ -10,6 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wifidrop/notes.dart';
+import 'package:wifidrop/speed_page.dart';
+import 'package:wifidrop/find_page.dart';
 import 'package:wifidrop/chat_page.dart';
 import 'package:wifidrop/inbox_page.dart';
 import 'package:wifidrop/main.dart';
@@ -155,6 +158,24 @@ void main() {
   for (final e in sizes.entries) {
     final s = e.value, k = e.key;
     testWidgets('inicio $k', (t) => shot(t, '${k}_1_inicio', s, (_) async {}));
+    testWidgets('notas $k', (t) => shot(t, '${k}_1_notas', s, (_) async {
+          Notes.merge([
+            {'id': 'n1', 'text': 'Comprar pan y leche 🥖🥛', 'color': 0xFFFFF176, 'font': 'mano', 'size': 18, 'bold': false, 'italic': false, 'under': false, 'x': .05, 'y': .08, 'rot': -.03, 'by': 'Ana', 'editedBy': 'Ana', 'at': 1, 'z': 1, 'replies': [{'by': 'Victor', 'text': 'Listo', 'at': 2}], 'deleted': false},
+            {'id': 'n2', 'text': 'Reunión a las 18', 'color': 0xFFF48FB1, 'font': 'marcador', 'size': 22, 'bold': true, 'italic': false, 'under': true, 'x': .9, 'y': .55, 'rot': .04, 'by': 'Victor', 'editedBy': 'Victor', 'at': 3, 'z': 2, 'replies': [], 'deleted': false},
+          ]);
+          await t.pump();
+        }));
+    testWidgets('notaeditor $k', (t) => shot(t, '${k}_1_nota_editor', s, (_) async {
+          await t.tap(find.byIcon(Icons.post_add_rounded));
+          await t.pump(const Duration(milliseconds: 400));
+          await t.enterText(find.byType(TextField).last, 'Hola familia 👋');
+        }));
+    testWidgets('velocidad $k', (t) => shot(t, '${k}_18_velocidad', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const SpeedPage()));
+        }));
+    testWidgets('buscarpc $k', (t) => shot(t, '${k}_19_buscar_pc', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const RemoteFindPage()));
+        }));
     testWidgets('panel $k', (t) => shot(t, '${k}_2_panel_envio', s, (_) async {
           await t.tap(find.textContaining('Victor PC').first);
         }));

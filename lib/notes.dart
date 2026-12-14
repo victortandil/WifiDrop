@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'main.dart';
+import 'notifier.dart';
+import 'state.dart';
+import 'transfer.dart';
+
+/// Notas compartidas tipo «post-it» clavadas en la pantalla principal.
+/// Todos los equipos las ven y cualquiera las puede mover, editar, responder o borrar.
+/// Se sincronizan entre equipos: gana el cambio más nuevo de cada nota.
+class Notes {
+  static final _store = JsonStore('notas.json');
+  static final Map<String, Map<String, dynamic>> _all = {};
+
+  /// Cambia cada vez que cambia alguna nota (la pantalla lo escucha).
+  static final ValueNotifier<int> version = ValueNotifier(0);
+  static Timer? _timer;
+  static final Map<String, int> _pushed = {}; // equipo → hasta qué cambio ya le mandé
+  static final Map<String, DateTime> _pushedAt = {};
+  /// Notas de las que ya se avisó (al abrir la app, todas las que ya estaban).
+  static final Set<String> _notified = {};
+
+  static const colors = [0xFFFFF176, 0xFFFFB74D, 0xFFF48FB1, 0xFF81D4FA, 0xFFA5D6A7, 0xFFCE93D8, 0xFFFFFFFF, 0xFFB0BEC5];
+  static const fonts = ['normal', 'mano', 'marcador', 'clasica', 'maquina'];
+  static const fontNames = {'normal': 'Normal', 'mano': 'A mano', 'marcador': 'Marcador', 'clasica': 'Clásica', 'maquina': 'Máquina'};
+
+  /// Las notas visibles, de abajo hacia arriba (la última tocada queda arriba).
+  static List<Map<String, dynamic>> get visible {
+    final l = [for (final n in _all.values) if (n['deleted'] != true) n];
+    l.sort((a, b) => ((a['z'] as num?) ?? 0).compareTo((b['z'] as num?) ?? 0));
+    return l;
+  }
+
+  static int get _stamp => max(DateTime.now().millisecondsSinceEpoch, _all.values.fold<int>(0, (a, n) => max(a, (n['at'] as num).toInt() + 1)));
+  static int get _maxZ => _all.values.fold<int>(0, (a, n) => max(a, ((n['z'] as num?) ?? 0).toInt()));
+
+  /// Si las notas se ven en la pantalla principal (cada equipo elige).
+  static final ValueNotifier<bool> shown = ValueNotifier(true);
+  static Future<void> setShown(bool v) async {
+    shown.value = v;
+    try {
+      (await SharedPreferences.getInstance()).setBool('notesShown', v);
+    } catch (_) {}
+  }
+
+  static Future<void> load() async {
+    try {
+      shown.value = (await SharedPreferences.getInstance()).getBool('notesShown') ?? true;
+    } catch (_) {}
+    final j = await _store.load();
+    if (j is List) {
+      for (final x in j) {
+        final n = Map<String, dynamic>.from(x as Map);
+        _all['${n['id']}'] = n;
+        if ('${n['text'] ?? ''}'.trim().isNotEmpty) _notified.add('${n['id']}');
+      }
+    }
+    _purge();
+    version.value++;
+    _timer ??= Timer.periodic(const Duration(seconds: 20), (_) => syncAll());
+    Future.delayed(const Duration(seconds: 4), syncAll);
+  }
+
+  static void _save() {
+    _store.save(() => _all.values.toList());
+    version.value++;
+  }
+
+  /// Las borradas se recuerdan 30 días (para que no "revivan" desde otro equipo) y después se olvidan.
+  static void _purge() {
+    final limit = DateTime.now().millisecondsSinceEpoch - 30 * 24 * 3600 * 1000;
+    _all.removeWhere((_, n) => n['deleted'] == true && (n['at'] as num) < limit);
+  }
+
+  static Map<String, dynamic> create({double x = .1, double y = .1, Map<String, dynamic> fields = const {}}) {
+    final r = Random();
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${r.nextInt(1 << 30)}';
+    final n = <String, dynamic>{
+      'id': id,
+      'text': '',
+      'color': colors[r.nextInt(5)],
+      'font': 'mano',
+      'size': 18.0,
+      'bold': false,
+      'italic': false,
+      'under': false,
+      'x': x,
+      'y': y,
+      'rot': (r.nextDouble() - .5) * .08,
+      'by': appState.me.name,
+      'editedBy': appState.me.name,
+      'at': _stamp,
+      'z': _maxZ + 1,
+      'replies': <Map<String, dynamic>>[],
+      'deleted': false,
+      ...fields,
+    };
+    if ('${n['text'] ?? ''}'.trim().isNotEmpty) _notified.add(id);
+    _all[id] = n;
+    _changed();
+    return n;
+  }
+
+  /// Cambia campos de una nota (mover, editar, estilo…).
+  static void update(String id, Map<String, dynamic> changes, {bool toTop = false}) {
+    final n = _all[id];
+    if (n == null) return;
+    n.addAll(changes);
+    if ('${n['text'] ?? ''}'.trim().isNotEmpty) _notified.add(id);
+    if (toTop) n['z'] = _maxZ + 1;
+    n['at'] = _stamp;
+    n['editedBy'] = appState.me.name;
+    _changed();
+  }
+
+  static void reply(String id, String text) {
+    final n = _all[id];
+    if (n == null || text.trim().isEmpty) return;
+    final list = [for (final r in (n['replies'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    list.add({'by': appState.me.name, 'text': text.trim(), 'at': DateTime.now().millisecondsSinceEpoch});
+    update(id, {'replies': list});
+  }
+
+  static void delete(String id) => update(id, {'deleted': true});
+
+  static void _changed() {
+    _save();
+    syncAll();
+  }
+
+  /// Junta notas que llegan de otro equipo: de cada una queda la versión más nueva.
+  static bool merge(List<dynamic> incoming) {
+    var changed = false;
+    for (final x in incoming) {
+      if (x is! Map) continue;
+      final n = Map<String, dynamic>.from(x);
+      final id = '${n['id'] ?? ''}';
+      if (id.isEmpty || n['at'] is! num) continue;
+      final cur = _all[id];
+      final newer = cur == null ||
+          (n['at'] as num) > (cur['at'] as num) ||
+          ((n['at'] as num) == (cur['at'] as num) && '${n['editedBy']}'.compareTo('${cur['editedBy']}') > 0);
+      if (newer) {
+        _all[id] = n;
+        changed = true;
+        _maybeNotify(n, cur);
+      }
+    }
+    if (changed) {
+      _purge();
+      _save();
+    }
+    return changed;
+  }
+
+  /// Aviso en este equipo cuando llega una nota nueva (en cuanto tiene texto) o una respuesta.
+  static void _maybeNotify(Map<String, dynamic> n, Map<String, dynamic>? before) {
+    if (n['deleted'] == true) return;
+    final id = '${n['id']}';
+    final text = '${n['text'] ?? ''}'.trim();
+    final me = appState.me.name;
+    if (text.isNotEmpty && !_notified.contains(id)) {
+      _notified.add(id);
+      if ('${n['by']}' != me) Notifier.showAlways('📌 Nota nueva de ${n['by']}', text.length > 120 ? '${text.substring(0, 120)}…' : text);
+      return;
+    }
+    final now = (n['replies'] as List? ?? const []);
+    final was = (before?['replies'] as List? ?? const []);
+    if (now.length > was.length && now.last is Map) {
+      final r = now.last as Map;
+      if ('${r['by']}' != me) Notifier.showAlways('💬 ${r['by']} respondió una nota', '${r['text']}');
+    }
+  }
+
+  static List<Map<String, dynamic>> get all => _all.values.toList();
+  static int get _latest => _all.values.fold<int>(0, (a, n) => max(a, (n['at'] as num).toInt()));
+
+  /// Manda las notas a los equipos que las entienden; la respuesta trae las de ellos.
+  static Future<void> syncAll() async {
+    final latest = _latest;
+    final now = DateTime.now();
+    for (final p in appState.peerList) {
+      if (p.web || !p.has('notes')) continue;
+      final fresh = (_pushed[p.id] ?? -1) >= latest && now.difference(_pushedAt[p.id] ?? DateTime(2000)).inSeconds < 90;
+      if (fresh) continue;
+      _pushedAt[p.id] = now;
+      final theirs = await client.syncNotes(p, all);
+      if (theirs != null) {
+        _pushed[p.id] = latest;
+        merge(theirs);
+      }
+    }
+  }
+}

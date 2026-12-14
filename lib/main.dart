@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'notes.dart';
 import 'recent_games.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -109,6 +110,7 @@ Future<void> main(List<String> args) async {
   DeviceStatus.start();
   await Pending.init();
   await Groups.load();
+  await Notes.load();
   await Scheduled.init();
   appState.refresh();
   UpdateCheck.start(appState);

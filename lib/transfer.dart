@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'file_find.dart';
+import 'notes.dart';
 import 'thumbs.dart';
 
 import 'net_util.dart';
@@ -263,7 +264,7 @@ class TransferServer {
       ? Security.verifyAuth(req.headers.value('x-wd-auth'), state.pairedKey, req.method, req.uri.path)
       : null;
 
-  static const _gated = {'/api/text', '/api/ask', '/api/clip', '/api/hello'};
+  static const _gated = {'/api/text', '/api/ask', '/api/clip', '/api/hello', '/api/notes', '/api/speed'};
 
   /// Ruta real dentro de una carpeta compartida, o null si intenta salir de ella.
   String? _resolveShared(String? shareId, String rel) {
@@ -1061,6 +1062,41 @@ class TransferServer {
         return await _json(req, 200, state.me.toJson());
       }
 
+      // ----- Notas compartidas: se juntan y se devuelven las de este equipo -----
+      if (req.method == 'POST' && path == '/api/notes') {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        Notes.merge(body['notes'] as List? ?? const []);
+        return await _json(req, 200, {'notes': Notes.all});
+      }
+
+      // ----- Medir la conexión: bajar o subir datos de relleno -----
+      if (path == '/api/speed') {
+        if (req.method == 'GET') {
+          final n = (int.tryParse(req.uri.queryParameters['bytes'] ?? '') ?? 0).clamp(0, 64 << 20);
+          req.response.headers
+            ..set('Content-Type', 'application/octet-stream')
+            ..set('Content-Length', '$n')
+            ..set('Cache-Control', 'no-store');
+          final chunk = Uint8List(64 << 10);
+          var left = n;
+          while (left > 0) {
+            final k = min(left, chunk.length);
+            req.response.add(k == chunk.length ? chunk : Uint8List.sublistView(chunk, 0, k));
+            left -= k;
+            if (left % (1 << 20) == 0) await req.response.flush();
+          }
+          return await req.response.close();
+        }
+        if (req.method == 'POST') {
+          var got = 0;
+          await for (final b in req) {
+            got += b.length;
+            if (got > (80 << 20)) break;
+          }
+          return await _json(req, 200, {'got': got});
+        }
+      }
+
       if (req.method == 'POST' && path == '/api/clip') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
@@ -1614,6 +1650,75 @@ class TransferClient {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Notas compartidas: manda las mías y devuelve las del otro (o null si no se pudo).
+  Future<List<dynamic>?> syncNotes(Peer p, List<Map<String, dynamic>> notes) async {
+    try {
+      final req = await _open(p, 'POST', '/api/notes');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), 'notes': notes})));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final body = await utf8.decoder.bind(res).join();
+      if (res.statusCode != 200) return null;
+      return (jsonDecode(body) as Map<String, dynamic>)['notes'] as List?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Tiempo de ida y vuelta (ms) de un pedido mínimo, o null.
+  Future<int?> speedPing(Peer p) async {
+    try {
+      final w = Stopwatch()..start();
+      final req = await _open(p, 'GET', '/api/speed', {'bytes': '0'});
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      await res.drain<void>();
+      return res.statusCode == 200 ? w.elapsedMilliseconds : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Baja [bytes] del otro y devuelve megabits por segundo (o null).
+  Future<double?> speedDown(Peer p, int bytes) async {
+    try {
+      final req = await _open(p, 'GET', '/api/speed', {'bytes': '$bytes'});
+      final w = Stopwatch()..start();
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      var got = 0;
+      await for (final b in res.timeout(const Duration(seconds: 30))) {
+        got += b.length;
+      }
+      final s = w.elapsedMicroseconds / 1e6;
+      return got == 0 || s <= 0 ? null : got * 8 / s / 1e6;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Sube [bytes] al otro y devuelve megabits por segundo (o null).
+  Future<double?> speedUp(Peer p, int bytes) async {
+    try {
+      final req = await _open(p, 'POST', '/api/speed');
+      req.contentLength = bytes;
+      final chunk = Uint8List(64 << 10);
+      final w = Stopwatch()..start();
+      var left = bytes;
+      while (left > 0) {
+        final k = min(left, chunk.length);
+        req.add(k == chunk.length ? chunk : Uint8List.sublistView(chunk, 0, k));
+        left -= k;
+        if (left % (1 << 20) == 0) await req.flush();
+      }
+      final res = await req.close().timeout(const Duration(seconds: 30));
+      await res.drain<void>();
+      final s = w.elapsedMicroseconds / 1e6;
+      return res.statusCode == 200 && s > 0 ? bytes * 8 / s / 1e6 : null;
+    } catch (_) {
+      return null;
     }
   }
 

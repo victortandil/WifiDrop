@@ -13,6 +13,7 @@ import 'games_page.dart';
 import 'groups.dart';
 import 'main.dart';
 import 'schedule.dart';
+import 'speed_page.dart';
 import 'stats_page.dart';
 import 'widgets.dart';
 
@@ -35,6 +36,7 @@ class ToolsPage extends StatelessWidget {
       (Icons.cleaning_services_rounded, 'Limpieza', 'Liberar espacio y acelerar', () => const CleanerPage()),
       (Icons.content_copy_rounded, 'Repetidos', 'Buscar y borrar copias', () => const DuplicatesPage()),
       (Icons.bar_chart_rounded, 'Estadísticas', 'Cuánto enviaste y recibiste', () => const StatsPage()),
+      (Icons.speed_rounded, 'Medir la conexión', 'Velocidad real entre tus equipos', () => const SpeedPage()),
       (Icons.health_and_safety_rounded, 'Diagnóstico', 'Revisar por qué no conecta', () => const DiagnosticsPage()),
       ...extra,
     ];

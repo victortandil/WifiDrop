@@ -1,4 +1,7 @@
+import 'dart:math';
 import 'dart:async';
+import 'notes.dart';
+import 'notes_board.dart';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -1679,7 +1682,8 @@ class _HomePageState extends State<HomePage> {
               if (!_selecting && Groups.items.isNotEmpty) _groupsBar(),
               if (appState.latestVersion != null) _updateBanner(),
               Expanded(
-                child: peers.isEmpty
+                child: Stack(children: [
+                  Positioned.fill(child: peers.isEmpty
                     ? Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           const Pulse(),
@@ -1739,7 +1743,46 @@ class _HomePageState extends State<HomePage> {
                             ],
                           ),
                         ),
+                      )),
+                  // notas compartidas clavadas encima (los toques en lo vacío pasan de largo)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: Notes.shown,
+                    builder: (context, shown, _) => shown && !_selecting ? const Positioned.fill(child: NotesBoard()) : const SizedBox.shrink(),
+                  ),
+                  if (!_selecting)
+                    Positioned(
+                      right: 12,
+                      bottom: 10,
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: Notes.version,
+                        builder: (context, _, __) => ValueListenableBuilder<bool>(
+                          valueListenable: Notes.shown,
+                          builder: (context, shown, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+                            if (Notes.visible.isNotEmpty)
+                              GlassIconButton(
+                                size: 40,
+                                onTap: () => Notes.setShown(!shown),
+                                icon: Badge(
+                                  isLabelVisible: !shown,
+                                  label: Text('${Notes.visible.length}'),
+                                  child: Icon(shown ? Icons.visibility_off_rounded : Icons.sticky_note_2_rounded, size: 20),
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            GlassIconButton(
+                              size: 48,
+                              onTap: () {
+                                Notes.setShown(true);
+                                final r = Random();
+                                openNoteEditor(context, null, at: Offset(.1 + r.nextDouble() * .5, .05 + r.nextDouble() * .4));
+                              },
+                              icon: const Icon(Icons.post_add_rounded, size: 26),
+                            ),
+                          ]),
+                        ),
                       ),
+                    ),
+                ]),
               ),
               if (Pending.offline.isNotEmpty && !_selecting) _offlineBar(),
               if (appState.transfers.isNotEmpty)
