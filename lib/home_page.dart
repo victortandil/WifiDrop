@@ -1682,10 +1682,11 @@ class _HomePageState extends State<HomePage> {
               if (!_selecting && Groups.items.isNotEmpty) _groupsBar(),
               if (appState.latestVersion != null) _updateBanner(),
               Expanded(
-                child: Stack(children: [
+                // expand: que ocupe todo el ancho aunque las notas estén ocultas
+                child: Stack(fit: StackFit.expand, children: [
                   Positioned.fill(child: peers.isEmpty
                     ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        child: NoteObstacle(child: Column(mainAxisSize: MainAxisSize.min, children: [
                           const Pulse(),
                           const SizedBox(height: 36),
                           Glass(
@@ -1705,7 +1706,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                             ),
                           ),
-                        ]),
+                        ])),
                       )
                     : Center(
                         child: SingleChildScrollView(
