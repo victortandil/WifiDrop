@@ -106,6 +106,14 @@ class UpdateCheck {
       // Instalación sin preguntas; el instalador cierra esta copia y vuelve a abrir WiFiDrop al terminar
       final ok = await openWindows(out.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS']);
       if (!ok) return 'No se pudo abrir el instalador';
+      // Esta misma copia deja un ayudante que espera a que termine el instalador y vuelve a abrir WiFiDrop
+      // (antes lo abría el instalador, y en algunas PC fallaba con un cartel de error).
+      try {
+        final exe = Platform.resolvedExecutable.replaceAll("'", "''");
+        const wait = "Start-Sleep 4; \$n=0; while ((Get-Process 'WiFiDrop-instalador*' -ErrorAction SilentlyContinue) -and \$n -lt 300) { Start-Sleep 1; \$n++ }; Start-Sleep 1; ";
+        await Process.start('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "${wait}Start-Process '$exe'"],
+            mode: ProcessStartMode.detached);
+      } catch (_) {}
       Future<void>.delayed(const Duration(seconds: 2), () => exit(0));
       return null;
     }

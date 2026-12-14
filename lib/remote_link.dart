@@ -12,6 +12,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'main.dart';
 import 'security.dart';
 import 'state.dart';
+import 'calls.dart';
 import 'tunnel.dart';
 
 /// Datos de los servicios de internet que usa la conexión desde otro lugar.
@@ -436,7 +437,10 @@ class RemoteSessions {
       s.tunnel.sendControl({'left': s.left, 'idle': s.idleMinutes});
     }
     changed.value++;
-    if (s.left == 0) end(s);
+    // en plena llamada con ese equipo no se corta: se corta cuando la llamada termina
+    final c = Calls.current;
+    final inCall = c != null && c.endedReason == null && (c.host == s.peerId || c.invited.contains(s.peerId) || c.pcs.containsKey(s.peerId));
+    if (s.left == 0 && !inCall) end(s);
   }
 
   /// Llamado por el servidor cuando llega un pedido por el túnel.
