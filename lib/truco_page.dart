@@ -412,6 +412,19 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
         _say(seat, t);
         TrucoVoz.instance.say(t);
         _audio.play('splash', volume: .6);
+      case 6:
+        final cpu = _seats[seat] == _cpu;
+        final (List<String> list, String key, int lv) = switch (m[1]) {
+          Truco.florAchico => (TrucoDichos.achico, 'fa', 0),
+          Truco.florContra => (TrucoDichos.contraflor, 'fc', 2),
+          Truco.florResto => (TrucoDichos.contraflorResto, 'fr', 3),
+          Truco.florQuiero => (TrucoDichos.quiero, 'q', 2),
+          _ => (TrucoDichos.noQuiero, 'nq', 0),
+        };
+        final t = cpu ? TrucoDichos.pick(key, list) : '${Truco.florNames[m[1]]}.';
+        _say(seat, t);
+        TrucoVoz.instance.say(t, level: lv);
+        _audio.play(m[1] == Truco.florContra || m[1] == Truco.florResto ? 'boom' : 'shake', volume: .8);
       case -1:
         _audio.play('shake', volume: .6);
         _announceFlor(g);
@@ -892,7 +905,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
     final names = fs.map(_name).join(' y ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Text('🌸 $names ${fs.length > 1 ? 'tienen' : 'tiene'} flor (+3): en esta mano no hay envido',
+      child: Text('🌸 $names ${fs.length > 1 ? 'tienen' : 'tiene'} flor: en esta mano no hay envido',
           textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF9A8D4), fontWeight: FontWeight.w800, fontSize: 12.5)),
     );
   }
@@ -1265,6 +1278,40 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             ]),
           ]),
         ),
+      );
+    }
+    // duelo de flor: las dos parejas tienen flor
+    if (g.florPending != 0) {
+      final fo = g.florOptions(me);
+      final title = switch (g.florPending) {
+        1 => '🌸 ${_name(g.florFirst)} tiene flor y ${g.florResponder == me ? 'vos también' : '${_name(g.florResponder)} también'}',
+        7 => '🌸 ${_name(g.florFrom)} cantó contraflor',
+        _ => '🌸 ${_name(g.florFrom)} cantó contraflor al resto',
+      };
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
+        child: Column(children: [
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF9A8D4), fontWeight: FontWeight.w900)),
+          if (fo.isNotEmpty) Text('Tu flor: ${g.florValue(me)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 4),
+          if (fo.isEmpty)
+            Text('Esperando a ${_name(g.florResponder)}…', style: const TextStyle(color: Colors.white70))
+          else
+            Row(children: [
+              for (final o in fo)
+                btn(
+                  const ['Me achico', 'Contraflor', 'Al resto', 'Quiero', 'No quiero'][o],
+                  switch (o) {
+                    Truco.florQuiero => const Color(0xFF16A34A),
+                    Truco.florNoQuiero || Truco.florAchico => const Color(0xFFDC2626),
+                    Truco.florContra => const Color(0xFFDB2777),
+                    _ => _gold,
+                  },
+                  () => _act([6, o]),
+                  fg: o == Truco.florResto ? Colors.black : Colors.white,
+                ),
+            ]),
+        ]),
       );
     }
     if (responding) {

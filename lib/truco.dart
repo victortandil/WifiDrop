@@ -53,6 +53,21 @@ class Truco {
   /// y el número de jugada en que se resolvió (para mostrarlo en pantalla).
   int envWinner = -1, envPts = 0, envTeamWon = -1, envAt = -1;
   List<int> florPts = [0, 0];
+  // ---- duelo de flor: las dos parejas tienen flor ----
+  /// 0: nada · 1: el segundo decide (achico / contraflor / al resto) · 7: contraflor · 8: contraflor al resto.
+  int florPending = 0;
+  int florResponder = -1, florFrom = -1, florFirst = -1;
+  bool _florWasContra = false;
+  static const florAchico = 0, florContra = 1, florResto = 2, florQuiero = 3, florNoQuiero = 4;
+  /// Flor de cada asiento (20 + las tres cartas), para mostrar al final del duelo.
+  int florValue(int s) => 20 + allCards(s).fold(0, (a, c) => a + _envVal(c));
+  /// Qué puede responder [seat] en el duelo de flor.
+  List<int> florOptions(int seat) {
+    if (florPending == 0 || seat != florResponder || handOver) return const [];
+    if (florPending == 1) return const [florAchico, florContra, florResto];
+    if (florPending == 7) return const [florQuiero, florNoQuiero, florResto];
+    return const [florQuiero, florNoQuiero];
+  }
   final List<List<int>> history = [];
   final List<int> movers = [];
 
@@ -149,21 +164,31 @@ class Truco {
     lastEvent = '';
     envValues = [for (var s = 0; s < players; s++) envidoOf(hands[s])];
     florPts = [0, 0];
+    florPending = 0;
+    florResponder = -1;
+    florFrom = -1;
+    florFirst = -1;
+    _florWasContra = false;
     // flor: se canta sola; anula el envido
     if (flor) {
       final withFlor = [for (var s = 0; s < players; s++) if (hasFlor(hands[s])) s];
       if (withFlor.isNotEmpty) {
         envDone = true;
         final teams = withFlor.map(team).toSet();
+        for (final s in withFlor) {
+          events.add('${_who(s)}: ¡Flor!');
+        }
         if (teams.length == 1) {
           florPts[teams.first] = 3 * withFlor.length;
         } else {
-          // las dos parejas tienen flor: gana la más alta (empate: la mano) y se lleva todo
-          final best = withFlor.reduce((a, b) => _florVal(a) > _florVal(b) || (_florVal(a) == _florVal(b) && _dist(a) < _dist(b)) ? a : b);
-          florPts[team(best)] = 3 * withFlor.length;
-        }
-        for (final s in withFlor) {
-          events.add('${_who(s)}: ¡Flor!');
+          // las dos parejas tienen flor: canta primero la más cerca de la mano y el otro decide:
+          // «con flor me achico», «contraflor» o «contraflor al resto»
+          final byMano = List.of(withFlor)..sort((a, b) => _dist(a) - _dist(b));
+          florFirst = byMano.first;
+          florResponder = byMano.firstWhere((x) => team(x) != team(florFirst));
+          florFrom = florFirst;
+          florPending = 1;
+          return;
         }
         for (var t = 0; t < 2; t++) {
           score[t] += florPts[t];
@@ -216,7 +241,7 @@ class Truco {
 
   /// Próximo canto de truco que puede hacer [seat], o 0.
   int trucoOption(int seat) {
-    if (handOver || trucoLevel >= 4) return 0;
+    if (handOver || trucoLevel >= 4 || florPending != 0) return 0;
     if (pending >= envido && pending <= faltaEnvido) return 0;
     if (trucoOwner >= 0 && trucoOwner != team(seat)) return 0;
     if (pending >= truco) {
@@ -228,7 +253,7 @@ class Truco {
     return [truco, truco, retruco, vale4][trucoLevel];
   }
 
-  bool canPlay(int seat) => !handOver && pending == 0 && turn == seat;
+  bool canPlay(int seat) => !handOver && pending == 0 && florPending == 0 && turn == seat;
 
   // ---------------- jugar ----------------
   bool apply(int seat, List<int> m) {
@@ -240,6 +265,13 @@ class Truco {
       return true;
     }
     if (handOver) return false;
+    if (florPending != 0) {
+      // mientras se define la flor, solo se responde eso
+      if (m[0] != 6 || m.length < 2 || !florOptions(seat).contains(m[1])) return false;
+      _rec(seat, m);
+      _florAnswer(seat, m[1]);
+      return true;
+    }
     switch (m[0]) {
       case 0:
         if (!canPlay(seat) || m.length < 2 || !hands[seat].contains(m[1])) return false;
@@ -325,6 +357,46 @@ class Truco {
       s = next(s);
     }
     return s;
+  }
+
+  static const florNames = ['Con flor me achico', 'Contraflor', 'Contraflor al resto', 'Quiero', 'No quiero'];
+
+  void _florAnswer(int seat, int a) {
+    events.add('${_who(seat)}: ${florNames[a]}');
+    lastEvent = florNames[a];
+    int best() {
+      final fs = [for (var s = 0; s < players; s++) if (hasFlor(allCards(s))) s];
+      return fs.reduce((x, y) => florValue(x) > florValue(y) || (florValue(x) == florValue(y) && _dist(x) < _dist(y)) ? x : y);
+    }
+
+    void award(int t, int pts) {
+      florPts[t] += pts;
+      score[t] += pts;
+      florPending = 0;
+      florResponder = -1;
+      _checkWin();
+    }
+
+    switch (a) {
+      case florAchico:
+        award(team(florFirst), 4);
+      case florContra:
+        florPending = 7;
+        florFrom = seat;
+        florResponder = florFirst;
+        _florWasContra = true;
+      case florResto:
+        florPending = 8;
+        final other = florResponder == florFirst ? florFrom : florFirst;
+        florFrom = seat;
+        florResponder = other;
+      case florQuiero:
+        final b = best();
+        events.add('Flor: ${[for (var s = 0; s < players; s++) if (hasFlor(allCards(s))) '${_who(s)} ${florValue(s)}'].join(' · ')}');
+        award(team(b), florPending == 7 ? 6 : max(1, target - max(score[0], score[1])));
+      case florNoQuiero:
+        award(team(florFrom), florPending == 8 && _florWasContra ? 6 : 4);
+    }
   }
 
   int _envAccepted() {
@@ -547,6 +619,7 @@ class Truco {
   /// Para rearmar: quién hace esta jugada (responde, o le toca).
   int _whoActs(List<int> m) {
     if (m[0] == -1) return 0;
+    if (m[0] == 6) return florResponder;
     if (m[0] == 2 || m[0] == 3) return responder;
     if (m[0] == 1 && pending != 0) return responder;
     if (m[0] == 4 && responder >= 0 && pending != 0) return responder;
@@ -554,7 +627,7 @@ class Truco {
   }
 
   /// Quién tiene que hacer algo ahora (tirar o responder).
-  int get actor => pending != 0 ? responder : turn;
+  int get actor => florPending != 0 ? florResponder : (pending != 0 ? responder : turn);
 
   // ---------------- la compu ----------------
 
@@ -781,6 +854,26 @@ class Truco {
     final deals = smart && !handOver ? guessHands(seat, r, level == 2 ? 120 : 60) : null;
     final win = deals == null ? 0.0 : (winChance(seat, r, deals: deals) + (partnerTruco == true ? .1 : (partnerTruco == false ? -.05 : 0))).clamp(0.0, 1.0);
     double envQ() => envChance(seat, env, r, samples: level == 2 ? 120 : 60);
+    // duelo de flor
+    if (florPending != 0) {
+      if (florResponder != seat) return [0, -1];
+      final v = florValue(seat);
+      final opp = 1 - team(seat);
+      final lose = florPending == 1 ? 4 : (florPending == 8 && _florWasContra ? 6 : 4);
+      // si achicarse o no querer le da la partida al otro: perdido por perdido
+      final desperate = score[opp] + lose >= target;
+      final brave = bluff ? 3 : 0;
+      if (florPending == 1) {
+        if (v + brave >= 35 && level > 0) return [6, florResto];
+        if (v + brave >= 31 || desperate) return [6, florContra];
+        return [6, florAchico];
+      }
+      if (florPending == 7) {
+        if (v + brave >= 35 && level > 0) return [6, florResto];
+        return [6, v + brave >= 30 || desperate ? florQuiero : florNoQuiero];
+      }
+      return [6, v + brave >= 33 || desperate ? florQuiero : florNoQuiero];
+    }
     // responder un canto
     if (pending != 0 && responder == seat) {
       final opp = 1 - team(seat);

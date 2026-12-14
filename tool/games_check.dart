@@ -883,6 +883,47 @@ void main() {
     expect('truco: siempre se puede cantar envido la primera vez que te toca (o al responder el truco) ($checked casos, $bad mal) ${why.join(' | ')}', bad == 0 && checked > 50);
   }
 
+  // flor contra flor: achico, contraflor y contraflor al resto
+  {
+    Truco? duel(int from) {
+      for (var sd = from; sd < from + 20000; sd++) {
+        final g = Truco(2, sd, target: 30, flor: true);
+        if (g.florPending == 1) return g;
+      }
+      return null;
+    }
+
+    final a = duel(1);
+    if (a == null) {
+      expect('truco: se encontró un reparto con flor contra flor', false);
+    } else {
+      final first = a.florFirst, resp = a.florResponder;
+      final noPlay = !a.canPlay(a.turn) && a.actor == resp && a.trucoOption(a.turn) == 0;
+      a.apply(resp, [6, Truco.florAchico]);
+      expect('truco: flor contra flor, el segundo decide; «con flor me achico» da 4 al primero', noPlay && a.score[a.team(first)] == 4 && a.florPending == 0 && a.canPlay(a.turn));
+      final b = Truco(2, a.seed, target: 30, flor: true);
+      b.apply(b.florResponder, [6, Truco.florContra]);
+      final askFirst = b.actor == b.florFirst && b.florOptions(b.florFirst).contains(Truco.florQuiero);
+      b.apply(b.florFirst, [6, Truco.florQuiero]);
+      final win = b.score[0] == 6 || b.score[1] == 6;
+      expect('truco: contraflor querida: la flor más alta se lleva 6', askFirst && win && b.florPending == 0);
+      final c = Truco(2, a.seed, target: 30, flor: true);
+      final contraTeam = c.team(c.florResponder);
+      c.apply(c.florResponder, [6, Truco.florContra]);
+      c.apply(c.florFirst, [6, Truco.florResto]);
+      c.apply(c.actor, [6, Truco.florNoQuiero]);
+      expect('truco: contraflor al resto no querida: 6 para quien la cantó', c.score[1 - contraTeam] == 6 && c.florPending == 0);
+      final re = Truco.replay(2, c.seed, 30, true, c.history);
+      expect('truco: el duelo de flor se rearma igual', re.score.join(',') == c.score.join(','));
+      // la compu resuelve sola el duelo
+      final d = Truco(2, a.seed, target: 30, flor: true);
+      for (var k = 0; k < 4 && d.florPending != 0; k++) {
+        d.apply(d.actor, d.cpu(d.actor, Random(k), level: 2));
+      }
+      expect('truco: la compu sabe responder la flor', d.florPending == 0 && d.score.any((x) => x >= 4));
+    }
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;
