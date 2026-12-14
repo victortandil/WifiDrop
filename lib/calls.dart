@@ -130,6 +130,9 @@ class Calls {
     }
   }
 
+  /// Cómo se acomodan los videos de un grupo: 0 cuadrícula, 1 vertical, 2 horizontal, 3 collage.
+  static int layout = 0;
+
   /// Android: la app está en la ventanita flotante (picture-in-picture).
   static final ValueNotifier<bool> inPip = ValueNotifier(false);
 
@@ -258,6 +261,7 @@ class CallSession {
   final Map<String, String> declined = {};
   final Map<String, RTCPeerConnection> pcs = {};
   final Map<String, RTCVideoRenderer> renderers = {};
+  final Map<String, Future<RTCVideoRenderer>> _rend = {};
   MediaStream? local;
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final ValueNotifier<int> changed = ValueNotifier(0);
@@ -336,13 +340,27 @@ class CallSession {
     }
     pc.onTrack = (e) async {
       if (e.streams.isEmpty) return;
-      var r = renderers[peerId];
-      if (r == null) {
-        r = RTCVideoRenderer();
-        await r.initialize();
-        renderers[peerId] = r;
+      final stream = e.streams.first;
+      // una sola vista por persona, aunque el audio y el video lleguen a la vez
+      final r = await (_rend[peerId] ??= () async {
+        final x = RTCVideoRenderer();
+        await x.initialize();
+        return x;
+      }());
+      if (endedReason != null || pcs[peerId] != pc) return;
+      renderers[peerId] = r;
+      // la imagen se engancha cuando llega la pista de VIDEO: si se enganchaba al llegar primero
+      // el audio, a veces quedaba en negro
+      if (r.srcObject == null || e.track.kind == 'video') r.srcObject = stream;
+      if (video) {
+        // por las dudas: si a los 2 segundos sigue sin imagen, se vuelve a enganchar
+        Future.delayed(const Duration(seconds: 2), () {
+          if (endedReason == null && renderers[peerId] == r && r.videoWidth == 0 && stream.getVideoTracks().isNotEmpty) {
+            r.srcObject = stream;
+            touch();
+          }
+        });
       }
-      r.srcObject = e.streams.first;
       if (started == null) Calls.native(true, video);
       started ??= DateTime.now();
       mesh.connected(peerId);
@@ -434,8 +452,11 @@ class CallSession {
     final pc = pcs.remove(peerId);
     await pc?.close();
     final r = renderers.remove(peerId);
-    r?.srcObject = null;
-    await r?.dispose();
+    _rend.remove(peerId);
+    try {
+      r?.srcObject = null;
+      await r?.dispose();
+    } catch (_) {}
     joined.remove(peerId);
     declined[peerId] = 'se fue';
     touch();
@@ -469,6 +490,7 @@ class CallSession {
       });
     }
     renderers.clear();
+    _rend.clear();
     for (final t in local?.getTracks() ?? <MediaStreamTrack>[]) {
       await safe(t.stop);
     }
@@ -600,6 +622,8 @@ class CallPage extends StatefulWidget {
 }
 
 class _CallPageState extends State<CallPage> {
+  /// En el collage, a quién se ve grande.
+  String? _focus;
   Timer? _clock;
   bool _closing = false;
 
@@ -728,7 +752,21 @@ class _CallPageState extends State<CallPage> {
                 else
                   LayoutBuilder(builder: (context, box) {
                     final n = people.length;
-                    final cols = n == 1 ? 1 : 2;
+                    final mode = n == 1 ? 0 : Calls.layout;
+                    Widget tap(String x) => GestureDetector(onTap: () => setState(() => _focus = x), child: _personTile(x));
+                    if (mode == 3) {
+                      // collage: uno grande (se elige tocándolo) y los demás en una tira
+                      final big = people.contains(_focus) ? _focus! : people.first;
+                      final rest = [for (final x in people) if (x != big) x];
+                      final wide = box.maxWidth > box.maxHeight;
+                      final strip = [for (final x in rest) Expanded(child: tap(x))];
+                      return Flex(direction: wide ? Axis.horizontal : Axis.vertical, children: [
+                        Expanded(flex: 3, child: _personTile(big)),
+                        Expanded(flex: 1, child: Flex(direction: wide ? Axis.vertical : Axis.horizontal, children: strip)),
+                      ]);
+                    }
+                    // 0: cuadrícula · 1: uno abajo del otro · 2: uno al lado del otro
+                    final cols = mode == 1 ? 1 : (mode == 2 ? n : (n == 1 ? 1 : (n <= 4 ? 2 : 3)));
                     final rows = (n / cols).ceil();
                     return GridView.count(
                       crossAxisCount: cols,
@@ -775,6 +813,21 @@ class _CallPageState extends State<CallPage> {
                           final err = await s.startShare(context);
                           if (err != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
                         }, tip: s.sharing ? 'Dejar de compartir' : 'Compartir pantalla'),
+                      if (s.video && s.pcs.length > 1)
+                        _round(const [Icons.grid_view_rounded, Icons.view_agenda_rounded, Icons.view_week_rounded, Icons.auto_awesome_mosaic_rounded][Calls.layout],
+                            const Color(0xFF334155), () {
+                          setState(() => Calls.layout = (Calls.layout + 1) % 4);
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(SnackBar(
+                                duration: const Duration(seconds: 2),
+                                content: Text(const [
+                                  'Cuadrícula',
+                                  'Uno abajo del otro',
+                                  'Uno al lado del otro',
+                                  'Collage: tocá a alguien para verlo grande'
+                                ][Calls.layout])));
+                        }, tip: 'Cambiar cómo se ven los videos'),
                       if (s.started != null && s.pcs.isNotEmpty)
                         _round(Icons.sports_esports_rounded, const Color(0xFF7C3AED), () {
                           // se achica la llamada y se elige el juego: la llamada sigue mientras juegan
