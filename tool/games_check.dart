@@ -25,12 +25,13 @@ import 'package:wifidrop/trivia_bank.dart';
 import 'package:wifidrop/tutti.dart';
 
 Future<void> main() async {
-  await _checkFind();
-  _games();
+  final pre = <(String, bool)>[];
+  await _checkFind((w, c) => pre.add((w, c)));
+  _games(pre);
 }
 
 /// Herramienta «Buscar en la PC»: busca por nombre sin importar tildes ni mayúsculas.
-Future<void> _checkFind() async {
+Future<void> _checkFind(void Function(String, bool) expect) async {
   final tmp = await Directory.systemTemp.createTemp('wdfind');
   try {
     final sep = Platform.pathSeparator;
@@ -58,11 +59,15 @@ Future<void> _checkFind() async {
   }
 }
 
-void _games() {
+void _games(List<(String, bool)> pre) {
   var ok = true;
   void expect(String what, bool cond) {
     print('${cond ? 'OK   ' : 'FALLA'} $what');
     if (!cond) ok = false;
+  }
+
+  for (final (w, c) in pre) {
+    expect(w, c);
   }
 
   var g = Game(type: 'ttt', a: 'A', b: 'B', aName: 'Ana', bName: 'Beto');
