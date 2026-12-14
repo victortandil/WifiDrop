@@ -617,14 +617,48 @@ Future<String?> showFan(BuildContext context, Offset at, List<(String, IconData,
               child: Opacity(
                 opacity: a.value.clamp(0.0, 1.0),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Material(
-                    color: color,
-                    shape: const CircleBorder(),
-                    elevation: 8,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => Navigator.pop(ctx, key),
-                      child: SizedBox(width: 62, height: 62, child: Icon(icon, color: Colors.white, size: 29)),
+                  // vidrio: deja ver el fondo desenfocado, teñido con el color de la acción y el del tema
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: color.withValues(alpha: currentColors.flat ? .25 : .55), blurRadius: currentColors.flat ? 10 : 20, spreadRadius: 1),
+                        const BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 4)),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: currentColors.flat
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color.alphaBlend(Colors.white.withValues(alpha: .28), color.withValues(alpha: .62)),
+                                      color.withValues(alpha: .50),
+                                      Color.alphaBlend(kAccent.withValues(alpha: .30), color.withValues(alpha: .58)),
+                                    ],
+                                  ),
+                            // temas sobrios: superficie del tema, con el color solo en el borde y el ícono
+                            color: currentColors.flat ? kCard.withValues(alpha: .94) : null,
+                            border: Border.all(color: currentColors.flat ? color : Colors.white.withValues(alpha: .55), width: currentColors.flat ? 2 : 1.4),
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => Navigator.pop(ctx, key),
+                              child: Center(child: Icon(icon, color: currentColors.flat ? color : Colors.white, size: 29, shadows: currentColors.flat ? null : const [Shadow(blurRadius: 8, color: Colors.black45)])),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
