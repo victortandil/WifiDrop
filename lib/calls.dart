@@ -271,6 +271,42 @@ class CallSession {
   /// Las decisiones (quién se conecta con quién, cuándo se corta), probadas aparte.
   late final CallMesh mesh = CallMesh(me: appState.me.id, host: host, invited: invited, outgoing: outgoing);
 
+  /// Suma participantes a la llamada en curso: les suena, y al atender se conectan con todos.
+  Future<void> addPeople(List<Peer> who) async {
+    final me = appState.me;
+    for (final p in who) {
+      if (!mesh.invite(p.id)) continue;
+      names[p.id] = p.name;
+      invited.add(p.id);
+      declined.remove(p.id);
+      final members = {me.id, ...mesh.inCall, p.id}.toList();
+      unawaited(client.sendCall(p, {
+        't': 'ring',
+        'call': id,
+        'video': video,
+        'host': me.id, // para el nuevo, «el que llamó» soy yo
+        'members': members,
+        'names': {me.id: me.name, for (final x in members) if (appState.peers[x] != null) x: appState.peers[x]!.realName},
+      }));
+      // si no atiende en 45 segundos, se anota como no atendida
+      Future.delayed(const Duration(seconds: 45), () {
+        if (endedReason == null && !mesh.inCall.contains(p.id) && !declined.containsKey(p.id)) {
+          declined[p.id] = 'no atendió';
+          mesh.decline(p.id);
+          unawaited(client.sendCall(p, {'t': 'cancel', 'call': id}));
+          touch();
+        }
+      });
+    }
+    touch();
+  }
+
+  /// A quiénes se puede sumar ahora.
+  List<Peer> get addable => [
+        for (final p in appState.peers.values)
+          if (!p.web && p.has('call') && appState.isTrusted(p.id) && !appState.identityChanged(p) && !pcs.containsKey(p.id) && !mesh.inCall.contains(p.id)) p
+      ];
+
   /// Hace lo que decidió la malla.
   Future<void> run(List<CallStep> steps) async {
     for (final st in steps) {
@@ -828,6 +864,28 @@ class _CallPageState extends State<CallPage> {
                                   'Collage: tocá a alguien para verlo grande'
                                 ][Calls.layout])));
                         }, tip: 'Cambiar cómo se ven los videos'),
+                      if (s.started != null && s.addable.isNotEmpty)
+                        _round(Icons.person_add_alt_1_rounded, const Color(0xFF334155), () async {
+                          final p = await showModalBottomSheet<Peer>(
+                            context: context,
+                            builder: (c) => SafeArea(
+                              child: ListView(shrinkWrap: true, children: [
+                                const Padding(
+                                  padding: EdgeInsets.all(14),
+                                  child: Text('Sumar a la llamada', textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                                ),
+                                for (final x in s.addable)
+                                  ListTile(
+                                    leading: Avatar(id: x.id, type: x.type, size: 40),
+                                    title: Text(x.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    trailing: const Icon(Icons.add_call),
+                                    onTap: () => Navigator.pop(c, x),
+                                  ),
+                              ]),
+                            ),
+                          );
+                          if (p != null) await s.addPeople([p]);
+                        }, tip: 'Sumar a alguien'),
                       if (s.started != null && s.pcs.isNotEmpty)
                         _round(Icons.sports_esports_rounded, const Color(0xFF7C3AED), () {
                           // se achica la llamada y se elige el juego: la llamada sigue mientras juegan

@@ -118,6 +118,21 @@ void _checkCalls(void Function(String, bool) expect) {
   final w = CallMesh(me: 'a', host: 'a', invited: ['a', 'b', 'c'], outgoing: true);
   w.accept('b');
   expect('llamadas: si se va uno pero otro todavía está sonando, no se corta', w.bye('b').isEmpty);
+  // sumar a alguien con la llamada empezada: lo suma uno que NO es el que llamó
+  final ha = CallMesh(me: 'a', host: 'a', invited: ['a', 'b'], outgoing: true);
+  final hb = CallMesh(me: 'b', host: 'a', invited: ['a', 'b'], outgoing: false);
+  ha.accept('b');
+  hb.offer('a');
+  hb.connected('a');
+  final noInv = hb.accept('c').isEmpty; // sin invitarlo no se acepta
+  hb.invite('c');
+  final hc = CallMesh(me: 'c', host: 'b', invited: ['a', 'b', 'c'], outgoing: false);
+  final st = hb.accept('c');
+  final lista = st.where((x) => x.kind == 'peers').firstOrNull?.peers ?? const [];
+  final ofC = hc.peers(lista);
+  expect('llamadas: sumar a alguien en plena llamada lo conecta con todos, una sola vez',
+      noInv && st.any((x) => x.kind == 'offer' && x.to == 'c') && lista.join() == 'a' && ofC.length == 1 && ofC.first.to == 'a' && ha.offer('c').length == 1);
+  expect('llamadas: si el sumado no atiende, la llamada sigue', hb.decline('c').isEmpty && !hb.ended && !hb.invite('a'));
   final dup = CallMesh(me: 'a', host: 'a', invited: ['a', 'b'], outgoing: true);
   dup.accept('b');
   expect('llamadas: un «atendí» repetido no conecta dos veces', dup.accept('b').isEmpty);

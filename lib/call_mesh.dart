@@ -29,6 +29,18 @@ class CallMesh {
 
   bool get isHost => me == host;
 
+  /// Los que sumé yo con la llamada ya empezada: para ellos hago de «el que llamó».
+  final Set<String> added = {};
+
+  /// Sumar a alguien a la llamada en curso. Devuelve false si ya está.
+  bool invite(String id) {
+    if (ended || id == me || inCall.contains(id)) return false;
+    added.add(id);
+    invited.add(id);
+    declined.remove(id);
+    return true;
+  }
+
   List<CallStep> _end(String why) {
     if (ended) return const [];
     ended = true;
@@ -38,7 +50,7 @@ class CallMesh {
 
   /// (el que llamó) [from] atendió.
   List<CallStep> accept(String from) {
-    if (!isHost || ended || from == me || inCall.contains(from)) return const [];
+    if ((!isHost && !added.contains(from)) || ended || from == me || inCall.contains(from)) return const [];
     // la lista se arma y se suma al nuevo en el mismo paso: dos que atienden juntos igual se ven
     final before = [for (final x in inCall) x];
     inCall.add(from);
