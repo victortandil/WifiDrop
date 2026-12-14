@@ -151,10 +151,11 @@ class Tunnel {
     closed.complete();
     _pinger?.cancel();
     await _sub?.cancel();
-    for (final s in _socks.values) {
+    final open = _socks.values.toList();
+    _socks.clear();
+    for (final s in open) {
       s.destroy();
     }
-    _socks.clear();
     _pending.clear();
     await _server?.close();
     await _controls.close();
