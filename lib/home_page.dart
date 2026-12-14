@@ -1576,30 +1576,34 @@ class _HomePageState extends State<HomePage> {
     final selected = _selected.contains(id);
     final tile = GestureDetector(
       onTapDown: (d) => _tapAt = d.globalPosition,
-      onTap: () async {
+      onTap: () {
         if (_selecting && id != 'all') return _toggleSelect(id);
-        if (appState.pendingShare != null) return _sendPending(id);
-        // a quien se puede llamar: abanico con lo más rápido (llamar, video, chat) y «Más» para el resto
-        final p = appState.peers[id];
-        if (p == null || p.web || !p.has('call') || !appState.isTrusted(id) || appState.identityChanged(p)) return _openSheet(id);
-        final pick = await showFan(context, _tapAt, const [
-          ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A)),
-          ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB)),
-          ('chat', Icons.chat_rounded, 'Chat', Color(0xFF0891B2)),
-          ('mas', Icons.apps_rounded, 'Enviar y más', Color(0xFF475569)),
-        ]);
-        if (!mounted || pick == null) return;
-        switch (pick) {
-          case 'voz' || 'video':
-            final now = appState.peers[id];
-            if (now != null) Calls.start(context, [now], video: pick == 'video');
-          case 'chat':
-            _openChat(id);
-          default:
-            _openSheet(id);
-        }
+        appState.pendingShare != null ? _sendPending(id) : _openSheet(id);
       },
-      onLongPress: id == 'all' ? null : () => _toggleSelect(id),
+      // toque largo: abanico con lo más rápido (llamar, video, chat) y elegir varios
+      onLongPressStart: (d) => _tapAt = d.globalPosition,
+      onLongPress: id == 'all'
+          ? null
+          : () async {
+              final p = appState.peers[id];
+              if (_selecting || p == null || p.web || !p.has('call') || !appState.isTrusted(id) || appState.identityChanged(p)) return _toggleSelect(id);
+              final pick = await showFan(context, _tapAt, const [
+                ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A)),
+                ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB)),
+                ('chat', Icons.chat_rounded, 'Chat', Color(0xFF0891B2)),
+                ('sel', Icons.checklist_rounded, 'Elegir varios', Color(0xFF475569)),
+              ]);
+              if (!mounted || pick == null) return;
+              switch (pick) {
+                case 'voz' || 'video':
+                  final now = appState.peers[id];
+                  if (now != null) Calls.start(context, [now], video: pick == 'video');
+                case 'chat':
+                  _openChat(id);
+                default:
+                  _toggleSelect(id);
+              }
+            },
       onSecondaryTap: id == 'all' ? null : () => _toggleSelect(id),
       child: SizedBox(
         width: 124,
