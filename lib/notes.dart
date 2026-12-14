@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'main.dart';
 import 'notifier.dart';
+import 'schedule.dart';
 import 'state.dart';
 import 'transfer.dart';
 
@@ -29,8 +30,13 @@ class Notes {
   static const fontNames = {'normal': 'Normal', 'mano': 'A mano', 'marcador': 'Marcador', 'clasica': 'Clásica', 'maquina': 'Máquina'};
 
   /// Las notas visibles, de abajo hacia arriba (la última tocada queda arriba).
+  static bool _expired(Map<String, dynamic> n) {
+    final e = (n['expireAt'] as num?)?.toInt() ?? 0;
+    return e > 0 && DateTime.now().millisecondsSinceEpoch >= e;
+  }
+
   static List<Map<String, dynamic>> get visible {
-    final l = [for (final n in _all.values) if (n['deleted'] != true) n];
+    final l = [for (final n in _all.values) if (n['deleted'] != true && !_expired(n)) n];
     l.sort((a, b) => ((a['z'] as num?) ?? 0).compareTo((b['z'] as num?) ?? 0));
     return l;
   }
@@ -61,7 +67,14 @@ class Notes {
     }
     _purge();
     version.value++;
-    _timer ??= Timer.periodic(const Duration(seconds: 20), (_) => syncAll());
+    try {
+      _fired.addAll((await SharedPreferences.getInstance()).getStringList('notesFired') ?? const []);
+    } catch (_) {}
+    _timer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+      checkTimers();
+      syncAll();
+    });
+    Future.delayed(const Duration(seconds: 6), checkTimers);
     Future.delayed(const Duration(seconds: 4), syncAll);
   }
 
@@ -130,6 +143,63 @@ class Notes {
   static void _changed() {
     _save();
     syncAll();
+    Scheduled.rearm();
+  }
+
+  // ---------------- recordatorios y vencimientos ----------------
+  static final Set<String> _fired = {}; // "id@hora" de los recordatorios ya avisados en este equipo
+
+  /// La próxima hora de recordatorio pendiente (para la alarma de Android), o 0.
+  static int get nextReminder {
+    var best = 0;
+    for (final n in _all.values) {
+      if (n['deleted'] == true || _expired(n)) continue;
+      final at = (n['remindAt'] as num?)?.toInt() ?? 0;
+      if (at <= 0 || _fired.contains('${n['id']}@$at')) continue;
+      if (best == 0 || at < best) best = at;
+    }
+    final exp = _all.values
+        .where((n) => n['deleted'] != true && ((n['expireAt'] as num?)?.toInt() ?? 0) > 0)
+        .map((n) => (n['expireAt'] as num).toInt());
+    for (final e in exp) {
+      if (best == 0 || e < best) best = e;
+    }
+    return best;
+  }
+
+  /// Avisa los recordatorios que ya llegaron y despega las notas vencidas. Lo hace cada equipo.
+  static Future<void> checkTimers() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var firedNew = false;
+    for (final n in _all.values.toList()) {
+      if (n['deleted'] == true) continue;
+      final id = '${n['id']}';
+      if (_expired(n)) {
+        update(id, {'deleted': true});
+        continue;
+      }
+      final at = (n['remindAt'] as num?)?.toInt() ?? 0;
+      if (at > 0 && at <= now && !_fired.contains('$id@$at')) {
+        _fired.add('$id@$at');
+        firedNew = true;
+        final text = '${n['text'] ?? ''}'.trim();
+        Notifier.showAlways('⏰ Recordatorio de una nota', text.length > 140 ? '${text.substring(0, 140)}…' : text);
+        version.value++;
+      }
+    }
+    if (firedNew) {
+      try {
+        final keep = _fired.toList();
+        (await SharedPreferences.getInstance()).setStringList('notesFired', keep.length > 300 ? keep.sublist(keep.length - 300) : keep);
+      } catch (_) {}
+      Scheduled.rearm();
+    }
+  }
+
+  /// ¿Ya sonó el recordatorio de esta nota en este equipo?
+  static bool reminded(Map<String, dynamic> n) {
+    final at = (n['remindAt'] as num?)?.toInt() ?? 0;
+    return at > 0 && _fired.contains('${n['id']}@$at');
   }
 
   /// Junta notas que llegan de otro equipo: de cada una queda la versión más nueva.

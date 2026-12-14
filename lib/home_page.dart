@@ -1715,13 +1715,13 @@ class _HomePageState extends State<HomePage> {
                             spacing: 24,
                             runSpacing: 28,
                             children: [
-                              if (peers.length > 1 && !_selecting) _peerTile('all', 'Todos', null),
-                              for (final p in peers) _peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type),
+                              if (peers.length > 1 && !_selecting) NoteObstacle(child: _peerTile('all', 'Todos', null)),
+                              for (final p in peers) NoteObstacle(child: _peerTile(p.id, p.web ? '🌐 ${p.name}' : p.name, p.type)),
                               if (peers.length > 1 && !_selecting)
                                 SizedBox(
                                   width: double.infinity,
                                   child: Center(
-                                    child: Glass(
+                                    child: NoteObstacle(child: Glass(
                                       radius: BorderRadius.circular(999),
                                       child: Material(
                                         type: MaterialType.transparency,
@@ -1737,7 +1737,7 @@ class _HomePageState extends State<HomePage> {
                                           ),
                                         ),
                                       ),
-                                    ),
+                                    )),
                                   ),
                                 ),
                             ],
@@ -1757,7 +1757,7 @@ class _HomePageState extends State<HomePage> {
                         valueListenable: Notes.version,
                         builder: (context, _, __) => ValueListenableBuilder<bool>(
                           valueListenable: Notes.shown,
-                          builder: (context, shown, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+                          builder: (context, shown, _) => NoteObstacle(child: Column(mainAxisSize: MainAxisSize.min, children: [
                             if (Notes.visible.isNotEmpty)
                               GlassIconButton(
                                 size: 40,
@@ -1773,12 +1773,11 @@ class _HomePageState extends State<HomePage> {
                               size: 48,
                               onTap: () {
                                 Notes.setShown(true);
-                                final r = Random();
-                                openNoteEditor(context, null, at: Offset(.1 + r.nextDouble() * .5, .05 + r.nextDouble() * .4));
+                                openNoteEditor(context, null, at: NoteSpots.suggest());
                               },
                               icon: const Icon(Icons.post_add_rounded, size: 26),
                             ),
-                          ]),
+                          ])),
                         ),
                       ),
                     ),

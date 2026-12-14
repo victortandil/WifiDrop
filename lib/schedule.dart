@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'notes.dart';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -33,14 +34,22 @@ class Scheduled {
   }
 
   /// Android: alarma del sistema para la próxima hora (despierta al celular dormido).
+  static void rearm() => _armAlarm();
+
   static void _armAlarm() {
     if (!Platform.isAndroid) return;
-    final next = items.isEmpty ? 0 : items.map((i) => i['at'] as int).reduce((a, b) => a < b ? a : b);
+    var next = items.isEmpty ? 0 : items.map((i) => i['at'] as int).reduce((a, b) => a < b ? a : b);
+    // también la próxima nota con recordatorio o vencimiento
+    final n = Notes.nextReminder;
+    if (n > 0 && (next == 0 || n < next)) next = n;
     const MethodChannel('wifidrop/net').invokeMethod('scheduleAlarm', {'at': next}).catchError((_) => null);
   }
 
   /// Lo llama la alarma de Android al despertar el celular.
-  static Future<void> tickNow() => _tick();
+  static Future<void> tickNow() async {
+    await Notes.checkTimers();
+    await _tick();
+  }
 
   static void add({required List<Peer> to, required DateTime at, List<OutFile>? files, String? text}) {
     items.add({

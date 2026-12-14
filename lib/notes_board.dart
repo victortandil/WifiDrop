@@ -19,6 +19,17 @@ String? noteFont(String f) {
   };
 }
 
+/// "hoy 21:00", "mañana 9:00" o "16/12 9:00".
+String noteWhen(int ms, {bool short = false}) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  final now = DateTime.now();
+  final day = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  final hm = '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+  if (day == 0) return short ? hm : 'hoy $hm';
+  if (day == 1) return short ? 'mañ. $hm' : 'mañana $hm';
+  return '${d.day}/${d.month}${short ? '' : ' $hm'}';
+}
+
 TextStyle noteStyle(Map<String, dynamic> n, {double scale = 1}) => TextStyle(
       color: const Color(0xFF1F2937),
       fontFamily: noteFont('${n['font']}'),
@@ -28,6 +39,93 @@ TextStyle noteStyle(Map<String, dynamic> n, {double scale = 1}) => TextStyle(
       decoration: n['under'] == true ? TextDecoration.underline : TextDecoration.none,
       height: 1.2,
     );
+
+/// Marca algo de la pantalla principal (un dispositivo, un botón) que las notas no deben tapar.
+class NoteObstacle extends StatefulWidget {
+  final Widget child;
+  const NoteObstacle({super.key, required this.child});
+  @override
+  State<NoteObstacle> createState() => _NoteObstacleState();
+}
+
+class _NoteObstacleState extends State<NoteObstacle> {
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(child: widget.child),
+    );
+  }
+
+  void _report() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    final r = box.localToGlobal(Offset.zero) & box.size;
+    if (NoteSpots.obstacles[this] != r) {
+      NoteSpots.obstacles[this] = r;
+      NoteSpots.changed.value++;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (NoteSpots.obstacles.remove(this) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => NoteSpots.changed.value++);
+    }
+    super.dispose();
+  }
+}
+
+/// Dónde poner las notas para que no tapen los dispositivos.
+class NoteSpots {
+  /// Lo que no hay que tapar, en coordenadas de pantalla.
+  static final Map<Object, Rect> obstacles = {};
+  static final ValueNotifier<int> changed = ValueNotifier(0);
+  // lo último que se vio del tablero (para ubicar notas nuevas)
+  static Offset origin = Offset.zero;
+  static Size board = Size.zero, note = const Size(150, 158);
+  static List<Rect> placed = [];
+
+  /// Lo que no hay que tapar, en coordenadas del tablero y con un poco de margen.
+  static List<Rect> localObstacles() => [for (final r in obstacles.values) r.shift(-origin).inflate(6)];
+
+  static bool _hits(Rect r, List<Rect> rs) => rs.any((o) => o.overlaps(r));
+
+  /// La ubicación libre más cercana a [want] (esquina superior izquierda, en píxeles del tablero).
+  /// Primero evita los dispositivos y las otras notas; si no hay lugar, al menos los dispositivos.
+  static Offset free(Offset want, List<Rect> obs, List<Rect> notes) {
+    final w = note.width, h = note.height;
+    final maxX = max(0.0, board.width - w), maxY = max(0.0, board.height - h);
+    Rect at(Offset o) => Rect.fromLTWH(o.dx, o.dy, w, h);
+    final start = Offset(want.dx.clamp(0.0, maxX), want.dy.clamp(0.0, maxY));
+    if (!_hits(at(start), obs)) return start;
+    final cands = <Offset>[
+      for (var y = 0.0; y <= maxY; y += 12)
+        for (var x = 0.0; x <= maxX; x += 12) Offset(x, y),
+      Offset(maxX, maxY),
+    ]..sort((a, b) => (a - start).distanceSquared.compareTo((b - start).distanceSquared));
+    for (final c in cands) {
+      if (!_hits(at(c), obs) && !_hits(at(c).deflate(10), notes)) return c;
+    }
+    for (final c in cands) {
+      if (!_hits(at(c), obs)) return c;
+    }
+    return start; // la pantalla está llena: queda donde la pusieron
+  }
+
+  /// Fracciones (0..1) para una nota nueva: el primer hueco libre empezando arriba a la izquierda.
+  static Offset suggest() {
+    if (board.isEmpty) return const Offset(.1, .1);
+    final maxX = max(1.0, board.width - note.width), maxY = max(1.0, board.height - note.height);
+    final p = free(Offset.zero, localObstacles(), placed);
+    return Offset((p.dx / maxX).clamp(0.0, 1.0), (p.dy / maxY).clamp(0.0, 1.0));
+  }
+}
 
 /// Las notas clavadas sobre la pantalla principal. Donde no hay nota, los toques pasan de largo.
 class NotesBoard extends StatefulWidget {
@@ -43,21 +141,52 @@ class _NotesBoardState extends State<NotesBoard> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
+      valueListenable: NoteSpots.changed,
+      builder: (context, _, __) => ValueListenableBuilder<int>(
       valueListenable: Notes.version,
       builder: (context, _, __) => LayoutBuilder(builder: (context, box) {
-        final w = (box.maxWidth * .38).clamp(120.0, 190.0);
+        final w = (box.maxWidth * .34).clamp(110.0, 180.0);
         final h = w * 1.05;
         final scale = w / 170;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final me = context.mounted ? context.findRenderObject() : null;
+          if (me is RenderBox && me.attached && me.hasSize) {
+            final o = me.localToGlobal(Offset.zero);
+            if (o != NoteSpots.origin) {
+              NoteSpots.origin = o;
+              NoteSpots.changed.value++;
+            }
+          }
+        });
+        NoteSpots.board = Size(box.maxWidth, box.maxHeight);
+        NoteSpots.note = Size(w, h);
+        final obs = NoteSpots.localObstacles();
+        final maxX = max(0.0, box.maxWidth - w), maxY = max(0.0, box.maxHeight - h);
+        // cada nota va donde la dejaron, salvo que acá tape un dispositivo: entonces al hueco más cercano
+        final placed = <Rect>[];
+        final pos = <String, Offset>{};
+        for (final n in Notes.visible) {
+          final id = '${n['id']}';
+          final fx = _dragging == id ? _drag.dx : ((n['x'] as num?)?.toDouble() ?? .1);
+          final fy = _dragging == id ? _drag.dy : ((n['y'] as num?)?.toDouble() ?? .1);
+          final want = Offset(fx.clamp(0.0, 1.0) * maxX, fy.clamp(0.0, 1.0) * maxY);
+          final p = _dragging == id ? want : NoteSpots.free(want, obs, placed);
+          pos[id] = p;
+          placed.add(Rect.fromLTWH(p.dx, p.dy, w, h));
+        }
+        NoteSpots.placed = placed;
         return Stack(clipBehavior: Clip.none, children: [
           for (final n in Notes.visible)
             Builder(builder: (context) {
               final id = '${n['id']}';
-              final fx = _dragging == id ? _drag.dx : ((n['x'] as num?)?.toDouble() ?? .1);
-              final fy = _dragging == id ? _drag.dy : ((n['y'] as num?)?.toDouble() ?? .1);
-              return Positioned(
+              final p = pos[id]!;
+              final fx = maxX <= 0 ? 0.0 : p.dx / maxX, fy = maxY <= 0 ? 0.0 : p.dy / maxY;
+              return AnimatedPositioned(
+                duration: Duration(milliseconds: _dragging == id ? 0 : 350),
+                curve: Curves.easeOutBack,
                 key: ValueKey(id),
-                left: fx.clamp(0.0, 1.0) * max(0.0, box.maxWidth - w),
-                top: fy.clamp(0.0, 1.0) * max(0.0, box.maxHeight - h),
+                left: p.dx,
+                top: p.dy,
                 width: w,
                 height: h,
                 child: GestureDetector(
@@ -73,9 +202,12 @@ class _NotesBoardState extends State<NotesBoard> {
                     );
                   }),
                   onPanEnd: (_) {
-                    final p = _drag;
+                    // si la soltó arriba de un dispositivo, se corre sola al hueco libre más cercano
+                    final want = Offset(_drag.dx * maxX, _drag.dy * maxY);
+                    final others = [for (final e in pos.entries) if (e.key != id) Rect.fromLTWH(e.value.dx, e.value.dy, w, h)];
+                    final p = NoteSpots.free(want, obs, others);
                     setState(() => _dragging = null);
-                    Notes.update(id, {'x': p.dx, 'y': p.dy}, toTop: true);
+                    Notes.update(id, {'x': maxX <= 0 ? 0.0 : p.dx / maxX, 'y': maxY <= 0 ? 0.0 : p.dy / maxY}, toTop: true);
                   },
                   child: AnimatedScale(
                     scale: _dragging == id ? 1.06 : 1,
@@ -87,6 +219,7 @@ class _NotesBoardState extends State<NotesBoard> {
             }),
         ]);
       }),
+      ),
     );
   }
 }
@@ -140,6 +273,12 @@ class _StickyNote extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.black54, fontSize: 10.5 * scale, fontStyle: FontStyle.italic)),
                 ),
+                if (((n['remindAt'] as num?) ?? 0) > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(Notes.reminded(n) ? '⏰✓' : '⏰ ${noteWhen((n['remindAt'] as num).toInt(), short: true)}',
+                        style: TextStyle(fontSize: 10.5 * scale, color: Colors.black87, fontWeight: FontWeight.w700)),
+                  ),
                 if (replies > 0) Text('💬 $replies', style: TextStyle(fontSize: 11 * scale, color: Colors.black87)),
               ]),
             ]),
@@ -194,6 +333,8 @@ class _NoteEditorState extends State<_NoteEditor> {
     'bold': widget.note?['bold'] == true,
     'italic': widget.note?['italic'] == true,
     'under': widget.note?['under'] == true,
+    'remindAt': (widget.note?['remindAt'] as num?)?.toInt() ?? 0,
+    'expireAt': (widget.note?['expireAt'] as num?)?.toInt() ?? 0,
   };
   bool _emojis = false;
   int _cat = 0;
@@ -240,6 +381,52 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (ok != true || !mounted) return;
     Notes.delete('${widget.note!['id']}');
     Navigator.pop(context);
+  }
+
+  /// Elegir fecha y hora (desde ahora en adelante).
+  Future<int?> _pickWhen(int current) async {
+    final now = DateTime.now();
+    final init = current > now.millisecondsSinceEpoch ? DateTime.fromMillisecondsSinceEpoch(current) : now.add(const Duration(hours: 1));
+    final d = await showDatePicker(context: context, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 730)), initialDate: init);
+    if (d == null || !mounted) return null;
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(init));
+    if (t == null) return null;
+    return DateTime(d.year, d.month, d.day, t.hour, t.minute).millisecondsSinceEpoch;
+  }
+
+  Widget _whenRow(String key, IconData icon, String label, String none, List<(String, DateTime Function())> quick) {
+    final v = (_s[key] as int?) ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 20, color: kMuted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(v == 0 ? '$label: $none' : '$label: ${noteWhen(v)}',
+                style: TextStyle(fontWeight: FontWeight.w700, color: v == 0 ? kMuted : kText)),
+          ),
+          if (v != 0) TextButton(onPressed: () => setState(() => _s[key] = 0), child: const Text('Quitar')),
+        ]),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final (name, at) in quick)
+            ActionChip(label: Text(name), onPressed: () => setState(() => _s[key] = at().millisecondsSinceEpoch)),
+          ActionChip(
+            avatar: const Icon(Icons.edit_calendar_rounded, size: 18),
+            label: const Text('Elegir…'),
+            onPressed: () async {
+              final w = await _pickWhen(v);
+              if (w != null && mounted) setState(() => _s[key] = w);
+            },
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  static DateTime _at(int dayOffset, int hour) {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day + dayOffset, hour);
   }
 
   Widget _toggle(String key, IconData icon, String tip) {
@@ -366,7 +553,16 @@ class _NoteEditorState extends State<_NoteEditor> {
                 ),
               ),
             ],
-            const SizedBox(height: 6),
+            _whenRow('remindAt', Icons.alarm_rounded, 'Recordar', 'no', [
+              ('En 1 hora', () => DateTime.now().add(const Duration(hours: 1))),
+              ('Esta noche', () => _at(DateTime.now().hour >= 21 ? 1 : 0, 21)),
+              ('Mañana 9:00', () => _at(1, 9)),
+            ]),
+            _whenRow('expireAt', Icons.event_busy_rounded, 'Se despega sola', 'nunca', [
+              ('Mañana', () => _at(1, 23)),
+              ('En una semana', () => _at(7, 23)),
+            ]),
+            const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(Icons.push_pin_rounded),
