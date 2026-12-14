@@ -854,6 +854,35 @@ void main() {
     expect('póker: recuerda al farolero (${b0.toStringAsFixed(2)} → ${p.bluffRate(1).toStringAsFixed(2)}) y al que no se retira (${p.foldRate(1).toStringAsFixed(2)})', p.bluffRate(1) > .55 && p.foldRate(1) < .2);
   }
 
+  // envido: la primera vez que me toca decidir en la mano (tirar o responder un truco), se puede cantar
+  {
+    var checked = 0, bad = 0;
+    final why = <String>[];
+    for (var k = 0; k < 30; k++) {
+      final g = Truco(2, 900 + k, target: 15);
+      final r = Random(k);
+      final seen = <int>{};
+      for (var ply = 0; ply < 3000 && !g.over; ply++) {
+        if (g.handOver) {
+          g.apply(0, [-1]);
+          continue;
+        }
+        final a = g.actor;
+        if (a == 0 && !seen.contains(g.handNo) && g.envCalls.isEmpty && (g.pending == 0 || g.pending == Truco.truco)) {
+          seen.add(g.handNo);
+          checked++;
+          if (g.envidoOptions(0).isEmpty) {
+            bad++;
+            if (why.length < 3) why.add('mano ${g.handNo}: envDone=${g.envDone} bazas=${g.trickWinner} jugadas=${g.played[0].length} nivel=${g.trucoLevel} pend=${g.pending} turno=${g.turn} mano=${g.mano}');
+          }
+        }
+        final m = g.cpu(a, r, level: 1);
+        if (!g.apply(a, m)) g.apply(a, [0, g.hands[a].isNotEmpty ? g.hands[a].first : 0]);
+      }
+    }
+    expect('truco: siempre se puede cantar envido la primera vez que te toca (o al responder el truco) ($checked casos, $bad mal) ${why.join(' | ')}', bad == 0 && checked > 50);
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;
