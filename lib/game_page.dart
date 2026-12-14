@@ -342,7 +342,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
               color: Colors.white,
               onPressed: () async {
                 await _audio.setMusic(!_audio.music);
-                setState(() {});
+                if (mounted) setState(() {});
               },
               icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
             ),
@@ -353,7 +353,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
               onPressed: () async {
                 await _audio.setSounds(!_audio.sounds);
                 if (_audio.sounds) _audio.play('tap');
-                setState(() {});
+                if (mounted) setState(() {});
               },
               icon: Icon(_audio.sounds ? Icons.volume_up_rounded : Icons.volume_off_rounded),
             ),

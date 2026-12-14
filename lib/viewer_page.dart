@@ -38,6 +38,12 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   late int _index = widget.initial;
   bool _chrome = true;
 
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
   String _path(int i) {
     final n = '${widget.photos[i]['name']}';
     return widget.folder.isEmpty ? n : '${widget.folder}/$n';

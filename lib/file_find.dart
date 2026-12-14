@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:io';
 
 /// Saca tildes y mayúsculas para comparar nombres ("Fotos Mamá" = "fotos mama").
@@ -25,9 +26,9 @@ Future<List<Map<String, dynamic>>> findFiles(List<Map<String, String>> roots, St
   final watch = Stopwatch()..start();
   var visited = 0;
   // cola: (raíz, carpeta real, ruta relativa)
-  final queue = <(Map<String, String>, String, String)>[for (final r in roots) if ((r['path'] ?? '').isNotEmpty) (r, r['path']!, '')];
+  final queue = Queue<(Map<String, String>, String, String)>.of([for (final r in roots) if ((r['path'] ?? '').isNotEmpty) (r, r['path']!, '')]);
   while (queue.isNotEmpty && out.length < maxResults && watch.elapsed < budget && visited < maxVisited) {
-    final (root, dir, rel) = queue.removeAt(0);
+    final (root, dir, rel) = queue.removeFirst();
     try {
       await for (final e in Directory(dir).list(followLinks: false)) {
         visited++;

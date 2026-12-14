@@ -497,7 +497,7 @@ class _CongaPageState extends State<CongaPage> {
             iconSize: 28,
             onPressed: () async {
               await _audio.setMusic(!_audio.music);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
           ),

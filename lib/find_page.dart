@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'browser_page.dart';
 import 'main.dart';
 import 'state.dart';
-import 'transfer.dart';
 import 'widgets.dart';
 
 IconData _iconFor(String name, bool dir) {

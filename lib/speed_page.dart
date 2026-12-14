@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'main.dart';
 import 'state.dart';
-import 'transfer.dart';
 import 'widgets.dart';
 
 /// Mide la conexión real entre este equipo y otro (velocidad y demora) y aconseja qué hacer.

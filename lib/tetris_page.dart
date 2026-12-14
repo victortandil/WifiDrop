@@ -526,7 +526,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
             iconSize: 28,
             onPressed: () async {
               await _audio.setMusic(!_audio.music);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
           ),
@@ -535,7 +535,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
             iconSize: 28,
             onPressed: () async {
               await _audio.setSounds(!_audio.sounds);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.sounds ? Icons.volume_up_rounded : Icons.volume_off_rounded),
           ),
@@ -817,8 +817,6 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
     } else if (_phase == 'count') {
       content = PopIn(k: _count, child: _neonText(_count > 0 ? '$_count' : '¡YA!', 96));
     } else {
-      final g = _m?.game == null ? null : Game.fromJson(_m!.game!);
-      final pts = (g?.x['pts'] as Map?) ?? const {};
       if (widget.solo) {
         content = Column(mainAxisSize: MainAxisSize.min, children: [
           Text(_newBest ? '🏆' : '💥', style: const TextStyle(fontSize: 64)),

@@ -1004,6 +1004,50 @@ void _games(List<(String, bool)> pre) {
     expect('personajes: cada compu de la mesa es alguien distinto ($names)', names.length == 3);
   }
 
+  // a prueba de jugadas rotas: lo que llega de otro equipo puede venir mal y nunca debe colgar el juego
+  {
+    final errors = <String>[];
+    void fuzz(String name, dynamic Function(int k) make, List<int> Function(dynamic g, int seat, Random r)? cpu, {int Function(dynamic g)? actor}) {
+      for (var k = 0; k < 25; k++) {
+        final g = make(k);
+        final r = Random(k * 7 + 1);
+        for (var step = 0; step < 1500; step++) {
+          try {
+            if (g.over == true) break;
+          } catch (_) {}
+          final players = g.players as int;
+          final seat = r.nextInt(players + 1) - (r.nextInt(8) == 0 ? 1 : 0);
+          final garbage = [for (var i = 0; i < r.nextInt(5); i++) r.nextInt(70) - 4];
+          try {
+            g.apply(seat, garbage);
+          } catch (e, st) {
+            if (errors.length < 6) errors.add('$name con jugada rota $garbage de $seat: $e ${st.toString().split('\n').firstWhere((l) => l.contains('lib/'), orElse: () => '')}');
+            break;
+          }
+          if (cpu != null && r.nextBool()) {
+            try {
+              final a = actor != null ? actor(g) : g.actor as int;
+              if (a >= 0) g.apply(a, cpu(g, a, r));
+              else g.apply(0, [-1]);
+            } catch (e, st) {
+              if (errors.length < 6) errors.add('$name jugando la compu: $e ${st.toString().split('\n').firstWhere((l) => l.contains('lib/'), orElse: () => '')}');
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    fuzz('truco', (k) => Truco([2, 4, 6][k % 3], k, target: 15, flor: k.isOdd), (g, a, r) => (g as Truco).cpu(a, r, level: 2));
+    fuzz('escoba', (k) => Escoba([2, 3, 4][k % 3], k), (g, a, r) => (g as Escoba).cpu(a, r, level: 2), actor: (g) => (g as Escoba).turn);
+    fuzz('conga', (k) => Conga([2, 3, 4][k % 3], k, deck40: k.isOdd), (g, a, r) => (g as Conga).cpu(a, r, level: 2));
+    fuzz('doble', (k) => Doble([2, 3, 4][k % 3], k), (g, a, r) => (g as Doble).cpu(a, r, level: 2));
+    fuzz('poker', (k) => Poker(k.isOdd ? Poker.draw : Poker.holdem, [2, 3, 5][k % 3], k), (g, a, r) => (g as Poker).cpu(a, r, level: 2), actor: (g) => (g as Poker).turn);
+    fuzz('generala', (k) => Generala([1, 2, 4][k % 3]), null);
+    fuzz('tactica', (k) => Tactica([2, 3, 4][k % 3], k), (g, a, r) => (g as Tactica).cpu(a, r, level: 1));
+    expect('jugadas rotas: ningún juego se cae (${errors.isEmpty ? 'ok' : errors.join(' || ')})', errors.isEmpty);
+  }
+
   // ---------- conga ----------
   {
     int cc(int n, int suit) => suit * 12 + n - 1;

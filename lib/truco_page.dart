@@ -736,7 +736,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             iconSize: 28,
             onPressed: () async {
               await _audio.setMusic(!_audio.music);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
           ),
@@ -745,7 +745,7 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
             tooltip: 'Voces',
             onPressed: () async {
               await TrucoVoz.instance.setEnabled(!TrucoVoz.instance.enabled);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(TrucoVoz.instance.enabled ? Icons.record_voice_over_rounded : Icons.voice_over_off_rounded),
           ),
@@ -869,20 +869,6 @@ class _TrucoPageState extends State<TrucoPage> with CardFlights {
 
   /// Quién tiene flor en esta mano (con flor, no hay envido).
   List<int> _florSeats(Truco g) => g.flor && g.firstTrick ? [for (var s = 0; s < g.players; s++) if (g.florSung.contains(s)) s] : const [];
-
-  /// Al repartir: el que tiene flor la canta (en voz alta y en un globo).
-  void _announceFlor(Truco g) {
-    final fs = _florSeats(g);
-    for (var k = 0; k < fs.length; k++) {
-      final s = fs[k];
-      final t = _seats[s] == _cpu ? TrucoDichos.pick('flor', TrucoDichos.flor) : '¡Flor!';
-      Future.delayed(Duration(milliseconds: 1500 + k * 1300), () {
-        if (!mounted || _g != g) return;
-        setState(() => _say(s, t));
-        TrucoVoz.instance.say(t, level: 2);
-      });
-    }
-  }
 
   /// Aviso cuando no se puede cantar envido porque hubo flor.
   Widget _florNote(Truco g) {

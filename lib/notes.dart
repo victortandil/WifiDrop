@@ -8,7 +8,6 @@ import 'main.dart';
 import 'notifier.dart';
 import 'schedule.dart';
 import 'state.dart';
-import 'transfer.dart';
 
 /// Notas compartidas tipo «post-it» clavadas en la pantalla principal.
 /// Todos los equipos las ven y cualquiera las puede mover, editar, responder o borrar.
@@ -60,7 +59,8 @@ class Notes {
     final j = await _store.load();
     if (j is List) {
       for (final x in j) {
-        final n = Map<String, dynamic>.from(x as Map);
+        final n = x is Map ? _clean(x) : null;
+        if (n == null) continue;
         _all['${n['id']}'] = n;
         if ('${n['text'] ?? ''}'.trim().isNotEmpty) _notified.add('${n['id']}');
       }
@@ -203,11 +203,44 @@ class Notes {
   }
 
   /// Junta notas que llegan de otro equipo: de cada una queda la versión más nueva.
+  /// Deja una nota que llegó de afuera con los tipos correctos (si viene rota, se descarta).
+  static Map<String, dynamic>? _clean(Map x) {
+    try {
+      double d(Object? v, double def) => v is num ? v.toDouble() : def;
+      int i(Object? v) => v is num ? v.toInt() : 0;
+      final n = Map<String, dynamic>.from(x);
+      if (n['id'] is! String || n['at'] is! num) return null;
+      n['text'] = '${n['text'] ?? ''}';
+      n['by'] = '${n['by'] ?? ''}';
+      n['editedBy'] = '${n['editedBy'] ?? n['by']}';
+      n['x'] = d(n['x'], .1).clamp(0.0, 1.0);
+      n['y'] = d(n['y'], .1).clamp(0.0, 1.0);
+      n['rot'] = d(n['rot'], 0).clamp(-.2, .2);
+      n['size'] = d(n['size'], 18).clamp(10.0, 40.0);
+      n['color'] = n['color'] is num ? i(n['color']) : colors.first;
+      n['z'] = i(n['z']);
+      n['remindAt'] = i(n['remindAt']);
+      n['expireAt'] = i(n['expireAt']);
+      for (final k in ['bold', 'italic', 'under', 'deleted']) {
+        n[k] = n[k] == true;
+      }
+      if (!fonts.contains(n['font'])) n['font'] = 'normal';
+      n['replies'] = [
+        for (final r in (n['replies'] is List ? n['replies'] as List : const []))
+          if (r is Map) {'by': '${r['by'] ?? ''}', 'text': '${r['text'] ?? ''}', 'at': i(r['at'])}
+      ];
+      return n;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool merge(List<dynamic> incoming) {
     var changed = false;
     for (final x in incoming) {
       if (x is! Map) continue;
-      final n = Map<String, dynamic>.from(x);
+      final n = _clean(x);
+      if (n == null) continue;
       final id = '${n['id'] ?? ''}';
       if (id.isEmpty || n['at'] is! num) continue;
       final cur = _all[id];
@@ -250,7 +283,26 @@ class Notes {
   static int get _latest => _all.values.fold<int>(0, (a, n) => max(a, (n['at'] as num).toInt()));
 
   /// Manda las notas a los equipos que las entienden; la respuesta trae las de ellos.
+  static bool _syncing = false, _again = false;
+
   static Future<void> syncAll() async {
+    // una sola sincronización a la vez; si piden otra mientras tanto, se hace al terminar
+    if (_syncing) {
+      _again = true;
+      return;
+    }
+    _syncing = true;
+    try {
+      do {
+        _again = false;
+        await _syncOnce();
+      } while (_again);
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  static Future<void> _syncOnce() async {
     final latest = _latest;
     final now = DateTime.now();
     for (final p in appState.peerList) {

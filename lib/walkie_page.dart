@@ -67,7 +67,7 @@ class _WalkiePageState extends State<WalkiePage> {
   Future<void> _start() async {
     if (_talking || _ws == null) return;
     if (!await _rec.hasPermission()) {
-      setState(() => _error = 'Hace falta permiso para usar el micrófono');
+      if (mounted) setState(() => _error = 'Hace falta permiso para usar el micrófono');
       return;
     }
     HapticFeedback.mediumImpact();
@@ -88,7 +88,7 @@ class _WalkiePageState extends State<WalkiePage> {
         _meter(chunk);
       });
     } catch (e) {
-      setState(() {
+      if (mounted) setState(() {
         _talking = false;
         _error = 'No se pudo usar el micrófono';
       });

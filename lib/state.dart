@@ -582,8 +582,18 @@ class AppState extends ChangeNotifier {
 
   /// Carpetas personales de Windows (Escritorio, Documentos…) que se suman, solo para leer,
   /// a las compartidas cuando [allowFind] está activado.
+  List<Map<String, String>>? _personalCache;
+  DateTime _personalAt = DateTime(2000);
+
   List<Map<String, String>> get personalShares {
     if (!allowFind || !Platform.isWindows) return const [];
+    // se revisa el disco como mucho cada medio minuto (cada miniatura pasa por acá)
+    if (_personalCache != null && DateTime.now().difference(_personalAt).inSeconds < 30) return _personalCache!;
+    _personalAt = DateTime.now();
+    return _personalCache = _scanPersonal();
+  }
+
+  List<Map<String, String>> _scanPersonal() {
     final home = Platform.environment['USERPROFILE'];
     if (home == null || home.isEmpty) return const [];
     const names = {'Desktop': 'Escritorio', 'Documents': 'Documentos', 'Downloads': 'Descargas', 'Pictures': 'Imágenes', 'Videos': 'Videos', 'Music': 'Música'};

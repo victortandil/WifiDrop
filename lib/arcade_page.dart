@@ -407,7 +407,7 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
             iconSize: 28,
             onPressed: () async {
               await _audio.setMusic(!_audio.music);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded),
           ),
@@ -415,7 +415,7 @@ class _ArcadePageState extends State<ArcadePage> with SingleTickerProviderStateM
             iconSize: 28,
             onPressed: () async {
               await _audio.setSounds(!_audio.sounds);
-              setState(() {});
+              if (mounted) setState(() {});
             },
             icon: Icon(_audio.sounds ? Icons.volume_up_rounded : Icons.volume_off_rounded),
           ),
