@@ -144,6 +144,27 @@ void _checkGondola(void Function(String, bool) expect) {
     }
   }
   expect('góndola: lo trabado se abre solo con jugadas de los casilleros de alrededor', broke);
+  // la pista: si hay tres iguales a la vista (aunque estén en tres casilleros distintos), los encuentra
+  var hintOk = true, hintSeen = 0;
+  for (var sd = 1; sd <= 30; sd++) {
+    final x = Gondola(sd, 3);
+    final seen = <int, int>{};
+    for (var sh = 0; sh < x.shelves; sh++) {
+      if (!x.usable(sh)) continue;
+      for (final k in x.front(sh)) {
+        if (k >= 0) seen[k] = (seen[k] ?? 0) + 1;
+      }
+    }
+    final any = seen.values.any((v) => v >= 3);
+    final t = x.visibleTriple();
+    if (any) hintSeen++;
+    if (any != (t != null)) hintOk = false;
+    if (t != null) {
+      final ks = {for (final (sh, c) in t) x.front(sh)[c]};
+      if (t.length != 3 || ks.length != 1 || t.toSet().length != 3 || t.any((e) => !x.usable(e.$1))) hintOk = false;
+    }
+  }
+  expect('góndola: la pista marca tres iguales a la vista aunque estén separados ($hintSeen de 30 tableros los tenían)', hintOk && hintSeen > 0);
   final mg = Gondola(3, 2);
   final l0 = mg.left;
   final mk = mg.magnet();

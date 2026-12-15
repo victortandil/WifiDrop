@@ -90,7 +90,8 @@ class _GondolaPageState extends State<GondolaPage> {
   }
   int _magnets = 1;
   DateTime? _pausedAt;
-  List<int>? _hint;
+  /// Pista: los tres iguales que se resaltan.
+  Set<(int, int)> _hint = {};
   DateTime? _levelUpAt;
   // geometría del tablero (la calcula el armado de la pantalla)
   Rect _area = Rect.zero;
@@ -307,7 +308,7 @@ class _GondolaPageState extends State<GondolaPage> {
 
   void _afterMove(int hit, List<int> kinds) {
     final g = _g!;
-    _hint = null;
+    _hint = {};
     for (final o in g.justOpened) {
       _opens.add((o, DateTime.now()));
     }
@@ -405,20 +406,20 @@ class _GondolaPageState extends State<GondolaPage> {
   void _showHint() {
     final g = _g;
     if (g == null || _locked || _hints <= 0) return;
-    final h = g.hint();
+    final h = g.visibleTriple();
     if (h == null) {
-      // no hay tres para juntar a la vista: no se gasta la pista
+      // no hay tres iguales a la vista: no se gasta la pista
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(duration: Duration(seconds: 2), content: Text('Ahora no hay tres para juntar: hacé lugar o mezclá')));
+        ..showSnackBar(const SnackBar(duration: Duration(seconds: 3), content: Text('Todavía no hay tres iguales a la vista: vaciá algún casillero para que aparezcan más')));
       return;
     }
     _hints--;
-    _hint = h;
+    _hint = h.toSet();
     _audio.play('tap', volume: .4);
     setState(() {});
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _hint = null);
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _hint = {});
     });
   }
 
@@ -1124,7 +1125,7 @@ class _GondolaPageState extends State<GondolaPage> {
               for (var i = 0; i < g.belt.length; i++)
                 if (g.belt[i] >= 0 && !(moving && drag == (-1, i)))
                   () {
-                    final picked = _sel == (-1, i) || (_hint != null && _hint![0] == -1 && _hint![1] == i);
+                    final picked = _sel == (-1, i) || _hint.contains((-1, i));
                     return Positioned(
                       left: _beltX(i) - (picked ? _bItem * .1 : 0),
                       top: beltH * .12 - (picked ? _bItem * .12 : 0) + sin(_tick / 5 + i) * beltH * .03,
@@ -1166,7 +1167,7 @@ class _GondolaPageState extends State<GondolaPage> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_th.$5, Color.lerp(_th.$5, _th.$6, .7)!, _th.$6], stops: const [0, .35, 1]),
                     borderRadius: BorderRadius.circular(cw * .04),
-                    border: _hint != null && (_hint![2] == s || _hint![0] == s) ? Border.all(color: const Color(0xFF4ADE80), width: cw * .035) : null,
+                    border: _hint.any((h) => h.$1 == s) ? Border.all(color: const Color(0xFF4ADE80), width: cw * .035) : null,
                   ),
                   child: Align(
                     alignment: Alignment.bottomCenter,
@@ -1191,7 +1192,7 @@ class _GondolaPageState extends State<GondolaPage> {
               for (var c = 0; c < 3; c++)
                 if (g.front(s)[c] >= 0 && !(moving && drag == (s, c)))
                   () {
-                    final picked = _sel == (s, c) || (_hint != null && _hint![0] == s && _hint![1] == c);
+                    final picked = _sel == (s, c) || _hint.contains((s, c));
                     final bob = picked ? sin(_tick / 3) * item * .06 : 0.0;
                     var (jx, jy) = _jelly(_landAt[(s, c)], now);
                     if (jx == 1) (jx, jy) = _jelly(_revealAt[s]?.add(Duration(milliseconds: c * 60)), now, amp: .22);

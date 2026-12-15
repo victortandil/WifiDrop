@@ -291,6 +291,40 @@ class Gondola {
     return k;
   }
 
+  /// Para la pista: tres iguales que están a la vista (en casilleros abiertos o en la cinta), estén donde estén.
+  /// Cada uno es (casillero, lugar); casillero -1 = la cinta. Prefiere los que ya tienen dos juntos.
+  List<(int, int)>? visibleTriple() {
+    final where = <int, List<(int, int)>>{};
+    for (var i = 0; i < belt.length; i++) {
+      if (belt[i] >= 0) (where[belt[i]] ??= []).add((-1, i));
+    }
+    for (var s = 0; s < shelves; s++) {
+      if (!usable(s)) continue;
+      for (var c = 0; c < 3; c++) {
+        final k = stock[s][0][c];
+        if (k >= 0) (where[k] ??= []).add((s, c));
+      }
+    }
+    List<(int, int)>? best;
+    var bestTogether = -1;
+    for (final l in where.values) {
+      if (l.length < 3) continue;
+      // cuántos están ya en un mismo casillero
+      final per = <int, int>{};
+      for (final (s, _) in l) {
+        if (s >= 0) per[s] = (per[s] ?? 0) + 1;
+      }
+      final together = per.values.fold(0, (a, b) => a > b ? a : b);
+      if (together > bestTogether) {
+        bestTogether = together;
+        final home = per.entries.where((e) => e.value == together).firstOrNull?.key;
+        // primero los que ya están juntos
+        best = ([...l]..sort((x, y) => (y.$1 == home ? 1 : 0) - (x.$1 == home ? 1 : 0))).take(3).toList();
+      }
+    }
+    return best;
+  }
+
   /// Una jugada que junta tres (para la pista): [de casillero, lugar, a casillero, lugar].
   List<int>? hint() {
     for (var t = 0; t < shelves; t++) {
