@@ -2,6 +2,7 @@ import 'dart:async';
 import 'aliases.dart';
 import 'locate.dart';
 import 'sound_cast.dart';
+import 'watch.dart';
 import 'calls.dart';
 import 'far_page.dart';
 import 'notes.dart';
@@ -934,6 +935,46 @@ class _HomePageState extends State<HomePage> {
   Future<void> _sendPending(String id) async {
     final share = appState.pendingShare;
     if (share == null) return;
+    // un enlace de YouTube: se puede abrir directamente en la pantalla del otro
+    final yt = share.isText ? Watch.parse(share.text!) : null;
+    if (yt != null) {
+      final to = [for (final p in _targets(id)) if (p.has('watch') && !p.web && appState.isTrusted(p.id)) p];
+      if (to.isNotEmpty) {
+        final how = await showModalBottomSheet<String>(
+          context: context,
+          builder: (c) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(padding: EdgeInsets.all(14), child: Text('Video de YouTube', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+              ListTile(
+                leading: const Icon(Icons.smart_display_rounded, size: 30, color: Color(0xFFEF4444)),
+                title: const Text('Abrirlo en su pantalla'),
+                subtitle: const Text('Se le abre en una ventanita para verlo ahí mismo'),
+                onTap: () => Navigator.pop(c, 'watch'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_rounded, size: 30),
+                title: const Text('Mandar solo el enlace'),
+                subtitle: const Text('Como un mensaje de chat'),
+                onTap: () => Navigator.pop(c, 'text'),
+              ),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        );
+        if (how == null) return; // se arrepintió: el enlace sigue esperando destino
+        if (how == 'watch') {
+          appState.setPendingShare(null);
+          var ok = 0;
+          for (final p in to) {
+            if (await client.sendWatch(p, yt.$1, yt.$2)) ok++;
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok > 0 ? '✓ Video compartido: lo tiene que aceptar del otro lado' : 'No se pudo compartir el video')));
+          }
+          return;
+        }
+      }
+    }
     appState.setPendingShare(null);
     if (share.isText) {
       await _sendText(id, share.text!);

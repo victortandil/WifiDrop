@@ -456,7 +456,7 @@ class RemoteSessions {
     if (s.left == 0 && !inCall) end(s);
   }
 
-  static const _callOnlyPaths = {'/api/call', '/api/hello', '/api/ping', '/api/avatar'};
+  static const _callOnlyPaths = {'/api/call', '/api/hello', '/api/ping', '/api/avatar', '/api/watchpage'};
 
   /// ¿Hay que rechazar este pedido que llegó por un túnel? (conexión solo para llamadas)
   static bool limitedBlocks(String? verifiedId, String path) {

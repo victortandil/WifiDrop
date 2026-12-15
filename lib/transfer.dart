@@ -14,6 +14,7 @@ import 'aliases.dart';
 import 'calls.dart';
 import 'locate.dart';
 import 'sound_cast.dart';
+import 'watch.dart';
 import 'notes.dart';
 import 'remote_link.dart';
 import 'thumbs.dart';
@@ -1144,6 +1145,23 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      // la página del reproductor de «ver juntos» (la abre la ventanita de esta misma app)
+      if (req.method == 'GET' && path == '/api/watchpage') {
+        final v = req.uri.queryParameters['v'] ?? '';
+        if (req.connectionInfo?.remoteAddress.isLoopback != true || !Watch.validId(v)) return await _json(req, 403, {'error': 'local'});
+        req.response.headers.contentType = ContentType.html;
+        req.response.write(Watch.page(v, int.tryParse(req.uri.queryParameters['t'] ?? '') ?? 0));
+        return await req.response.close();
+      }
+      // alguien emparejado comparte un video para ver acá
+      if (req.method == 'POST' && path == '/api/watch') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final from = state.peers[verifiedId];
+        final m = jsonDecode(await utf8.decoder.bind(req).join());
+        if (from != null && m is Map) Watch.onSignal(from, Map<String, dynamic>.from(m));
+        return await _json(req, 200, {'ok': true});
+      }
+
       // ----- Solo desde esta misma PC (otra instancia de WiFiDrop) -----
       if (path.startsWith('/api/local/')) {
         if (req.connectionInfo?.remoteAddress.isLoopback != true) return await _json(req, 403, {'error': 'local'});
@@ -1699,6 +1717,20 @@ class TransferClient {
       final req = await _open(p, 'POST', path);
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), ...body})));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      await res.drain<void>();
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Ver juntos: le manda un video de YouTube para que lo abra en una ventanita.
+  Future<bool> sendWatch(Peer p, String videoId, int start) async {
+    try {
+      final req = await _open(p, 'POST', '/api/watch');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({'v': videoId, 't': start})));
       final res = await req.close().timeout(const Duration(seconds: 8));
       await res.drain<void>();
       return res.statusCode == 200;
