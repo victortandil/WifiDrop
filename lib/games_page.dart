@@ -214,16 +214,17 @@ class GamesPage extends StatelessWidget {
           child: ValueListenableBuilder<List<String>>(
             valueListenable: RecentGames.order,
             builder: (context, _, __) => LayoutBuilder(builder: (context, box) {
-            final cols = (box.maxWidth / 260).floor().clamp(1, 4);
+            // mosaico: dos por fila en el celular, más en pantallas anchas
+            final cols = (box.maxWidth / 175).floor().clamp(2, 7);
             // los últimos jugados, primero
             final info = RecentGames.sort(_info, (g) => g.$1);
             return GridView(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
-                mainAxisSpacing: 14,
-                crossAxisSpacing: 14,
-                mainAxisExtent: 172,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: .78,
               ),
               children: [
                 for (var i = 0; i < info.length; i++)
@@ -231,7 +232,7 @@ class GamesPage extends StatelessWidget {
                     key: ValueKey(info[i].$1),
                     type: info[i].$1,
                     desc: info[i].$2,
-                    delay: i * 70,
+                    delay: (i * 45).clamp(0, 600),
                     onSolo: () {
                       RecentGames.mark(info[i].$1);
                       _solo(context, info[i].$1);
@@ -267,43 +268,60 @@ class _GameTile extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, 30 * (1 - v)), child: child),
       ),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [colors[1], colors[2]]),
-          border: Border.all(color: Colors.white.withValues(alpha: .25)),
-          boxShadow: [BoxShadow(color: colors[2].withValues(alpha: .45), blurRadius: 18, offset: const Offset(0, 8))],
+          border: Border.all(color: Colors.white.withValues(alpha: .28), width: 1.5),
+          boxShadow: [BoxShadow(color: colors[2].withValues(alpha: .45), blurRadius: 14, offset: const Offset(0, 6))],
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Beat(scale: 1.12, period: Duration(milliseconds: 1100 + delay * 3), child: Text(gameIcons[type]!, style: const TextStyle(fontSize: 28))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(Game.names[type]!,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+        child: Stack(fit: StackFit.expand, children: [
+          // el fondo es una captura del juego de verdad
+          Image.asset('assets/previews/$type.jpg', fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (c, e, st) => const SizedBox()),
+          // sombra abajo para que se lean el nombre y los botones
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x22000000), Color(0xE6000000)], stops: [0, .42, .8]),
             ),
-          ]),
-          const SizedBox(height: 4),
-          Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 13)),
-          const Spacer(),
-          Row(children: [
-            Expanded(child: _btn(Icons.person_rounded, 'Solo', onSolo, primary: true)),
-            const SizedBox(width: 8),
-            Expanded(child: _btn(Icons.people_alt_rounded, 'Con alguien', onDuo)),
-          ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Align(
+                alignment: Alignment.topRight,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(14)),
+                  child: Beat(scale: 1.1, period: Duration(milliseconds: 1100 + delay * 3), child: Text(gameIcons[type]!, style: const TextStyle(fontSize: 17))),
+                ),
+              ),
+              const Spacer(),
+              Text(Game.names[type]!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
+              Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .88), fontSize: 11.5, height: 1.15)),
+              const SizedBox(height: 7),
+              Row(children: [
+                Expanded(child: _btn(Icons.person_rounded, 'Solo', onSolo, primary: true)),
+                const SizedBox(width: 6),
+                Expanded(child: _btn(Icons.people_alt_rounded, 'Con otro', onDuo)),
+              ]),
+            ]),
+          ),
         ]),
       ),
     );
   }
 
   Widget _btn(IconData icon, String label, VoidCallback onTap, {bool primary = false}) => Material(
-        color: primary ? Colors.white : Colors.white.withValues(alpha: .18),
+        color: primary ? Colors.white : Colors.white.withValues(alpha: .26),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [

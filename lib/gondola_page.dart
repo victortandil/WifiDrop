@@ -1079,8 +1079,9 @@ class _GondolaPageState extends State<GondolaPage> {
         const ratio = 1.0; // ancho / alto de cada casillero
         final hasBelt = g.belt.isNotEmpty;
         final beltH = hasBelt ? min(78.0, box.maxHeight * .14) : 0.0;
+        // el ancho manda; si sobra alto, los casilleros se estiran hacia arriba para aprovecharlo
         final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - beltH - 16) / rows * ratio);
-        final ch = cw / ratio;
+        final ch = min((box.maxHeight - beltH - 16) / rows, cw * 1.3);
         final left = (box.maxWidth - cw * cols) / 2, top = beltH + (box.maxHeight - beltH - ch * rows) / 2;
         _bItem = beltH * .8;
         _bSpacing = _bItem * 1.45;
@@ -1090,9 +1091,11 @@ class _GondolaPageState extends State<GondolaPage> {
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
-        final step = cw * .9 / 3; // lugar de cada producto
-        final item = step * 1.42; // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
-        Offset slot(int s, int c) => Offset(left + cx(s) * cw + cw * .05 + c * step - (item - step) / 2, top + cy(s) * ch + ch * .9 - item);
+        final step = cw * .9 / 3; // lugar de cada producto (para tocar)
+        final item = step * 1.36; // se dibujan más grandes y se pisan apenas entre sí, sin salirse del casillero // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
+        // el primero y el último quedan pegados a los bordes de adentro; el del medio, al centro
+        final inner0 = cw * .055, innerW = cw * .89;
+        Offset slot(int s, int c) => Offset(left + cx(s) * cw + inner0 + (innerW - item) * c / 2, top + cy(s) * ch + ch * .9 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
         return Listener(
