@@ -77,8 +77,8 @@ class Gondola {
     // candados (desde el nivel 3): solo en estantes con el frente lleno, así los lugares libres quedan a mano
     lock = List.filled(s, 0);
     final full = [for (var i = 0; i < s; i++) if (stock[i][0].every((x) => x >= 0)) i]..shuffle(r);
-    final n = level < 3 ? 0 : min(min(4, (level - 1) ~/ 2), full.length);
-    for (var i = 0; i < n; i++) {
+    final nl = level < 3 ? 0 : min(min(4, (level - 1) ~/ 2), full.length);
+    for (var i = 0; i < nl; i++) {
       lock[full[i]] = 2 + r.nextInt(3);
     }
   }

@@ -79,8 +79,12 @@ class _GondolaPageState extends State<GondolaPage> {
 
   String get _me => appState.me.id;
   bool get _host => widget.solo || (_room?.isHost ?? true);
-  bool get _race => !widget.solo && _room != null;
-  String _name(String id) => id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador');
+  bool get _online => !widget.solo && _room != null;
+  /// Hay rivales (reales o de la compu): se juega a ganar, no por niveles.
+  bool get _race => _online || _botCount > 0;
+  int _botCount = 0, _botSkill = 1;
+  final Map<String, _Bot> _bots = {};
+  String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
   int get _myScore => _base + (_g?.score ?? 0);
   int get _myMoves => _movesBase + (_g?.moves ?? 0);
   int get _secs => _startAt == null ? 0 : DateTime.now().difference(_startAt!).inSeconds;
@@ -137,7 +141,13 @@ class _GondolaPageState extends State<GondolaPage> {
     _sel = null;
     _drag = null;
     _pops.clear();
-    _seats = _race ? _room!.players : [_me];
+    _seats = [...(_online ? _room!.players : [_me])];
+    final free = 4 - _seats.length;
+    _bots.clear();
+    for (var i = 0; i < min(_botCount, free); i++) {
+      _seats.add('cpu$i');
+      _bots['cpu$i'] = _Bot(_seed, _botSkill, _rnd);
+    }
     _score = {for (final s in _seats) s: 0};
     _moves = {for (final s in _seats) s: 0};
     _done = {for (final s in _seats) s: false};
@@ -155,7 +165,7 @@ class _GondolaPageState extends State<GondolaPage> {
     if (g == null) return;
     _pops.removeWhere((p) => DateTime.now().difference(p.at).inMilliseconds > 700);
     if (!_over) {
-      if (widget.solo) {
+      if (!_race) {
         if (_secs >= _soloLimit && _levelUpAt == null) {
           _over = true;
           _won = false;
@@ -164,6 +174,12 @@ class _GondolaPageState extends State<GondolaPage> {
       } else if (_host) {
         _score[_me] = _myScore;
         _moves[_me] = _myMoves;
+        // los rivales de la compu juegan su propia góndola (la misma que la tuya)
+        for (final e in _bots.entries) {
+          if (_mode != 'moves' || e.value.moves < _goal) e.value.play();
+          _score[e.key] = e.value.score;
+          _moves[e.key] = e.value.moves;
+        }
         _checkEnd();
         if (_tick % 16 == 0) _send();
       } else if (_tick % 32 == 0) {
@@ -181,7 +197,7 @@ class _GondolaPageState extends State<GondolaPage> {
         _drag = null;
         _shuffles = 2;
         _hints = 3;
-        if (widget.solo) _startAt = DateTime.now();
+        if (!_race) _startAt = DateTime.now();
       }
     }
     setState(() {});
@@ -199,7 +215,7 @@ class _GondolaPageState extends State<GondolaPage> {
         if ((_moves[s] ?? 0) >= _goal) _done[s] = true;
       }
       // el que se fue no frena a los demás; y hay un tope de 10 minutos
-      final active = _seats.where((s) => s == _me || (_room?.silence(s) ?? 0) < 20);
+      final active = _seats.where((s) => s == _me || s.startsWith('cpu') || (_room?.silence(s) ?? 0) < 20);
       if (active.every((s) => _done[s] == true) || _secs >= 600) end = 'moves';
     }
     if (end == null) return;
@@ -219,7 +235,7 @@ class _GondolaPageState extends State<GondolaPage> {
     final won = _race ? _winner == _me : _won;
     Future.delayed(const Duration(milliseconds: 300), () => _audio.play(won ? 'win' : (_winner == 'empate' ? 'draw' : 'lose')));
     if (won) _confetti++;
-    if (_race && _host) _room!.record(_winner ?? 'empate', {for (final s in _seats) s: _score[s] ?? 0});
+    if (_online && _host) _room!.record(_winner == null || _winner!.startsWith('cpu') ? 'empate' : _winner!, {for (final s in _seats) if (!s.startsWith('cpu')) s: _score[s] ?? 0});
   }
 
   Future<void> _saveLevel() async {
@@ -243,7 +259,7 @@ class _GondolaPageState extends State<GondolaPage> {
       _levelUpAt = DateTime.now();
       _confetti++;
       _audio.play('powerup');
-      if (widget.solo) _saveLevel();
+      if (!_race) _saveLevel();
     }
     if (_race) {
       _score[_me] = _myScore + (g.done ? 50 : 0);
@@ -440,7 +456,7 @@ class _GondolaPageState extends State<GondolaPage> {
   }
 
   Future<void> _again() async {
-    if (widget.solo || _room == null) return _start(level: _level);
+    if (widget.solo || _room == null) return _start(level: _race ? 1 : _level);
     final res = await createRoom('sort', _room!.others, rematchOf: widget.mid);
     if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
   }
@@ -578,6 +594,22 @@ class _GondolaPageState extends State<GondolaPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               _logo(),
               const SizedBox(height: 22),
+              _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(_online ? 'Sumar rivales de la compu' : '¿Contra quién?', style: const TextStyle(color: Color(0xFF4C1D95), fontSize: 20, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                  for (var n = 0; n <= 4 - (_online ? _room!.players.length : 1); n++)
+                    _candy(n == 0 ? (_online ? 'Ninguno' : 'Solo') : '$n compu${n > 1 ? 's' : ''}', () => setState(() => _botCount = n), color: const Color(0xFF22C55E), height: 44, on: _botCount == n),
+                ]),
+                if (_botCount > 0) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final (k, label) in const [(0, 'Tranqui'), (1, 'Normal'), (2, 'Rápida')])
+                      _candy(label, () => setState(() => _botSkill = k), color: const Color(0xFFF97316), height: 40, on: _botSkill == k),
+                  ]),
+                ],
+              ]), pad: const EdgeInsets.all(12)),
+              const SizedBox(height: 14),
               if (_race)
                 _panel(Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('¿Cómo se gana?', style: TextStyle(color: Color(0xFF4C1D95), fontSize: 20, fontWeight: FontWeight.w900)),
@@ -717,7 +749,7 @@ class _GondolaPageState extends State<GondolaPage> {
     double frac;
     String clock;
     var barColor = const Color(0xFF22C55E);
-    if (widget.solo) {
+    if (!_race) {
       final left = max(0, _soloLimit - _secs);
       frac = left / _soloLimit;
       clock = '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
@@ -734,7 +766,7 @@ class _GondolaPageState extends State<GondolaPage> {
       clock = 'quedan ${max(0, _goal - _myMoves)}';
       barColor = const Color(0xFFEC4899);
     }
-    if (frac < .25 && (widget.solo || _mode != 'points')) barColor = const Color(0xFFEF4444);
+    if (frac < .25 && (!_race || _mode != 'points')) barColor = const Color(0xFFEF4444);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -1059,5 +1091,44 @@ class _GondolaPageState extends State<GondolaPage> {
         ])),
       ),
     );
+  }
+}
+
+
+/// Rival de la compu: juega de verdad su propia góndola (los mismos tableros), a su ritmo.
+class _Bot {
+  final int seed, skill;
+  final Random r;
+  int level = 1, base = 0, movesBase = 0;
+  late Gondola g = Gondola(seed, 1);
+  DateTime next = DateTime.now().add(const Duration(seconds: 2));
+  _Bot(this.seed, this.skill, this.r);
+
+  int get score => base + g.score;
+  int get moves => movesBase + g.moves;
+
+  void play() {
+    final now = DateTime.now();
+    if (now.isBefore(next)) return;
+    // más hábil = piensa menos y ve más seguido la jugada buena
+    final ms = const [2600, 1700, 1050][skill];
+    next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
+    final h = r.nextDouble() < const [.45, .7, .92][skill] ? g.hint() : null;
+    if (h != null) {
+      g.move(h[0], h[1], h[2], h[3], nowMs: now.millisecondsSinceEpoch);
+    } else {
+      final from = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.lock[s] == 0 && g.front(s)[c] >= 0) (s, c)];
+      final to = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.lock[s] == 0 && g.front(s)[c] < 0) (s, c)];
+      if (from.isNotEmpty && to.isNotEmpty) {
+        final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
+        g.move(f.$1, f.$2, t.$1, t.$2, nowMs: now.millisecondsSinceEpoch);
+      }
+    }
+    if (g.done) {
+      base += g.score + 50;
+      movesBase += g.moves;
+      level++;
+      g = Gondola(seed, level);
+    }
   }
 }
