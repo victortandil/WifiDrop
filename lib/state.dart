@@ -43,6 +43,8 @@ class Peer {
   String? fp;
   /// Versión de su foto de perfil (null o vacío = no tiene).
   String? av;
+  /// Última vez que se lo vio en esta misma red (null = solo se llega por la conexión de lejos).
+  DateTime? lanAt;
 
   Peer({
     required this.id,

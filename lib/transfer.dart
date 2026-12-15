@@ -321,9 +321,15 @@ class TransferServer {
       final path = req.uri.path;
       final verifiedId = _verified(req, secure);
       // lo que llega por el túnel de «Conectar desde lejos» cuenta como actividad en conjunto
-      if (req.connectionInfo?.remoteAddress.isLoopback == true) RemoteSessions.touch(path);
-      // conexión de lejos «solo para llamadas»: no puede pedir nada más
-      if (req.connectionInfo?.remoteAddress.isLoopback == true && RemoteSessions.limitedBlocks(verifiedId, path)) {
+      final viaTunnel = req.connectionInfo?.remoteAddress.isLoopback == true;
+      if (viaTunnel) {
+        RemoteSessions.touch(path);
+      } else if (verifiedId != null) {
+        // el contacto de lejos ahora está en esta misma red: lo que hace por acá también cuenta
+        RemoteSessions.touchPeer(verifiedId, path);
+      }
+      // conexión de lejos «solo para llamadas»: no puede pedir nada más, venga por el túnel o por la red local
+      if (RemoteSessions.limitedBlocks(verifiedId, path, viaTunnel: viaTunnel)) {
         return await _json(req, 403, {'error': 'limited'});
       }
       // Modo "solo emparejados": rechazar lo que no venga firmado por un emparejado

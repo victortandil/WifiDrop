@@ -147,6 +147,7 @@ class RemoteSession {
   bool autoTrust = false;
   /// Conectado solo para llamarse: el otro no puede ver archivos, chatear ni nada más hasta que se acepte.
   bool limited = false;
+  bool tlsOn = false;
   /// Segundos que quedan (lo calcula el que invitó y se lo pasa al otro). null = sin límite.
   int? left;
   Timer? _tick;
@@ -400,7 +401,11 @@ class RemoteSessions {
         return;
       }
       final tls = (h['tls'] as num?)?.toInt() ?? 0;
-      final p = Peer(
+      s.tlsOn = tls > 0;
+      final seenHere = appState.peers[id]?.lanAt;
+      // si en este momento se lo ve en la misma red, se sigue usando la red local (es más rápida)
+      final onLan = seenHere != null && DateTime.now().difference(seenHere).inSeconds <= 12;
+      final p = onLan ? appState.peers[id]! : Peer(
         id: id,
         name: s.peerName,
         type: parseType(h['type']),
@@ -412,7 +417,7 @@ class RemoteSessions {
         fp: m['fp'] as String?,
         av: h['av'] is String ? h['av'] as String : null,
       );
-      appState.upsertPeer(p);
+      if (!onLan) appState.upsertPeer(p);
       // emparejados mientras dure la conexión (la clave viaja cifrada por el canal)
       final key = (m['pairKey'] as String?) ?? s.myPairKey;
       if (key != null && m['fp'] is String && !appState.isTrusted(id)) {
@@ -438,7 +443,20 @@ class RemoteSessions {
   static void _onTick(RemoteSession s) {
     // que el equipo no desaparezca de la lista (no lo ve la búsqueda de la red)
     final p = appState.peers[s.peerId];
-    if (p != null) p.lastSeen = DateTime.now();
+    if (p != null) {
+      p.lastSeen = DateTime.now();
+      // Estaba en esta misma red y dejó de verse acá (por ejemplo, apagó el WiFi):
+      // se lo vuelve a alcanzar por la conexión de lejos, que sigue abierta.
+      final lan = p.lanAt;
+      if (p.ip != '127.0.0.1' && (lan == null || DateTime.now().difference(lan).inSeconds > 12)) {
+        p
+          ..ip = '127.0.0.1'
+          ..port = s.tunnel.localPortFor(0)
+          ..tlsPort = s.tlsOn ? s.tunnel.localPortFor(1) : 0
+          ..lanAt = null;
+        appState.refresh();
+      }
+    }
     if (!s.host) return;
     if (s.idleMinutes <= 0) {
       s.left = null;
@@ -459,11 +477,24 @@ class RemoteSessions {
   static const _callOnlyPaths = {'/api/call', '/api/hello', '/api/ping', '/api/avatar', '/api/watchpage'};
 
   /// ¿Hay que rechazar este pedido que llegó por un túnel? (conexión solo para llamadas)
-  static bool limitedBlocks(String? verifiedId, String path) {
+  static bool limitedBlocks(String? verifiedId, String path, {required bool viaTunnel}) {
     if (active.isEmpty || _callOnlyPaths.contains(path) || path.startsWith('/api/local/')) return false;
-    if (verifiedId != null) return of(verifiedId)?.limited == true;
+    if (verifiedId != null) {
+      // el permiso prestado (solo para llamar) no da acceso a lo demás, llegue por donde llegue;
+      // si ya estaban emparejados de antes, por la red local conservan lo de siempre
+      final s = of(verifiedId);
+      return s != null && s.limited && (viaTunnel || s.tempPaired);
+    }
     // sin firma no se sabe de cuál túnel vino: si hay alguno limitado, no pasa
-    return active.any((s) => s.limited);
+    return viaTunnel && active.any((s) => s.limited);
+  }
+
+  /// Actividad de un contacto de lejos que llegó por la red local.
+  static void touchPeer(String id, String path) {
+    final s = of(id);
+    if (s == null || quiet.contains(path)) return;
+    s.lastActivity = DateTime.now();
+    if (!s.host) s.tunnel.sendControl({'touch': true});
   }
 
   /// Llamado por el servidor cuando llega un pedido por el túnel.
@@ -496,7 +527,11 @@ class RemoteSessions {
       await s.pc.close();
     } catch (_) {}
     if (s.peerId.isNotEmpty) {
-      appState.peers.remove(s.peerId);
+      // si ahora está en esta misma red, sigue en la lista (como un equipo más de la red)
+      final p = appState.peers[s.peerId];
+      final lan = p?.lanAt;
+      final onLan = p != null && p.ip != '127.0.0.1' && lan != null && DateTime.now().difference(lan).inSeconds <= 15;
+      if (!onLan) appState.peers.remove(s.peerId);
       if (s.tempPaired) await appState.removeTrusted(s.peerId);
       appState.refresh();
     }

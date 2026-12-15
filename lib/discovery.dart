@@ -103,6 +103,7 @@ class Discovery {
         return;
       }
       final isNew = state.upsertPeer(Peer.fromJson(m, ip: d.address.address));
+      state.peers['${m['id']}']?.lanAt = DateTime.now();
       if (m['ask'] == true || isNew) announce(to: d.address);
       if (isNew) onNewPeer?.call(state.peers[m['id']]);
     } catch (_) {}
