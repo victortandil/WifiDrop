@@ -95,9 +95,6 @@ jobs:
         run: dart run tool/cleaner_check.dart
         continue-on-error: true
       - run: flutter build windows --release
-        env:
-          # el complemento del visor web usa corrutinas viejas; el compilador nuevo lo frena si no se le avisa
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
       - name: Prueba real de la presentación en Windows
         shell: pwsh
         continue-on-error: true

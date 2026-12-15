@@ -1153,10 +1153,12 @@ class TransferServer {
 
       // la página del reproductor de «ver juntos» (la abre la ventanita de esta misma app)
       if (req.method == 'GET' && path == '/api/watchpage') {
-        final v = req.uri.queryParameters['v'] ?? '';
+        // el segundo de arranque puede venir aparte (t) o pegado al id con «~»
+        final raw = (req.uri.queryParameters['v'] ?? '').split('~');
+        final v = raw.first;
         if (req.connectionInfo?.remoteAddress.isLoopback != true || !Watch.validId(v)) return await _json(req, 403, {'error': 'local'});
         req.response.headers.contentType = ContentType.html;
-        req.response.write(Watch.page(v, int.tryParse(req.uri.queryParameters['t'] ?? '') ?? 0));
+        req.response.write(Watch.page(v, int.tryParse(raw.length > 1 ? raw[1] : (req.uri.queryParameters['t'] ?? '')) ?? 0));
         return await req.response.close();
       }
       // alguien emparejado comparte un video para ver acá

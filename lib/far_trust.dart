@@ -24,6 +24,8 @@ class FarTrust {
   static final ValueNotifier<int> changed = ValueNotifier(0);
   /// Hasta cuándo se vio a cada uno con la app abierta (para «disponible»).
   static final Map<String, DateTime> seen = {};
+  static final Map<String, int> _mark = {};
+  static final Map<String, bool> _shown = {};
   static Timer? _timer;
   static int _ticks = 0;
   static final Set<String> _handled = {}; // llamadas ya respondidas
@@ -183,6 +185,11 @@ class FarTrust {
     try {
       for (final d in List.of(devices)) {
         final id = d['id']!;
+        // aunque falle la consulta (sin internet), lo que ya venció se muestra como no disponible
+        if (_shown[id] != available(id)) {
+          _shown[id] = available(id);
+          changed.value++;
+        }
         if (RemoteSessions.of(id) != null) continue;
         final rid = _rid(d['secret']!);
         // «sigo acá» cada minuto, así el otro sabe que puede llamarme
@@ -191,10 +198,23 @@ class FarTrust {
         if (node is! Map) continue;
         final seenMap = node['seen'];
         if (seenMap is Map && seenMap[id] is num) {
-          final at = DateTime.fromMillisecondsSinceEpoch((seenMap[id] as num).toInt());
-          final was = available(id);
-          seen[id] = at;
-          if (was != available(id)) changed.value++;
+          // «Disponible» = su marca cambió hace poco, medido con MI reloj (los relojes de dos equipos no coinciden).
+          final mark = (seenMap[id] as num).toInt();
+          final prev = _mark[id];
+          if (prev == null) {
+            // primera vez que lo miro: acá sí hay que fiarse de su reloj
+            final at = DateTime.fromMillisecondsSinceEpoch(mark);
+            if (DateTime.now().difference(at).inSeconds.abs() < 150) seen[id] = DateTime.now();
+          } else if (prev != mark) {
+            seen[id] = DateTime.now();
+          }
+          _mark[id] = mark;
+        }
+        // avisar a la pantalla cuando cambia (también cuando deja de estar disponible porque pasó el tiempo)
+        final nowAv = available(id);
+        if (_shown[id] != nowAv) {
+          _shown[id] = nowAv;
+          changed.value++;
         }
         final call = node['call'];
         if (call is Map && call['from'] == id && call['offer'] is Map) {

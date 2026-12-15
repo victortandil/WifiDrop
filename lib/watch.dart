@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
-import 'package:webview_windows/webview_windows.dart' as win;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'main.dart';
 import 'state.dart';
-import 'widgets.dart';
 
 /// Ver juntos: alguien comparte un video de YouTube y se abre en una ventanita en este equipo
 /// (con el reproductor oficial incrustado), que se puede pasar a pantalla completa.
@@ -59,11 +58,40 @@ class Watch {
     changed.value++;
   }
 
+  /// Aviso corto después de abrirlo en una ventana aparte (PC).
+  static String? notice;
+
   static void accept((String, String, int) o) {
     offers.remove(o);
+    if (Platform.isWindows) {
+      // En la PC se abre en una ventanita propia del navegador del sistema: ahí el video se ve bien
+      // y tiene su propio botón de pantalla completa.
+      _openWindow(o.$2, o.$3);
+      changed.value++;
+      return;
+    }
     now = o;
     full = false;
     changed.value++;
+  }
+
+  static Future<void> _openWindow(String id, int start) async {
+    // sin «&» en la dirección: la consola de Windows lo tomaría como otro comando
+    final page = 'http://127.0.0.1:${appState.me.port}/api/watchpage?v=$id~$start';
+    try {
+      // Edge en modo «aplicación»: una ventana chica, sin pestañas ni barra de direcciones
+      await Process.start('cmd', ['/c', 'start', '', 'msedge', '--app=$page', '--window-size=640,400', '--autoplay-policy=no-user-gesture-required'], mode: ProcessStartMode.detached);
+      notice = 'El video se abrió en una ventana aparte. Para pantalla completa, usá el botón del reproductor.';
+    } catch (_) {
+      // sin Edge: el navegador que haya, en YouTube directamente
+      final ok = await launchUrl(Uri.parse('https://www.youtube.com/watch?v=$id${start > 0 ? '&t=${start}s' : ''}'), mode: LaunchMode.externalApplication).catchError((_) => false);
+      notice = ok ? 'El video se abrió en el navegador.' : 'No se pudo abrir el video en esta PC.';
+    }
+    changed.value++;
+    Future.delayed(const Duration(seconds: 6), () {
+      notice = null;
+      changed.value++;
+    });
   }
 
   static void decline((String, String, int) o) {
@@ -102,8 +130,6 @@ class _WatchWindowState extends State<WatchWindow> {
   Offset? _pos;
   String? _loaded; // id del video cargado
   WebViewController? _android;
-  win.WebviewController? _windows;
-  bool _winReady = false;
   String? _error;
 
   @override
@@ -115,7 +141,6 @@ class _WatchWindowState extends State<WatchWindow> {
   @override
   void dispose() {
     Watch.changed.removeListener(_sync);
-    _windows?.dispose();
     super.dispose();
   }
 
@@ -127,7 +152,6 @@ class _WatchWindowState extends State<WatchWindow> {
         _loaded = null;
         try {
           await _android?.loadHtmlString('<html><body style="background:#000"></body></html>');
-          await _windows?.loadStringContent('<html><body style="background:#000"></body></html>');
         } catch (_) {}
       }
       if (mounted) setState(() {});
@@ -146,21 +170,11 @@ class _WatchWindowState extends State<WatchWindow> {
           final p = c.platform;
           if (p is AndroidWebViewController) await p.setMediaPlaybackRequiresUserGesture(false);
           await c.loadRequest(Uri.parse(url));
-        } else if (Platform.isWindows) {
-          var c = _windows;
-          if (c == null) {
-            c = _windows = win.WebviewController();
-            await c.initialize();
-            await c.setBackgroundColor(Colors.black);
-            await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
-            _winReady = true;
-          }
-          await c.loadUrl(url);
         } else {
           _error = 'En este equipo no se puede mostrar el video';
         }
       } catch (_) {
-        _error = Platform.isWindows ? 'No se pudo abrir el reproductor (hace falta WebView2, que viene con Windows 10 y 11 actualizados)' : 'No se pudo abrir el reproductor';
+        _error = 'No se pudo abrir el reproductor';
       }
     }
     if (mounted) setState(() {});
@@ -171,7 +185,6 @@ class _WatchWindowState extends State<WatchWindow> {
       return Center(child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))));
     }
     if (Platform.isAndroid && _android != null) return WebViewWidget(controller: _android!);
-    if (Platform.isWindows && _windows != null && _winReady) return win.Webview(_windows!);
     return const Center(child: CircularProgressIndicator());
   }
 
@@ -210,6 +223,19 @@ class _WatchWindowState extends State<WatchWindow> {
                   ]),
                 ]),
               ),
+            ),
+          ),
+        ),
+      if (Watch.notice != null)
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: pad.bottom + 12,
+          child: Center(
+            child: Material(
+              color: const Color(0xF20F172A),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(padding: const EdgeInsets.all(12), child: Text(Watch.notice!, style: const TextStyle(color: Colors.white))),
             ),
           ),
         ),
