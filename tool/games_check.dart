@@ -47,6 +47,9 @@ void _checkGondola(void Function(String, bool) expect) {
       if ('${a.stock}${a.lock}' != '${b.stock}${b.lock}') same = false;
       if (a.layers < 3 || a.stock.any((sh) => sh.length != a.layers)) deep = false;
       final count = <int, int>{};
+      for (final x in a.belt) {
+        count[x] = (count[x] ?? 0) + 1;
+      }
       for (final sh in a.stock) {
         for (final l in sh) {
           for (final x in l) {
@@ -76,7 +79,7 @@ void _checkGondola(void Function(String, bool) expect) {
         if (h != null) {
           a.move(h[0], h[1], h[2], h[3], nowMs: guard * 1000);
         } else {
-          final from = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] >= 0) (s, c)];
+          final from = [for (var i = 0; i < a.belt.length; i++) if (a.belt[i] >= 0) (-1, i), for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] >= 0) (s, c)];
           final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] < 0) (s, c)];
           if (from.isEmpty || to.isEmpty) break;
           final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
@@ -95,6 +98,8 @@ void _checkGondola(void Function(String, bool) expect) {
   expect('góndola: de cada producto hay de a tres', triples);
   expect('góndola: ningún casillero empieza con tres iguales', noStart);
   expect('góndola: todos los casilleros tienen 3 o más filas de fondo', deep);
+  expect('góndola: desde el nivel 4 hay cinta con productos que pasan, y antes no', Gondola(1, 3).belt.isEmpty && Gondola(1, 4).belt.length >= 4 && Gondola(1, 9).belt.length >= 9);
+  expect('góndola: mucha variedad (nivel 1: ${Gondola(1, 1).kinds} productos; nivel 6: ${Gondola(1, 6).kinds})', Gondola(1, 1).kinds >= 12 && Gondola(1, 6).kinds >= 60);
   expect('góndola: hay casilleros de vidrio y con cadena, y de ahí no se saca nada hasta abrirlos', locks);
   expect('góndola: siempre queda un lugar libre adelante (sin movidas: $stuckN veces)', free);
   expect('góndola: se cierran puertas de casilleros vacíos ($doors en total)', doors > 0);
@@ -114,7 +119,7 @@ void _checkGondola(void Function(String, bool) expect) {
       if (h != null) {
         hit = x.move(h[0], h[1], h[2], h[3], nowMs: k * 1000);
       } else {
-        final from = [for (var s = 0; s < x.shelves; s++) for (var c = 0; c < 3; c++) if (x.usable(s) && x.front(s)[c] >= 0) (s, c)];
+        final from = [for (var i = 0; i < x.belt.length; i++) if (x.belt[i] >= 0) (-1, i), for (var s = 0; s < x.shelves; s++) for (var c = 0; c < 3; c++) if (x.usable(s) && x.front(s)[c] >= 0) (s, c)];
         final to = [for (var s = 0; s < x.shelves; s++) for (var c = 0; c < 3; c++) if (x.usable(s) && x.front(s)[c] < 0) (s, c)];
         if (from.isEmpty || to.isEmpty) break;
         final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];

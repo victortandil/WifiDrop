@@ -61,6 +61,9 @@ class _GondolaPageState extends State<GondolaPage> {
   List<String> _seats = [];
   Map<String, int> _score = {}, _moves = {};
   Map<String, bool> _done = {};
+  /// Cuánto lleva vaciado cada uno de su góndola actual (0 a 100).
+  Map<String, int> _prog = {};
+  int get _myProg => _g == null || _g!.total == 0 ? 0 : 100 - _g!.left * 100 ~/ _g!.total;
   int _confetti = 0;
   int _bestLevel = 1;
 
@@ -170,6 +173,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _pops.removeWhere((p) => DateTime.now().difference(p.at).inMilliseconds > 700);
     _opens.removeWhere((p) => DateTime.now().difference(p.$2).inMilliseconds > 500);
     if (_pausedAt != null) return;
+    _beltT += .06;
     if (!_over) {
       if (!_race) {
         if (_secs >= _soloLimit && _levelUpAt == null) {
@@ -185,6 +189,7 @@ class _GondolaPageState extends State<GondolaPage> {
           if (_mode != 'moves' || e.value.moves < _goal) e.value.play();
           _score[e.key] = e.value.score;
           _moves[e.key] = e.value.moves;
+          _prog[e.key] = 100 - e.value.g.left * 100 ~/ max(1, e.value.g.total);
         }
         _checkEnd();
         if (_tick % 16 == 0) _send();
@@ -292,7 +297,7 @@ class _GondolaPageState extends State<GondolaPage> {
   void _move(int fs, int fc, int ts, int tc) {
     final g = _g!;
     if (_locked || !g.canMove(fs, fc, ts, tc)) return;
-    final k = g.front(fs)[fc];
+    final k = _kindAt((fs, fc));
     final hit = g.move(fs, fc, ts, tc, nowMs: DateTime.now().millisecondsSinceEpoch);
     _sel = null;
     _afterMove(hit, [k, k, k]);
@@ -361,8 +366,25 @@ class _GondolaPageState extends State<GondolaPage> {
   }
 
   // ---------------- dedo ----------------
+  /// Qué producto hay en un lugar (estante -1 = la cinta). -1 si no hay o no se puede agarrar.
+  int _kindAt((int, int) at) {
+    final g = _g!;
+    if (at.$1 == -1) return at.$2 >= 0 && at.$2 < g.belt.length ? g.belt[at.$2] : -1;
+    return g.usable(at.$1) ? g.front(at.$1)[at.$2] : -1;
+  }
+
+  // la cinta: se mueve sola hacia la izquierda y da la vuelta
+  double _beltT = 0, _bSpacing = 0, _bLoop = 1, _bItem = 0, _bSpeed = 50;
+  Rect _beltRect = Rect.zero;
+  double _beltX(int i) => ((i * _bSpacing - _beltT * _bSpeed) % _bLoop + _bLoop) % _bLoop - _bSpacing;
   (int, int)? _slotAt(Offset p) {
     final g = _g;
+    if (g != null && _beltRect.contains(p)) {
+      for (var i = 0; i < g.belt.length; i++) {
+        if (g.belt[i] >= 0 && (p.dx - (_beltX(i) + _bItem / 2)).abs() < _bSpacing / 2) return (-1, i);
+      }
+      return null;
+    }
     if (g == null || !_area.contains(p) || _cw <= 0) return null;
     final col = ((p.dx - _area.left) / _cw).floor(), row = ((p.dy - _area.top) / _ch).floor();
     final s = g.cell.indexOf((col, row));
@@ -390,7 +412,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _dragStart = p;
     _dragAt = p;
     _dragMoved = false;
-    _drag = at != null && _g!.usable(at.$1) && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
+    _drag = at != null && _kindAt(at) >= 0 ? at : null;
   }
 
   void _moveFinger(Offset p) {
@@ -407,7 +429,7 @@ class _GondolaPageState extends State<GondolaPage> {
     final at = _slotAt(p);
     if (from != null && _dragMoved) {
       // arrastró: soltar en el estante de abajo del dedo
-      if (at != null && at.$1 != from.$1) {
+      if (at != null && at.$1 >= 0 && at.$1 != from.$1) {
         final c = _freeNear(at.$1, at.$2);
         if (c >= 0) return _move(from.$1, from.$2, at.$1, c);
       }
@@ -417,6 +439,11 @@ class _GondolaPageState extends State<GondolaPage> {
     // toque: elegir un producto y después tocar dónde va
     if (at == null) return setState(() => _sel = null);
     final g = _g!;
+    if (at.$1 == -1) {
+      // tocó un producto de la cinta: queda elegido
+      _audio.play('tap', volume: .4);
+      return setState(() => _sel = _sel == at ? null : at);
+    }
     if (!g.usable(at.$1)) {
       _audio.play('bad', volume: .3);
       return setState(() => _sel = null);
@@ -449,6 +476,7 @@ class _GondolaPageState extends State<GondolaPage> {
       'score': _score,
       'moves': _moves,
       'done': _done,
+      'prog': {..._prog, _me: _myProg},
       'el': _secs,
       'over': _over,
       'win': _winner,
@@ -458,7 +486,7 @@ class _GondolaPageState extends State<GondolaPage> {
   void _report() {
     final g = _g;
     if (_room == null || g == null) return;
-    _room!.sendHost({'ev': 'pr', 's': _myScore + (g.done ? 50 : 0), 'm': _myMoves});
+    _room!.sendHost({'ev': 'pr', 's': _myScore + (g.done ? 50 : 0), 'm': _myMoves, 'p': _myProg});
   }
 
   void _onLive((String, Map<String, dynamic>) e) {
@@ -469,6 +497,7 @@ class _GondolaPageState extends State<GondolaPage> {
         // el puntaje solo sube
         _score[src] = max(_score[src] ?? 0, (d['s'] as num?)?.toInt() ?? 0);
         _moves[src] = max(_moves[src] ?? 0, (d['m'] as num?)?.toInt() ?? 0);
+        _prog[src] = (d['p'] as num?)?.toInt() ?? 0;
         _checkEnd();
       }
       return;
@@ -493,6 +522,7 @@ class _GondolaPageState extends State<GondolaPage> {
     Map<String, int> ints(Object? m) => {for (final e in (m as Map? ?? {}).entries) '${e.key}': (e.value as num).toInt()};
     _score = ints(d['score']);
     _moves = ints(d['moves']);
+    _prog = ints(d['prog']);
     _done = {for (final e in (d['done'] as Map? ?? {}).entries) '${e.key}': e.value == true};
     _score[_me] = max(_score[_me] ?? 0, _myScore); // lo mío lo sé mejor yo
     _moves[_me] = _myMoves;
@@ -513,6 +543,19 @@ class _GondolaPageState extends State<GondolaPage> {
   // ---------------- pantalla ----------------
   static const _sky = [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)];
 
+  /// Decorado de cada nivel: pared (dos colores y hacia dónde van las rayas), mueble, fondo del casillero, tabla y piso.
+  static const _themes = <(Color, Color, Alignment, Color, Color, Color, Color, Color, Color)>[
+    (Color(0xFFF9A8D4), Color(0xFFFBCFE8), Alignment(-.86, 0), Color(0xFFF7C98B), Color(0xFF6B3F1D), Color(0xFFA86E3B), Color(0xFFF2B872), Color(0xFF9A4A2E), Color(0xFF7C2D12)),
+    (Color(0xFF7DD3FC), Color(0xFFBAE6FD), Alignment(-.86, -.86), Color(0xFFFDE68A), Color(0xFF1E3A8A), Color(0xFF3B82F6), Color(0xFFFCD34D), Color(0xFFFDE68A), Color(0xFFF59E0B)),
+    (Color(0xFF86EFAC), Color(0xFFBBF7D0), Alignment(-1, -.86), Color(0xFFFFFFFF), Color(0xFF14532D), Color(0xFF16A34A), Color(0xFFE5E7EB), Color(0xFF65A30D), Color(0xFF3F6212)),
+    (Color(0xFFFDBA74), Color(0xFFFED7AA), Alignment(-.8, .8), Color(0xFFB45309), Color(0xFF431407), Color(0xFF7C2D12), Color(0xFFD97706), Color(0xFF57534E), Color(0xFF292524)),
+    (Color(0xFFC4B5FD), Color(0xFFDDD6FE), Alignment(-.86, 0), Color(0xFFF5D0FE), Color(0xFF4C1D95), Color(0xFF7C3AED), Color(0xFFE879F9), Color(0xFF6D28D9), Color(0xFF3B0764)),
+    (Color(0xFFFDE047), Color(0xFFFEF08A), Alignment(-.9, -.5), Color(0xFFEF4444), Color(0xFF7F1D1D), Color(0xFFB91C1C), Color(0xFFFCA5A5), Color(0xFF0EA5E9), Color(0xFF075985)),
+    (Color(0xFF5EEAD4), Color(0xFF99F6E4), Alignment(-1, -.8), Color(0xFFE2E8F0), Color(0xFF0F172A), Color(0xFF334155), Color(0xFF94A3B8), Color(0xFF0F766E), Color(0xFF134E4A)),
+    (Color(0xFFFCA5A5), Color(0xFFFECACA), Alignment(-.82, .4), Color(0xFFFEF3C7), Color(0xFF78350F), Color(0xFFB45309), Color(0xFFFBBF24), Color(0xFFBE123C), Color(0xFF881337)),
+  ];
+  (Color, Color, Alignment, Color, Color, Color, Color, Color, Color) get _th => _themes[(_level - 1) % _themes.length];
+
   @override
   Widget build(BuildContext context) {
     final g = _g;
@@ -523,12 +566,12 @@ class _GondolaPageState extends State<GondolaPage> {
           gradient: g == null
               ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _sky)
               // jugando: pared rosa a rayas, como un almacén de juguete
-              : const LinearGradient(
-                  begin: Alignment(-1, 0),
-                  end: Alignment(-.86, 0),
+              : LinearGradient(
+                  begin: Alignment(-1, _th.$3.y == 0 ? 0 : -1),
+                  end: _th.$3,
                   tileMode: TileMode.repeated,
-                  colors: [Color(0xFFF9A8D4), Color(0xFFF9A8D4), Color(0xFFFBCFE8), Color(0xFFFBCFE8)],
-                  stops: [0, .5, .5, 1]),
+                  colors: [_th.$1, _th.$1, _th.$2, _th.$2],
+                  stops: const [0, .5, .5, 1]),
         ),
         child: Stack(children: [
           // burbujas de colores de fondo
@@ -891,24 +934,34 @@ class _GondolaPageState extends State<GondolaPage> {
       ),
       if (_race)
         Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: SizedBox(
-            height: 36,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
-              for (final s in ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))))
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: s == _me ? const Color(0xFF22C55E) : Colors.white.withValues(alpha: .9), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white, width: 2.5)),
-                    child: Text(
-                        '${_name(s)}  ${s == _me ? _myScore : (_score[s] ?? 0)}${_mode == 'moves' ? '  ·  ${max(0, _goal - (s == _me ? _myMoves : (_moves[s] ?? 0)))} mov.' : ''}',
-                        style: TextStyle(color: s == _me ? Colors.white : const Color(0xFF4C1D95), fontWeight: FontWeight.w900)),
-                  ),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Row(children: [
+            // cada jugador es una barra de color que se va llenando a medida que vacía su góndola
+            for (final (i, sId) in ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))).indexed)
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                  child: () {
+                    final mine = sId == _me;
+                    final col = const [Color(0xFF22C55E), Color(0xFFF97316), Color(0xFF0EA5E9), Color(0xFFEC4899)][_seats.indexOf(sId) % 4];
+                    final pr = (mine ? _myProg : (_prog[sId] ?? 0)) / 100;
+                    return Stack(alignment: Alignment.center, children: [
+                      _bar(pr, col, height: 34),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                              '${_name(sId)} ${mine ? _myScore : (_score[sId] ?? 0)}${_mode == 'moves' ? ' · ${max(0, _goal - (mine ? _myMoves : (_moves[sId] ?? 0)))}m' : ''}',
+                              maxLines: 1,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+                        ),
+                      ),
+                    ]);
+                  }(),
                 ),
-            ]),
-          ),
+              ),
+          ]),
         ),
       Expanded(
         child: _pausedAt != null
@@ -924,9 +977,9 @@ class _GondolaPageState extends State<GondolaPage> {
       ),
       // piso de madera con las ayudas y la barra de racha
       Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF9A4A2E), Color(0xFF7C2D12)]),
-          border: Border(top: BorderSide(color: Color(0xFFFBBF77), width: 4)),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_th.$8, _th.$9]),
+          border: Border(top: BorderSide(color: _th.$4, width: 4)),
         ),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: Row(children: [
@@ -959,9 +1012,16 @@ class _GondolaPageState extends State<GondolaPage> {
         int cx(int s) => g.cell[s].$1;
         int cy(int s) => g.cell[s].$2;
         const ratio = 1.06; // ancho / alto de cada casillero
-        final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - 16) / rows * ratio);
+        final hasBelt = g.belt.isNotEmpty;
+        final beltH = hasBelt ? min(78.0, box.maxHeight * .14) : 0.0;
+        final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - beltH - 16) / rows * ratio);
         final ch = cw / ratio;
-        final left = (box.maxWidth - cw * cols) / 2, top = (box.maxHeight - ch * rows) / 2;
+        final left = (box.maxWidth - cw * cols) / 2, top = beltH + (box.maxHeight - beltH - ch * rows) / 2;
+        _bItem = beltH * .8;
+        _bSpacing = _bItem * 1.45;
+        _bLoop = max(box.maxWidth + _bSpacing * 2, g.belt.length * _bSpacing);
+        _bSpeed = 38.0 + _level * 3;
+        _beltRect = hasBelt ? Rect.fromLTWH(0, 0, box.maxWidth, beltH) : Rect.zero;
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
@@ -977,6 +1037,42 @@ class _GondolaPageState extends State<GondolaPage> {
           onPointerUp: (e) => _up(e.localPosition),
           onPointerCancel: (e) => setState(() => _drag = null),
           child: Stack(clipBehavior: Clip.none, children: [
+            // la cinta: productos que pasan de largo; se agarran al pasar o se espera a que vuelvan
+            if (hasBelt) ...[
+              Positioned(
+                left: 0,
+                right: 0,
+                top: beltH * .12,
+                height: beltH * .84,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: const Border.symmetric(horizontal: BorderSide(color: Color(0xFFE5E7EB), width: 3)),
+                    gradient: LinearGradient(
+                      begin: Alignment(-1 - (_beltT * _bSpeed / 40) % 1 * .16, 0),
+                      end: Alignment(-.84 - (_beltT * _bSpeed / 40) % 1 * .16, 0),
+                      tileMode: TileMode.repeated,
+                      colors: const [Color(0xFF475569), Color(0xFF475569), Color(0xFF334155), Color(0xFF334155)],
+                      stops: const [0, .5, .5, 1],
+                    ),
+                  ),
+                ),
+              ),
+              for (var i = 0; i < g.belt.length; i++)
+                if (g.belt[i] >= 0 && !(moving && drag == (-1, i)))
+                  () {
+                    final picked = _sel == (-1, i) || (_hint != null && _hint![0] == -1 && _hint![1] == i);
+                    return Positioned(
+                      left: _beltX(i) - (picked ? _bItem * .1 : 0),
+                      top: beltH * .12 - (picked ? _bItem * .12 : 0),
+                      width: _bItem * (picked ? 1.2 : 1),
+                      height: _bItem * (picked ? 1.2 : 1),
+                      child: DecoratedBox(
+                        decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
+                        child: Image.asset(_img('p${g.belt[i]}')),
+                      ),
+                    );
+                  }(),
+            ],
             // el mueble de madera clara (un marco por casillero: sirve para cualquier forma)
             for (var s = 0; s < n; s++)
               Positioned(
@@ -992,7 +1088,7 @@ class _GondolaPageState extends State<GondolaPage> {
                 top: top + cy(s) * ch - 6,
                 width: cw + 8,
                 height: ch + 8,
-                child: const DecoratedBox(decoration: BoxDecoration(color: Color(0xFFF7C98B), borderRadius: BorderRadius.all(Radius.circular(9)))),
+                child: DecoratedBox(decoration: BoxDecoration(color: _th.$4, borderRadius: const BorderRadius.all(Radius.circular(9)))),
               ),
             // casilleros: fondo marrón, sombra arriba y la tabla abajo
             for (var s = 0; s < n; s++)
@@ -1004,13 +1100,13 @@ class _GondolaPageState extends State<GondolaPage> {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF6B3F1D), Color(0xFF9A6233), Color(0xFFA86E3B)], stops: [0, .35, 1]),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_th.$5, Color.lerp(_th.$5, _th.$6, .7)!, _th.$6], stops: const [0, .35, 1]),
                     borderRadius: BorderRadius.circular(cw * .04),
                     border: _hint != null && (_hint![2] == s || _hint![0] == s) ? Border.all(color: const Color(0xFF4ADE80), width: cw * .035) : null,
                   ),
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: Container(height: ch * .075, color: const Color(0xFFF2B872)),
+                    child: Container(height: ch * .075, color: _th.$7),
                   ),
                 ),
               ),
@@ -1024,7 +1120,7 @@ class _GondolaPageState extends State<GondolaPage> {
                       top: slot(s, c).dy - item * .16,
                       width: item * .9,
                       height: item * .9,
-                      child: Image.asset(_img('p${g.back(s)![c]}'), color: const Color(0xE63A200C), colorBlendMode: BlendMode.srcATop),
+                      child: Image.asset(_img('p${g.back(s)![c]}'), color: Color.lerp(_th.$5, Colors.black, .35)!.withValues(alpha: .9), colorBlendMode: BlendMode.srcATop),
                     ),
             // la fila de adelante
             for (var s = 0; s < n; s++)
@@ -1127,11 +1223,11 @@ class _GondolaPageState extends State<GondolaPage> {
             for (final p in _pops)
               () {
                 final t = (now.difference(p.at).inMilliseconds / 600).clamp(0.0, 1.0);
-                final cx = left + cx(p.shelf) * cw + cw / 2, cy = top + cy(p.shelf) * ch + ch * .5;
+                final px = left + cx(p.shelf) * cw + cw / 2, py = top + cy(p.shelf) * ch + ch * .5;
                 final w = max(cw, 130.0);
                 return Positioned(
-                  left: cx - w / 2,
-                  top: cy - w / 2 - t * ch * .35,
+                  left: px - w / 2,
+                  top: py - w / 2 - t * ch * .35,
                   width: w,
                   height: w,
                   child: IgnorePointer(
@@ -1151,13 +1247,13 @@ class _GondolaPageState extends State<GondolaPage> {
                 );
               }(),
             // el que se está arrastrando
-            if (moving && g.front(drag!.$1)[drag.$2] >= 0)
+            if (moving && _kindAt(drag!) >= 0)
               Positioned(
                 left: _dragAt.dx - item * .8,
                 top: _dragAt.dy - item * 1.3,
                 width: item * 1.6,
                 height: item * 1.6,
-                child: IgnorePointer(child: Image.asset(_img('p${g.front(drag.$1)[drag.$2]}'))),
+                child: IgnorePointer(child: Image.asset(_img('p${_kindAt(drag)}'))),
               ),
             // festejo de tablero vacío
             if (_levelUpAt != null)
@@ -1245,7 +1341,7 @@ class _Bot {
     if (h != null) {
       g.move(h[0], h[1], h[2], h[3], nowMs: now.millisecondsSinceEpoch);
     } else {
-      final from = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] >= 0) (s, c)];
+      final from = [for (var i = 0; i < g.belt.length; i++) if (g.belt[i] >= 0) (-1, i), for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] >= 0) (s, c)];
       final to = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] < 0) (s, c)];
       if (from.isNotEmpty && to.isNotEmpty) {
         final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
