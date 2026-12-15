@@ -1337,9 +1337,10 @@ class _Bot {
     final ms = const [2600, 1700, 1050][skill];
     next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
     if (g.stuck) g.shuffle(r);
-    final h = r.nextDouble() < const [.45, .7, .92][skill] ? g.hint() : null;
-    if (h != null) {
-      g.move(h[0], h[1], h[2], h[3], nowMs: now.millisecondsSinceEpoch);
+    // más hábil = se equivoca menos
+    final m = r.nextDouble() < const [.6, .8, .95][skill] ? g.smart(r) : null;
+    if (m != null) {
+      g.move(m[0], m[1], m[2], m[3], nowMs: now.millisecondsSinceEpoch);
     } else {
       final from = [for (var i = 0; i < g.belt.length; i++) if (g.belt[i] >= 0) (-1, i), for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] >= 0) (s, c)];
       final to = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] < 0) (s, c)];

@@ -309,6 +309,50 @@ class Gondola {
     return null;
   }
 
+  /// Una jugada razonable (para los rivales de la compu y las pruebas): juntar tres si se puede;
+  /// si no, arrimar un producto a otro igual; si no, ir vaciando el casillero con menos cosas.
+  List<int>? smart(Random r) {
+    final h = hint();
+    if (h != null) return h;
+    final free = [for (var t = 0; t < shelves; t++) if (usable(t) && stock[t][0].contains(-1)) t];
+    if (free.isEmpty) return null;
+    int count(int sh, int k) => stock[sh][0].where((x) => x == k).length;
+    // arrimar: un producto suelto va a donde ya hay uno igual
+    final sources = <(int, int, int)>[
+      for (var i = 0; i < belt.length; i++) if (belt[i] >= 0) (-1, i, belt[i]),
+      for (var sh = 0; sh < shelves; sh++)
+        if (usable(sh))
+          for (var c = 0; c < 3; c++) if (stock[sh][0][c] >= 0) (sh, c, stock[sh][0][c]),
+    ]..shuffle(r);
+    for (final (fs, fc, k) in sources) {
+      if (fs >= 0 && count(fs, k) >= 2) continue; // ya está en pareja
+      for (final t in free) {
+        if (t == fs || count(t, k) != 1) continue;
+        final tc = stock[t][0].indexOf(-1);
+        if (canMove(fs, fc, t, tc)) return [fs, fc, t, tc];
+      }
+    }
+    // vaciar el casillero con menos productos adelante, para que pase la fila de atrás
+    final dig = [for (var sh = 0; sh < shelves; sh++) if (usable(sh) && stock[sh].length > 1 && stock[sh][0].any((x) => x >= 0)) sh]
+      ..shuffle(r)
+      ..sort((x, y) => stock[x][0].where((v) => v >= 0).length - stock[y][0].where((v) => v >= 0).length);
+    for (final fs in dig) {
+      final fc = stock[fs][0].indexWhere((x) => x >= 0);
+      final ts = [for (final t in free) if (t != fs) t]..shuffle(r);
+      // mejor a un casillero que no vaya a pasar de fila enseguida
+      ts.sort((x, y) => stock[y][0].where((v) => v >= 0).length - stock[x][0].where((v) => v >= 0).length);
+      if (ts.isNotEmpty) return [fs, fc, ts.first, stock[ts.first][0].indexOf(-1)];
+    }
+    // lo que haya
+    for (final (fs, fc, _) in sources) {
+      for (final t in free) {
+        final tc = stock[t][0].indexOf(-1);
+        if (canMove(fs, fc, t, tc)) return [fs, fc, t, tc];
+      }
+    }
+    return null;
+  }
+
   /// ¿Queda alguna movida? (si no, hay que mezclar)
   bool get stuck {
     if (done) return false;

@@ -40,7 +40,7 @@ Future<void> main() async {
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.
 void _checkGondola(void Function(String, bool) expect) {
-  var same = true, triples = true, noStart = true, free = true, locks = true, deep = true, ends = 0, played = 0, doors = 0, stuckN = 0;
+  var same = true, triples = true, noStart = true, free = true, locks = true, deep = true, ends = 0, played = 0, doors = 0, stuckN = 0, stepsSum = 0;
   for (var lvl = 1; lvl <= 10; lvl++) {
     for (var sd = 1; sd <= 6; sd++) {
       final a = Gondola(sd, lvl), b = Gondola(sd, lvl);
@@ -76,9 +76,10 @@ void _checkGondola(void Function(String, bool) expect) {
           if (a.stuck) break; // ni mezclando: partida trabada de verdad
           continue;
         }
-        final h = a.hint();
-        if (h != null) {
-          a.move(h[0], h[1], h[2], h[3], nowMs: guard * 1000);
+        // casi siempre la jugada razonable; cada tanto una cualquiera (como alguien que se equivoca)
+        final m = r.nextInt(6) == 0 ? null : a.smart(r);
+        if (m != null) {
+          a.move(m[0], m[1], m[2], m[3], nowMs: guard * 1000);
         } else {
           final from = [for (var i = 0; i < a.belt.length; i++) if (a.belt[i] >= 0) (-1, i), for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] >= 0) (s, c)];
           final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] < 0) (s, c)];
@@ -93,11 +94,13 @@ void _checkGondola(void Function(String, bool) expect) {
         if (a.left % 3 != 0) triples = false;
       }
       played++;
+      stepsSum += guard;
       if (a.done) ends++;
       doors += a.closed.where((x) => x).length;
       if (a.done && a.lock.any((x) => x > 0)) locks = false;
     }
   }
+  final steps = played == 0 ? 0 : stepsSum ~/ played;
   expect('góndola: la misma semilla arma el mismo tablero', same);
   expect('góndola: de cada producto hay de a tres', triples);
   expect('góndola: ningún casillero empieza con tres iguales', noStart);
@@ -107,7 +110,7 @@ void _checkGondola(void Function(String, bool) expect) {
   expect('góndola: hay casilleros de vidrio y con cadena, y de ahí no se saca nada hasta abrirlos', locks);
   expect('góndola: siempre queda un lugar libre adelante (sin movidas: $stuckN veces)', free);
   expect('góndola: se cierran puertas de casilleros vacíos ($doors en total)', doors > 0);
-  expect('góndola: jugando con pistas y al azar se vacían los tableros ($ends de $played)', ends == played);
+  expect('góndola: jugando razonablemente (con errores) se vacían todos los tableros ($ends de $played, $steps jugadas en promedio)', ends == played);
   final g = Gondola(5, 1);
   final h0 = g.hint();
   expect('góndola: jugadas inválidas no cambian nada', g.move(0, 0, 0, 1) == -2 && g.move(-1, 0, 1, 0) == -2 && g.move(0, 9, 1, 0) == -2 && g.moves == 0 && (h0 == null || g.canMove(h0[0], h0[1], h0[2], h0[3])));
