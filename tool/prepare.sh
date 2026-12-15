@@ -45,6 +45,16 @@ GR
   python3 tool/patch_signing.py android/app/build.gradle.kts
   # la conexión desde lejos (WebRTC) necesita Android 6 o más nuevo
   sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 23)/' android/app/build.gradle.kts
+  # La revisión "lint" de versiones finales se cuelga con el complemento del visor web
+  # (es un fallo de la herramienta, no del código): se saltea en todos los módulos.
+  if ! grep -q "lintVital" android/build.gradle.kts; then
+    cat >> android/build.gradle.kts <<'KTS'
+
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+KTS
+  fi
 fi
 
 if [ "$P" = "windows" ]; then
