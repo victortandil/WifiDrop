@@ -63,7 +63,8 @@ class Gondola {
     final s = shelves = cell.length;
     final (l, k) = depth_(max(1, level));
     layers = l;
-    final reserve = 3 + s ~/ 6 + (level < 4 ? 0 : 3); // con cinta hace falta más lugar libre
+    // cada vez menos lugares libres para maniobrar
+    final reserve = 3 + (level >= 9 ? s ~/ 12 : (level >= 6 ? s ~/ 8 : s ~/ 6)) + (level < 4 ? 0 : 3); // con cinta hace falta más lugar libre
     final onShelves = s * 3 - reserve + s * (l - 1) * 2;
     final beltN = level < 4 ? 0 : min(15, 6 + 3 * ((level - 4) ~/ 2));
     // el total es múltiplo de 3: lo que no entra en los casilleros va a la cinta
@@ -125,14 +126,14 @@ class Gondola {
     glass = List.filled(s, false);
     closed = List.filled(s, false);
     final full = [for (var i = 0; i < s; i++) if (stock[i][0].every((x) => x >= 0)) i]..shuffle(r);
-    final nGlass = level < 2 ? 0 : min(4, level - 1), nChain = level < 3 ? 0 : min(4, (level - 1) ~/ 2);
+    final nGlass = level < 2 ? 0 : min(6, level - 1), nChain = level < 3 ? 0 : min(5, (level - 1) ~/ 2);
     var u = 0;
     for (var i = 0; i < nGlass && u < full.length && u < s ~/ 3; i++, u++) {
       lock[full[u]] = 1;
       glass[full[u]] = true;
     }
     for (var i = 0; i < nChain && u < full.length && u < s ~/ 3; i++, u++) {
-      lock[full[u]] = 2 + r.nextInt(2);
+      lock[full[u]] = 2 + r.nextInt(2 + min(2, level ~/ 5)); // cadenas más duras en los niveles altos
     }
   }
 

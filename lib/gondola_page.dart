@@ -85,8 +85,9 @@ class _GondolaPageState extends State<GondolaPage> {
   String get _me => appState.me.id;
   bool get _host => widget.solo || (_room?.isHost ?? true);
   bool get _online => !widget.solo && _room != null;
-  /// Hay rivales (reales o de la compu): se juega a ganar, no por niveles.
-  bool get _race => _online || _botCount > 0;
+  /// Partida con gente de verdad: se juega por tiempo, puntos o movidas (todos con los mismos tableros).
+  /// Sin gente (solo o contra la compu) se juega por niveles: se guarda por dónde vas.
+  bool get _race => _online;
   int _botCount = 0, _botSkill = 1;
   final Map<String, _Bot> _bots = {};
   String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
@@ -95,7 +96,11 @@ class _GondolaPageState extends State<GondolaPage> {
   int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
 
   /// Segundos que tiene cada nivel jugando solo.
-  int get _soloLimit => 45 + (_g?.total ?? 0) * 3;
+  int get _soloLimit => 45 + ((_g?.total ?? 0) * max(1.7, 3.3 - _level * .16)).round();
+
+  /// Ayudas por tablero: en los niveles altos hay menos.
+  int get _hintsMax => max(1, 3 - _level ~/ 4);
+  int get _shufflesMax => _level >= 8 ? 1 : 2;
 
   Game? get _game {
     final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
@@ -137,8 +142,8 @@ class _GondolaPageState extends State<GondolaPage> {
     _level = level ?? 1;
     _base = 0;
     _movesBase = 0;
-    _shuffles = 2;
-    _hints = 3;
+    _shuffles = _shufflesMax;
+    _hints = _hintsMax;
     _magnets = 1;
     _pausedAt = null;
     _over = false;
@@ -153,7 +158,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _bots.clear();
     for (var i = 0; i < min(_botCount, free); i++) {
       _seats.add('cpu$i');
-      _bots['cpu$i'] = _Bot(_seed, _botSkill, _rnd);
+      _bots['cpu$i'] = _Bot(_seed, _botSkill, _rnd, level: _level, ladder: !_online);
     }
     _score = {for (final s in _seats) s: 0};
     _moves = {for (final s in _seats) s: 0};
@@ -176,9 +181,22 @@ class _GondolaPageState extends State<GondolaPage> {
     _beltT += .06;
     if (!_over) {
       if (!_race) {
-        if (_secs >= _soloLimit && _levelUpAt == null) {
+        // las compus juegan el mismo nivel: si una vacía su góndola antes que vos, perdés el nivel
+        for (final e in _bots.entries) {
+          if (_levelUpAt != null) break;
+          e.value.play();
+          _prog[e.key] = 100 - e.value.g.left * 100 ~/ max(1, e.value.g.total);
+          if (e.value.g.done && !_over) {
+            _over = true;
+            _won = false;
+            _winner = e.key;
+            _finish();
+          }
+        }
+        if (!_over && _secs >= _soloLimit && _levelUpAt == null) {
           _over = true;
           _won = false;
+          _winner = null;
           _finish();
         }
       } else if (_host) {
@@ -206,10 +224,17 @@ class _GondolaPageState extends State<GondolaPage> {
         _g = Gondola(_seed, _level);
         _sel = null;
         _drag = null;
-        _shuffles = 2;
-        _hints = 3;
+        _shuffles = _shufflesMax;
+        _hints = _hintsMax;
         _magnets = 1;
-        if (!_race) _startAt = DateTime.now();
+        if (!_race) {
+          // nivel nuevo: reloj a cero y las compus arrancan de nuevo, con el mismo tablero que vos
+          _startAt = DateTime.now();
+          for (final k in _bots.keys.toList()) {
+            _bots[k] = _Bot(_seed, _botSkill, _rnd, level: _level, ladder: true);
+            _prog[k] = 0;
+          }
+        }
       }
     }
     setState(() {});
@@ -739,7 +764,10 @@ class _GondolaPageState extends State<GondolaPage> {
                     Text('Vas por el nivel $_bestLevel', style: const TextStyle(color: Color(0xFF4C1D95), fontSize: 20, fontWeight: FontWeight.w900)),
                   ]),
                   const SizedBox(height: 6),
-                  const Text('Tocá un producto y después el estante, o arrastralo. Tres iguales juntos se van. ¡Vaciá la góndola antes de que se acabe el tiempo!',
+                  Text(
+                      _botCount > 0
+                          ? 'Las compus juegan tu mismo nivel. Vaciá la góndola antes que ellas y antes de que se acabe el tiempo. En cada nivel nuevo, el reloj y sus barras arrancan de cero.'
+                          : 'Tocá un producto y después el estante, o arrastralo. Tres iguales juntos se van. ¡Vaciá la góndola antes de que se acabe el tiempo!',
                       textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6D28D9), fontWeight: FontWeight.w700)),
                 ])),
               const SizedBox(height: 22),
@@ -932,12 +960,12 @@ class _GondolaPageState extends State<GondolaPage> {
           _title('${g.total == 0 ? 0 : (100 - g.left * 100 ~/ g.total)}%', size: 15),
         ]),
       ),
-      if (_race)
+      if (_seats.length > 1)
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
           child: Row(children: [
             // cada jugador es una barra de color que se va llenando a medida que vacía su góndola
-            for (final (i, sId) in ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))).indexed)
+            for (final (i, sId) in (_race ? ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))) : _seats).indexed)
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(left: i == 0 ? 0 : 5),
@@ -952,7 +980,9 @@ class _GondolaPageState extends State<GondolaPage> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                              '${_name(sId)} ${mine ? _myScore : (_score[sId] ?? 0)}${_mode == 'moves' ? ' · ${max(0, _goal - (mine ? _myMoves : (_moves[sId] ?? 0)))}m' : ''}',
+                              !_race
+                                  ? '${_name(sId)} ${(pr * 100).round()}%'
+                                  : '${_name(sId)} ${mine ? _myScore : (_score[sId] ?? 0)}${_mode == 'moves' ? ' · ${max(0, _goal - (mine ? _myMoves : (_moves[sId] ?? 0)))}m' : ''}',
                               maxLines: 1,
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
                         ),
@@ -1287,7 +1317,7 @@ class _GondolaPageState extends State<GondolaPage> {
         child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
           Transform.scale(scale: 1 + sin(_tick / 4) * .05, child: Image.asset(_img(won ? 'fx_trophy' : (tie ? 'fx_ok' : 'fx_clock')), width: 96)),
           _title(
-              _race ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : '¡Se acabó el tiempo!',
+              _race ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : (_winner != null ? '${_name(_winner!)} vació su góndola antes' : '¡Se acabó el tiempo!'),
               size: 28,
               color: const Color(0xFFFDE047)),
           const SizedBox(height: 10),
@@ -1304,12 +1334,12 @@ class _GondolaPageState extends State<GondolaPage> {
                 ]),
               )
           else
-            Text('Llegaste al nivel $_level con $_myScore puntos', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w800, fontSize: 17)),
+            Text('Quedaste en el nivel $_level con $_myScore puntos. Se guarda: la próxima seguís desde acá.', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 16),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Flexible(child: _candy('Salir', () => Navigator.maybePop(context), color: const Color(0xFFF97316), height: 52)),
             const SizedBox(width: 12),
-            if (_host) Flexible(child: _candy(_race ? 'Revancha' : 'Otra vez', _again, image: 'fx_party', height: 52)),
+            if (_host) Flexible(child: _candy(_race ? 'Revancha' : 'Reintentar', _again, image: 'fx_party', height: 52)),
           ]),
         ])),
       ),
@@ -1322,19 +1352,22 @@ class _GondolaPageState extends State<GondolaPage> {
 class _Bot {
   final int seed, skill;
   final Random r;
-  int level = 1, base = 0, movesBase = 0;
-  late Gondola g = Gondola(seed, 1);
+  int level, base = 0, movesBase = 0;
+  /// Por niveles: cuando termina su góndola se queda ahí (ganó el nivel); si no, sigue con la que viene.
+  final bool ladder;
+  late Gondola g = Gondola(seed, level);
   DateTime next = DateTime.now().add(const Duration(seconds: 2));
-  _Bot(this.seed, this.skill, this.r);
+  _Bot(this.seed, this.skill, this.r, {this.level = 1, this.ladder = false});
 
   int get score => base + g.score;
   int get moves => movesBase + g.moves;
 
   void play() {
     final now = DateTime.now();
-    if (now.isBefore(next)) return;
+    if (now.isBefore(next) || (ladder && g.done)) return;
     // más hábil = piensa menos y ve más seguido la jugada buena
-    final ms = const [2600, 1700, 1050][skill];
+    // en los niveles altos piensan un poco más rápido
+    final ms = (const [2600, 1700, 1050][skill] * max(.6, 1 - level * .03)).round();
     next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
     if (g.stuck) g.shuffle(r);
     // más hábil = se equivoca menos
@@ -1349,7 +1382,7 @@ class _Bot {
         g.move(f.$1, f.$2, t.$1, t.$2, nowMs: now.millisecondsSinceEpoch);
       }
     }
-    if (g.done) {
+    if (g.done && !ladder) {
       base += g.score + 50;
       movesBase += g.moves;
       level++;
