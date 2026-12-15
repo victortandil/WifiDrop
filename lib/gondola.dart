@@ -1,41 +1,67 @@
 import 'dart:math';
 
-/// La Góndola: estantes con tres lugares y varias filas hacia el fondo.
-/// Se mueven los productos de adelante; tres iguales en un estante se van, y cuando
-/// el frente de un estante queda vacío pasa adelante la fila de atrás.
+/// La Góndola: casilleros con tres lugares y varias filas hacia el fondo.
+/// Se mueven los productos de adelante; tres iguales en un casillero se van, y cuando
+/// el frente queda vacío pasa adelante la fila de atrás.
+/// Hay casilleros con vidrio o con cadena, que se abren cuando los de alrededor juntan tres,
+/// y a los que quedan vacíos del todo se les cierra la puerta.
 class Gondola {
   static const kindsTotal = 64;
   final int seed, level;
   late final int shelves, layers, kinds;
 
-  /// stock[estante] = filas (la de adelante primero); cada fila son 3 lugares (-1 = vacío).
+  /// Forma del mueble: cada casillero ocupa una celda (columna, fila) de una grilla.
+  late final int cols, rows;
+  late final List<(int, int)> cell;
+
+  /// stock[casillero] = filas (la de adelante primero); cada fila son 3 lugares (-1 = vacío).
   late final List<List<List<int>>> stock;
+
+  /// Trabados: cuántas jugadas de tres de los vecinos faltan para abrirlos (0 = abierto).
+  late final List<int> lock;
+
+  /// Los trabados que son de vidrio (se rompen con una sola jugada vecina); los otros llevan cadena.
+  late final List<bool> glass;
+
+  /// Puerta cerrada: el casillero quedó vacío y ya no se puede usar.
+  late final List<bool> closed;
   int score = 0, moves = 0, cleared = 0, combo = 0;
   int _lastMatchMs = -100000;
   int get lastMatchMs => _lastMatchMs;
-  final int total; // productos al empezar
-
-  /// Estantes, filas y variedad de productos de cada nivel.
-  static (int, int, int) shape(int level) => switch (level) {
-        <= 1 => (9, 2, 6),
-        2 => (12, 2, 8),
-        3 => (12, 3, 10),
-        4 => (16, 3, 13),
-        5 => (20, 3, 16),
-        6 => (20, 4, 18),
-        7 => (24, 4, 22),
-        _ => (24, min(6, 4 + (level - 7) ~/ 2), min(kindsTotal, 22 + 2 * (level - 7))),
-      };
-
-  /// Estantes con candado: cuántas jugadas de tres faltan para que se abran (0 = abierto).
-  /// También aflojan solos: cada 8 movidas sin juntar tres, bajan uno (para que nunca traben la partida).
-  late final List<int> lock;
   int _dry = 0;
+  late final int total; // productos al empezar
 
-  Gondola(this.seed, this.level) : total = _count(level) {
-    final (s, l, k) = shape(level);
-    shelves = s;
+  /// Casilleros que cambiaron en la última jugada (para animar): abiertos y cerrados.
+  final List<int> justOpened = [], justClosed = [];
+
+  static const _masks = [
+    ['###', '###', '###'],
+    ['.##.', '####', '####', '.##.'],
+    ['####', '#..#', '####', '#..#', '####'],
+    ['####', '####', '####', '####'],
+    ['####', '.##.', '####', '.##.', '####'],
+    ['####', '####', '####', '####', '####'],
+    ['####', '####', '#..#', '####', '####', '####'],
+    ['####', '####', '####', '####', '####', '####'],
+    ['#..#', '####', '####', '####', '####', '#..#'],
+    ['####', '#..#', '####', '####', '#..#', '####'],
+  ];
+
+  static List<String> mask(int level) => level <= 8 ? _masks[level - 1] : _masks[7 + (level - 8) % 3];
+
+  /// Filas hacia el fondo y variedad de productos de cada nivel.
+  static (int, int) depth_(int level) => (min(8, 3 + level ~/ 2), min(kindsTotal, 4 + level * 2 + (level > 6 ? (level - 6) * 2 : 0)));
+
+  Gondola(this.seed, this.level) {
+    final m = mask(max(1, level));
+    cols = m.first.length;
+    rows = m.length;
+    cell = [for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) if (m[y][x] == '#') (x, y)];
+    final s = shelves = cell.length;
+    final (l, k) = depth_(max(1, level));
     layers = l;
+    final reserve = 3 + s ~/ 6;
+    total = ((s * 3 - reserve + s * (l - 1) * 2) ~/ 3) * 3;
     final r = Random(seed * 31 + level * 7919);
     final triples = total ~/ 3;
     kinds = min(k, triples);
@@ -58,7 +84,7 @@ class Gondola {
       if (n >= items.length) break;
       stock[i][0][c] = items[n++];
     }
-    // ningún estante arranca con tres iguales
+    // ningún casillero arranca con tres iguales
     for (var i = 0; i < s; i++) {
       final f = stock[i][0];
       if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
@@ -74,47 +100,54 @@ class Gondola {
         }
       }
     }
-    // candados (desde el nivel 3): solo en estantes con el frente lleno, así los lugares libres quedan a mano
+    // trabados: solo casilleros con el frente lleno (así los lugares libres quedan a mano)
     lock = List.filled(s, 0);
+    glass = List.filled(s, false);
+    closed = List.filled(s, false);
     final full = [for (var i = 0; i < s; i++) if (stock[i][0].every((x) => x >= 0)) i]..shuffle(r);
-    final nl = level < 3 ? 0 : min(min(4, (level - 1) ~/ 2), full.length);
-    for (var i = 0; i < nl; i++) {
-      lock[full[i]] = 2 + r.nextInt(3);
+    final nGlass = level < 2 ? 0 : min(4, level - 1), nChain = level < 3 ? 0 : min(4, (level - 1) ~/ 2);
+    var u = 0;
+    for (var i = 0; i < nGlass && u < full.length && u < s ~/ 3; i++, u++) {
+      lock[full[u]] = 1;
+      glass[full[u]] = true;
     }
-  }
-
-  void _unlockStep() {
-    for (var i = 0; i < lock.length; i++) {
-      if (lock[i] > 0) lock[i]--;
+    for (var i = 0; i < nChain && u < full.length && u < s ~/ 3; i++, u++) {
+      lock[full[u]] = 2 + r.nextInt(2);
     }
-  }
-
-  static int _count(int level) {
-    final (s, l, _) = shape(level);
-    final reserve = max(3, s ~/ 2);
-    return ((s * 3 - reserve + s * (l - 1) * 2) ~/ 3) * 3;
   }
 
   List<int> front(int s) => stock[s][0];
   List<int>? back(int s) => stock[s].length > 1 ? stock[s][1] : null;
   int depth(int s) => stock[s].length - 1;
+  bool usable(int s) => lock[s] == 0 && !closed[s];
+
+  /// Los casilleros de alrededor (también en diagonal).
+  Iterable<int> around(int s) sync* {
+    final (x, y) = cell[s];
+    for (var i = 0; i < shelves; i++) {
+      final (a, b) = cell[i];
+      if (i != s && (a - x).abs() <= 1 && (b - y).abs() <= 1) yield i;
+    }
+  }
 
   int get left => stock.fold(0, (a, sh) => a + sh.fold(0, (b, l) => b + l.where((x) => x >= 0).length));
   bool get done => left == 0;
   int get emptyFront {
     var n = 0;
     for (var s = 0; s < shelves; s++) {
-      if (lock[s] == 0) n += stock[s][0].where((x) => x < 0).length;
+      if (usable(s)) n += stock[s][0].where((x) => x < 0).length;
     }
     return n;
   }
 
   bool canMove(int fs, int fc, int ts, int tc) =>
-      fs >= 0 && fs < shelves && ts >= 0 && ts < shelves && fc >= 0 && fc < 3 && tc >= 0 && tc < 3 && fs != ts && lock[fs] == 0 && lock[ts] == 0 && stock[fs][0][fc] >= 0 && stock[ts][0][tc] < 0;
+      fs >= 0 && fs < shelves && ts >= 0 && ts < shelves && fc >= 0 && fc < 3 && tc >= 0 && tc < 3 && fs != ts && usable(fs) && usable(ts) && stock[fs][0][fc] >= 0 && stock[ts][0][tc] < 0;
 
-  /// Mueve un producto. Devuelve el estante donde se juntaron tres iguales (-1 si no hubo).
+  /// Mueve un producto. Devuelve el casillero donde se juntaron tres iguales (-1 si no hubo, -2 si no se puede).
   int move(int fs, int fc, int ts, int tc, {int nowMs = 0}) {
     if (!canMove(fs, fc, ts, tc)) return -2;
+    justOpened.clear();
+    justClosed.clear();
     stock[ts][0][tc] = stock[fs][0][fc];
     stock[fs][0][fc] = -1;
     moves++;
@@ -122,21 +155,36 @@ class Gondola {
     final f = stock[ts][0];
     if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
       stock[ts][0] = [-1, -1, -1];
-      cleared++;
       // seguidos (menos de 5 segundos entre uno y otro) valen cada vez más
       combo = nowMs - _lastMatchMs < 5000 ? combo + 1 : 1;
       _lastMatchMs = nowMs;
       score += 10 * combo;
       hit = ts;
+      _matched(ts);
+    } else if (++_dry >= 10) {
+      // muchas movidas sin juntar: todo lo trabado afloja un paso (así nunca se traba la partida)
       _dry = 0;
-      _unlockStep();
-    } else if (++_dry >= 8) {
-      _dry = 0;
-      _unlockStep();
+      for (var i = 0; i < shelves; i++) {
+        _loosen(i);
+      }
     }
     _advance(fs);
     _advance(ts);
+    _door(fs);
+    _door(ts);
     return hit;
+  }
+
+  void _matched(int s) {
+    cleared++;
+    _dry = 0;
+    for (final n in around(s)) {
+      _loosen(n);
+    }
+  }
+
+  void _loosen(int s) {
+    if (lock[s] > 0 && --lock[s] == 0) justOpened.add(s);
   }
 
   void _advance(int s) {
@@ -145,9 +193,22 @@ class Gondola {
     }
   }
 
-  /// Mezcla todo lo que queda (respetando cuántos hay en cada fila).
+  /// Si el casillero quedó vacío del todo, se le cierra la puerta (mientras quede lugar de sobra para jugar).
+  void _door(int s) {
+    if (closed[s] || lock[s] > 0 || stock[s].length > 1 || stock[s][0].any((x) => x >= 0)) return;
+    if (left == 0) return;
+    final open = [for (var i = 0; i < shelves; i++) if (!closed[i]) i].length;
+    if (open - 1 < 5 || emptyFront - 3 < 4) return;
+    if (around(s).any((n) => lock[n] > 0)) return; // hace falta para abrir al vecino
+    closed[s] = true;
+    justClosed.add(s);
+  }
+
+  /// Mezcla lo que queda en los casilleros abiertos (respetando cuántos hay en cada fila).
   void shuffle(Random r) {
-    final open = [for (var i = 0; i < shelves; i++) if (lock[i] == 0) stock[i]];
+    justOpened.clear();
+    justClosed.clear();
+    final open = [for (var i = 0; i < shelves; i++) if (usable(i)) stock[i]];
     final items = <int>[for (final sh in open) for (final l in sh) ...l.where((x) => x >= 0)]..shuffle(r);
     var n = 0;
     for (final sh in open) {
@@ -157,33 +218,66 @@ class Gondola {
         }
       }
     }
-    // si al mezclar quedaron tres iguales adelante, se van solos (sin puntos de racha)
+    // si al mezclar quedaron tres iguales adelante, se van solos
     for (var s = 0; s < shelves; s++) {
       final f = stock[s][0];
-      if (lock[s] == 0 && f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
+      if (usable(s) && f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
         stock[s][0] = [-1, -1, -1];
-        cleared++;
         score += 10;
+        _matched(s);
         _advance(s);
-        _unlockStep();
       }
     }
   }
 
-  /// Una jugada que junta tres (para la pista): [de estante, lugar, a estante, lugar].
+  /// Imán: se lleva tres iguales que estén a la vista, estén donde estén. Devuelve el producto (-1 si no hay).
+  int magnet() {
+    justOpened.clear();
+    justClosed.clear();
+    final where = <int, List<(int, int)>>{};
+    for (var s = 0; s < shelves; s++) {
+      if (!usable(s)) continue;
+      for (var c = 0; c < 3; c++) {
+        final k = stock[s][0][c];
+        if (k >= 0) (where[k] ??= []).add((s, c));
+      }
+    }
+    final k = where.keys.where((k) => where[k]!.length >= 3).firstOrNull;
+    if (k == null) return -1;
+    final touched = <int>{};
+    for (final (s, c) in where[k]!.take(3)) {
+      stock[s][0][c] = -1;
+      touched.add(s);
+    }
+    score += 10;
+    cleared++;
+    _dry = 0;
+    for (final s in touched) {
+      _advance(s);
+    }
+    for (final s in touched) {
+      _door(s);
+    }
+    return k;
+  }
+
+  /// Una jugada que junta tres (para la pista): [de casillero, lugar, a casillero, lugar].
   List<int>? hint() {
     for (var t = 0; t < shelves; t++) {
       final f = stock[t][0];
       final e = f.indexOf(-1);
-      if (lock[t] > 0 || e < 0 || f.where((x) => x < 0).length != 1) continue;
+      if (!usable(t) || e < 0 || f.where((x) => x < 0).length != 1) continue;
       final k = f.firstWhere((x) => x >= 0);
       if (f.where((x) => x == k).length != 2) continue;
       for (var s = 0; s < shelves; s++) {
-        if (s == t || lock[s] > 0) continue;
+        if (s == t || !usable(s)) continue;
         final c = stock[s][0].indexOf(k);
         if (c >= 0) return [s, c, t, e];
       }
     }
     return null;
   }
+
+  /// ¿Queda alguna movida? (si no, hay que mezclar)
+  bool get stuck => !done && (emptyFront == 0 || ![for (var s = 0; s < shelves; s++) if (usable(s) && stock[s][0].any((x) => x >= 0)) s].any((s) => [for (var t = 0; t < shelves; t++) if (t != s && usable(t) && stock[t][0].contains(-1)) t].isNotEmpty));
 }

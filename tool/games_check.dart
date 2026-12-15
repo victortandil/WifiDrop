@@ -40,11 +40,12 @@ Future<void> main() async {
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.
 void _checkGondola(void Function(String, bool) expect) {
-  var same = true, triples = true, noStart = true, free = true, locks = true, ends = 0, played = 0;
-  for (var lvl = 1; lvl <= 8; lvl++) {
-    for (var sd = 1; sd <= 8; sd++) {
+  var same = true, triples = true, noStart = true, free = true, locks = true, deep = true, ends = 0, played = 0, doors = 0, stuckN = 0;
+  for (var lvl = 1; lvl <= 10; lvl++) {
+    for (var sd = 1; sd <= 6; sd++) {
       final a = Gondola(sd, lvl), b = Gondola(sd, lvl);
-      if ('${a.stock}' != '${b.stock}') same = false;
+      if ('${a.stock}${a.lock}' != '${b.stock}${b.lock}') same = false;
+      if (a.layers < 3 || a.stock.any((sh) => sh.length != a.layers)) deep = false;
       final count = <int, int>{};
       for (final sh in a.stock) {
         for (final l in sh) {
@@ -58,19 +59,25 @@ void _checkGondola(void Function(String, bool) expect) {
         final f = a.front(s);
         if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) noStart = false;
       }
-      if (lvl >= 3 && a.lock.every((x) => x == 0)) locks = false;
-      if (a.move(a.lock.indexWhere((x) => x > 0), 0, 0, 0) != -2 && a.lock.any((x) => x > 0)) locks = false;
+      if (lvl >= 3 && (a.lock.every((x) => x == 0) || !a.glass.contains(true))) locks = false;
+      final lk = a.lock.indexWhere((x) => x > 0);
+      if (lk >= 0 && [for (var t = 0; t < a.shelves; t++) a.move(lk, 0, t, 0)].any((x) => x != -2)) locks = false;
       // jugar: la pista si hay, si no una jugada al azar; cada tanto, mezclar
       final r = Random(sd * 100 + lvl);
       var guard = 0;
-      while (!a.done && guard++ < 30000) {
+      while (!a.done && guard++ < 60000) {
         if (a.emptyFront < 1) free = false;
+        if (a.stuck) {
+          stuckN++;
+          a.shuffle(r);
+          continue;
+        }
         final h = a.hint();
         if (h != null) {
           a.move(h[0], h[1], h[2], h[3], nowMs: guard * 1000);
         } else {
-          final from = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.lock[s] == 0 && a.front(s)[c] >= 0) (s, c)];
-          final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.lock[s] == 0 && a.front(s)[c] < 0) (s, c)];
+          final from = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] >= 0) (s, c)];
+          final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] < 0) (s, c)];
           if (from.isEmpty || to.isEmpty) break;
           final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
           a.move(f.$1, f.$2, t.$1, t.$2, nowMs: guard * 1000);
@@ -80,17 +87,55 @@ void _checkGondola(void Function(String, bool) expect) {
       }
       played++;
       if (a.done) ends++;
+      doors += a.closed.where((x) => x).length;
+      if (a.done && a.lock.any((x) => x > 0)) locks = false;
     }
   }
   expect('góndola: la misma semilla arma el mismo tablero', same);
   expect('góndola: de cada producto hay de a tres', triples);
-  expect('góndola: ningún estante empieza con tres iguales', noStart);
-  expect('góndola: desde el nivel 3 hay estantes con candado, y de ahí no se saca nada', locks);
-  expect('góndola: siempre queda un lugar libre adelante (nunca se traba del todo)', free);
-  expect('góndola: jugando con pistas y al azar se vacían los tableros ($ends de $played)', ends * 10 >= played * 8);
+  expect('góndola: ningún casillero empieza con tres iguales', noStart);
+  expect('góndola: todos los casilleros tienen 3 o más filas de fondo', deep);
+  expect('góndola: hay casilleros de vidrio y con cadena, y de ahí no se saca nada hasta abrirlos', locks);
+  expect('góndola: siempre queda un lugar libre adelante (sin movidas: $stuckN veces)', free);
+  expect('góndola: se cierran puertas de casilleros vacíos ($doors en total)', doors > 0);
+  expect('góndola: jugando con pistas y al azar se vacían los tableros ($ends de $played)', ends == played);
   final g = Gondola(5, 1);
   final h0 = g.hint();
   expect('góndola: jugadas inválidas no cambian nada', g.move(0, 0, 0, 1) == -2 && g.move(-1, 0, 1, 0) == -2 && g.move(0, 9, 1, 0) == -2 && g.moves == 0 && (h0 == null || g.canMove(h0[0], h0[1], h0[2], h0[3])));
+  // el vidrio se rompe cuando un vecino junta tres
+  var broke = false;
+  for (var sd = 1; sd < 40 && !broke; sd++) {
+    final x = Gondola(sd, 4);
+    final r = Random(sd);
+    for (var k = 0; k < 4000 && !x.done; k++) {
+      final before = [...x.lock];
+      final h = x.hint();
+      var hit = -1;
+      if (h != null) {
+        hit = x.move(h[0], h[1], h[2], h[3], nowMs: k * 1000);
+      } else {
+        final from = [for (var s = 0; s < x.shelves; s++) for (var c = 0; c < 3; c++) if (x.usable(s) && x.front(s)[c] >= 0) (s, c)];
+        final to = [for (var s = 0; s < x.shelves; s++) for (var c = 0; c < 3; c++) if (x.usable(s) && x.front(s)[c] < 0) (s, c)];
+        if (from.isEmpty || to.isEmpty) break;
+        final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
+        hit = x.move(f.$1, f.$2, t.$1, t.$2, nowMs: k * 1000);
+      }
+      if (hit >= 0) {
+        final near = x.around(hit).toSet();
+        final changed = [for (var s = 0; s < x.shelves; s++) if (x.lock[s] != before[s]) s];
+        if (changed.isNotEmpty && changed.every(near.contains)) broke = true;
+        if (changed.any((s) => !near.contains(s))) {
+          broke = false;
+          break;
+        }
+      }
+    }
+  }
+  expect('góndola: lo trabado se abre solo con jugadas de los casilleros de alrededor', broke);
+  final mg = Gondola(3, 2);
+  final l0 = mg.left;
+  final mk = mg.magnet();
+  expect('góndola: el imán se lleva tres iguales', mk < 0 ? mg.left == l0 : mg.left == l0 - 3);
 }
 
 /// Llamadas en grupo: con cualquier orden de llegada de las señales, cada par se conecta una sola vez.

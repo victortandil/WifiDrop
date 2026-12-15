@@ -70,11 +70,13 @@ class _GondolaPageState extends State<GondolaPage> {
   Offset _dragAt = Offset.zero, _dragStart = Offset.zero;
   bool _dragMoved = false;
   final List<_Pop> _pops = [];
+  final List<(int, DateTime)> _opens = [];
+  int _magnets = 1;
+  DateTime? _pausedAt;
   List<int>? _hint;
   DateTime? _levelUpAt;
   // geometría del tablero (la calcula el armado de la pantalla)
   Rect _area = Rect.zero;
-  int _cols = 3;
   double _cw = 0, _ch = 0;
 
   String get _me => appState.me.id;
@@ -87,7 +89,7 @@ class _GondolaPageState extends State<GondolaPage> {
   String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
   int get _myScore => _base + (_g?.score ?? 0);
   int get _myMoves => _movesBase + (_g?.moves ?? 0);
-  int get _secs => _startAt == null ? 0 : DateTime.now().difference(_startAt!).inSeconds;
+  int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
 
   /// Segundos que tiene cada nivel jugando solo.
   int get _soloLimit => 45 + (_g?.total ?? 0) * 3;
@@ -134,6 +136,8 @@ class _GondolaPageState extends State<GondolaPage> {
     _movesBase = 0;
     _shuffles = 2;
     _hints = 3;
+    _magnets = 1;
+    _pausedAt = null;
     _over = false;
     _endShown = false;
     _won = false;
@@ -164,6 +168,8 @@ class _GondolaPageState extends State<GondolaPage> {
     final g = _g;
     if (g == null) return;
     _pops.removeWhere((p) => DateTime.now().difference(p.at).inMilliseconds > 700);
+    _opens.removeWhere((p) => DateTime.now().difference(p.$2).inMilliseconds > 500);
+    if (_pausedAt != null) return;
     if (!_over) {
       if (!_race) {
         if (_secs >= _soloLimit && _levelUpAt == null) {
@@ -197,6 +203,7 @@ class _GondolaPageState extends State<GondolaPage> {
         _drag = null;
         _shuffles = 2;
         _hints = 3;
+        _magnets = 1;
         if (!_race) _startAt = DateTime.now();
       }
     }
@@ -248,6 +255,16 @@ class _GondolaPageState extends State<GondolaPage> {
   void _afterMove(int hit, List<int> kinds) {
     final g = _g!;
     _hint = null;
+    for (final o in g.justOpened) {
+      _opens.add((o, DateTime.now()));
+    }
+    if (g.justOpened.isNotEmpty) _audio.play('boom', volume: .5);
+    if (g.justClosed.isNotEmpty) _audio.play('drop', volume: .5);
+    if (g.stuck) {
+      // no quedó ninguna movida: se mezcla sola, sin gastar la ayuda
+      g.shuffle(_rnd);
+      _audio.play('shake');
+    }
     if (hit >= 0) {
       _pops.add(_Pop(hit, kinds, 10 * g.combo, g.combo));
       _audio.play(g.combo > 1 ? 'coin' : 'good', volume: .8);
@@ -270,7 +287,7 @@ class _GondolaPageState extends State<GondolaPage> {
     setState(() {});
   }
 
-  bool get _locked => _over || _levelUpAt != null || _myMovesOut || _g == null;
+  bool get _locked => _over || _levelUpAt != null || _myMovesOut || _g == null || _pausedAt != null;
 
   void _move(int fs, int fc, int ts, int tc) {
     final g = _g!;
@@ -289,6 +306,38 @@ class _GondolaPageState extends State<GondolaPage> {
     _sel = null;
     _audio.play('shake');
     _afterMove(-1, const []);
+  }
+
+  /// Imán: se lleva tres iguales que estén a la vista.
+  void _magnet() {
+    final g = _g;
+    if (g == null || _locked || _magnets <= 0) return;
+    final k = g.magnet();
+    if (k < 0) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(duration: Duration(seconds: 2), content: Text('No hay tres iguales a la vista para el imán')));
+      return;
+    }
+    _magnets--;
+    _sel = null;
+    _pops.add(_Pop(g.shelves ~/ 2, [k, k, k], 10, 1));
+    _audio.play('powerup');
+    _afterMove(-1, const []);
+  }
+
+  /// Pausa (solo cuando se juega sin rivales): frena el reloj y tapa la góndola.
+  void _pause() {
+    if (_race || _over || _g == null) return;
+    setState(() {
+      final p = _pausedAt;
+      if (p == null) {
+        _pausedAt = DateTime.now();
+      } else {
+        _startAt = _startAt?.add(DateTime.now().difference(p));
+        _pausedAt = null;
+      }
+    });
   }
 
   void _showHint() {
@@ -316,8 +365,8 @@ class _GondolaPageState extends State<GondolaPage> {
     final g = _g;
     if (g == null || !_area.contains(p) || _cw <= 0) return null;
     final col = ((p.dx - _area.left) / _cw).floor(), row = ((p.dy - _area.top) / _ch).floor();
-    final s = row * _cols + col;
-    if (col < 0 || col >= _cols || s < 0 || s >= g.shelves) return null;
+    final s = g.cell.indexOf((col, row));
+    if (s < 0) return null;
     final inner = _cw * .84, left = _area.left + col * _cw + _cw * .08;
     final c = ((p.dx - left) / (inner / 3)).floor().clamp(0, 2);
     return (s, c);
@@ -341,7 +390,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _dragStart = p;
     _dragAt = p;
     _dragMoved = false;
-    _drag = at != null && _g!.lock[at.$1] == 0 && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
+    _drag = at != null && _g!.usable(at.$1) && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
   }
 
   void _moveFinger(Offset p) {
@@ -368,7 +417,7 @@ class _GondolaPageState extends State<GondolaPage> {
     // toque: elegir un producto y después tocar dónde va
     if (at == null) return setState(() => _sel = null);
     final g = _g!;
-    if (g.lock[at.$1] > 0) {
+    if (!g.usable(at.$1)) {
       _audio.play('bad', volume: .3);
       return setState(() => _sel = null);
     }
@@ -709,7 +758,7 @@ class _GondolaPageState extends State<GondolaPage> {
           opacity: onTap == null ? .5 : 1,
           child: Stack(clipBehavior: Clip.none, children: [
             Container(
-              width: 76,
+              width: 62,
               height: 52,
               decoration: BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .35)!, color]),
@@ -794,6 +843,18 @@ class _GondolaPageState extends State<GondolaPage> {
               ]),
             ),
           ),
+          if (!_race) ...[
+            GestureDetector(
+              onTap: _pause,
+              child: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: const Color(0xFF0EA5E9), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                child: Icon(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           GestureDetector(
             onTap: () async {
               await _audio.setMusic(!_audio.music);
@@ -849,7 +910,18 @@ class _GondolaPageState extends State<GondolaPage> {
             ]),
           ),
         ),
-      Expanded(child: _board(g)),
+      Expanded(
+        child: _pausedAt != null
+            ? Center(
+                child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  Image.asset(_img('fx_pause'), width: 80),
+                  _title('EN PAUSA', size: 28, color: const Color(0xFFFDE047)),
+                  const SizedBox(height: 12),
+                  _candy('Seguir', _pause, image: 'fx_ok', height: 54),
+                ])),
+              )
+            : _board(g),
+      ),
       // piso de madera con las ayudas y la barra de racha
       Container(
         decoration: const BoxDecoration(
@@ -873,6 +945,8 @@ class _GondolaPageState extends State<GondolaPage> {
               }(),
             ),
           ),
+          _help('fx_magnet', _magnets, _locked || _magnets <= 0 ? null : _magnet, const Color(0xFFEF4444)),
+          const SizedBox(width: 10),
           _help('fx_shuffle', _shuffles, _locked || _shuffles <= 0 ? null : _shuffle, const Color(0xFF8B5CF6)),
         ]),
       ),
@@ -880,21 +954,20 @@ class _GondolaPageState extends State<GondolaPage> {
   }
 
   Widget _board(Gondola g) => LayoutBuilder(builder: (context, box) {
-        final wide = box.maxWidth > box.maxHeight * 1.15;
         final n = g.shelves;
-        final cols = wide ? (n <= 9 ? 3 : (n <= 16 ? 4 : (n == 20 ? 5 : 6))) : (n <= 12 ? 3 : 4);
-        final rows = (n / cols).ceil();
+        final cols = g.cols, rows = g.rows;
+        int cx(int s) => g.cell[s].$1;
+        int cy(int s) => g.cell[s].$2;
         const ratio = 1.06; // ancho / alto de cada casillero
         final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - 16) / rows * ratio);
         final ch = cw / ratio;
         final left = (box.maxWidth - cw * cols) / 2, top = (box.maxHeight - ch * rows) / 2;
-        _cols = cols;
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
         final step = cw * .84 / 3; // lugar de cada producto
         final item = step * 1.22; // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
-        Offset slot(int s, int c) => Offset(left + (s % cols) * cw + cw * .08 + c * step - (item - step) / 2, top + (s ~/ cols) * ch + ch * .9 - item);
+        Offset slot(int s, int c) => Offset(left + cx(s) * cw + cw * .08 + c * step - (item - step) / 2, top + cy(s) * ch + ch * .9 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
         return Listener(
@@ -904,25 +977,28 @@ class _GondolaPageState extends State<GondolaPage> {
           onPointerUp: (e) => _up(e.localPosition),
           onPointerCancel: (e) => setState(() => _drag = null),
           child: Stack(clipBehavior: Clip.none, children: [
-            // el mueble de madera clara
-            Positioned(
-              left: left - 6,
-              top: top - 6,
-              width: cw * cols + 12,
-              height: ch * rows + 12,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7C98B),
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 6))],
-                ),
+            // el mueble de madera clara (un marco por casillero: sirve para cualquier forma)
+            for (var s = 0; s < n; s++)
+              Positioned(
+                left: left + cx(s) * cw - 5,
+                top: top + cy(s) * ch - 5,
+                width: cw + 10,
+                height: ch + 10,
+                child: const DecoratedBox(decoration: BoxDecoration(color: Color(0x55000000), borderRadius: BorderRadius.all(Radius.circular(10)))),
               ),
-            ),
+            for (var s = 0; s < n; s++)
+              Positioned(
+                left: left + cx(s) * cw - 4,
+                top: top + cy(s) * ch - 6,
+                width: cw + 8,
+                height: ch + 8,
+                child: const DecoratedBox(decoration: BoxDecoration(color: Color(0xFFF7C98B), borderRadius: BorderRadius.all(Radius.circular(9)))),
+              ),
             // casilleros: fondo marrón, sombra arriba y la tabla abajo
             for (var s = 0; s < n; s++)
               Positioned(
-                left: left + (s % cols) * cw + cw * .035,
-                top: top + (s ~/ cols) * ch + ch * .035,
+                left: left + cx(s) * cw + cw * .035,
+                top: top + cy(s) * ch + ch * .035,
                 width: cw * .93,
                 height: ch * .93,
                 child: Container(
@@ -968,39 +1044,90 @@ class _GondolaPageState extends State<GondolaPage> {
                       ),
                     );
                   }(),
-            // candados: cadena, candado y cuántas jugadas faltan
+            // trabados: vidrio (se rompe con una jugada de al lado) o cadena con candado y contador
             for (var s = 0; s < n; s++)
               if (g.lock[s] > 0)
                 Positioned(
-                  left: left + (s % cols) * cw + cw * .035,
-                  top: top + (s ~/ cols) * ch + ch * .035,
+                  left: left + cx(s) * cw + cw * .035,
+                  top: top + cy(s) * ch + ch * .035,
                   width: cw * .93,
                   height: ch * .93,
                   child: IgnorePointer(
-                    child: Container(
-                      decoration: BoxDecoration(color: const Color(0x99332211), borderRadius: BorderRadius.circular(cw * .04)),
-                      child: Stack(alignment: Alignment.center, children: [
-                        Positioned.fill(child: Opacity(opacity: .85, child: Image.asset(_img('fx_chain'), fit: BoxFit.contain))),
-                        Image.asset(_img('fx_lock'), width: cw * .42),
-                        Align(
-                          alignment: const Alignment(.85, -.85),
-                          child: Container(
-                            width: cw * .26,
-                            height: cw * .26,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                            child: Text('${g.lock[s]}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: cw * .15)),
+                    child: g.glass[s]
+                        ? Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(cw * .04),
+                              border: Border.all(color: const Color(0xCCFFFFFF), width: 2),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0x99FFFFFF), Color(0x44BAE6FD), Color(0x88FFFFFF), Color(0x44BAE6FD), Color(0x77FFFFFF)],
+                                stops: [0, .3, .45, .7, 1],
+                              ),
+                            ),
+                          )
+                        : Container(
+                            decoration: BoxDecoration(color: const Color(0x99332211), borderRadius: BorderRadius.circular(cw * .04)),
+                            child: Stack(alignment: Alignment.center, children: [
+                              Positioned.fill(child: Opacity(opacity: .85, child: Image.asset(_img('fx_chain'), fit: BoxFit.contain))),
+                              Image.asset(_img('fx_lock'), width: cw * .42),
+                              Align(
+                                alignment: const Alignment(.85, -.85),
+                                child: Container(
+                                  width: cw * .26,
+                                  height: cw * .26,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                                  child: Text('${g.lock[s]}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: cw * .15)),
+                                ),
+                              ),
+                            ]),
                           ),
-                        ),
-                      ]),
-                    ),
                   ),
                 ),
+            // puertas cerradas: el casillero quedó vacío y ya no se usa
+            for (var s = 0; s < n; s++)
+              if (g.closed[s])
+                Positioned(
+                  left: left + cx(s) * cw + cw * .035,
+                  top: top + cy(s) * ch + ch * .035,
+                  width: cw * .93,
+                  height: ch * .93,
+                  child: IgnorePointer(
+                    child: Row(children: [
+                      for (final right in const [false, true])
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.all(1),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFCD9A5), Color(0xFFE9A862)]),
+                              borderRadius: BorderRadius.circular(cw * .03),
+                              border: Border.all(color: const Color(0xFFB7793A), width: 2),
+                            ),
+                            alignment: right ? const Alignment(-.75, 0) : const Alignment(.75, 0),
+                            child: Container(width: cw * .06, height: cw * .06, decoration: const BoxDecoration(color: Color(0xFF8B5A2B), shape: BoxShape.circle)),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+            // recién abiertos: estallido
+            for (final o in _opens)
+              () {
+                final t = (now.difference(o.$2).inMilliseconds / 500).clamp(0.0, 1.0);
+                return Positioned(
+                  left: left + cx(o.$1) * cw,
+                  top: top + cy(o.$1) * ch,
+                  width: cw,
+                  height: ch,
+                  child: IgnorePointer(child: Opacity(opacity: 1 - t, child: Transform.scale(scale: .6 + t, child: Image.asset(_img('fx_boom'))))),
+                );
+              }(),
             // los tres que se van: saltan, crecen y se apagan, con chispas
             for (final p in _pops)
               () {
                 final t = (now.difference(p.at).inMilliseconds / 600).clamp(0.0, 1.0);
-                final cx = left + (p.shelf % cols) * cw + cw / 2, cy = top + (p.shelf ~/ cols) * ch + ch * .5;
+                final cx = left + cx(p.shelf) * cw + cw / 2, cy = top + cy(p.shelf) * ch + ch * .5;
                 final w = max(cw, 130.0);
                 return Positioned(
                   left: cx - w / 2,
@@ -1113,12 +1240,13 @@ class _Bot {
     // más hábil = piensa menos y ve más seguido la jugada buena
     final ms = const [2600, 1700, 1050][skill];
     next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
+    if (g.stuck) g.shuffle(r);
     final h = r.nextDouble() < const [.45, .7, .92][skill] ? g.hint() : null;
     if (h != null) {
       g.move(h[0], h[1], h[2], h[3], nowMs: now.millisecondsSinceEpoch);
     } else {
-      final from = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.lock[s] == 0 && g.front(s)[c] >= 0) (s, c)];
-      final to = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.lock[s] == 0 && g.front(s)[c] < 0) (s, c)];
+      final from = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] >= 0) (s, c)];
+      final to = [for (var s = 0; s < g.shelves; s++) for (var c = 0; c < 3; c++) if (g.usable(s) && g.front(s)[c] < 0) (s, c)];
       if (from.isNotEmpty && to.isNotEmpty) {
         final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
         g.move(f.$1, f.$2, t.$1, t.$2, nowMs: now.millisecondsSinceEpoch);
