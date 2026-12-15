@@ -161,7 +161,7 @@ class Profiles {
   static final Set<String> _fetching = {};
   /// La descarga la hace el cliente de red (se conecta al arrancar).
   static Future<List<int>?> Function(String peerId)? fetcher;
-  static late String _dir;
+  static String _dir = Directory.systemTemp.path;
 
   static Future<void> load() async {
     try {

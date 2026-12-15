@@ -74,6 +74,20 @@ class _GondolaPageState extends State<GondolaPage> {
   bool _dragMoved = false;
   final List<_Pop> _pops = [];
   final List<(int, DateTime)> _opens = [];
+  // animaciones: cuándo cayó cada producto, cuándo pasó adelante una fila, cuándo se cerró una puerta
+  final Map<(int, int), DateTime> _landAt = {};
+  final Map<int, DateTime> _revealAt = {}, _closeAt = {};
+  (int, int)? _shakeAt;
+  DateTime _shakeT = DateTime(2000);
+
+  /// Rebote de gelatina: (ancho, alto) según los milisegundos desde que cayó.
+  (double, double) _jelly(DateTime? at, DateTime now, {double amp = .3}) {
+    if (at == null) return (1, 1);
+    final t = now.difference(at).inMilliseconds / 1000;
+    if (t < 0 || t > .7) return (1, 1);
+    final w = sin(t * 26) * exp(-t * 6.5) * amp;
+    return (1 + w, 1 - w);
+  }
   int _magnets = 1;
   DateTime? _pausedAt;
   List<int>? _hint;
@@ -153,6 +167,9 @@ class _GondolaPageState extends State<GondolaPage> {
     _sel = null;
     _drag = null;
     _pops.clear();
+    _landAt.clear();
+    _revealAt.clear();
+    _closeAt.clear();
     _seats = [...(_online ? _room!.players : [_me])];
     final free = 4 - _seats.length;
     _bots.clear();
@@ -163,6 +180,9 @@ class _GondolaPageState extends State<GondolaPage> {
     _score = {for (final s in _seats) s: 0};
     _moves = {for (final s in _seats) s: 0};
     _done = {for (final s in _seats) s: false};
+    _prog = {};
+    _beltT = 0;
+    _levelUpAt = null;
     _g = Gondola(_seed, _level);
     _startAt = DateTime.now();
     _audio.play('start');
@@ -222,6 +242,9 @@ class _GondolaPageState extends State<GondolaPage> {
         _movesBase += g.moves;
         _level++;
         _g = Gondola(_seed, _level);
+        _landAt.clear();
+        _revealAt.clear();
+        _closeAt.clear();
         _sel = null;
         _drag = null;
         _shuffles = _shufflesMax;
@@ -323,7 +346,16 @@ class _GondolaPageState extends State<GondolaPage> {
     final g = _g!;
     if (_locked || !g.canMove(fs, fc, ts, tc)) return;
     final k = _kindAt((fs, fc));
+    final d0 = [for (var i = 0; i < g.shelves; i++) g.depth(i)];
     final hit = g.move(fs, fc, ts, tc, nowMs: DateTime.now().millisecondsSinceEpoch);
+    final now = DateTime.now();
+    if (hit < 0) _landAt[(ts, tc)] = now;
+    for (var i = 0; i < g.shelves; i++) {
+      if (g.depth(i) != d0[i]) _revealAt[i] = now; // pasó adelante la fila de atrás
+    }
+    for (final c in g.justClosed) {
+      _closeAt[c] = now;
+    }
     _sel = null;
     _afterMove(hit, [k, k, k]);
   }
@@ -414,7 +446,7 @@ class _GondolaPageState extends State<GondolaPage> {
     final col = ((p.dx - _area.left) / _cw).floor(), row = ((p.dy - _area.top) / _ch).floor();
     final s = g.cell.indexOf((col, row));
     if (s < 0) return null;
-    final inner = _cw * .84, left = _area.left + col * _cw + _cw * .08;
+    final inner = _cw * .9, left = _area.left + col * _cw + _cw * .05;
     final c = ((p.dx - left) / (inner / 3)).floor().clamp(0, 2);
     return (s, c);
   }
@@ -459,6 +491,8 @@ class _GondolaPageState extends State<GondolaPage> {
         if (c >= 0) return _move(from.$1, from.$2, at.$1, c);
       }
       _audio.play('bad', volume: .3);
+      _shakeAt = from;
+      _shakeT = DateTime.now();
       return setState(() {});
     }
     // toque: elegir un producto y después tocar dónde va
@@ -1041,7 +1075,7 @@ class _GondolaPageState extends State<GondolaPage> {
         final cols = g.cols, rows = g.rows;
         int cx(int s) => g.cell[s].$1;
         int cy(int s) => g.cell[s].$2;
-        const ratio = 1.06; // ancho / alto de cada casillero
+        const ratio = 1.0; // ancho / alto de cada casillero
         final hasBelt = g.belt.isNotEmpty;
         final beltH = hasBelt ? min(78.0, box.maxHeight * .14) : 0.0;
         final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - beltH - 16) / rows * ratio);
@@ -1055,9 +1089,9 @@ class _GondolaPageState extends State<GondolaPage> {
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
-        final step = cw * .84 / 3; // lugar de cada producto
-        final item = step * 1.22; // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
-        Offset slot(int s, int c) => Offset(left + cx(s) * cw + cw * .08 + c * step - (item - step) / 2, top + cy(s) * ch + ch * .9 - item);
+        final step = cw * .9 / 3; // lugar de cada producto
+        final item = step * 1.42; // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
+        Offset slot(int s, int c) => Offset(left + cx(s) * cw + cw * .05 + c * step - (item - step) / 2, top + cy(s) * ch + ch * .9 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
         return Listener(
@@ -1093,7 +1127,7 @@ class _GondolaPageState extends State<GondolaPage> {
                     final picked = _sel == (-1, i) || (_hint != null && _hint![0] == -1 && _hint![1] == i);
                     return Positioned(
                       left: _beltX(i) - (picked ? _bItem * .1 : 0),
-                      top: beltH * .12 - (picked ? _bItem * .12 : 0),
+                      top: beltH * .12 - (picked ? _bItem * .12 : 0) + sin(_tick / 5 + i) * beltH * .03,
                       width: _bItem * (picked ? 1.2 : 1),
                       height: _bItem * (picked ? 1.2 : 1),
                       child: DecoratedBox(
@@ -1152,21 +1186,35 @@ class _GondolaPageState extends State<GondolaPage> {
                       height: item * .9,
                       child: Image.asset(_img('p${g.back(s)![c]}'), color: Color.lerp(_th.$5, Colors.black, .35)!.withValues(alpha: .9), colorBlendMode: BlendMode.srcATop),
                     ),
-            // la fila de adelante
+            // la fila de adelante (con rebote de gelatina al caer o al pasar adelante)
             for (var s = 0; s < n; s++)
               for (var c = 0; c < 3; c++)
                 if (g.front(s)[c] >= 0 && !(moving && drag == (s, c)))
                   () {
                     final picked = _sel == (s, c) || (_hint != null && _hint![0] == s && _hint![1] == c);
                     final bob = picked ? sin(_tick / 3) * item * .06 : 0.0;
+                    var (jx, jy) = _jelly(_landAt[(s, c)], now);
+                    if (jx == 1) (jx, jy) = _jelly(_revealAt[s]?.add(Duration(milliseconds: c * 60)), now, amp: .22);
+                    if (picked) {
+                      // elegido: late como gelatina
+                      final w = sin(_tick / 2.2) * .07;
+                      jx = 1 + w;
+                      jy = 1 - w;
+                    }
+                    final shakeMs = now.difference(_shakeT).inMilliseconds;
+                    final shake = _shakeAt == (s, c) && shakeMs < 350 ? sin(shakeMs / 22) * item * .12 * (1 - shakeMs / 350) : 0.0;
                     return Positioned(
-                      left: slot(s, c).dx - (picked ? item * .09 : 0),
+                      left: slot(s, c).dx - (picked ? item * .09 : 0) + shake,
                       top: slot(s, c).dy - (picked ? item * .24 : 0) + bob,
                       width: item * (picked ? 1.18 : 1),
                       height: item * (picked ? 1.18 : 1),
-                      child: DecoratedBox(
-                        decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
-                        child: Image.asset(_img('p${g.front(s)[c]}')),
+                      child: Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.diagonal3Values(jx, jy, 1),
+                        child: DecoratedBox(
+                          decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
+                          child: Image.asset(_img('p${g.front(s)[c]}')),
+                        ),
                       ),
                     );
                   }(),
@@ -1223,6 +1271,16 @@ class _GondolaPageState extends State<GondolaPage> {
                     child: Row(children: [
                       for (final right in const [false, true])
                         Expanded(
+                          child: Transform(
+                            // las dos hojas se cierran desde los costados y rebotan al tocar
+                            alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+                            transform: Matrix4.diagonal3Values(
+                                () {
+                                  final t = _closeAt[s] == null ? 1.0 : (now.difference(_closeAt[s]!).inMilliseconds / 450).clamp(0.0, 1.0);
+                                  return Curves.bounceOut.transform(t);
+                                }(),
+                                1,
+                                1),
                           child: Container(
                             margin: const EdgeInsets.all(1),
                             decoration: BoxDecoration(
@@ -1232,6 +1290,7 @@ class _GondolaPageState extends State<GondolaPage> {
                             ),
                             alignment: right ? const Alignment(-.75, 0) : const Alignment(.75, 0),
                             child: Container(width: cw * .06, height: cw * .06, decoration: const BoxDecoration(color: Color(0xFF8B5A2B), shape: BoxShape.circle)),
+                          ),
                           ),
                         ),
                     ]),
@@ -1283,7 +1342,12 @@ class _GondolaPageState extends State<GondolaPage> {
                 top: _dragAt.dy - item * 1.3,
                 width: item * 1.6,
                 height: item * 1.6,
-                child: IgnorePointer(child: Image.asset(_img('p${_kindAt(drag)}'))),
+                child: IgnorePointer(
+                  child: Transform.rotate(
+                    angle: sin(_tick / 2.5) * .12,
+                    child: Transform(alignment: Alignment.topCenter, transform: Matrix4.diagonal3Values(1 - sin(_tick / 2) * .05, 1 + sin(_tick / 2) * .05, 1), child: Image.asset(_img('p${_kindAt(drag)}'))),
+                  ),
+                ),
               ),
             // festejo de tablero vacío
             if (_levelUpAt != null)

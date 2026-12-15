@@ -122,7 +122,7 @@ class _LockOverlayState extends State<LockOverlay> {
   void _try() {
     final w = _waitUntil;
     if (w != null && DateTime.now().isBefore(w)) {
-      setState(() => _err = 'Esperá ${w.difference(DateTime.now()).inSeconds + 1} segundos');
+      _refresh(() => _err = 'Esperá ${w.difference(DateTime.now()).inSeconds + 1} segundos');
       return;
     }
     if (AppLock.check(_pin.text)) {
@@ -133,7 +133,12 @@ class _LockOverlayState extends State<LockOverlay> {
     _pin.clear();
     // cada 5 errores, una espera cada vez más larga
     if (_fails % 5 == 0) _waitUntil = DateTime.now().add(Duration(seconds: 30 * (_fails ~/ 5)));
-    setState(() => _err = _fails % 5 == 0 ? 'Demasiados intentos: esperá un momento' : 'Clave incorrecta');
+    _refresh(() => _err = _fails % 5 == 0 ? 'Demasiados intentos: esperá un momento' : 'Clave incorrecta');
+  }
+
+  void _refresh(VoidCallback f) {
+    setState(f);
+    _entry?.markNeedsBuild();
   }
 
   @override
@@ -148,6 +153,19 @@ class _LockOverlayState extends State<LockOverlay> {
           _asked = true;
           WidgetsBinding.instance.addPostFrameCallback((_) => _bio());
         }
+        // los campos de texto necesitan una «capa» propia: acá estamos por encima de las pantallas de la app
+        return Positioned.fill(child: Overlay(key: _layerKey, initialEntries: [_entry ??= OverlayEntry(builder: _lockScreen)]));
+      },
+    );
+  }
+
+  final _layerKey = GlobalKey();
+  OverlayEntry? _entry;
+
+  Widget _lockScreen(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppLock.locked,
+      builder: (context, _) {
         return Positioned.fill(
           child: Material(
             color: kBg,

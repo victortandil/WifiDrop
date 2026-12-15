@@ -984,13 +984,11 @@ class _CallFloatState extends State<CallFloat> {
                 ),
               ),
               IconButton(
-                tooltip: s.muted ? 'Activar micrófono' : 'Silenciar',
                 visualDensity: VisualDensity.compact,
                 onPressed: s.toggleMute,
                 icon: Icon(s.muted ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 20),
               ),
               IconButton(
-                tooltip: 'Cortar',
                 visualDensity: VisualDensity.compact,
                 onPressed: () => s.hangup(),
                 icon: const Icon(Icons.call_end_rounded, color: Color(0xFFFCA5A5), size: 20),
@@ -1028,7 +1026,6 @@ class _CallFloatState extends State<CallFloat> {
               shape: const CircleBorder(),
               elevation: 6,
               child: IconButton(
-                tooltip: 'Llamar a ${to.map((p) => p.name).join(', ')}',
                 onPressed: () {
                   final c = LiveAlerts.navKey.currentContext;
                   if (c != null) Calls.offer(c, Calls.callable(room.others));
