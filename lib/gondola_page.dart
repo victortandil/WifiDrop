@@ -54,7 +54,7 @@ class _GondolaPageState extends State<GondolaPage> {
   Gondola? _g;
   int _seed = 0, _level = 1;
   int _base = 0, _movesBase = 0; // lo juntado en tableros anteriores
-  int _shuffles = 2;
+  int _shuffles = 2, _hints = 3;
   DateTime? _startAt;
   bool _over = false, _endShown = false, _won = false;
   String? _winner; // id o 'empate'
@@ -129,6 +129,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _base = 0;
     _movesBase = 0;
     _shuffles = 2;
+    _hints = 3;
     _over = false;
     _endShown = false;
     _won = false;
@@ -178,10 +179,9 @@ class _GondolaPageState extends State<GondolaPage> {
         _g = Gondola(_seed, _level);
         _sel = null;
         _drag = null;
-        if (widget.solo) {
-          _startAt = DateTime.now();
-          _shuffles = 2;
-        }
+        _shuffles = 2;
+        _hints = 3;
+        if (widget.solo) _startAt = DateTime.now();
       }
     }
     setState(() {});
@@ -277,8 +277,17 @@ class _GondolaPageState extends State<GondolaPage> {
 
   void _showHint() {
     final g = _g;
-    if (g == null || _locked) return;
-    _hint = g.hint();
+    if (g == null || _locked || _hints <= 0) return;
+    final h = g.hint();
+    if (h == null) {
+      // no hay tres para juntar a la vista: no se gasta la pista
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(duration: Duration(seconds: 2), content: Text('Ahora no hay tres para juntar: hacé lugar o mezclá')));
+      return;
+    }
+    _hints--;
+    _hint = h;
     _audio.play('tap', volume: .4);
     setState(() {});
     Future.delayed(const Duration(seconds: 2), () {
@@ -316,7 +325,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _dragStart = p;
     _dragAt = p;
     _dragMoved = false;
-    _drag = at != null && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
+    _drag = at != null && _g!.lock[at.$1] == 0 && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
   }
 
   void _moveFinger(Offset p) {
@@ -343,6 +352,10 @@ class _GondolaPageState extends State<GondolaPage> {
     // toque: elegir un producto y después tocar dónde va
     if (at == null) return setState(() => _sel = null);
     final g = _g!;
+    if (g.lock[at.$1] > 0) {
+      _audio.play('bad', volume: .3);
+      return setState(() => _sel = null);
+    }
     final sel = _sel;
     if (sel != null && at.$1 != sel.$1 && g.front(at.$1)[at.$2] < 0) {
       return _move(sel.$1, sel.$2, at.$1, at.$2);
@@ -441,9 +454,20 @@ class _GondolaPageState extends State<GondolaPage> {
     return Scaffold(
       backgroundColor: _sky[1],
       body: Container(
-        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _sky)),
+        decoration: BoxDecoration(
+          gradient: g == null
+              ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _sky)
+              // jugando: pared rosa a rayas, como un almacén de juguete
+              : const LinearGradient(
+                  begin: Alignment(-1, 0),
+                  end: Alignment(-.86, 0),
+                  tileMode: TileMode.repeated,
+                  colors: [Color(0xFFF9A8D4), Color(0xFFF9A8D4), Color(0xFFFBCFE8), Color(0xFFFBCFE8)],
+                  stops: [0, .5, .5, 1]),
+        ),
         child: Stack(children: [
           // burbujas de colores de fondo
+          if (g == null)
           for (final (x, y, r, c) in const [
             (-.9, -.8, 130.0, Color(0x33FDE047)),
             (.9, -.5, 90.0, Color(0x33FFFFFF)),
@@ -646,6 +670,38 @@ class _GondolaPageState extends State<GondolaPage> {
         ),
       );
 
+  /// Botón de ayuda con el contador en un globito, como en los juegos de góndola.
+  Widget _help(String image, int n, VoidCallback? onTap, Color color) => GestureDetector(
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? .5 : 1,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 76,
+              height: 52,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .35)!, color]),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: const [BoxShadow(color: Color(0x88000000), offset: Offset(0, 4))],
+              ),
+              child: Center(child: Image.asset(_img(image), width: 34)),
+            ),
+            Positioned(
+              right: -6,
+              top: -8,
+              child: Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: const Color(0xFF22C55E), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5)),
+                child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+              ),
+            ),
+          ]),
+        ),
+      );
+
   Widget _badge(String image, String text, {Color color = const Color(0xFF7C3AED)}) => Container(
         padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white, width: 2.5), boxShadow: const [BoxShadow(color: Color(0x554C1D95), offset: Offset(0, 3))]),
@@ -730,6 +786,16 @@ class _GondolaPageState extends State<GondolaPage> {
           _title(clock, size: 17),
         ]),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: Row(children: [
+          Image.asset(_img('fx_cart'), width: 30),
+          const SizedBox(width: 6),
+          Expanded(child: _bar(g.total == 0 ? 0 : 1 - g.left / g.total, const Color(0xFF22C55E), height: 18)),
+          const SizedBox(width: 8),
+          _title('${g.total == 0 ? 0 : (100 - g.left * 100 ~/ g.total)}%', size: 15),
+        ]),
+      ),
       if (_race)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -752,12 +818,30 @@ class _GondolaPageState extends State<GondolaPage> {
           ),
         ),
       Expanded(child: _board(g)),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Flexible(child: _candy('Mezclar ($_shuffles)', _shuffles > 0 && !_locked ? _shuffle : null, color: const Color(0xFF8B5CF6), image: 'fx_shuffle', height: 52)),
-          const SizedBox(width: 12),
-          Flexible(child: _candy('Pista', _locked ? null : _showHint, color: const Color(0xFF0EA5E9), image: 'fx_spark', height: 52)),
+      // piso de madera con las ayudas y la barra de racha
+      Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF9A4A2E), Color(0xFF7C2D12)]),
+          border: Border(top: BorderSide(color: Color(0xFFFBBF77), width: 4)),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Row(children: [
+          _help('fx_bulb', _hints, _locked || _hints <= 0 ? null : _showHint, const Color(0xFF0EA5E9)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: () {
+                final since = DateTime.now().millisecondsSinceEpoch - g.lastMatchMs;
+                final live = g.combo > 0 && since < 5000;
+                return Column(mainAxisSize: MainAxisSize.min, children: [
+                  _title(live ? 'RACHA x${g.combo}' : 'RACHA', size: 15, color: live ? const Color(0xFFFDE047) : Colors.white),
+                  const SizedBox(height: 4),
+                  _bar(live ? 1 - since / 5000 : 0, const Color(0xFFFACC15), height: 16),
+                ]);
+              }(),
+            ),
+          ),
+          _help('fx_shuffle', _shuffles, _locked || _shuffles <= 0 ? null : _shuffle, const Color(0xFF8B5CF6)),
         ]),
       ),
     ]);
@@ -765,18 +849,20 @@ class _GondolaPageState extends State<GondolaPage> {
 
   Widget _board(Gondola g) => LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth > box.maxHeight * 1.15;
-        final cols = wide ? (g.shelves == 6 ? 3 : (g.shelves == 9 ? 3 : 4)) : 3;
-        final rows = (g.shelves / cols).ceil();
-        const ratio = 1.42; // ancho / alto de cada estante
-        final cw = min((box.maxWidth - 12) / cols, (box.maxHeight - 12) / rows * ratio);
+        final n = g.shelves;
+        final cols = wide ? (n <= 9 ? 3 : (n <= 16 ? 4 : (n == 20 ? 5 : 6))) : (n <= 12 ? 3 : 4);
+        final rows = (n / cols).ceil();
+        const ratio = 1.06; // ancho / alto de cada casillero
+        final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - 16) / rows * ratio);
         final ch = cw / ratio;
         final left = (box.maxWidth - cw * cols) / 2, top = (box.maxHeight - ch * rows) / 2;
         _cols = cols;
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
-        final item = cw * .84 / 3;
-        Offset slot(int s, int c) => Offset(left + (s % cols) * cw + cw * .08 + c * item, top + (s ~/ cols) * ch + ch * .86 - item);
+        final step = cw * .84 / 3; // lugar de cada producto
+        final item = step * 1.22; // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
+        Offset slot(int s, int c) => Offset(left + (s % cols) * cw + cw * .08 + c * step - (item - step) / 2, top + (s ~/ cols) * ch + ch * .9 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
         return Listener(
@@ -786,88 +872,120 @@ class _GondolaPageState extends State<GondolaPage> {
           onPointerUp: (e) => _up(e.localPosition),
           onPointerCancel: (e) => setState(() => _drag = null),
           child: Stack(clipBehavior: Clip.none, children: [
-            // estantes
-            for (var s = 0; s < g.shelves; s++)
-              Positioned(
-                left: left + (s % cols) * cw + cw * .03,
-                top: top + (s ~/ cols) * ch + ch * .05,
-                width: cw * .94,
-                height: ch * .9,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF7ED), Color(0xFFFED7AA)]),
-                    borderRadius: BorderRadius.circular(cw * .09),
-                    border: Border.all(color: _hint != null && (_hint![2] == s || _hint![0] == s) ? const Color(0xFF22C55E) : const Color(0xFFB45309), width: cw * .03),
-                    boxShadow: const [BoxShadow(color: Color(0x664C1D95), offset: Offset(0, 5))],
-                  ),
-                  child: Stack(children: [
-                    // tabla donde apoyan los productos
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(height: ch * .1, decoration: BoxDecoration(color: const Color(0xFFD97706), borderRadius: BorderRadius.vertical(bottom: Radius.circular(cw * .05)))),
-                    ),
-                    if (g.depth(s) > 0)
-                      Positioned(
-                        right: 4,
-                        top: 2,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(color: const Color(0xFF7C3AED), borderRadius: BorderRadius.circular(10)),
-                          child: Text('+${g.depth(s)}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: max(9, cw * .075))),
-                        ),
-                      ),
-                  ]),
+            // el mueble de madera clara
+            Positioned(
+              left: left - 6,
+              top: top - 6,
+              width: cw * cols + 12,
+              height: ch * rows + 12,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7C98B),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 6))],
                 ),
               ),
-            // la fila de atrás: más chica y en sombra
-            for (var s = 0; s < g.shelves; s++)
+            ),
+            // casilleros: fondo marrón, sombra arriba y la tabla abajo
+            for (var s = 0; s < n; s++)
+              Positioned(
+                left: left + (s % cols) * cw + cw * .035,
+                top: top + (s ~/ cols) * ch + ch * .035,
+                width: cw * .93,
+                height: ch * .93,
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF6B3F1D), Color(0xFF9A6233), Color(0xFFA86E3B)], stops: [0, .35, 1]),
+                    borderRadius: BorderRadius.circular(cw * .04),
+                    border: _hint != null && (_hint![2] == s || _hint![0] == s) ? Border.all(color: const Color(0xFF4ADE80), width: cw * .035) : null,
+                  ),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Container(height: ch * .075, color: const Color(0xFFF2B872)),
+                  ),
+                ),
+              ),
+            // la fila de atrás: siluetas oscuras, un poco más arriba
+            for (var s = 0; s < n; s++)
               if (g.back(s) != null)
                 for (var c = 0; c < 3; c++)
                   if (g.back(s)![c] >= 0)
                     Positioned(
-                      left: slot(s, c).dx + item * .14,
-                      top: slot(s, c).dy - item * .2,
-                      width: item * .72,
-                      height: item * .72,
-                      child: Image.asset(_img('p${g.back(s)![c]}'), color: const Color(0xAA3B1D0A), colorBlendMode: BlendMode.srcATop),
+                      left: slot(s, c).dx + item * .1,
+                      top: slot(s, c).dy - item * .16,
+                      width: item * .9,
+                      height: item * .9,
+                      child: Image.asset(_img('p${g.back(s)![c]}'), color: const Color(0xE63A200C), colorBlendMode: BlendMode.srcATop),
                     ),
             // la fila de adelante
-            for (var s = 0; s < g.shelves; s++)
+            for (var s = 0; s < n; s++)
               for (var c = 0; c < 3; c++)
                 if (g.front(s)[c] >= 0 && !(moving && drag == (s, c)))
                   () {
                     final picked = _sel == (s, c) || (_hint != null && _hint![0] == s && _hint![1] == c);
                     final bob = picked ? sin(_tick / 3) * item * .06 : 0.0;
                     return Positioned(
-                      left: slot(s, c).dx - (picked ? item * .08 : 0),
-                      top: slot(s, c).dy - (picked ? item * .2 : 0) + bob,
-                      width: item * (picked ? 1.16 : 1),
-                      height: item * (picked ? 1.16 : 1),
+                      left: slot(s, c).dx - (picked ? item * .09 : 0),
+                      top: slot(s, c).dy - (picked ? item * .24 : 0) + bob,
+                      width: item * (picked ? 1.18 : 1),
+                      height: item * (picked ? 1.18 : 1),
                       child: DecoratedBox(
                         decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
                         child: Image.asset(_img('p${g.front(s)[c]}')),
                       ),
                     );
                   }(),
+            // candados: cadena, candado y cuántas jugadas faltan
+            for (var s = 0; s < n; s++)
+              if (g.lock[s] > 0)
+                Positioned(
+                  left: left + (s % cols) * cw + cw * .035,
+                  top: top + (s ~/ cols) * ch + ch * .035,
+                  width: cw * .93,
+                  height: ch * .93,
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(color: const Color(0x99332211), borderRadius: BorderRadius.circular(cw * .04)),
+                      child: Stack(alignment: Alignment.center, children: [
+                        Positioned.fill(child: Opacity(opacity: .85, child: Image.asset(_img('fx_chain'), fit: BoxFit.contain))),
+                        Image.asset(_img('fx_lock'), width: cw * .42),
+                        Align(
+                          alignment: const Alignment(.85, -.85),
+                          child: Container(
+                            width: cw * .26,
+                            height: cw * .26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                            child: Text('${g.lock[s]}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: cw * .15)),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
             // los tres que se van: saltan, crecen y se apagan, con chispas
             for (final p in _pops)
               () {
                 final t = (now.difference(p.at).inMilliseconds / 600).clamp(0.0, 1.0);
                 final cx = left + (p.shelf % cols) * cw + cw / 2, cy = top + (p.shelf ~/ cols) * ch + ch * .5;
+                final w = max(cw, 130.0);
                 return Positioned(
-                  left: cx - cw / 2,
-                  top: cy - ch / 2 - t * ch * .35,
-                  width: cw,
-                  height: ch,
+                  left: cx - w / 2,
+                  top: cy - w / 2 - t * ch * .35,
+                  width: w,
+                  height: w,
                   child: IgnorePointer(
                     child: Opacity(
                       opacity: 1 - t,
                       child: Stack(alignment: Alignment.center, children: [
-                        Transform.rotate(angle: t * 2, child: Image.asset(_img('fx_spark'), width: cw * (.5 + t * .6))),
+                        Transform.rotate(angle: t * 2, child: Image.asset(_img('fx_spark'), width: w * (.5 + t * .6))),
                         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          for (final k in p.kinds) Transform.scale(scale: 1 + t * .5, child: Image.asset(_img('p$k'), width: item * .8)),
+                          for (final k in p.kinds) Transform.scale(scale: 1 + t * .5, child: Image.asset(_img('p$k'), width: w * .26)),
                         ]),
-                        Align(alignment: const Alignment(0, -.9), child: _title('+${p.pts}${p.combo > 1 ? '  ¡x${p.combo}!' : ''}', size: max(16, cw * .16), color: const Color(0xFFFDE047))),
+                        for (final (ax, ay) in const [(-.8, -.3), (.8, -.5), (.2, .8)])
+                          Align(alignment: Alignment(ax * (.4 + t * .6), ay * (.4 + t * .6)), child: Image.asset(_img('fx_star'), width: w * .16)),
+                        Align(alignment: const Alignment(0, -.95), child: _title('+${p.pts}${p.combo > 1 ? '  ¡x${p.combo}!' : ''}', size: 20, color: const Color(0xFFFDE047))),
                       ]),
                     ),
                   ),
@@ -876,10 +994,10 @@ class _GondolaPageState extends State<GondolaPage> {
             // el que se está arrastrando
             if (moving && g.front(drag!.$1)[drag.$2] >= 0)
               Positioned(
-                left: _dragAt.dx - item * .65,
-                top: _dragAt.dy - item * .95,
-                width: item * 1.3,
-                height: item * 1.3,
+                left: _dragAt.dx - item * .8,
+                top: _dragAt.dy - item * 1.3,
+                width: item * 1.6,
+                height: item * 1.6,
                 child: IgnorePointer(child: Image.asset(_img('p${g.front(drag.$1)[drag.$2]}'))),
               ),
             // festejo de tablero vacío

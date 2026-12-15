@@ -40,7 +40,7 @@ Future<void> main() async {
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.
 void _checkGondola(void Function(String, bool) expect) {
-  var same = true, triples = true, noStart = true, free = true, ends = 0, played = 0;
+  var same = true, triples = true, noStart = true, free = true, locks = true, ends = 0, played = 0;
   for (var lvl = 1; lvl <= 8; lvl++) {
     for (var sd = 1; sd <= 8; sd++) {
       final a = Gondola(sd, lvl), b = Gondola(sd, lvl);
@@ -58,6 +58,8 @@ void _checkGondola(void Function(String, bool) expect) {
         final f = a.front(s);
         if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) noStart = false;
       }
+      if (lvl >= 3 && a.lock.every((x) => x == 0)) locks = false;
+      if (a.move(a.lock.indexWhere((x) => x > 0), 0, 0, 0) != -2 && a.lock.any((x) => x > 0)) locks = false;
       // jugar: la pista si hay, si no una jugada al azar; cada tanto, mezclar
       final r = Random(sd * 100 + lvl);
       var guard = 0;
@@ -67,8 +69,8 @@ void _checkGondola(void Function(String, bool) expect) {
         if (h != null) {
           a.move(h[0], h[1], h[2], h[3], nowMs: guard * 1000);
         } else {
-          final from = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.front(s)[c] >= 0) (s, c)];
-          final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.front(s)[c] < 0) (s, c)];
+          final from = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.lock[s] == 0 && a.front(s)[c] >= 0) (s, c)];
+          final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.lock[s] == 0 && a.front(s)[c] < 0) (s, c)];
           if (from.isEmpty || to.isEmpty) break;
           final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
           a.move(f.$1, f.$2, t.$1, t.$2, nowMs: guard * 1000);
@@ -83,6 +85,7 @@ void _checkGondola(void Function(String, bool) expect) {
   expect('góndola: la misma semilla arma el mismo tablero', same);
   expect('góndola: de cada producto hay de a tres', triples);
   expect('góndola: ningún estante empieza con tres iguales', noStart);
+  expect('góndola: desde el nivel 3 hay estantes con candado, y de ahí no se saca nada', locks);
   expect('góndola: siempre queda un lugar libre adelante (nunca se traba del todo)', free);
   expect('góndola: jugando con pistas y al azar se vacían los tableros ($ends de $played)', ends * 10 >= played * 8);
   final g = Gondola(5, 1);
