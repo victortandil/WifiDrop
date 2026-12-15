@@ -66,6 +66,7 @@ class Game {
       case 'generala':
       case 'tactica':
       case 'soli':
+      case 'sort':
       case 'lin4':
       case 'tank':
       case 'bomb':
@@ -95,6 +96,7 @@ class Game {
     'dam4': 'Damas',
     'lin4': 'Cuatro en línea',
     'mines': 'Buscaminas',
+    'sort': 'La Góndola',
     'soli': 'Solitario',
     'poker': 'Póker',
     'escoba': 'Escoba de 15',

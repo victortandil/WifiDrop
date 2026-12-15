@@ -12,6 +12,7 @@ import 'pacman_page.dart';
 import 'tetris_page.dart';
 import 'board4_page.dart';
 import 'chess_page.dart';
+import 'gondola_page.dart';
 import 'mines_page.dart';
 import 'poker_page.dart';
 import 'escoba_page.dart';
@@ -44,6 +45,7 @@ class GamesPage extends StatelessWidget {
     ('lin4', 'Hasta 4 · las fichas caen: cuatro seguidas'),
     ('dam4', 'Hasta 4 · clásicas o en cruz; comer es obligatorio'),
     ('mines', 'Hasta 4 por turnos, o el clásico solo'),
+    ('sort', 'Solo o hasta 4 · ordená la góndola de a tres'),
     ('soli', 'Solo o carrera de hasta 4 con las mismas cartas'),
     ('poker', "Hasta 4 · Texas Hold'em o tradicional"),
     ('escoba', 'Hasta 4 · con cartas españolas: sumá 15'),
@@ -65,6 +67,7 @@ class GamesPage extends StatelessWidget {
         'chess' => 'chess',
         'dam4' || 'lin4' => 'board4',
         'mines' || 'soli' => 'minesoli',
+        'sort' => 'sort',
         'poker' => 'poker',
         'escoba' => 'espanola',
         'truco' => 'truco',
@@ -102,6 +105,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PokerPage(peerId: 'cpu', mid: '', solo: true)));
       case 'mines':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'sort':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const GondolaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'soli':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const SolitairePage(peerId: 'cpu', mid: '', solo: true)));
       case 'dam4' || 'lin4':
@@ -119,7 +124,7 @@ class GamesPage extends StatelessWidget {
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
         'tactica' => 5,
-        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' || 'generala' => 3,
+        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'sort' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' || 'generala' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };

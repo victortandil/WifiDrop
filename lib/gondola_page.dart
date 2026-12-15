@@ -1,0 +1,945 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'game_page.dart';
+import 'game_fx.dart';
+import 'games.dart';
+import 'gondola.dart';
+import 'live_room.dart';
+import 'main.dart';
+
+String _img(String n) => 'assets/gondola/$n.png';
+
+/// La Góndola: ordenar productos de a tres. Solo (niveles con reloj) o carrera de hasta 4
+/// con los mismos tableros: por tiempo, a un puntaje, o con movimientos contados.
+class GondolaPage extends StatefulWidget {
+  final String peerId, mid;
+  final bool solo;
+  const GondolaPage({super.key, required this.peerId, required this.mid, this.solo = false});
+
+  @override
+  State<GondolaPage> createState() => _GondolaPageState();
+}
+
+class _Pop {
+  final int shelf;
+  final List<int> kinds;
+  final int pts, combo;
+  final DateTime at = DateTime.now();
+  _Pop(this.shelf, this.kinds, this.pts, this.combo);
+}
+
+class _GondolaPageState extends State<GondolaPage> {
+  final _audio = GameAudio.instance;
+  final _rnd = Random();
+  LiveRoom? _room;
+  StreamSubscription? _sub;
+  Timer? _timer;
+  int _tick = 0;
+
+  // armado
+  String _mode = 'time'; // time · points · moves
+  int _goal = 3; // minutos, puntos o movimientos
+  static const _goals = {
+    'time': [2, 3, 5],
+    'points': [300, 600, 1000],
+    'moves': [30, 50, 80],
+  };
+
+  // partida
+  Gondola? _g;
+  int _seed = 0, _level = 1;
+  int _base = 0, _movesBase = 0; // lo juntado en tableros anteriores
+  int _shuffles = 2;
+  DateTime? _startAt;
+  bool _over = false, _endShown = false, _won = false;
+  String? _winner; // id o 'empate'
+  List<String> _seats = [];
+  Map<String, int> _score = {}, _moves = {};
+  Map<String, bool> _done = {};
+  int _confetti = 0;
+  int _bestLevel = 1;
+
+  // manejo
+  (int, int)? _sel; // estante, lugar
+  (int, int)? _drag;
+  Offset _dragAt = Offset.zero, _dragStart = Offset.zero;
+  bool _dragMoved = false;
+  final List<_Pop> _pops = [];
+  List<int>? _hint;
+  DateTime? _levelUpAt;
+  // geometría del tablero (la calcula el armado de la pantalla)
+  Rect _area = Rect.zero;
+  int _cols = 3;
+  double _cw = 0, _ch = 0;
+
+  String get _me => appState.me.id;
+  bool get _host => widget.solo || (_room?.isHost ?? true);
+  bool get _race => !widget.solo && _room != null;
+  String _name(String id) => id == _me ? 'Vos' : (_room?.name(id) ?? 'Jugador');
+  int get _myScore => _base + (_g?.score ?? 0);
+  int get _myMoves => _movesBase + (_g?.moves ?? 0);
+  int get _secs => _startAt == null ? 0 : DateTime.now().difference(_startAt!).inSeconds;
+
+  /// Segundos que tiene cada nivel jugando solo.
+  int get _soloLimit => 45 + (_g?.total ?? 0) * 3;
+
+  Game? get _game {
+    final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
+    return m?.game == null ? null : Game.fromJson(m!.game!);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _audio.load().then((_) {
+      if (mounted) setState(() {});
+    });
+    _audio.startMusic('music2');
+    if (!widget.solo) {
+      final g = _game;
+      if (g != null) {
+        _room = LiveRoom.of(g, widget.mid, _me)..start();
+        _sub = _room!.stream.listen(_onLive);
+      }
+    }
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _bestLevel = p.getInt('gondolaLevel') ?? 1);
+    });
+    _timer = Timer.periodic(const Duration(milliseconds: 60), (_) => _loop());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _sub?.cancel();
+    _room?.dispose();
+    _audio.stopMusic();
+    super.dispose();
+  }
+
+  // ---------------- partida ----------------
+  void _start({int? level}) {
+    _seed = _rnd.nextInt(1 << 30);
+    _level = level ?? 1;
+    _base = 0;
+    _movesBase = 0;
+    _shuffles = 2;
+    _over = false;
+    _endShown = false;
+    _won = false;
+    _winner = null;
+    _sel = null;
+    _drag = null;
+    _pops.clear();
+    _seats = _race ? _room!.players : [_me];
+    _score = {for (final s in _seats) s: 0};
+    _moves = {for (final s in _seats) s: 0};
+    _done = {for (final s in _seats) s: false};
+    _g = Gondola(_seed, _level);
+    _startAt = DateTime.now();
+    _audio.play('start');
+    _send();
+    setState(() {});
+  }
+
+  void _loop() {
+    _tick++;
+    if (!mounted) return;
+    final g = _g;
+    if (g == null) return;
+    _pops.removeWhere((p) => DateTime.now().difference(p.at).inMilliseconds > 700);
+    if (!_over) {
+      if (widget.solo) {
+        if (_secs >= _soloLimit && _levelUpAt == null) {
+          _over = true;
+          _won = false;
+          _finish();
+        }
+      } else if (_host) {
+        _score[_me] = _myScore;
+        _moves[_me] = _myMoves;
+        _checkEnd();
+        if (_tick % 16 == 0) _send();
+      } else if (_tick % 32 == 0) {
+        _report();
+      }
+      // pasar al tablero siguiente (después del festejo)
+      final up = _levelUpAt;
+      if (up != null && DateTime.now().difference(up).inMilliseconds > 1300) {
+        _levelUpAt = null;
+        _base += g.score + 50;
+        _movesBase += g.moves;
+        _level++;
+        _g = Gondola(_seed, _level);
+        _sel = null;
+        _drag = null;
+        if (widget.solo) {
+          _startAt = DateTime.now();
+          _shuffles = 2;
+        }
+      }
+    }
+    setState(() {});
+  }
+
+  bool get _myMovesOut => _race && _mode == 'moves' && _myMoves >= _goal;
+
+  void _checkEnd() {
+    if (!_host || _over || !_race) return;
+    String? end;
+    if (_mode == 'time' && _secs >= _goal * 60) end = 'time';
+    if (_mode == 'points' && _score.values.any((v) => v >= _goal)) end = 'points';
+    if (_mode == 'moves') {
+      for (final s in _seats) {
+        if ((_moves[s] ?? 0) >= _goal) _done[s] = true;
+      }
+      // el que se fue no frena a los demás; y hay un tope de 10 minutos
+      final active = _seats.where((s) => s == _me || (_room?.silence(s) ?? 0) < 20);
+      if (active.every((s) => _done[s] == true) || _secs >= 600) end = 'moves';
+    }
+    if (end == null) return;
+    _over = true;
+    final best = _score.values.fold(0, max);
+    final tops = [for (final s in _seats) if (_score[s] == best) s];
+    _winner = tops.length == 1 ? tops.first : 'empate';
+    _send();
+    _finish();
+  }
+
+  void _finish() {
+    if (_endShown) return;
+    _endShown = true;
+    _sel = null;
+    _drag = null;
+    final won = _race ? _winner == _me : _won;
+    Future.delayed(const Duration(milliseconds: 300), () => _audio.play(won ? 'win' : (_winner == 'empate' ? 'draw' : 'lose')));
+    if (won) _confetti++;
+    if (_race && _host) _room!.record(_winner ?? 'empate', {for (final s in _seats) s: _score[s] ?? 0});
+  }
+
+  Future<void> _saveLevel() async {
+    if (_level + 1 > _bestLevel) {
+      _bestLevel = _level + 1;
+      (await SharedPreferences.getInstance()).setInt('gondolaLevel', _bestLevel);
+    }
+  }
+
+  void _afterMove(int hit, List<int> kinds) {
+    final g = _g!;
+    _hint = null;
+    if (hit >= 0) {
+      _pops.add(_Pop(hit, kinds, 10 * g.combo, g.combo));
+      _audio.play(g.combo > 1 ? 'coin' : 'good', volume: .8);
+      HapticFeedback.lightImpact();
+    } else {
+      _audio.play('place', volume: .5);
+    }
+    if (g.done && _levelUpAt == null) {
+      _levelUpAt = DateTime.now();
+      _confetti++;
+      _audio.play('powerup');
+      if (widget.solo) _saveLevel();
+    }
+    if (_race) {
+      _score[_me] = _myScore + (g.done ? 50 : 0);
+      _moves[_me] = _myMoves;
+      _host ? _checkEnd() : _report();
+      if (_host) _send();
+    }
+    setState(() {});
+  }
+
+  bool get _locked => _over || _levelUpAt != null || _myMovesOut || _g == null;
+
+  void _move(int fs, int fc, int ts, int tc) {
+    final g = _g!;
+    if (_locked || !g.canMove(fs, fc, ts, tc)) return;
+    final k = g.front(fs)[fc];
+    final hit = g.move(fs, fc, ts, tc, nowMs: DateTime.now().millisecondsSinceEpoch);
+    _sel = null;
+    _afterMove(hit, [k, k, k]);
+  }
+
+  void _shuffle() {
+    final g = _g;
+    if (g == null || _locked || _shuffles <= 0) return;
+    _shuffles--;
+    g.shuffle(_rnd);
+    _sel = null;
+    _audio.play('shake');
+    _afterMove(-1, const []);
+  }
+
+  void _showHint() {
+    final g = _g;
+    if (g == null || _locked) return;
+    _hint = g.hint();
+    _audio.play('tap', volume: .4);
+    setState(() {});
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _hint = null);
+    });
+  }
+
+  // ---------------- dedo ----------------
+  (int, int)? _slotAt(Offset p) {
+    final g = _g;
+    if (g == null || !_area.contains(p) || _cw <= 0) return null;
+    final col = ((p.dx - _area.left) / _cw).floor(), row = ((p.dy - _area.top) / _ch).floor();
+    final s = row * _cols + col;
+    if (col < 0 || col >= _cols || s < 0 || s >= g.shelves) return null;
+    final inner = _cw * .84, left = _area.left + col * _cw + _cw * .08;
+    final c = ((p.dx - left) / (inner / 3)).floor().clamp(0, 2);
+    return (s, c);
+  }
+
+  /// Dónde dejar algo en el estante [s]: el lugar tocado si está libre, o el libre más cercano.
+  int _freeNear(int s, int c) {
+    final f = _g!.front(s);
+    if (f[c] < 0) return c;
+    for (final d in [1, 2]) {
+      for (final x in [c - d, c + d]) {
+        if (x >= 0 && x < 3 && f[x] < 0) return x;
+      }
+    }
+    return -1;
+  }
+
+  void _down(Offset p) {
+    if (_locked) return;
+    final at = _slotAt(p);
+    _dragStart = p;
+    _dragAt = p;
+    _dragMoved = false;
+    _drag = at != null && _g!.front(at.$1)[at.$2] >= 0 ? at : null;
+  }
+
+  void _moveFinger(Offset p) {
+    if (_drag == null) return;
+    _dragAt = p;
+    if ((p - _dragStart).distance > 10) _dragMoved = true;
+    setState(() {});
+  }
+
+  void _up(Offset p) {
+    final from = _drag;
+    _drag = null;
+    if (_locked) return setState(() {});
+    final at = _slotAt(p);
+    if (from != null && _dragMoved) {
+      // arrastró: soltar en el estante de abajo del dedo
+      if (at != null && at.$1 != from.$1) {
+        final c = _freeNear(at.$1, at.$2);
+        if (c >= 0) return _move(from.$1, from.$2, at.$1, c);
+      }
+      _audio.play('bad', volume: .3);
+      return setState(() {});
+    }
+    // toque: elegir un producto y después tocar dónde va
+    if (at == null) return setState(() => _sel = null);
+    final g = _g!;
+    final sel = _sel;
+    if (sel != null && at.$1 != sel.$1 && g.front(at.$1)[at.$2] < 0) {
+      return _move(sel.$1, sel.$2, at.$1, at.$2);
+    }
+    if (g.front(at.$1)[at.$2] >= 0) {
+      _audio.play('tap', volume: .4);
+      return setState(() => _sel = sel == at ? null : at);
+    }
+    if (sel != null && at.$1 != sel.$1) {
+      final c = _freeNear(at.$1, at.$2);
+      if (c >= 0) return _move(sel.$1, sel.$2, at.$1, c);
+    }
+    setState(() => _sel = null);
+  }
+
+  // ---------------- red ----------------
+  Future<void> _send() async {
+    final room = _room;
+    if (room == null || !room.isHost || _g == null) return;
+    await room.send({
+      'ev': 'st',
+      'seed': _seed,
+      'mode': _mode,
+      'goal': _goal,
+      'seats': _seats,
+      'score': _score,
+      'moves': _moves,
+      'done': _done,
+      'el': _secs,
+      'over': _over,
+      'win': _winner,
+    });
+  }
+
+  void _report() {
+    final g = _g;
+    if (_room == null || g == null) return;
+    _room!.sendHost({'ev': 'pr', 's': _myScore + (g.done ? 50 : 0), 'm': _myMoves});
+  }
+
+  void _onLive((String, Map<String, dynamic>) e) {
+    final (src, d) = e;
+    if (!mounted) return;
+    if (_host) {
+      if (d['ev'] == 'pr' && _g != null && !_over && _seats.contains(src)) {
+        // el puntaje solo sube
+        _score[src] = max(_score[src] ?? 0, (d['s'] as num?)?.toInt() ?? 0);
+        _moves[src] = max(_moves[src] ?? 0, (d['m'] as num?)?.toInt() ?? 0);
+        _checkEnd();
+      }
+      return;
+    }
+    if (d['ev'] != 'st' || src != _room!.host) return;
+    final seed = (d['seed'] as num).toInt();
+    _mode = '${d['mode'] ?? 'time'}';
+    _goal = (d['goal'] as num?)?.toInt() ?? 3;
+    if (_g == null || _seed != seed) {
+      _seed = seed;
+      _level = 1;
+      _base = 0;
+      _movesBase = 0;
+      _shuffles = 2;
+      _g = Gondola(seed, 1);
+      _endShown = false;
+      _levelUpAt = null;
+      _pops.clear();
+      _audio.play('start');
+    }
+    _seats = [for (final x in d['seats'] as List) '$x'];
+    Map<String, int> ints(Object? m) => {for (final e in (m as Map? ?? {}).entries) '${e.key}': (e.value as num).toInt()};
+    _score = ints(d['score']);
+    _moves = ints(d['moves']);
+    _done = {for (final e in (d['done'] as Map? ?? {}).entries) '${e.key}': e.value == true};
+    _score[_me] = max(_score[_me] ?? 0, _myScore); // lo mío lo sé mejor yo
+    _moves[_me] = _myMoves;
+    _startAt = DateTime.now().subtract(Duration(seconds: (d['el'] as num?)?.toInt() ?? 0));
+    final wasOver = _over;
+    _over = d['over'] == true;
+    _winner = d['win'] as String?;
+    if (_over && !wasOver) _finish();
+    setState(() {});
+  }
+
+  Future<void> _again() async {
+    if (widget.solo || _room == null) return _start(level: _level);
+    final res = await createRoom('sort', _room!.others, rematchOf: widget.mid);
+    if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
+  }
+
+  // ---------------- pantalla ----------------
+  static const _sky = [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)];
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _g;
+    return Scaffold(
+      backgroundColor: _sky[1],
+      body: Container(
+        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _sky)),
+        child: Stack(children: [
+          // burbujas de colores de fondo
+          for (final (x, y, r, c) in const [
+            (-.9, -.8, 130.0, Color(0x33FDE047)),
+            (.9, -.5, 90.0, Color(0x33FFFFFF)),
+            (-.7, .7, 110.0, Color(0x3334D399)),
+            (.8, .85, 150.0, Color(0x33FB923C)),
+          ])
+            Align(alignment: Alignment(x, y), child: IgnorePointer(child: Container(width: r * 2, height: r * 2, decoration: BoxDecoration(shape: BoxShape.circle, color: c)))),
+          SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+          Positioned.fill(child: IgnorePointer(child: Confetti(shot: _confetti))),
+          if (_over && g != null) Positioned.fill(child: _endCard()),
+        ]),
+      ),
+    );
+  }
+
+  /// Texto gordo con borde, estilo cartel de juguete.
+  Widget _title(String t, {double size = 34, Color color = Colors.white}) => Stack(children: [
+        Text(t,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1,
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = size * .22
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = const Color(0xFF4C1D95))),
+        Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 1, color: color)),
+      ]);
+
+  /// Botón de caramelo: color fuerte, borde blanco y sombra dura.
+  Widget _candy(String label, VoidCallback? onTap, {Color color = const Color(0xFF22C55E), String? image, double height = 60, bool on = true}) {
+    final dark = HSLColor.fromColor(color).withLightness((HSLColor.fromColor(color).lightness - .2).clamp(0, 1)).toColor();
+    return GestureDetector(
+      onTap: onTap,
+      child: Opacity(
+        opacity: onTap == null ? .45 : 1,
+        child: Container(
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: on ? [Color.lerp(color, Colors.white, .35)!, color] : [Colors.white70, Colors.white54]),
+            borderRadius: BorderRadius.circular(height / 2),
+            border: Border.all(color: Colors.white, width: 3.5),
+            boxShadow: [BoxShadow(color: on ? dark : Colors.black26, offset: const Offset(0, 5))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (image != null) ...[Image.asset(_img(image), width: height * .6, height: height * .6), const SizedBox(width: 8)],
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: on ? Colors.white : const Color(0xFF4C1D95), fontSize: height * .34, fontWeight: FontWeight.w900, shadows: on ? const [Shadow(color: Colors.black38, offset: Offset(0, 2))] : null)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(16)}) => Container(
+        padding: pad,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .92),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0xFFFDE047), width: 4),
+          boxShadow: const [BoxShadow(color: Color(0x554C1D95), offset: Offset(0, 6))],
+        ),
+        child: child,
+      );
+
+  Widget _back() => Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: GestureDetector(
+            onTap: () => Navigator.maybePop(context),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Color(0xFF9A3412), offset: Offset(0, 4))]),
+              child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 26),
+            ),
+          ),
+        ),
+      );
+
+  Widget _logo() => Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (n, a) in const [('p0', -.25), ('fx_cart', 0.0), ('p13', .25)])
+            Transform.rotate(angle: a + sin(_tick / 9 + a * 6) * .08, child: Image.asset(_img(n), width: n == 'fx_cart' ? 96 : 60)),
+        ]),
+        _title('LA GÓNDOLA', size: 40, color: const Color(0xFFFDE047)),
+        _title('¡juntá de a tres!', size: 18),
+      ]);
+
+  Widget _setup() {
+    final options = _goals[_mode]!;
+    String unit(int v) => switch (_mode) { 'time' => '$v min', 'points' => '$v pts', _ => '$v mov.' };
+    return Stack(children: [
+      _back(),
+      Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 60, 20, 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _logo(),
+              const SizedBox(height: 22),
+              if (_race)
+                _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('¿Cómo se gana?', style: TextStyle(color: Color(0xFF4C1D95), fontSize: 20, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final (m, label, im, col) in const [
+                      ('time', 'Tiempo', 'fx_clock', Color(0xFF0EA5E9)),
+                      ('points', 'Puntos', 'fx_star', Color(0xFFF59E0B)),
+                      ('moves', 'Movidas', 'fx_ok', Color(0xFFEC4899)),
+                    ])
+                      _candy(label, () => setState(() {
+                            _mode = m;
+                            _goal = _goals[m]![1];
+                          }), color: col, image: im, height: 50, on: _mode == m),
+                  ]),
+                  const SizedBox(height: 14),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final v in options) _candy(unit(v), () => setState(() => _goal = v), color: const Color(0xFF8B5CF6), height: 44, on: _goal == v),
+                  ]),
+                  const SizedBox(height: 10),
+                  Text(
+                      switch (_mode) {
+                        'time' => 'Todos con los mismos estantes. Cuando se acaba el tiempo, gana quien juntó más puntos.',
+                        'points' => 'Gana el primero que llega a $_goal puntos.',
+                        _ => 'Cada uno tiene $_goal movidas: gana quien les saca más puntos.',
+                      },
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFF6D28D9), fontWeight: FontWeight.w700)),
+                ]))
+              else
+                _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Image.asset(_img('fx_trophy'), width: 40),
+                    const SizedBox(width: 8),
+                    Text('Vas por el nivel $_bestLevel', style: const TextStyle(color: Color(0xFF4C1D95), fontSize: 20, fontWeight: FontWeight.w900)),
+                  ]),
+                  const SizedBox(height: 6),
+                  const Text('Tocá un producto y después el estante, o arrastralo. Tres iguales juntos se van. ¡Vaciá la góndola antes de que se acabe el tiempo!',
+                      textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6D28D9), fontWeight: FontWeight.w700)),
+                ])),
+              const SizedBox(height: 22),
+              _candy(_race ? '¡EMPEZAR!' : '¡JUGAR!', () => _start(level: _race ? 1 : _bestLevel), image: 'fx_party', height: 72),
+              if (!_race && _bestLevel > 1) ...[
+                const SizedBox(height: 14),
+                _candy('Desde el nivel 1', () => _start(level: 1), color: const Color(0xFF0EA5E9), height: 48),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _waiting() => Stack(children: [
+        _back(),
+        Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _logo(),
+            const SizedBox(height: 24),
+            _bar((_tick % 40) / 40, const Color(0xFF22C55E), width: 220),
+            const SizedBox(height: 12),
+            _title('${_room?.name(_room!.host) ?? ''} está acomodando los estantes…', size: 18),
+          ]),
+        ),
+      ]);
+
+  /// Barra de caramelo (rayada) para el tiempo o el avance.
+  Widget _bar(double v, Color color, {double width = double.infinity, double height = 22}) => Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(color: const Color(0x664C1D95), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: Colors.white, width: 3)),
+        clipBehavior: Clip.antiAlias,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: v.clamp(0.0, 1.0),
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: const Alignment(-1, -1),
+                  end: const Alignment(-.82, 1),
+                  tileMode: TileMode.repeated,
+                  colors: [color, color, Color.lerp(color, Colors.white, .45)!, Color.lerp(color, Colors.white, .45)!],
+                  stops: const [0, .5, .5, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _badge(String image, String text, {Color color = const Color(0xFF7C3AED)}) => Container(
+        padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white, width: 2.5), boxShadow: const [BoxShadow(color: Color(0x554C1D95), offset: Offset(0, 3))]),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Image.asset(_img(image), width: 26, height: 26),
+          const SizedBox(width: 5),
+          Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+        ]),
+      );
+
+  Widget _playing(Gondola g) {
+    // reloj / avance
+    double frac;
+    String clock;
+    var barColor = const Color(0xFF22C55E);
+    if (widget.solo) {
+      final left = max(0, _soloLimit - _secs);
+      frac = left / _soloLimit;
+      clock = '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
+    } else if (_mode == 'time') {
+      final left = max(0, _goal * 60 - _secs);
+      frac = left / (_goal * 60);
+      clock = '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
+    } else if (_mode == 'points') {
+      frac = _myScore / _goal;
+      clock = '$_myScore / $_goal';
+      barColor = const Color(0xFFF59E0B);
+    } else {
+      frac = 1 - _myMoves / _goal;
+      clock = 'quedan ${max(0, _goal - _myMoves)}';
+      barColor = const Color(0xFFEC4899);
+    }
+    if (frac < .25 && (widget.solo || _mode != 'points')) barColor = const Color(0xFFEF4444);
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        child: Row(children: [
+          GestureDetector(
+            onTap: () => Navigator.maybePop(context),
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+              child: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(children: [
+                _badge('fx_trophy', 'Nivel $_level', color: const Color(0xFF0EA5E9)),
+                const SizedBox(width: 6),
+                _badge('fx_star', '$_myScore', color: const Color(0xFFF59E0B)),
+                const SizedBox(width: 6),
+                if (g.combo > 1 && _pops.isNotEmpty) _badge('fx_fire', 'x${g.combo}', color: const Color(0xFFEF4444)),
+              ]),
+            ),
+          ),
+          GestureDetector(
+            onTap: () async {
+              await _audio.setMusic(!_audio.music);
+              if (mounted) setState(() {});
+            },
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: const Color(0xFFEC4899), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+              child: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, color: Colors.white),
+            ),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Row(children: [
+          Image.asset(_img(_race && _mode != 'time' ? (_mode == 'points' ? 'fx_star' : 'fx_ok') : 'fx_clock'), width: 30),
+          const SizedBox(width: 6),
+          Expanded(child: _bar(frac, barColor)),
+          const SizedBox(width: 8),
+          _title(clock, size: 17),
+        ]),
+      ),
+      if (_race)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SizedBox(
+            height: 36,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
+              for (final s in ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))))
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: s == _me ? const Color(0xFF22C55E) : Colors.white.withValues(alpha: .9), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white, width: 2.5)),
+                    child: Text(
+                        '${_name(s)}  ${s == _me ? _myScore : (_score[s] ?? 0)}${_mode == 'moves' ? '  ·  ${max(0, _goal - (s == _me ? _myMoves : (_moves[s] ?? 0)))} mov.' : ''}',
+                        style: TextStyle(color: s == _me ? Colors.white : const Color(0xFF4C1D95), fontWeight: FontWeight.w900)),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      Expanded(child: _board(g)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Flexible(child: _candy('Mezclar ($_shuffles)', _shuffles > 0 && !_locked ? _shuffle : null, color: const Color(0xFF8B5CF6), image: 'fx_shuffle', height: 52)),
+          const SizedBox(width: 12),
+          Flexible(child: _candy('Pista', _locked ? null : _showHint, color: const Color(0xFF0EA5E9), image: 'fx_spark', height: 52)),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _board(Gondola g) => LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth > box.maxHeight * 1.15;
+        final cols = wide ? (g.shelves == 6 ? 3 : (g.shelves == 9 ? 3 : 4)) : 3;
+        final rows = (g.shelves / cols).ceil();
+        const ratio = 1.42; // ancho / alto de cada estante
+        final cw = min((box.maxWidth - 12) / cols, (box.maxHeight - 12) / rows * ratio);
+        final ch = cw / ratio;
+        final left = (box.maxWidth - cw * cols) / 2, top = (box.maxHeight - ch * rows) / 2;
+        _cols = cols;
+        _cw = cw;
+        _ch = ch;
+        _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
+        final item = cw * .84 / 3;
+        Offset slot(int s, int c) => Offset(left + (s % cols) * cw + cw * .08 + c * item, top + (s ~/ cols) * ch + ch * .86 - item);
+        final drag = _drag, moving = drag != null && _dragMoved;
+        final now = DateTime.now();
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _down(e.localPosition),
+          onPointerMove: (e) => _moveFinger(e.localPosition),
+          onPointerUp: (e) => _up(e.localPosition),
+          onPointerCancel: (e) => setState(() => _drag = null),
+          child: Stack(clipBehavior: Clip.none, children: [
+            // estantes
+            for (var s = 0; s < g.shelves; s++)
+              Positioned(
+                left: left + (s % cols) * cw + cw * .03,
+                top: top + (s ~/ cols) * ch + ch * .05,
+                width: cw * .94,
+                height: ch * .9,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF7ED), Color(0xFFFED7AA)]),
+                    borderRadius: BorderRadius.circular(cw * .09),
+                    border: Border.all(color: _hint != null && (_hint![2] == s || _hint![0] == s) ? const Color(0xFF22C55E) : const Color(0xFFB45309), width: cw * .03),
+                    boxShadow: const [BoxShadow(color: Color(0x664C1D95), offset: Offset(0, 5))],
+                  ),
+                  child: Stack(children: [
+                    // tabla donde apoyan los productos
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(height: ch * .1, decoration: BoxDecoration(color: const Color(0xFFD97706), borderRadius: BorderRadius.vertical(bottom: Radius.circular(cw * .05)))),
+                    ),
+                    if (g.depth(s) > 0)
+                      Positioned(
+                        right: 4,
+                        top: 2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(color: const Color(0xFF7C3AED), borderRadius: BorderRadius.circular(10)),
+                          child: Text('+${g.depth(s)}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: max(9, cw * .075))),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            // la fila de atrás: más chica y en sombra
+            for (var s = 0; s < g.shelves; s++)
+              if (g.back(s) != null)
+                for (var c = 0; c < 3; c++)
+                  if (g.back(s)![c] >= 0)
+                    Positioned(
+                      left: slot(s, c).dx + item * .14,
+                      top: slot(s, c).dy - item * .2,
+                      width: item * .72,
+                      height: item * .72,
+                      child: Image.asset(_img('p${g.back(s)![c]}'), color: const Color(0xAA3B1D0A), colorBlendMode: BlendMode.srcATop),
+                    ),
+            // la fila de adelante
+            for (var s = 0; s < g.shelves; s++)
+              for (var c = 0; c < 3; c++)
+                if (g.front(s)[c] >= 0 && !(moving && drag == (s, c)))
+                  () {
+                    final picked = _sel == (s, c) || (_hint != null && _hint![0] == s && _hint![1] == c);
+                    final bob = picked ? sin(_tick / 3) * item * .06 : 0.0;
+                    return Positioned(
+                      left: slot(s, c).dx - (picked ? item * .08 : 0),
+                      top: slot(s, c).dy - (picked ? item * .2 : 0) + bob,
+                      width: item * (picked ? 1.16 : 1),
+                      height: item * (picked ? 1.16 : 1),
+                      child: DecoratedBox(
+                        decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
+                        child: Image.asset(_img('p${g.front(s)[c]}')),
+                      ),
+                    );
+                  }(),
+            // los tres que se van: saltan, crecen y se apagan, con chispas
+            for (final p in _pops)
+              () {
+                final t = (now.difference(p.at).inMilliseconds / 600).clamp(0.0, 1.0);
+                final cx = left + (p.shelf % cols) * cw + cw / 2, cy = top + (p.shelf ~/ cols) * ch + ch * .5;
+                return Positioned(
+                  left: cx - cw / 2,
+                  top: cy - ch / 2 - t * ch * .35,
+                  width: cw,
+                  height: ch,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: 1 - t,
+                      child: Stack(alignment: Alignment.center, children: [
+                        Transform.rotate(angle: t * 2, child: Image.asset(_img('fx_spark'), width: cw * (.5 + t * .6))),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          for (final k in p.kinds) Transform.scale(scale: 1 + t * .5, child: Image.asset(_img('p$k'), width: item * .8)),
+                        ]),
+                        Align(alignment: const Alignment(0, -.9), child: _title('+${p.pts}${p.combo > 1 ? '  ¡x${p.combo}!' : ''}', size: max(16, cw * .16), color: const Color(0xFFFDE047))),
+                      ]),
+                    ),
+                  ),
+                );
+              }(),
+            // el que se está arrastrando
+            if (moving && g.front(drag!.$1)[drag.$2] >= 0)
+              Positioned(
+                left: _dragAt.dx - item * .65,
+                top: _dragAt.dy - item * .95,
+                width: item * 1.3,
+                height: item * 1.3,
+                child: IgnorePointer(child: Image.asset(_img('p${g.front(drag.$1)[drag.$2]}'))),
+              ),
+            // festejo de tablero vacío
+            if (_levelUpAt != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Transform.scale(scale: 1 + sin(_tick / 2) * .08, child: Image.asset(_img('fx_party'), width: 120)),
+                      _title('¡GÓNDOLA VACÍA!', size: 30, color: const Color(0xFFFDE047)),
+                      _title('+50', size: 26),
+                    ]),
+                  ),
+                ),
+              ),
+            if (_myMovesOut && !_over)
+              Positioned.fill(child: IgnorePointer(child: Center(child: _panel(_title('¡Sin movidas! Esperando a los demás…', size: 18, color: const Color(0xFFFDE047)))))),
+          ]),
+        );
+      });
+
+  Widget _endCard() {
+    final won = _race ? _winner == _me : _won;
+    final tie = _race && _winner == 'empate';
+    final rank = [..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0));
+    return Container(
+      color: const Color(0x994C1D95),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+          Transform.scale(scale: 1 + sin(_tick / 4) * .05, child: Image.asset(_img(won ? 'fx_trophy' : (tie ? 'fx_ok' : 'fx_clock')), width: 96)),
+          _title(
+              _race ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : '¡Se acabó el tiempo!',
+              size: 28,
+              color: const Color(0xFFFDE047)),
+          const SizedBox(height: 10),
+          if (_race)
+            for (var i = 0; i < rank.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Text('${i + 1}.', style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w900, fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_name(rank[i]), style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w800, fontSize: 18))),
+                  Image.asset(_img('fx_star'), width: 22),
+                  Text(' ${_score[rank[i]] ?? 0}', style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w900, fontSize: 18)),
+                ]),
+              )
+          else
+            Text('Llegaste al nivel $_level con $_myScore puntos', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF4C1D95), fontWeight: FontWeight.w800, fontSize: 17)),
+          const SizedBox(height: 16),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: _candy('Salir', () => Navigator.maybePop(context), color: const Color(0xFFF97316), height: 52)),
+            const SizedBox(width: 12),
+            if (_host) Flexible(child: _candy(_race ? 'Revancha' : 'Otra vez', _again, image: 'fx_party', height: 52)),
+          ]),
+        ])),
+      ),
+    );
+  }
+}
