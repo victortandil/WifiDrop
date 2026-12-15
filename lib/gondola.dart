@@ -63,7 +63,7 @@ class Gondola {
     final s = shelves = cell.length;
     final (l, k) = depth_(max(1, level));
     layers = l;
-    final reserve = 3 + s ~/ 6;
+    final reserve = 3 + s ~/ 6 + (level < 4 ? 0 : 3); // con cinta hace falta más lugar libre
     final onShelves = s * 3 - reserve + s * (l - 1) * 2;
     final beltN = level < 4 ? 0 : min(15, 6 + 3 * ((level - 4) ~/ 2));
     // el total es múltiplo de 3: lo que no entra en los casilleros va a la cinta
@@ -74,24 +74,35 @@ class Gondola {
     // poca repetición: al principio 7 de cada 10 tríos son de un producto distinto; desde el nivel 5, todos
     kinds = min(k, max(6, (triples * (.64 + .08 * level).clamp(.7, 1.0)).round()));
     final pool = List.generate(kindsTotal, (i) => i)..shuffle(r);
-    final items = <int>[for (var t = 0; t < triples; t++) ...List.filled(3, pool[t % kinds])]..shuffle(r);
+    // Los tríos se reparten por capas: los tres iguales quedan casi siempre a la misma profundidad
+    // (o en capas vecinas), así cada fila que aparece se puede ir resolviendo.
+    final items = <int>[for (var t = 0; t < triples; t++) ...List.filled(3, pool[t % kinds])];
+    final block = 2 * s;
+    for (var a = 0; a < items.length; a += block) {
+      final part = items.sublist(a, min(items.length, a + block))..shuffle(r);
+      items.setRange(a, a + part.length, part);
+    }
     stock = [for (var i = 0; i < s; i++) [for (var j = 0; j < l; j++) [-1, -1, -1]]];
-    var n = 0;
-    belt = [for (var i = 0; i < nBelt; i++) items[n++]];
-    // atrás: dos por fila (siempre queda un lugar libre cuando la fila pasa adelante)
-    for (var j = 1; j < l; j++) {
+    belt = List.filled(nBelt, -1);
+    // lugares, del fondo hacia adelante; atrás van dos por fila (siempre queda un lugar libre cuando pasa adelante)
+    final places = <(int, int, int)>[];
+    for (var j = l - 1; j >= 1; j--) {
+      final layer = <(int, int, int)>[];
       for (var i = 0; i < s; i++) {
         final skip = r.nextInt(3);
         for (var c = 0; c < 3; c++) {
-          if (c != skip) stock[i][j][c] = items[n++];
+          if (c != skip) layer.add((i, j, c));
         }
       }
+      places.addAll(layer..shuffle(r));
     }
-    // adelante: el resto, repartido al azar
-    final spots = [for (var i = 0; i < s; i++) for (var c = 0; c < 3; c++) (i, c)]..shuffle(r);
-    for (final (i, c) in spots) {
-      if (n >= items.length) break;
-      stock[i][0][c] = items[n++];
+    // adelante (y la cinta): el resto, repartido al azar
+    final frontN = items.length - places.length - nBelt;
+    final spots = [for (var i = 0; i < s; i++) for (var c = 0; c < 3; c++) (i, 0, c)]..shuffle(r);
+    places.addAll([...spots.take(frontN), for (var i = 0; i < nBelt; i++) (-1, 0, i)]..shuffle(r));
+    for (var n = 0; n < items.length && n < places.length; n++) {
+      final (i, j, c) = places[n];
+      i == -1 ? belt[c] = items[n] : stock[i][j][c] = items[n];
     }
     // ningún casillero arranca con tres iguales
     for (var i = 0; i < s; i++) {
@@ -152,7 +163,8 @@ class Gondola {
   /// [fs] = -1 es la cinta, y [fc] cuál de sus productos.
   bool canMove(int fs, int fc, int ts, int tc) =>
       fs == -1
-          ? fc >= 0 && fc < belt.length && belt[fc] >= 0 && ts >= 0 && ts < shelves && tc >= 0 && tc < 3 && usable(ts) && stock[ts][0][tc] < 0
+          // de la cinta se baja si queda lugar de sobra, o si con eso se juntan tres
+          ? fc >= 0 && fc < belt.length && belt[fc] >= 0 && ts >= 0 && ts < shelves && tc >= 0 && tc < 3 && usable(ts) && stock[ts][0][tc] < 0 && (emptyFront >= 4 || stock[ts][0].where((x) => x == belt[fc]).length == 2)
           : fs >= 0 && fs < shelves && ts >= 0 && ts < shelves && fc >= 0 && fc < 3 && tc >= 0 && tc < 3 && fs != ts && usable(fs) && usable(ts) && stock[fs][0][fc] >= 0 && stock[ts][0][tc] < 0;
 
   /// Mueve un producto. Devuelve el casillero donde se juntaron tres iguales (-1 si no hubo, -2 si no se puede).
@@ -300,11 +312,16 @@ class Gondola {
   /// ¿Queda alguna movida? (si no, hay que mezclar)
   bool get stuck {
     if (done) return false;
-    final targets = [for (var t = 0; t < shelves; t++) if (usable(t) && stock[t][0].contains(-1)) t];
-    if (targets.isEmpty) return true;
-    if (belt.any((x) => x >= 0)) return false;
-    for (var s = 0; s < shelves; s++) {
-      if (usable(s) && stock[s][0].any((x) => x >= 0) && targets.any((t) => t != s)) return false;
+    for (var t = 0; t < shelves; t++) {
+      if (!usable(t)) continue;
+      final tc = stock[t][0].indexOf(-1);
+      if (tc < 0) continue;
+      for (var i = 0; i < belt.length; i++) {
+        if (canMove(-1, i, t, tc)) return false;
+      }
+      for (var s = 0; s < shelves; s++) {
+        if (s != t && usable(s) && stock[s][0].any((x) => x >= 0)) return false;
+      }
     }
     return true;
   }

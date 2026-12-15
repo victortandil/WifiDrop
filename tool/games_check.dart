@@ -73,6 +73,7 @@ void _checkGondola(void Function(String, bool) expect) {
         if (a.stuck) {
           stuckN++;
           a.shuffle(r);
+          if (a.stuck) break; // ni mezclando: partida trabada de verdad
           continue;
         }
         final h = a.hint();
@@ -82,9 +83,12 @@ void _checkGondola(void Function(String, bool) expect) {
           final from = [for (var i = 0; i < a.belt.length; i++) if (a.belt[i] >= 0) (-1, i), for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] >= 0) (s, c)];
           final to = [for (var s = 0; s < a.shelves; s++) for (var c = 0; c < 3; c++) if (a.usable(s) && a.front(s)[c] < 0) (s, c)];
           if (from.isEmpty || to.isEmpty) break;
-          final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
-          a.move(f.$1, f.$2, t.$1, t.$2, nowMs: guard * 1000);
-          if (guard % 400 == 399) a.shuffle(r);
+          var moved = false;
+          for (var tr = 0; tr < 40 && !moved; tr++) {
+            final f = from[r.nextInt(from.length)], t = to[r.nextInt(to.length)];
+            moved = a.move(f.$1, f.$2, t.$1, t.$2, nowMs: guard * 1000) != -2;
+          }
+          if (!moved || guard % 400 == 399) a.shuffle(r);
         }
         if (a.left % 3 != 0) triples = false;
       }
