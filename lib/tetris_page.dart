@@ -13,7 +13,6 @@ import 'game_page.dart';
 import 'games.dart';
 import 'main.dart';
 import 'state.dart';
-import 'joystick.dart';
 import 'live_room.dart';
 import 'tetris.dart';
 
@@ -906,21 +905,32 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       child: SizedBox(
       width: max(330, box.maxWidth - 28),
       child: Row(children: [
-        Joystick(
-          size: 160,
-          color: _neonA,
-          onMove: (v) {
-            final dir = v.dx > .45 ? 1 : (v.dx < -.45 ? -1 : 0);
-            if (dir != _dasDir) {
-              if (dir == 0) {
-                _dasDir = 0;
-              } else {
-                _startDas(dir);
-              }
-            }
-            _soft = v.dy > .55 && v.dx.abs() < .6;
-          },
-        ),
+        // flechas (no palanca): con la palanca, al mover de costado se iba para abajo sin querer
+        () {
+          Widget arrow(IconData icon, VoidCallback down, VoidCallback up) => Listener(
+                onPointerDown: (_) {
+                  HapticFeedback.selectionClick();
+                  down();
+                },
+                onPointerUp: (_) => up(),
+                onPointerCancel: (_) => up(),
+                child: _glass(pad: 0, glow: _neonA, child: SizedBox(width: 74, height: 62, child: Icon(icon, color: Colors.white, size: 40))),
+              );
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              arrow(Icons.arrow_back_rounded, () => _startDas(-1), () {
+                if (_dasDir < 0) _dasDir = 0;
+              }),
+              const SizedBox(width: 14),
+              arrow(Icons.arrow_forward_rounded, () => _startDas(1), () {
+                if (_dasDir > 0) _dasDir = 0;
+              }),
+            ]),
+            const SizedBox(height: 10),
+            // bajar despacio: mientras se mantiene apretada
+            arrow(Icons.arrow_downward_rounded, () => _soft = true, () => _soft = false),
+          ]);
+        }(),
         const Spacer(),
         Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           b(Icons.swap_vert_rounded, _hold, color: _neonB, size: 26, pad: 10),

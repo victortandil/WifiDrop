@@ -28,9 +28,13 @@ class _JoystickState extends State<Joystick> {
     if (v.distance > 1) v = v / v.distance;
     setState(() => _knob = v);
     widget.onMove?.call(v);
-    if (widget.onDir != null && v.distance > .3) {
+    if (widget.onDir != null && v.distance > .42) {
       final d = v.dx.abs() > v.dy.abs() ? (v.dx > 0 ? 1 : -1, 0) : (0, v.dy > 0 ? 1 : -1);
-      if (d != _dir) {
+      // para cambiar de dirección, la nueva tiene que ganar con claridad: cerca de la diagonal no salta de una a otra
+      final cur = _dir;
+      final major = max(v.dx.abs(), v.dy.abs()), minor = min(v.dx.abs(), v.dy.abs());
+      final clear = cur == null || (d.$1 == -cur.$1 && d.$2 == -cur.$2) || major > minor * 1.5;
+      if (d != _dir && clear) {
         _dir = d;
         HapticFeedback.selectionClick();
         widget.onDir!(d);
