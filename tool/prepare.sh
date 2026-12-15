@@ -24,6 +24,7 @@ if [ "$P" = "android" ]; then
   cp platform/android/WiFiDropWidget.kt "$(dirname "$DEST")/WiFiDropWidget.kt"
   cp platform/android/PhoneBridge.kt "$(dirname "$DEST")/PhoneBridge.kt"
   cp platform/android/MirrorService.kt "$(dirname "$DEST")/MirrorService.kt"
+  cp platform/android/SoundService.kt "$(dirname "$DEST")/SoundService.kt"
   cp platform/android/CallKit.kt "$(dirname "$DEST")/CallKit.kt"
   cp platform/android/LocateKit.kt "$(dirname "$DEST")/LocateKit.kt"
   cp -r platform/android/res/. android/app/src/main/res/

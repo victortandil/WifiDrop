@@ -13,6 +13,7 @@ import 'file_find.dart';
 import 'aliases.dart';
 import 'calls.dart';
 import 'locate.dart';
+import 'sound_cast.dart';
 import 'notes.dart';
 import 'remote_link.dart';
 import 'thumbs.dart';
@@ -1162,6 +1163,20 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      // escuchar lo que suena en este equipo (solo con la clave de la transmisión, que se le manda a quien se eligió)
+      if (req.method == 'GET' && path == '/api/listen') {
+        if (await SoundCast.serve(req)) return;
+        return await _json(req, 404, {'error': 'off'});
+      }
+      // el otro avisa que comparte (o dejó de compartir) lo que suena
+      if (req.method == 'POST' && path == '/api/cast') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final from = state.peers[verifiedId];
+        final m = jsonDecode(await utf8.decoder.bind(req).join());
+        if (from != null && m is Map) SoundCast.onSignal(from, Map<String, dynamic>.from(m));
+        return await _json(req, 200, {'ok': true});
+      }
+
       // foto de perfil de este equipo (la ven los demás, como el nombre)
       if (req.method == 'GET' && path == '/api/avatar') {
         final f = Profiles.myPath == null ? null : File(Profiles.myPath!);
@@ -1684,6 +1699,20 @@ class TransferClient {
       final req = await _open(p, 'POST', path);
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({'from': state.me.toJson(), ...body})));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      await res.drain<void>();
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Compartir sonido: avisa que empezó / cambió / terminó.
+  Future<bool> sendCast(Peer p, Map<String, dynamic> m) async {
+    try {
+      final req = await _open(p, 'POST', '/api/cast');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(m)));
       final res = await req.close().timeout(const Duration(seconds: 8));
       await res.drain<void>();
       return res.statusCode == 200;

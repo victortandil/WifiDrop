@@ -24,7 +24,8 @@ class Calls {
   static final ValueNotifier<int> changed = ValueNotifier(0);
 
   /// Llamar a uno o varios equipos.
-  static Future<void> start(BuildContext context, List<Peer> to, {required bool video}) async {
+  /// [shareSound] (PC): apenas conecte, manda el sonido de la PC en vez del micrófono.
+  static Future<void> start(BuildContext context, List<Peer> to, {required bool video, bool shareSound = false}) async {
     if (current?.endedReason != null) current = null; // una llamada que ya terminó no bloquea
     if (current != null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ya estás en una llamada')));
@@ -35,7 +36,7 @@ class Calls {
       host: appState.me.id,
       video: video,
       outgoing: true,
-    );
+    )..wantSound = shareSound;
     for (final p in to) {
       s.names[p.id] = p.name;
       s.invited.add(p.id);
@@ -368,7 +369,8 @@ class CallSession {
     pcs[peerId] = pc;
     for (final t in local?.getTracks() ?? <MediaStreamTrack>[]) {
       // si estoy mostrando la pantalla, al que entra tarde también le llega la pantalla
-      final st = sharing && t.kind == 'video' ? _screen?.getVideoTracks().firstOrNull : null;
+      var st = sharing && t.kind == 'video' ? _screen?.getVideoTracks().firstOrNull : null;
+      if (soundOn && t.kind == 'audio') st = _loop?.getAudioTracks().firstOrNull;
       await pc.addTrack(st ?? t, local!);
     }
     if (sharing) {
@@ -399,6 +401,11 @@ class CallSession {
         });
       }
       if (started == null) Calls.native(true, video);
+      if (wantSound && !soundOn) {
+        // la llamada se pidió para compartir el sonido de la PC: se activa al conectar
+        wantSound = false;
+        unawaited(toggleSound());
+      }
       started ??= DateTime.now();
       mesh.connected(peerId);
       touch();
@@ -516,6 +523,7 @@ class CallSession {
     await safe(Calls.stopRinging);
     Calls.native(false, video);
     if (sharing) await safe(stopShare);
+    if (soundOn) await safe(toggleSound);
     for (final pc in [...pcs.values]) {
       await safe(pc.close);
     }
@@ -561,6 +569,57 @@ class CallSession {
   MediaStream? _screen;
   /// Quiénes están mostrando su pantalla (para verla entera, sin recortar).
   final Set<String> sharingPeers = {};
+
+  /// (PC) Mandar lo que suena en la computadora en lugar del micrófono.
+  bool soundOn = false, wantSound = false;
+  MediaStream? _loop;
+
+  Future<String?> toggleSound() async {
+    if (!Platform.isWindows) return 'Desde el celular el sonido se comparte con «Compartir sonido», en las opciones del equipo.';
+    Future<void> swap(MediaStreamTrack? t) async {
+      for (final pc in pcs.values) {
+        for (final sender in await pc.getSenders()) {
+          if (sender.track?.kind == 'audio') await sender.replaceTrack(t);
+        }
+      }
+    }
+
+    try {
+      if (soundOn) {
+        soundOn = false;
+        await swap(local?.getAudioTracks().firstOrNull);
+        for (final t in _loop?.getTracks() ?? <MediaStreamTrack>[]) {
+          await t.stop();
+        }
+        await _loop?.dispose();
+        _loop = null;
+        touch();
+        return null;
+      }
+      final sources = await desktopCapturer.getSources(types: [SourceType.Screen]);
+      if (sources.isEmpty) return 'No se pudo capturar el sonido de esta PC';
+      // el sonido de la PC viene junto con una captura de pantalla; la imagen no se manda
+      final st = await navigator.mediaDevices.getDisplayMedia({
+        'video': {'deviceId': {'exact': sources.first.id}, 'mandatory': {'frameRate': 2.0}},
+        'audio': true,
+      });
+      final at = st.getAudioTracks().firstOrNull;
+      if (at == null) {
+        for (final t in st.getTracks()) {
+          await t.stop();
+        }
+        await st.dispose();
+        return 'Esta PC no pudo capturar su sonido';
+      }
+      _loop = st;
+      await swap(at);
+      soundOn = true;
+      touch();
+      return null;
+    } catch (_) {
+      return 'No se pudo compartir el sonido de la PC';
+    }
+  }
 
   Future<void> _replaceVideo(MediaStreamTrack? t) async {
     for (final pc in pcs.values) {
@@ -884,6 +943,15 @@ class _CallPageState extends State<CallPage> {
                                   'Collage: tocá a alguien para verlo grande'
                                 ][Calls.layout])));
                         }, tip: 'Cambiar cómo se ven los videos'),
+                      if (Platform.isWindows && s.started != null)
+                        _round(s.soundOn ? Icons.music_note_rounded : Icons.music_off_rounded, s.soundOn ? const Color(0xFF16A34A) : const Color(0xFF334155), () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final err = await s.toggleSound();
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(SnackBar(
+                                content: Text(err ?? (s.soundOn ? 'El otro escucha lo que suena en esta PC (el micrófono queda en pausa)' : 'Volvió el micrófono'))));
+                        }, tip: 'Sonido de la PC'),
                       if (s.started != null && s.addable.isNotEmpty)
                         _round(Icons.person_add_alt_1_rounded, const Color(0xFF334155), () async {
                           final p = await showModalBottomSheet<Peer>(

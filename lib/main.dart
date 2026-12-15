@@ -6,6 +6,7 @@ import 'aliases.dart';
 import 'app_lock.dart';
 import 'calls.dart';
 import 'game_invite.dart';
+import 'sound_cast.dart';
 import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
@@ -233,6 +234,8 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               const CallFloat(),
               // invitación a jugar: aparece en cualquier pantalla
               const GameInviteBanner(),
+              // compartir lo que suena: oferta, escuchando o compartiendo
+              const SoundBanner(),
               // Android: videollamada en la ventanita flotante
               const CallPipView(),
               // bloqueo de la app (si está activado en Ajustes)

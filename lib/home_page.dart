@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'aliases.dart';
 import 'locate.dart';
+import 'sound_cast.dart';
 import 'calls.dart';
 import 'far_page.dart';
 import 'notes.dart';
@@ -792,6 +793,19 @@ class _HomePageState extends State<HomePage> {
                     context,
                     MaterialPageRoute(
                         builder: (_) => Platform.isWindows ? RemoteDesktopPage(peer: peer) : RemotePage(peer: peer)));
+              }
+            : null,
+        onCast: !isAll && !peer!.web && peer.has('cast') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
+            ? () async {
+                Navigator.pop(ctx);
+                final messenger = ScaffoldMessenger.of(context);
+                if (!Platform.isAndroid) {
+                  // desde la PC el sonido va dentro de una llamada
+                  await Calls.start(context, [peer], video: false, shareSound: true);
+                  return;
+                }
+                final err = await SoundCast.start(peer);
+                if (err != null) messenger.showSnackBar(SnackBar(content: Text(err)));
               }
             : null,
         onLocate: !isAll && !peer!.web && peer.has('locate') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
@@ -1885,6 +1899,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onBrowse;
   final VoidCallback? onRing;
   final VoidCallback? onLocate;
+  final VoidCallback? onCast;
   final VoidCallback? onRemote;
   final VoidCallback? onPrint;
   final VoidCallback? onTalk;
@@ -1909,6 +1924,7 @@ class _SendSheet extends StatelessWidget {
     this.onBrowse,
     this.onRing,
     this.onLocate,
+    this.onCast,
     this.onRemote,
     this.onPrint,
     this.onTalk,
@@ -1983,6 +1999,7 @@ class _SendSheet extends StatelessWidget {
                   (onBrowse == null ? 0 : 1) +
                   (onRing == null ? 0 : 1) +
                   (onLocate == null ? 0 : 1) +
+                  (onCast == null ? 0 : 1) +
                   (onRemote == null ? 0 : 1) +
                   (onPrint == null ? 0 : 1) +
                   (onTalk == null ? 0 : 1) +
@@ -2030,6 +2047,7 @@ class _SendSheet extends StatelessWidget {
                     onTap: onRemote!),
               if (onRing != null) BigAction(icon: Icons.notifications_active_rounded, label: 'Hacer sonar', onTap: onRing!),
               if (onLocate != null) BigAction(icon: Icons.location_on_rounded, label: 'Ubicación', onTap: onLocate!),
+              if (onCast != null) BigAction(icon: Icons.headphones_rounded, label: 'Compartir sonido', onTap: onCast!),
             ],
           ),
           if (versionNote != null) ...[

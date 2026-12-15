@@ -138,6 +138,13 @@ mirror = """        <service
 """
 if "MirrorService" not in xml:
     service += mirror
+sound = """        <service
+            android:name=".SoundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
+"""
+if "SoundService" not in xml:
+    service += sound
 share = """        <service
             android:name=".ScreenShareService"
             android:exported="false"

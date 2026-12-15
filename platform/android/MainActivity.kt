@@ -30,9 +30,26 @@ object NetLocks {
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var mirrorResult: MethodChannel.Result? = null
+    private var soundResult: MethodChannel.Result? = null
 
     @Deprecated("API de actividad clásica, alcanza para pedir el permiso de captura")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 7312) {
+            val r = soundResult
+            soundResult = null
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    val i = Intent(this, SoundService::class.java).putExtra("code", resultCode).putExtra("data", data)
+                    if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                    r?.success("ok")
+                } catch (e: Exception) {
+                    r?.success("error")
+                }
+            } else {
+                r?.success("denied")
+            }
+            return
+        }
         if (requestCode == 7311) {
             val r = mirrorResult
             mirrorResult = null
@@ -242,6 +259,24 @@ class MainActivity : FlutterActivity() {
                     @Suppress("DEPRECATION")
                     startActivityForResult(mpm.createScreenCaptureIntent(), 7311)
                 }
+                "soundStart" -> {
+                    // hace falta Android 10 y el permiso de grabar audio (Android lo exige para copiar el sonido)
+                    if (android.os.Build.VERSION.SDK_INT < 29) { result.success("old"); return@setMethodCallHandler }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+                        result.success("mic")
+                        return@setMethodCallHandler
+                    }
+                    val mpm = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                    soundResult = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(mpm.createScreenCaptureIntent(), 7312)
+                }
+                "soundStop" -> {
+                    try { startService(Intent(this, SoundService::class.java).setAction(SoundService.ACTION_STOP)) } catch (e: Exception) { }
+                    result.success(true)
+                }
+                "soundNow" -> result.success(SoundService.nowPlaying(applicationContext))
                 "mirrorStop" -> {
                     try { startService(Intent(this, MirrorService::class.java).setAction(MirrorService.ACTION_STOP)) } catch (e: Exception) { }
                     result.success(true)

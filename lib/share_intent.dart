@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'calls.dart';
+import 'sound_cast.dart';
 
 import 'mirror.dart';
 import 'schedule.dart';
@@ -26,6 +27,7 @@ class ShareIntent {
       if (call.method == 'mirrorStopped') Mirror.onStopped();
       if (call.method == 'scheduledTick') await Scheduled.tickNow();
       if (call.method == 'pip') Calls.inPip.value = call.arguments == true;
+      if (call.method.startsWith('sound')) SoundCast.onNative(call.method, call.arguments);
       if (call.method == 'phoneNotification' && call.arguments is Map) PhoneLink.onPhoneNotification(call.arguments as Map);
       return null;
     });
