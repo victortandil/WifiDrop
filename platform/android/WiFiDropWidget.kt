@@ -102,6 +102,15 @@ class WiFiDropWidget : AppWidgetProvider() {
                 views.setInt(R.id.w_bg, "setImageAlpha", 150)
                 views.setOnClickPendingIntent(R.id.w_root, intentFor(context, "open"))
 
+                // hace cuánto la app mandó estos datos (se cuenta solo)
+                val at = data.optLong("at", 0L)
+                if (tall && at > 0) {
+                    val ago = (System.currentTimeMillis() - at).coerceAtLeast(0L)
+                    views.setChronometer(R.id.w_time, android.os.SystemClock.elapsedRealtime() - ago, "hace %s", true)
+                    views.setViewVisibility(R.id.w_time, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.w_time, View.GONE)
+                }
                 // contactos (solo si el widget es alto)
                 views.setViewVisibility(R.id.w_favs, if (tall) View.VISIBLE else View.GONE)
                 for (k in FAV.indices) {
@@ -112,16 +121,13 @@ class WiFiDropWidget : AppWidgetProvider() {
                     val name = f.optString("name", "?")
                     // estado: en esta red (verde), lejos (celeste) o sin conexión (gris y apagado)
                     val st = f.optString("st", "off")
-                    val (stText, stColor) = when (st) {
-                        "lan" -> "En esta red" to 0xFF4ADE80.toInt()
-                        "far" -> "Lejos" to 0xFF38BDF8.toInt()
-                        else -> "Sin conexión" to 0xFFCBD5E1.toInt()
+                    val stColor = when (st) {
+                        "lan" -> 0xFF4ADE80.toInt()
+                        "far" -> 0xFF38BDF8.toInt()
+                        else -> 0xFFCBD5E1.toInt()
                     }
                     views.setImageViewBitmap(FAV_I[k], face(f.optString("photo", ""), name, colors, px, st, stColor))
-                    val label = android.text.SpannableString(name + "\n● " + stText)
-                    label.setSpan(android.text.style.ForegroundColorSpan(stColor), name.length + 1, label.length, 0)
-                    label.setSpan(android.text.style.RelativeSizeSpan(.85f), name.length + 1, label.length, 0)
-                    views.setTextViewText(FAV_T[k], label)
+                    views.setTextViewText(FAV_T[k], name)
                     views.setTextColor(FAV_T[k], text)
                     views.setOnClickPendingIntent(FAV[k], intentFor(context, "peer:" + f.optString("id")))
                 }

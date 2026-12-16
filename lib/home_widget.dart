@@ -26,6 +26,7 @@ import 'widgets.dart';
 class HomeWidget {
   static const _ch = MethodChannel('wifidrop/net');
   static String _last = '';
+  static int _lastAt = 0;
   static Timer? _later;
 
   /// Contactos fijados a mano (van primero, en este orden).
@@ -148,14 +149,19 @@ class HomeWidget {
       for (final p in Pending.offline) {
         add(p.id, p.name);
       }
-      final data = jsonEncode({
+      final map = <String, dynamic>{
         'dark': isDarkPalette,
         'colors': [for (final c in currentColors.colors) c.toARGB32()],
         'favs': favs,
-      });
-      if (data == _last) return;
+      };
+      final data = jsonEncode(map);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      // si no cambió nada, igual se avisa cada tanto: el widget muestra hace cuánto es el dato
+      if (data == _last && now - _lastAt < 120000) return;
       _last = data;
-      await _ch.invokeMethod('widgetData', data);
+      _lastAt = now;
+      map['at'] = now;
+      await _ch.invokeMethod('widgetData', jsonEncode(map));
     } catch (_) {}
   }
 
