@@ -992,7 +992,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Flexible(
-              child: Text(_iceStart > 0 ? 'Objetivo: romper todo el hielo · quedan $_iceLeft' : 'Objetivo: ${max(0, _need - (g.score - _levelBase))} puntos más',
+              child: Text(_iceStart > 0 ? 'Rompé el hielo: quedan $_iceLeft' : 'Objetivo: ${max(0, _need - (g.score - _levelBase))} puntos más',
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w800, fontSize: 13.5, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
             ),
             if (_limited) ...[
