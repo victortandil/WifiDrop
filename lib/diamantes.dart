@@ -502,6 +502,14 @@ class Diamantes {
       moved = const {};
       boost = const {};
     }
+    // por las dudas (una cadena larguísima): que nunca quede una línea armada sin resolver
+    for (var fix = 0; fix < 400; fix++) {
+      final rs = runs();
+      if (rs.isEmpty) break;
+      for (final r in rs) {
+        color[r[1]] = (color[r[1]] + 1 + _r.nextInt(colors - 1)) % colors;
+      }
+    }
     return steps;
   }
 

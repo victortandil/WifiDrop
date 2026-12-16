@@ -204,9 +204,9 @@ void _checkDiamantes(void Function(String, bool) expect) {
   var toolsOk = true, gathered = 0;
   final why = <int>{};
   for (var sd = 1; sd <= 30; sd++) {
-    final a = Diamantes(sd, shape: sd % Diamantes.shapes.length, frozen: sd % 5, chains: true, palette: 6, gifts: 3);
+    final a = Diamantes(sd, shape: sd % Diamantes.shapes.length, frozen: sd % 5, chains: true, gifts: 3);
     final r = Random(sd);
-    if (a.special.where((x) => x != 0).length != 3 || a.color.any((c) => c >= 6 && c < Diamantes.colors) || a.runs().isNotEmpty) { toolsOk = false; why.add(1); }
+    if (a.special.where((x) => x != 0).length != 3 || a.runs().isNotEmpty) { toolsOk = false; why.add(1); }
     for (var k = 0; k < 12; k++) {
       final c = r.nextInt(Diamantes.cells);
       if (!a.open(c)) continue;

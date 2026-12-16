@@ -122,7 +122,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Gemas trabadas (solo): desde el nivel 2 hay congeladas, y desde el 4 algunas con cadena.
   int get _frozen => _vs ? 6 : min(14, (_level - 1) * 2);
   bool get _chains => _vs || _level >= 4;
-  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains, palette: _vs || _level < 7 ? 6 : 7, gifts: 3);
+  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains, gifts: 3);
 
   // ayudas: martillo, rayo, mezclar e imán
   final Map<String, int> _tools = {'hammer': 0, 'zap': 0, 'mix': 0, 'magnet': 0};
@@ -173,7 +173,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   Widget _toolBtn(String t) {
-    final (emoji, _, color) = _toolInfo[t]!;
+    final (_, _, color) = _toolInfo[t]!;
     final left = _tools[t] ?? 0, on = _tool == t;
     return GestureDetector(
       onTap: () => setState(() => _pressTool(t)),
@@ -190,7 +190,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               border: Border.all(color: on ? Colors.white : _ink, width: 4),
               boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 5), blurRadius: on ? 14 : 0)],
             ),
-            child: Text(emoji, style: const TextStyle(fontSize: 24)),
+            child: t == 'magnet'
+                ? const SizedBox(width: 30, height: 30, child: CustomPaint(painter: _MagnetIcon()))
+                : Icon(const {'hammer': Icons.gavel_rounded, 'zap': Icons.bolt_rounded, 'mix': Icons.shuffle_rounded}[t], color: Colors.white, size: 32, shadows: const [Shadow(color: _ink, offset: Offset(0, 2.5))]),
           ),
           Positioned(
             right: -4,
@@ -1456,6 +1458,33 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     canvas.drawPath(st, Paint()..color = Color.fromARGB(al(1), 30, 27, 75));
     canvas.drawPath(st, Paint()..color = Color.fromARGB(al(.95), 255, 255, 255)..style = PaintingStyle.stroke..strokeWidth = r * .07);
   }
+}
+
+/// Un imán de herradura (no hay ícono de imán en los de siempre).
+class _MagnetIcon extends CustomPainter {
+  const _MagnetIcon();
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, r = Rect.fromLTWH(w * .17, w * .12, w * .66, w * .66);
+    Path u() => Path()
+      ..moveTo(w * .17, w * .92)
+      ..lineTo(w * .17, w * .45)
+      ..arcTo(r, pi, pi, false)
+      ..lineTo(w * .83, w * .92);
+    Paint st(Color c, double k) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * k
+      ..color = c;
+    canvas.drawPath(u(), st(const Color(0xFF1B1140), .38));
+    canvas.drawPath(u(), st(Colors.white, .24));
+    // las puntas, de otro color
+    for (final x in [.17, .83]) {
+      canvas.drawLine(Offset(w * x, w * .92), Offset(w * x, w * .68), st(const Color(0xFFFDE047), .24));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
 /// Una sola gema (para la ayuda).
