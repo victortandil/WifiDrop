@@ -42,6 +42,7 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
             ('soli', 'En vivo: carrera de solitario'),
           ],
           if (appState.peers[peerId]?.has('sort') ?? false) ('sort', 'En vivo: La Góndola, ordená de a tres'),
+          if (appState.peers[peerId]?.has('gems') ?? false) ('gems', 'En vivo: Diamantes, alineá tres gemas'),
           if (appState.peers[peerId]?.has('quiz') ?? false) ('quiz', 'Preguntas de 38 categorías: ¿quién sabe más?'),
           if (appState.peers[peerId]?.has('tutti') ?? false) ('tut', 'Letra al azar; el primero que completa canta ¡basta!'),
           if (appState.peers[peerId]?.has('arcade') ?? false) ...[

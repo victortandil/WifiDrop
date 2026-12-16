@@ -1,0 +1,1282 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'diamantes.dart';
+import 'game_fx.dart';
+import 'game_page.dart';
+import 'games.dart';
+import 'live_room.dart';
+import 'main.dart';
+
+/// Diamantes: alinear tres o más gemas iguales. Solo (clásico, contrarreloj o relax)
+/// o contra hasta 3 rivales, reales o de la compu: por tiempo, a un puntaje o con movidas contadas.
+class DiamantesPage extends StatefulWidget {
+  final String peerId, mid;
+  final bool solo;
+  const DiamantesPage({super.key, required this.peerId, required this.mid, this.solo = false});
+
+  @override
+  State<DiamantesPage> createState() => _DiamantesPageState();
+}
+
+class _Spark {
+  final Offset at, vel;
+  final Color color;
+  final double born, size;
+  _Spark(this.at, this.vel, this.color, this.born, this.size);
+}
+
+class _Float {
+  final Offset at;
+  final String text;
+  final double born, size;
+  final Color color;
+  _Float(this.at, this.text, this.born, this.size, this.color);
+}
+
+class _Beam {
+  final int kind, cell; // 1 anillo de llama, 2 rayo de estrella, 3 destello de cubo
+  final double born;
+  _Beam(this.kind, this.cell, this.born);
+}
+
+class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProviderStateMixin {
+  static const n = Diamantes.n;
+  final _audio = GameAudio.instance;
+  final _rnd = Random();
+  LiveRoom? _room;
+  StreamSubscription? _sub;
+  late final Ticker _ticker;
+  double _now = 0; // segundos desde que se abrió la pantalla
+  int _frame = 0;
+
+  // armado
+  String _solo = 'classic'; // classic · time · relax
+  String _mode = 'time'; // contra otros: time · points · moves
+  int _goal = 3;
+  static const _goals = {
+    'time': [2, 3, 5],
+    'points': [3000, 6000, 10000],
+    'moves': [20, 30, 50],
+  };
+  int _botCount = 0, _botSkill = 1;
+  final Map<String, _GemBot> _bots = {};
+  Map<String, int> _best = {};
+
+  // partida
+  Diamantes? _g;
+  int _seed = 0, _level = 1, _levelBase = 0;
+  double _bar = .5; // contrarreloj
+  DateTime? _startAt, _pausedAt;
+  bool _over = false, _endShown = false, _won = false;
+  String? _winner, _endWhy;
+  List<String> _seats = [];
+  Map<String, int> _score = {}, _moves = {};
+  Map<String, bool> _done = {};
+  int _confetti = 0;
+  double _lastNet = 0;
+
+  // lo que se ve (el motor ya resolvió la jugada; esto la va mostrando)
+  List<int> _dc = [], _ds = [];
+  List<GemStep> _steps = [];
+  int _si = 0;
+  int _phase = 0; // 0 quieto · 1 cambiando · 2 se van · 3 caen · 4 vuelve (no servía)
+  double _t0 = 0;
+  int _sa = -1, _sb = -1;
+  int _sel = -1;
+  List<int>? _hint;
+  double _hintAt = -10, _idleAt = 0, _levelUpAt = -10, _shuffleAt = -10;
+  final List<_Spark> _sparks = [];
+  final List<_Float> _floats = [];
+  final List<_Beam> _beams = [];
+  int _shownScore = 0;
+  String _cheer = '';
+  double _cheerAt = -10;
+
+  // dedo
+  Rect _board = Rect.zero;
+  int _downCell = -1;
+  Offset _downAt = Offset.zero;
+
+  static const _durSwap = .15, _durClear = .26, _durFall = .36;
+
+  String get _me => appState.me.id;
+  bool get _online => !widget.solo && _room != null;
+  bool get _vs => _online || _botCount > 0;
+  bool get _host => widget.solo || (_room?.isHost ?? true);
+  String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
+  int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
+  int get _need => 900 + _level * 350; // puntos para pasar de nivel
+  bool get _busy => _phase != 0;
+  bool get _movesOut => _vs && _mode == 'moves' && (_g?.moves ?? 0) >= _goal;
+  bool get _locked => _g == null || _over || _pausedAt != null || _movesOut;
+
+  Game? get _game {
+    final m = appState.chats[widget.peerId]?.where((x) => x.id == widget.mid).firstOrNull;
+    return m?.game == null ? null : Game.fromJson(m!.game!);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _audio.load().then((_) {
+      if (mounted) setState(() {});
+    });
+    _audio.startMusic('music');
+    if (!widget.solo) {
+      final g = _game;
+      if (g != null) {
+        _room = LiveRoom.of(g, widget.mid, _me)..start();
+        _sub = _room!.stream.listen(_onLive);
+      }
+    }
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _best = {for (final m in ['classic', 'time', 'relax']) m: p.getInt('gemsBest_$m') ?? 0});
+    });
+    _ticker = createTicker(_tick)..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _sub?.cancel();
+    _room?.dispose();
+    _audio.stopMusic();
+    super.dispose();
+  }
+
+  // ---------------- partida ----------------
+  void _start() {
+    _seed = _rnd.nextInt(1 << 30);
+    _begin();
+    _send();
+  }
+
+  void _begin() {
+    final g = _g = Diamantes(_seed);
+    _dc = [...g.color];
+    _ds = [...g.special];
+    _steps = [];
+    _phase = 0;
+    _sel = -1;
+    _hint = null;
+    _level = 1;
+    _levelBase = 0;
+    _bar = .5;
+    _over = false;
+    _endShown = false;
+    _won = false;
+    _winner = null;
+    _endWhy = null;
+    _pausedAt = null;
+    _shownScore = 0;
+    _sparks.clear();
+    _floats.clear();
+    _beams.clear();
+    if (_host) {
+      _seats = [...(_online ? _room!.players : [_me])];
+      _bots.clear();
+      for (var i = 0; i < min(_botCount, 4 - _seats.length + _bots.length); i++) {
+        if (_seats.length >= 4) break;
+        _seats.add('cpu$i');
+        _bots['cpu$i'] = _GemBot(_seed, _botSkill, _rnd);
+      }
+      _score = {for (final s in _seats) s: 0};
+      _moves = {for (final s in _seats) s: 0};
+      _done = {for (final s in _seats) s: false};
+    }
+    _startAt = DateTime.now();
+    _shuffleAt = _now; // entrada: las gemas caen en cascada
+    _idleAt = _now;
+    _audio.play('start');
+    setState(() {});
+  }
+
+  void _tick(Duration d) {
+    final t = d.inMicroseconds / 1e6;
+    final double dt = (t - _now).clamp(0.0, .1).toDouble();
+    _now = t;
+    _frame++;
+    final g = _g;
+    if (g != null && _pausedAt == null) {
+      _advance(g);
+      if (_shownScore < g.score) _shownScore += max(1, (g.score - _shownScore) ~/ 8);
+      if (!_over) {
+        if (!_vs && _solo == 'time' && !_busy) {
+          // contrarreloj: la barra baja cada vez más rápido
+          _bar -= dt * (.022 + _level * .005);
+          if (_bar <= 0) _end('Se acabó el tiempo');
+        }
+        if (_vs && _host) {
+          _score[_me] = g.score;
+          _moves[_me] = g.moves;
+          for (final e in _bots.entries) {
+            if (_mode != 'moves' || e.value.g.moves < _goal) e.value.play();
+            _score[e.key] = e.value.g.score;
+            _moves[e.key] = e.value.g.moves;
+          }
+          _checkEnd();
+          if (_now - _lastNet > 1) {
+            _lastNet = _now;
+            _send();
+          }
+        } else if (_online && _now - _lastNet > 2) {
+          _lastNet = _now;
+          _report();
+        }
+      }
+    }
+    _sparks.removeWhere((s) => _now - s.born > .7);
+    _floats.removeWhere((f) => _now - f.born > 1.1);
+    _beams.removeWhere((b) => _now - b.born > .45);
+    if (mounted) setState(() {});
+  }
+
+  /// Avanza la animación de la jugada en curso.
+  void _advance(Diamantes g) {
+    final el = _now - _t0;
+    switch (_phase) {
+      case 1:
+        if (el < _durSwap) return;
+        if (_steps.isEmpty) {
+          _phase = 4; // no servía: vuelve
+          _t0 = _now;
+          _audio.play('bad', volume: .3);
+        } else {
+          _si = 0;
+          _startClear();
+        }
+      case 4:
+        if (el >= _durSwap) _phase = 0;
+      case 2:
+        if (el < _durClear) return;
+        _phase = 3;
+        _t0 = _now;
+        final st = _steps[_si];
+        _dc = st.afterColor;
+        _ds = st.afterSpecial;
+      case 3:
+        if (el < _durFall) return;
+        _audio.play('place', volume: .25);
+        if (_si + 1 < _steps.length) {
+          _si++;
+          _startClear();
+        } else {
+          _phase = 0;
+          _steps = [];
+          _idleAt = _now;
+          _settled(g);
+        }
+    }
+  }
+
+  Offset _center(int i) => Offset(_board.left + (Diamantes.col(i) + .5) * _board.width / n, _board.top + (Diamantes.row(i) + .5) * _board.height / n);
+
+  void _startClear() {
+    final st = _steps[_si];
+    _phase = 2;
+    _t0 = _now;
+    _dc = st.color;
+    _ds = st.special;
+    final cell = _board.width / n;
+    // chispas de cada gema que se va
+    for (final c in st.cleared) {
+      if (st.made.containsKey(c)) continue;
+      final col = _gemColors[st.color[c].clamp(0, 7)];
+      for (var k = 0; k < 3 && _sparks.length < 260; k++) {
+        final a = _rnd.nextDouble() * 2 * pi;
+        _sparks.add(_Spark(_center(c), Offset(cos(a), sin(a)) * cell * (1.5 + _rnd.nextDouble() * 2.5), col, _now, cell * (.08 + _rnd.nextDouble() * .1)));
+      }
+    }
+    for (final (k, c) in st.fx) {
+      _beams.add(_Beam(k, c, _now));
+    }
+    // puntos flotando en el medio de lo que se fue
+    var sum = Offset.zero;
+    for (final c in st.cleared) {
+      sum += _center(c);
+    }
+    final mid = st.cleared.isEmpty ? _board.center : sum / st.cleared.length.toDouble();
+    _floats.add(_Float(mid, '+${st.points}', _now, cell * (.42 + min(.4, st.chain * .08)), Colors.white));
+    if (st.chain >= 2) {
+      _cheer = const ['¡Bien!', '¡Genial!', '¡Increíble!', '¡Fantástico!', '¡Imparable!'][min(4, st.chain - 2)];
+      _cheerAt = _now;
+    }
+    final big = st.fx.isNotEmpty;
+    _audio.play(big ? 'boom' : (st.chain > 1 ? 'coin' : 'good'), volume: big ? .8 : .7);
+    if (big) HapticFeedback.mediumImpact();
+    if (st.made.isNotEmpty) _audio.play('powerup', volume: .6);
+    // contrarreloj: lo que se va recarga la barra
+    if (!_vs && _solo == 'time') _bar = min(1.0, _bar + st.cleared.length * .011 * (1 + st.chain * .15));
+  }
+
+  /// Terminó de acomodarse el tablero después de una jugada.
+  void _settled(Diamantes g) {
+    _dc = [...g.color];
+    _ds = [...g.special];
+    if (!_vs) {
+      // niveles (clásico y relax por puntos; contrarreloj por barra llena)
+      final up = _solo == 'time' ? _bar >= 1 : g.score - _levelBase >= _need;
+      if (up) {
+        _levelBase = g.score;
+        _level++;
+        _bar = .5;
+        _levelUpAt = _now;
+        _confetti++;
+        _audio.play('win', volume: .6);
+      }
+    }
+    if (g.hint() == null) {
+      if (!_vs && _solo == 'classic') {
+        _end('No quedan jugadas');
+      } else {
+        // sin jugadas: se mezcla solo
+        g.reshuffle();
+        _dc = [...g.color];
+        _ds = [...g.special];
+        _shuffleAt = _now;
+        _audio.play('shake');
+      }
+    }
+    if (_vs) {
+      _score[_me] = g.score;
+      _moves[_me] = g.moves;
+      _host ? _checkEnd() : _report();
+    }
+  }
+
+  void _end(String why) {
+    if (_over) return;
+    _over = true;
+    _won = false;
+    _endWhy = why;
+    _finish();
+  }
+
+  void _checkEnd() {
+    if (!_host || _over || !_vs) return;
+    String? end;
+    if (_mode == 'time' && _secs >= _goal * 60) end = 'time';
+    if (_mode == 'points' && _score.values.any((v) => v >= _goal)) end = 'points';
+    if (_mode == 'moves') {
+      for (final s in _seats) {
+        if ((_moves[s] ?? 0) >= _goal) _done[s] = true;
+      }
+      final active = _seats.where((s) => s == _me || s.startsWith('cpu') || (_room?.silence(s) ?? 0) < 20);
+      // se espera a que termine la jugada que se está viendo
+      if ((active.every((s) => _done[s] == true) && !_busy) || _secs >= 600) end = 'moves';
+    }
+    if (end == null) return;
+    _over = true;
+    final best = _score.values.fold(0, max);
+    final tops = [for (final s in _seats) if (_score[s] == best) s];
+    _winner = tops.length == 1 ? tops.first : 'empate';
+    _send();
+    _finish();
+  }
+
+  Future<void> _finish() async {
+    if (_endShown) return;
+    _endShown = true;
+    _sel = -1;
+    final won = _vs ? _winner == _me : false;
+    Future.delayed(const Duration(milliseconds: 300), () => _audio.play(won ? 'win' : (_vs && _winner != 'empate' ? 'lose' : 'draw')));
+    if (won) _confetti++;
+    if (_online && _host) {
+      _room!.record(_winner == null || _winner!.startsWith('cpu') ? 'empate' : _winner!, {for (final s in _seats) if (!s.startsWith('cpu')) s: _score[s] ?? 0});
+    }
+    final g = _g;
+    if (!_vs && g != null && g.score > (_best[_solo] ?? 0)) {
+      _best[_solo] = g.score;
+      _won = true; // récord
+      _confetti++;
+      (await SharedPreferences.getInstance()).setInt('gemsBest_$_solo', g.score);
+    }
+  }
+
+  // ---------------- jugar ----------------
+  void _trySwap(int a, int b) {
+    final g = _g;
+    if (g == null || _locked || _busy || !Diamantes.adjacent(a, b)) return;
+    _hint = null;
+    _sel = -1;
+    _sa = a;
+    _sb = b;
+    _dc = [...g.color];
+    _ds = [...g.special];
+    _steps = g.swap(a, b) ?? [];
+    _phase = 1;
+    _t0 = _now;
+    _audio.play('tap', volume: .35);
+  }
+
+  int _cellAt(Offset p) {
+    if (!_board.contains(p)) return -1;
+    final c = ((p.dx - _board.left) / (_board.width / n)).floor().clamp(0, n - 1), r = ((p.dy - _board.top) / (_board.height / n)).floor().clamp(0, n - 1);
+    return r * n + c;
+  }
+
+  void _down(Offset p) {
+    _downCell = _locked || _busy ? -1 : _cellAt(p);
+    _downAt = p;
+  }
+
+  void _move(Offset p) {
+    // deslizar una gema hacia un costado
+    final from = _downCell;
+    if (from < 0) return;
+    final d = p - _downAt, cell = _board.width / n;
+    if (d.distance < cell * .35) return;
+    final horizontal = d.dx.abs() > d.dy.abs();
+    final to = horizontal ? from + (d.dx > 0 ? 1 : -1) : from + (d.dy > 0 ? n : -n);
+    _downCell = -1;
+    if (to >= 0 && to < Diamantes.cells && Diamantes.adjacent(from, to)) _trySwap(from, to);
+  }
+
+  void _up(Offset p) {
+    // tocar una y después su vecina
+    final c = _downCell;
+    _downCell = -1;
+    if (c < 0 || _locked || _busy) return;
+    if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
+    _audio.play('tap', volume: .3);
+    _sel = _sel == c ? -1 : c;
+  }
+
+  void _showHint() {
+    final g = _g;
+    if (g == null || _locked || _busy) return;
+    _hint = g.hint();
+    _hintAt = _now;
+    _audio.play('tap', volume: .4);
+  }
+
+  void _pause() {
+    if (_vs || _over || _g == null) return;
+    final p = _pausedAt;
+    if (p == null) {
+      _pausedAt = DateTime.now();
+    } else {
+      _startAt = _startAt?.add(DateTime.now().difference(p));
+      _pausedAt = null;
+    }
+  }
+
+  // ---------------- red ----------------
+  Future<void> _send() async {
+    final room = _room;
+    if (room == null || !room.isHost || _g == null) return;
+    await room.send({'ev': 'st', 'seed': _seed, 'mode': _mode, 'goal': _goal, 'seats': _seats, 'score': _score, 'moves': _moves, 'done': _done, 'el': _secs, 'over': _over, 'win': _winner});
+  }
+
+  void _report() {
+    final g = _g;
+    if (_room == null || g == null) return;
+    _room!.sendHost({'ev': 'pr', 's': g.score, 'm': g.moves});
+  }
+
+  void _onLive((String, Map<String, dynamic>) e) {
+    final (src, d) = e;
+    if (!mounted) return;
+    if (_host) {
+      if (d['ev'] == 'pr' && _g != null && !_over && _seats.contains(src)) {
+        _score[src] = max(_score[src] ?? 0, (d['s'] as num?)?.toInt() ?? 0);
+        _moves[src] = max(_moves[src] ?? 0, (d['m'] as num?)?.toInt() ?? 0);
+        _checkEnd();
+      }
+      return;
+    }
+    if (d['ev'] != 'st' || src != _room!.host) return;
+    final seed = (d['seed'] as num).toInt();
+    _mode = '${d['mode'] ?? 'time'}';
+    _goal = (d['goal'] as num?)?.toInt() ?? 3;
+    if (_g == null || _seed != seed) {
+      _seed = seed;
+      _begin();
+    }
+    _seats = [for (final x in d['seats'] as List) '$x'];
+    Map<String, int> ints(Object? m) => {for (final e in (m as Map? ?? {}).entries) '${e.key}': (e.value as num).toInt()};
+    _score = ints(d['score']);
+    _moves = ints(d['moves']);
+    _done = {for (final e in (d['done'] as Map? ?? {}).entries) '${e.key}': e.value == true};
+    _score[_me] = max(_score[_me] ?? 0, _g?.score ?? 0);
+    _moves[_me] = _g?.moves ?? 0;
+    _startAt = DateTime.now().subtract(Duration(seconds: (d['el'] as num?)?.toInt() ?? 0));
+    final wasOver = _over;
+    _over = d['over'] == true;
+    _winner = d['win'] as String?;
+    if (_over && !wasOver) _finish();
+  }
+
+  Future<void> _again() async {
+    if (widget.solo || _room == null) return _start();
+    final res = await createRoom('gems', _room!.others, rematchOf: widget.mid);
+    if (res != null && mounted) openGame(context, res.$2, res.$1, replace: true);
+  }
+
+  // ---------------- pantalla ----------------
+  static const _gemColors = [
+    Color(0xFFEF4444), // rojo
+    Color(0xFFF97316), // naranja
+    Color(0xFFFACC15), // amarillo
+    Color(0xFF22C55E), // verde
+    Color(0xFF3B82F6), // azul
+    Color(0xFFA855F7), // violeta
+    Color(0xFFE2E8F0), // perla
+    Color(0xFFFFFFFF), // cubo
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _g;
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B1026),
+      body: Stack(children: [
+        Positioned.fill(child: CustomPaint(painter: _SkyPainter(_now))),
+        SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
+        Positioned.fill(child: IgnorePointer(child: Confetti(shot: _confetti))),
+        if (_over && g != null) Positioned.fill(child: _endCard(g)),
+      ]),
+    );
+  }
+
+  Widget _title(String t, {double size = 34, Color color = Colors.white, Color edge = const Color(0xFF1E1B4B)}) => Stack(children: [
+        Text(t,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1,
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = size * .2
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = edge)),
+        Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 1, color: color)),
+      ]);
+
+  /// Botón de joya: brillante, con borde dorado.
+  Widget _jewel(String label, VoidCallback? onTap, {Color color = const Color(0xFF7C3AED), IconData? icon, double height = 56, bool on = true}) => GestureDetector(
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? .45 : 1,
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: on ? [Color.lerp(color, Colors.white, .45)!, color, Color.lerp(color, Colors.black, .35)!] : [const Color(0x55FFFFFF), const Color(0x33FFFFFF), const Color(0x22FFFFFF)]),
+              borderRadius: BorderRadius.circular(height / 2),
+              border: Border.all(color: on ? const Color(0xFFFDE68A) : Colors.white38, width: 2.5),
+              boxShadow: [BoxShadow(color: on ? color.withValues(alpha: .6) : Colors.transparent, blurRadius: 14), const BoxShadow(color: Colors.black54, offset: Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (icon != null) ...[Icon(icon, color: Colors.white, size: height * .46), const SizedBox(width: 6)],
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white, fontSize: height * .34, fontWeight: FontWeight.w900, letterSpacing: .5, shadows: const [Shadow(color: Colors.black54, offset: Offset(0, 2))])),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(14)}) => Container(
+        padding: pad,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE61E1B4B), Color(0xE6312E81)]),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFFDE68A), width: 2),
+          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 6))],
+        ),
+        child: child,
+      );
+
+  Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5)}) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .5)!, color]),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFFDE68A), width: 2),
+            boxShadow: const [BoxShadow(color: Colors.black54, offset: Offset(0, 3))],
+          ),
+          child: Icon(icon, color: Colors.white),
+        ),
+      );
+
+  /// Fila de gemas que giran de adorno.
+  Widget _gemRow(double size) => SizedBox(
+        height: size * 1.3,
+        child: CustomPaint(
+          size: Size(size * 7.6, size * 1.3),
+          painter: _RowPainter(_now, size),
+        ),
+      );
+
+  Widget _logo() => Column(mainAxisSize: MainAxisSize.min, children: [
+        _gemRow(38),
+        _title('DIAMANTES', size: 42, color: const Color(0xFFFDE68A)),
+        _title('alineá tres o más', size: 16),
+      ]);
+
+  Widget _setup() {
+    final options = _goals[_mode]!;
+    String unit(int v) => switch (_mode) { 'time' => '$v min', 'points' => '$v pts', _ => '$v mov.' };
+    final maxBots = 4 - (_online ? _room!.players.length : 1);
+    return Stack(children: [
+      Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)))),
+      Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 60, 18, 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _logo(),
+              const SizedBox(height: 18),
+              _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(_online ? 'Sumar rivales de la compu' : '¿Contra quién?', style: const TextStyle(color: Color(0xFFFDE68A), fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                  for (var k = 0; k <= maxBots; k++)
+                    _jewel(k == 0 ? (_online ? 'Ninguno' : 'Solo') : '$k compu${k > 1 ? 's' : ''}', () => setState(() => _botCount = k), color: const Color(0xFF16A34A), height: 42, on: _botCount == k),
+                ]),
+                if (_botCount > 0) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final (k, label) in const [(0, 'Tranqui'), (1, 'Normal'), (2, 'Rápida')])
+                      _jewel(label, () => setState(() => _botSkill = k), color: const Color(0xFFEA580C), height: 38, on: _botSkill == k),
+                  ]),
+                ],
+              ])),
+              const SizedBox(height: 12),
+              if (_vs)
+                _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('¿Cómo se gana?', style: TextStyle(color: Color(0xFFFDE68A), fontSize: 18, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final (m, label, ic, col) in const [
+                      ('time', 'Tiempo', Icons.timer_rounded, Color(0xFF0284C7)),
+                      ('points', 'Puntos', Icons.star_rounded, Color(0xFFD97706)),
+                      ('moves', 'Movidas', Icons.swap_horiz_rounded, Color(0xFFDB2777)),
+                    ])
+                      _jewel(label, () => setState(() {
+                            _mode = m;
+                            _goal = _goals[m]![1];
+                          }), color: col, icon: ic, height: 46, on: _mode == m),
+                  ]),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final v in options) _jewel(unit(v), () => setState(() => _goal = v), height: 40, on: _goal == v),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                      switch (_mode) {
+                        'time' => 'Todos arrancan con el mismo tablero. Al acabarse el tiempo, gana quien tiene más puntos.',
+                        'points' => 'Gana el primero que llega a $_goal puntos.',
+                        _ => 'Cada uno tiene $_goal movidas: gana quien les saca más puntos.',
+                      },
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+                ]))
+              else
+                _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Modo', style: TextStyle(color: Color(0xFFFDE68A), fontSize: 18, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                    for (final (m, label, ic, col) in const [
+                      ('classic', 'Clásico', Icons.diamond_rounded, Color(0xFF7C3AED)),
+                      ('time', 'Contrarreloj', Icons.bolt_rounded, Color(0xFFDC2626)),
+                      ('relax', 'Relax', Icons.spa_rounded, Color(0xFF0D9488)),
+                    ])
+                      _jewel(label, () => setState(() => _solo = m), color: col, icon: ic, height: 46, on: _solo == m),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                      switch (_solo) {
+                        'classic' => 'Sin reloj. Juntá puntos para pasar de nivel; se termina cuando no quedan jugadas.',
+                        'time' => 'La barra de tiempo baja sola y se recarga con cada jugada. Si se llena, pasás de nivel; si se vacía, perdiste.',
+                        _ => 'Sin reloj y sin perder: si no quedan jugadas, el tablero se mezcla solo.',
+                      },
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+                  if ((_best[_solo] ?? 0) > 0) ...[
+                    const SizedBox(height: 6),
+                    Text('Tu récord: ${_best[_solo]}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900)),
+                  ],
+                ])),
+              const SizedBox(height: 20),
+              _jewel(_vs ? '¡EMPEZAR!' : '¡JUGAR!', _start, color: const Color(0xFFDB2777), icon: Icons.play_arrow_rounded, height: 68),
+            ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _waiting() => Stack(children: [
+        Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)))),
+        Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _logo(),
+            const SizedBox(height: 22),
+            _title('${_room?.name(_room!.host) ?? ''} está eligiendo cómo se juega…', size: 17),
+          ]),
+        ),
+      ]);
+
+  /// Barra brillante (avance, tiempo o meta).
+  Widget _barW(double v, List<Color> colors, {double height = 20}) => Container(
+        height: height,
+        decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: const Color(0xFFFDE68A), width: 2)),
+        clipBehavior: Clip.antiAlias,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: v.clamp(0.0, 1.0),
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: colors),
+                boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .8), blurRadius: 10)],
+              ),
+              // brillo que recorre la barra
+              child: Align(
+                alignment: Alignment(-1 + 2 * ((_now * .6) % 1), 0),
+                child: Container(width: 18, color: Colors.white.withValues(alpha: .35)),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _playing(Diamantes g) {
+    double frac;
+    String label;
+    var cols = const [Color(0xFF22C55E), Color(0xFFA3E635)];
+    if (_vs) {
+      if (_mode == 'time') {
+        final left = max(0, _goal * 60 - _secs);
+        frac = left / (_goal * 60);
+        label = '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
+        if (frac < .2) cols = const [Color(0xFFDC2626), Color(0xFFF97316)];
+      } else if (_mode == 'points') {
+        frac = g.score / _goal;
+        label = '$_shownScore / $_goal';
+        cols = const [Color(0xFFD97706), Color(0xFFFDE047)];
+      } else {
+        frac = 1 - g.moves / _goal;
+        label = 'quedan ${max(0, _goal - g.moves)}';
+        cols = const [Color(0xFFDB2777), Color(0xFFF472B6)];
+      }
+    } else if (_solo == 'time') {
+      frac = _bar;
+      label = 'Nivel $_level';
+      if (frac < .25) cols = const [Color(0xFFDC2626), Color(0xFFF97316)];
+    } else {
+      frac = (g.score - _levelBase) / _need;
+      label = 'Nivel $_level';
+      cols = const [Color(0xFF7C3AED), Color(0xFFE879F9)];
+    }
+    final low = frac < .25 && (_vs ? _mode == 'time' : _solo == 'time');
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        child: Row(children: [
+          _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Transform.scale(
+                scale: g.score > _shownScore ? 1.08 : 1.0,
+                alignment: Alignment.centerLeft,
+                child: _title('$_shownScore', size: 34, color: const Color(0xFFFDE68A)),
+              ),
+            ),
+          ),
+          if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7)),
+          const SizedBox(width: 6),
+          _round(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, () async {
+            await _audio.setMusic(!_audio.music);
+            if (mounted) setState(() {});
+          }, color: const Color(0xFFDB2777)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Row(children: [
+          Expanded(child: Transform.scale(scale: low ? 1 + sin(_now * 9).abs() * .03 : 1, child: _barW(frac, cols))),
+          const SizedBox(width: 10),
+          _title(label, size: 16),
+        ]),
+      ),
+      if (_seats.length > 1)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Row(children: [
+            for (final (i, sId) in ([..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0))).indexed)
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                  child: () {
+                    final mine = sId == _me;
+                    final sc = mine ? g.score : (_score[sId] ?? 0);
+                    final top = max(1, _mode == 'points' ? _goal : _score.values.fold(g.score, max));
+                    final c = const [Color(0xFF22C55E), Color(0xFFF97316), Color(0xFF38BDF8), Color(0xFFF472B6)][_seats.indexOf(sId) % 4];
+                    return Stack(alignment: Alignment.center, children: [
+                      _barW(sc / top, [Color.lerp(c, Colors.black, .3)!, c], height: 30),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('${_name(sId)} $sc${_mode == 'moves' ? ' · ${max(0, _goal - (mine ? g.moves : (_moves[sId] ?? 0)))}m' : ''}',
+                              maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+                        ),
+                      ),
+                    ]);
+                  }(),
+                ),
+              ),
+          ]),
+        ),
+      Expanded(
+        child: _pausedAt != null
+            ? Center(
+                child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+                  _title('EN PAUSA', size: 28, color: const Color(0xFFFDE68A)),
+                  const SizedBox(height: 12),
+                  _jewel('Seguir', () => setState(_pause), color: const Color(0xFF16A34A), icon: Icons.play_arrow_rounded),
+                ])),
+              )
+            : _boardW(g),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          _jewel('MENÚ', () => Navigator.maybePop(context), color: const Color(0xFF16A34A), height: 50),
+          if (_movesOut && !_over) Flexible(child: _title('¡Sin movidas!', size: 15, color: const Color(0xFFFDE68A))),
+          _jewel('PISTA', _locked || _busy ? null : _showHint, color: const Color(0xFF7C3AED), icon: Icons.lightbulb_rounded, height: 50),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _boardW(Diamantes g) => LayoutBuilder(builder: (context, box) {
+        final side = min(box.maxWidth - 12, box.maxHeight - 12);
+        final left = (box.maxWidth - side) / 2, top = (box.maxHeight - side) / 2;
+        _board = Rect.fromLTWH(left, top, side, side);
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _down(e.localPosition),
+          onPointerMove: (e) => _move(e.localPosition),
+          onPointerUp: (e) => _up(e.localPosition),
+          child: CustomPaint(
+            size: Size(box.maxWidth, box.maxHeight),
+            painter: _BoardPainter(this),
+          ),
+        );
+      });
+
+  Widget _endCard(Diamantes g) {
+    final won = _vs && _winner == _me;
+    final tie = _vs && _winner == 'empate';
+    final rank = [..._seats]..sort((a, b) => (_score[b] ?? 0) - (_score[a] ?? 0));
+    return Container(
+      color: const Color(0xB3000014),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+          _gemRow(30),
+          _title(_vs ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : (_endWhy ?? 'Fin'), size: 26, color: const Color(0xFFFDE68A)),
+          const SizedBox(height: 10),
+          if (_vs)
+            for (var i = 0; i < rank.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Text('${i + 1}.', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_name(rank[i]), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18))),
+                  Text('${rank[i] == _me ? g.score : (_score[rank[i]] ?? 0)}', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 18)),
+                ]),
+              )
+          else ...[
+            _title('${g.score}', size: 40),
+            Text('Nivel $_level · mejor cadena x${g.bestChain}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+            if (_won) const Padding(padding: EdgeInsets.only(top: 6), child: Text('¡Nuevo récord!', style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 18))),
+          ],
+          const SizedBox(height: 16),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: _jewel('Salir', () => Navigator.maybePop(context), color: const Color(0xFFEA580C), height: 50)),
+            const SizedBox(width: 12),
+            if (_host) Flexible(child: _jewel(_online ? 'Revancha' : 'Otra vez', _again, color: const Color(0xFF16A34A), height: 50)),
+          ]),
+        ])),
+      ),
+    );
+  }
+}
+
+/// Rival de la compu: juega de verdad su propio tablero (arranca igual que el tuyo).
+class _GemBot {
+  final Diamantes g;
+  final int skill;
+  final Random r;
+  DateTime next = DateTime.now().add(const Duration(seconds: 2));
+  _GemBot(int seed, this.skill, this.r) : g = Diamantes(seed);
+
+  void play() {
+    final now = DateTime.now();
+    if (now.isBefore(next)) return;
+    final ms = const [3400, 2300, 1500][skill];
+    next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
+    var moves = g.allMoves();
+    if (moves.isEmpty) {
+      g.reshuffle();
+      moves = g.allMoves();
+      if (moves.isEmpty) return;
+    }
+    // la más hábil busca la jugada que más gemas se lleva; las otras, a veces cualquiera
+    List<int> m = moves[r.nextInt(moves.length)];
+    if (r.nextDouble() < const [.25, .6, .9][skill]) {
+      var best = -1;
+      for (final x in moves) {
+        final v = g.gain(x[0], x[1]);
+        if (v > best) {
+          best = v;
+          m = x;
+        }
+      }
+    }
+    g.swap(m[0], m[1]);
+  }
+}
+
+// ---------------- dibujo ----------------
+
+/// Dibuja una gema facetada. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
+void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
+  if (kind < 0 || size <= 0) return;
+  final r = size / 2;
+  final base = _DiamantesPageState._gemColors[kind.clamp(0, 7)];
+  Path poly(List<Offset> pts) {
+    final p = Path()..moveTo(c.dx + pts.first.dx * r, c.dy + pts.first.dy * r);
+    for (final o in pts.skip(1)) {
+      p.lineTo(c.dx + o.dx * r, c.dy + o.dy * r);
+    }
+    return p..close();
+  }
+
+  Path ring(int sides, double rot, double k) => poly([for (var i = 0; i < sides; i++) Offset(cos(rot + i * 2 * pi / sides), sin(rot + i * 2 * pi / sides)) * k]);
+  late Path shape, inner;
+  switch (kind) {
+    case 0: // rojo: cuadrado de puntas redondeadas
+      shape = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: c, radius: r * .8), Radius.circular(r * .22)));
+      inner = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: c, radius: r * .5), Radius.circular(r * .12)));
+    case 1: // naranja: hexágono
+      shape = ring(6, pi / 6, .9);
+      inner = ring(6, pi / 6, .55);
+    case 2: // amarillo: rombo
+      shape = poly(const [Offset(0, -.95), Offset(.8, 0), Offset(0, .95), Offset(-.8, 0)]);
+      inner = poly(const [Offset(0, -.55), Offset(.45, 0), Offset(0, .55), Offset(-.45, 0)]);
+    case 3: // verde: octágono
+      shape = ring(8, pi / 8, .9);
+      inner = ring(8, pi / 8, .56);
+    case 4: // azul: brillante (plano arriba, punta abajo)
+      shape = poly(const [Offset(-.55, -.8), Offset(.55, -.8), Offset(.92, -.25), Offset(0, .92), Offset(-.92, -.25)]);
+      inner = poly(const [Offset(-.32, -.5), Offset(.32, -.5), Offset(.52, -.2), Offset(0, .5), Offset(-.52, -.2)]);
+    case 5: // violeta: triángulo
+      shape = poly(const [Offset(0, -.92), Offset(.9, .72), Offset(-.9, .72)]);
+      inner = poly(const [Offset(0, -.42), Offset(.46, .42), Offset(-.46, .42)]);
+    case 6: // perla: redonda
+      shape = Path()..addOval(Rect.fromCircle(center: c, radius: r * .82));
+      inner = Path()..addOval(Rect.fromCircle(center: c, radius: r * .5));
+    default: // cubo: cuadrado girado, con todos los colores
+      shape = ring(4, t * 1.6, .88);
+      inner = ring(4, -t * 2.2, .5);
+  }
+  final a = (alpha.clamp(0.0, 1.0) * 255).round();
+  final box = Rect.fromCircle(center: c, radius: r);
+  // resplandor de las especiales
+  if (special == Diamantes.flame) {
+    final pulse = .6 + .4 * sin(t * 7);
+    canvas.drawCircle(c, r * (1.15 + .1 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB((a * .85 * pulse).round(), 255, 140, 0), const Color(0x00FF3D00)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
+  } else if (special == Diamantes.star) {
+    final p = Paint()
+      ..color = Color.fromARGB((a * .9).round(), 255, 255, 255)
+      ..strokeWidth = r * .14
+      ..strokeCap = StrokeCap.round;
+    for (var k = 0; k < 4; k++) {
+      final ang = t * 1.8 + k * pi / 4;
+      final len = r * (k.isEven ? 1.25 : .95);
+      canvas.drawLine(c - Offset(cos(ang), sin(ang)) * len, c + Offset(cos(ang), sin(ang)) * len, p..color = Color.fromARGB((a * (k.isEven ? .85 : .45)).round(), 255, 255, 255));
+    }
+  }
+  // sombra
+  canvas.drawPath(shape.shift(Offset(0, r * .1)), Paint()..color = Color.fromARGB((a * .35).round(), 0, 0, 0));
+  // cuerpo
+  final body = Paint();
+  if (kind == Diamantes.cube) {
+    body.shader = SweepGradient(
+      transform: GradientRotation(t * 2.5),
+      colors: const [Color(0xFFEF4444), Color(0xFFFACC15), Color(0xFF22C55E), Color(0xFF3B82F6), Color(0xFFA855F7), Color(0xFFEF4444)],
+    ).createShader(box);
+  } else {
+    body.shader = RadialGradient(center: const Alignment(-.35, -.45), radius: 1.1, colors: [Color.lerp(base, Colors.white, .55)!, base, Color.lerp(base, Colors.black, .45)!], stops: const [0, .45, 1]).createShader(box);
+  }
+  if (a < 255) body.color = body.color.withAlpha(a);
+  canvas.drawPath(shape, body);
+  // facetas: la cara de arriba más clara, con sus aristas
+  canvas.drawPath(inner, Paint()..color = Color.fromARGB((a * .28).round(), 255, 255, 255));
+  canvas.drawPath(
+      inner,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * .05
+        ..color = Color.fromARGB((a * .5).round(), 255, 255, 255));
+  canvas.drawPath(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * .09
+        ..strokeJoin = StrokeJoin.round
+        ..color = Color.lerp(base, Colors.black, .55)!.withAlpha(a));
+  // brillo
+  canvas.drawOval(Rect.fromCenter(center: c + Offset(-r * .28, -r * .36), width: r * .42, height: r * .22), Paint()..color = Color.fromARGB((a * .75).round(), 255, 255, 255));
+  if (special == Diamantes.flame) {
+    // llamitas que suben
+    for (var k = 0; k < 3; k++) {
+      final ph = (t * 1.6 + k / 3) % 1;
+      canvas.drawCircle(c + Offset(sin(k * 2.1 + t * 3) * r * .35, r * .3 - ph * r * 1.1), r * .16 * (1 - ph), Paint()..color = Color.fromARGB((a * (1 - ph)).round(), 255, 200, 60));
+    }
+  }
+}
+
+class _RowPainter extends CustomPainter {
+  final double t, size;
+  _RowPainter(this.t, this.size);
+  @override
+  void paint(Canvas canvas, Size s) {
+    for (var k = 0; k < 7; k++) {
+      final bob = sin(t * 3 + k * .9) * size * .12;
+      paintGem(canvas, Offset(s.width / 7 * (k + .5), s.height / 2 + bob), size * (1 + .06 * sin(t * 4 + k)), k, 0, t);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => true;
+}
+
+/// Fondo: cielo de noche con resplandores que se mueven y estrellas que titilan.
+class _SkyPainter extends CustomPainter {
+  final double t;
+  _SkyPainter(this.t);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final rect = Offset.zero & s;
+    canvas.drawRect(rect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0B1026), Color(0xFF2E1065), Color(0xFF7C2D12)], stops: [0, .6, 1]).createShader(rect));
+    for (final (x, y, r, col, sp) in const [
+      (.2, .25, .45, Color(0x553B82F6), .13),
+      (.85, .15, .4, Color(0x55A855F7), .09),
+      (.7, .8, .5, Color(0x44F97316), .11),
+      (.1, .9, .35, Color(0x4422C55E), .07),
+    ]) {
+      final c = Offset((x + sin(t * sp) * .06) * s.width, (y + cos(t * sp * 1.3) * .04) * s.height);
+      final rad = r * s.shortestSide;
+      canvas.drawCircle(c, rad, Paint()..shader = RadialGradient(colors: [col, col.withAlpha(0)]).createShader(Rect.fromCircle(center: c, radius: rad)));
+    }
+    final rnd = Random(7);
+    for (var k = 0; k < 60; k++) {
+      final p = Offset(rnd.nextDouble() * s.width, rnd.nextDouble() * s.height * .75);
+      final tw = .35 + .65 * sin(t * (1 + rnd.nextDouble() * 2) + k).abs();
+      canvas.drawCircle(p, .6 + rnd.nextDouble() * 1.4, Paint()..color = Color.fromARGB((tw * 200).round(), 255, 255, 255));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => true;
+}
+
+class _BoardPainter extends CustomPainter {
+  final _DiamantesPageState s;
+  _BoardPainter(this.s);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const n = Diamantes.n;
+    final b = s._board, cell = b.width / n, now = s._now;
+    Offset at(double col, double row) => Offset(b.left + (col + .5) * cell, b.top + (row + .5) * cell);
+    // marco y casillas
+    final frame = RRect.fromRectAndRadius(b.inflate(6), const Radius.circular(14));
+    canvas.drawRRect(frame.shift(const Offset(0, 5)), Paint()..color = const Color(0x88000000));
+    canvas.drawRRect(frame, Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
+    canvas.drawRRect(RRect.fromRectAndRadius(b.inflate(2), const Radius.circular(10)), Paint()..color = const Color(0xE60F172A));
+    for (var i = 0; i < Diamantes.cells; i++) {
+      if ((Diamantes.row(i) + Diamantes.col(i)).isEven) {
+        canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x14FFFFFF));
+      }
+    }
+    canvas.save();
+    canvas.clipRect(b);
+    final dc = s._dc, ds = s._ds;
+    final el = now - s._t0;
+    final gem = cell * .86;
+    final st = s._steps.isNotEmpty && s._si < s._steps.length ? s._steps[s._si] : null;
+    final hint = s._hint != null && now - s._hintAt < 3 ? s._hint! : const <int>[];
+    for (var i = 0; i < dc.length; i++) {
+      var col = Diamantes.col(i).toDouble(), row = Diamantes.row(i).toDouble();
+      var scale = 1.0, alpha = 1.0;
+      final kind = dc[i];
+      switch (s._phase) {
+        case 1 || 4:
+          // las dos gemas se cruzan (y si no servía, vuelven)
+          if (i == s._sa || i == s._sb) {
+            final o = i == s._sa ? s._sb : s._sa;
+            var k = Curves.easeInOut.transform((el / _DiamantesPageState._durSwap).clamp(0.0, 1.0));
+            if (s._phase == 4) k = 1 - k;
+            col += (Diamantes.col(o) - col) * k;
+            row += (Diamantes.row(o) - row) * k;
+          }
+        case 2:
+          if (st != null && st.cleared.contains(i)) {
+            final k = (el / _DiamantesPageState._durClear).clamp(0.0, 1.0);
+            if (st.made.containsKey(i)) {
+              scale = 1 + sin(k * pi) * .35; // la que se vuelve especial, late
+            } else {
+              scale = 1 + sin(k * pi) * .25 - k * k;
+              alpha = 1 - k * k;
+            }
+          }
+        case 3:
+          if (st != null) {
+            // caen desde su fila anterior y rebotan al llegar
+            final from = st.fromRow[i].toDouble();
+            if (from != row) {
+              final k = Curves.bounceOut.transform((el / _DiamantesPageState._durFall).clamp(0.0, 1.0));
+              row = from + (row - from) * k;
+            }
+          }
+        default:
+          // entrada del tablero (o mezcla): llueven por columnas
+          final since = now - s._shuffleAt - Diamantes.col(i) * .035 - (Diamantes.n - 1 - Diamantes.row(i)) * .03;
+          if (since < .45) {
+            final k = Curves.bounceOut.transform((since / .45).clamp(0.0, 1.0));
+            row = row - (1 - k) * (Diamantes.n + 1);
+          }
+          if (i == s._sel) scale = 1.12 + sin(now * 9) * .06;
+          if (hint.contains(i)) scale = 1.1 + sin(now * 10) * .1;
+          // cada tanto, alguna gema destella
+          if (now - s._idleAt > 2 && ((s._frame ~/ 6 + i * 37) % 211) < 3) scale = 1.12;
+      }
+      if (scale <= 0 || alpha <= 0) continue;
+      final c = at(col, row);
+      if (i == s._sel && s._phase == 0) {
+        canvas.drawCircle(c, cell * .5, Paint()..color = const Color(0x55FFFFFF));
+        canvas.drawCircle(
+            c,
+            cell * .48,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3
+              ..color = const Color(0xFFFDE68A));
+      }
+      paintGem(canvas, c, gem * scale, kind, ds[i], now + i * .13, alpha: alpha);
+    }
+    canvas.restore();
+    // rayos, anillos y destellos de las especiales
+    for (final bm in s._beams) {
+      final k = ((now - bm.born) / .45).clamp(0.0, 1.0);
+      final c = at(Diamantes.col(bm.cell).toDouble(), Diamantes.row(bm.cell).toDouble());
+      final a = ((1 - k) * 255).round();
+      if (bm.kind == 1) {
+        canvas.drawCircle(
+            c,
+            cell * (.5 + k * 1.6),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = cell * .35 * (1 - k)
+              ..color = Color.fromARGB(a, 255, 160, 40));
+      } else if (bm.kind == 2) {
+        final w = cell * .5 * (1 - k * .6);
+        final p = Paint()..color = Color.fromARGB(a, 255, 255, 220);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, c.dy - w / 2, b.width, w), Radius.circular(w / 2)), p);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - w / 2, b.top, w, b.height), Radius.circular(w / 2)), p);
+      } else {
+        canvas.drawRect(b, Paint()..color = Color.fromARGB((a * .45).round(), 255, 255, 255));
+        canvas.drawCircle(
+            c,
+            cell * (1 + k * 5),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = cell * .3 * (1 - k)
+              ..color = Color.fromARGB(a, 200, 160, 255));
+      }
+    }
+    // chispas
+    for (final sp in s._sparks) {
+      final k = (now - sp.born) / .7;
+      final p = sp.at + sp.vel * (k * .7) + Offset(0, cell * 2.2 * k * k);
+      canvas.drawCircle(p, sp.size * (1 - k), Paint()..color = sp.color.withValues(alpha: (1 - k).clamp(0.0, 1.0)));
+      canvas.drawCircle(p, sp.size * .45 * (1 - k), Paint()..color = Color.fromARGB(((1 - k) * 230).round().clamp(0, 255), 255, 255, 255));
+    }
+    // puntos que suben
+    void text(String t, Offset c, double fs, Color color, double alpha) {
+      for (final stroke in [true, false]) {
+        final tp = TextPainter(
+          text: TextSpan(
+              text: t,
+              style: TextStyle(
+                  fontSize: fs,
+                  fontWeight: FontWeight.w900,
+                  foreground: stroke
+                      ? (Paint()
+                        ..style = PaintingStyle.stroke
+                        ..strokeWidth = fs * .2
+                        ..strokeJoin = StrokeJoin.round
+                        ..color = const Color(0xFF1E1B4B).withValues(alpha: alpha))
+                      : (Paint()..color = color.withValues(alpha: alpha)))),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
+
+    for (final f in s._floats) {
+      final k = (now - f.born) / 1.1;
+      text(f.text, f.at - Offset(0, cell * 1.2 * Curves.easeOut.transform(k.clamp(0.0, 1.0))), f.size * (1 + .3 * sin(min(1.0, k * 3) * pi)), f.color, (1 - k * k).clamp(0.0, 1.0));
+    }
+    final ck = now - s._cheerAt;
+    if (ck < 1.1) {
+      text(s._cheer, b.center - Offset(0, cell * .5), cell * .7 * Curves.elasticOut.transform((ck / .6).clamp(0.0, 1.0)), const Color(0xFFFDE68A), (1 - max(0.0, ck - .7) / .4).clamp(0.0, 1.0));
+    }
+    final lk = now - s._levelUpAt;
+    if (lk < 1.6) {
+      text('¡NIVEL ${s._level}!', b.center, cell * .95 * Curves.elasticOut.transform((lk / .7).clamp(0.0, 1.0)), Colors.white, (1 - max(0.0, lk - 1.1) / .5).clamp(0.0, 1.0));
+    }
+    // flecha de la pista
+    if (hint.length == 2) {
+      final a = at(Diamantes.col(hint[0]).toDouble(), Diamantes.row(hint[0]).toDouble()), c2 = at(Diamantes.col(hint[1]).toDouble(), Diamantes.row(hint[1]).toDouble());
+      final mid = Offset.lerp(a, c2, .5 + sin(now * 8) * .18)!;
+      canvas.drawCircle(mid, cell * .13, Paint()..color = Colors.white);
+      canvas.drawCircle(mid, cell * .09, Paint()..color = const Color(0xFF7C3AED));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => true;
+}

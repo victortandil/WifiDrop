@@ -12,6 +12,7 @@ import 'pacman_page.dart';
 import 'tetris_page.dart';
 import 'board4_page.dart';
 import 'chess_page.dart';
+import 'diamantes_page.dart';
 import 'gondola_page.dart';
 import 'mines_page.dart';
 import 'poker_page.dart';
@@ -45,6 +46,7 @@ class GamesPage extends StatelessWidget {
     ('lin4', 'Hasta 4 · las fichas caen: cuatro seguidas'),
     ('dam4', 'Hasta 4 · clásicas o en cruz; comer es obligatorio'),
     ('mines', 'Hasta 4 por turnos, o el clásico solo'),
+    ('gems', 'Solo o hasta 4 · alineá tres gemas iguales'),
     ('sort', 'Solo o hasta 4 · ordená la góndola de a tres'),
     ('soli', 'Solo o carrera de hasta 4 con las mismas cartas'),
     ('poker', "Hasta 4 · Texas Hold'em o tradicional"),
@@ -68,6 +70,7 @@ class GamesPage extends StatelessWidget {
         'dam4' || 'lin4' => 'board4',
         'mines' || 'soli' => 'minesoli',
         'sort' => 'sort',
+        'gems' => 'gems',
         'poker' => 'poker',
         'escoba' => 'espanola',
         'truco' => 'truco',
@@ -105,6 +108,8 @@ class GamesPage extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PokerPage(peerId: 'cpu', mid: '', solo: true)));
       case 'mines':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
+      case 'gems':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const DiamantesPage(peerId: 'cpu', mid: '', solo: true)));
       case 'sort':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const GondolaPage(peerId: 'cpu', mid: '', solo: true)));
       case 'soli':
@@ -124,7 +129,7 @@ class GamesPage extends StatelessWidget {
   static int _maxOthers(String type) => switch (type) {
         'tut' || 'quiz' => 7,
         'tactica' => 5,
-        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'sort' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' || 'generala' => 3,
+        'chess' || 'dam4' || 'lin4' || 'mines' || 'soli' || 'sort' || 'gems' || 'poker' || 'escoba' || 'truco' || 'conga' || 'doble' || 'generala' => 3,
         'tet' || 'pac' || 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => 3,
         _ => 1
       };

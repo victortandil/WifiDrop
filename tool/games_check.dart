@@ -19,6 +19,7 @@ import 'package:wifidrop/file_find.dart';
 import 'package:wifidrop/tunnel.dart';
 import 'package:wifidrop/call_mesh.dart';
 import 'package:wifidrop/gondola.dart';
+import 'package:wifidrop/diamantes.dart';
 import 'package:wifidrop/truco.dart';
 import 'package:wifidrop/conga.dart';
 import 'package:wifidrop/doble.dart';
@@ -35,7 +36,135 @@ Future<void> main() async {
   await _checkTunnel((w, c) => pre.add((w, c)));
   _checkCalls((w, c) => pre.add((w, c)));
   _checkGondola((w, c) => pre.add((w, c)));
+  _checkDiamantes((w, c) => pre.add((w, c)));
   _games(pre);
+}
+
+/// Diamantes: el tablero siempre queda lleno y sin líneas, las especiales nacen y se disparan bien.
+void _checkDiamantes(void Function(String, bool) expect) {
+  const n = Diamantes.n;
+  var same = true, clean = true, full = true, invalid = true, hints = true, falls = true, pts = true, played = 0, specials = 0;
+  for (var sd = 1; sd <= 25; sd++) {
+    final a = Diamantes(sd), b = Diamantes(sd);
+    if ('${a.color}' != '${b.color}') same = false;
+    if (a.runs().isNotEmpty || a.hint() == null) clean = false;
+    final r = Random(sd);
+    for (var k = 0; k < 120; k++) {
+      final h = a.hint();
+      if (h == null) {
+        a.reshuffle();
+        if (a.runs().isNotEmpty || a.hint() == null) clean = false;
+        continue;
+      }
+      // un cambio que no sirve: no cambia nada
+      final x = r.nextInt(Diamantes.cells), y = r.nextInt(Diamantes.cells);
+      if (!a.canSwap(x, y)) {
+        final before = '${a.color}${a.special}${a.score}';
+        if (a.swap(x, y) != null || before != '${a.color}${a.special}${a.score}') invalid = false;
+      }
+      final ms = a.allMoves();
+      if (ms.isEmpty || !a.canSwap(h[0], h[1])) hints = false;
+      final m = ms[r.nextInt(ms.length)];
+      final s0 = a.score;
+      final steps = a.swap(m[0], m[1]);
+      played++;
+      if (steps == null || steps.isEmpty) {
+        hints = false;
+        continue;
+      }
+      if (a.score <= s0 || steps.any((st) => st.points <= 0)) pts = false;
+      if (a.runs().isNotEmpty) clean = false;
+      if (a.color.any((c) => c < 0 || c > Diamantes.cube)) full = false;
+      for (final st in steps) {
+        specials += st.made.length;
+        // lo que cayó viene de la misma columna, de más arriba (o de afuera), y es la misma gema
+        for (var i = 0; i < Diamantes.cells; i++) {
+          final fr = st.fromRow[i];
+          if (fr > Diamantes.row(i)) falls = false;
+          if (fr >= 0) {
+            final src = fr * n + Diamantes.col(i);
+            final kept = st.made.containsKey(src) || !st.cleared.contains(src);
+            if (!kept) falls = false;
+            if (st.made[src] != Diamantes.hyper && st.afterColor[i] != st.color[src]) falls = false;
+          }
+        }
+        if ('${st.afterColor}' != '${steps.last.afterColor}' && st == steps.last) falls = false;
+      }
+      if ('${steps.last.afterColor}' != '${a.color}' || '${steps.last.afterSpecial}' != '${a.special}') falls = false;
+    }
+  }
+  expect('diamantes: la misma semilla arma el mismo tablero', same);
+  expect('diamantes: el tablero nunca queda con líneas sin resolver y siempre hay jugada (o se mezcla)', clean);
+  expect('diamantes: el tablero queda siempre lleno', full);
+  expect('diamantes: un cambio que no forma línea no cambia nada', invalid);
+  expect('diamantes: la pista siempre es una jugada válida', hints);
+  expect('diamantes: las gemas caen en su columna y son las mismas ($played jugadas)', falls);
+  expect('diamantes: toda jugada suma puntos, y aparecen gemas especiales ($specials)', pts && specials > 0);
+
+  // tablero armado a mano: colores 0 a 4 en un dibujo sin líneas, y 5 / 6 para armar los casos
+  Diamantes board() {
+    final g = Diamantes(1);
+    for (var i = 0; i < Diamantes.cells; i++) {
+      g.color[i] = (Diamantes.col(i) + 2 * Diamantes.row(i)) % 5;
+      g.special[i] = 0;
+    }
+    return g;
+  }
+
+  int at(int row, int col) => row * n + col;
+  // cuatro en línea → llama en la gema que se movió
+  final f = board();
+  for (final c in [0, 1, 3]) {
+    f.color[at(7, c)] = 5;
+  }
+  f.color[at(6, 2)] = 5;
+  final fs = f.swap(at(6, 2), at(7, 2));
+  expect('diamantes: cuatro en línea dejan una gema de llama', fs != null && fs.first.made[at(7, 2)] == Diamantes.flame && fs.first.cleared.length == 4);
+  // cinco en línea → cubo
+  final h = board();
+  for (final c in [0, 1, 3, 4]) {
+    h.color[at(7, c)] = 5;
+  }
+  h.color[at(6, 2)] = 5;
+  final hs = h.swap(at(6, 2), at(7, 2));
+  expect('diamantes: cinco en línea dejan un cubo', hs != null && hs.first.made[at(7, 2)] == Diamantes.hyper && hs.first.afterColor.contains(Diamantes.cube));
+  // L → estrella en la esquina
+  final l = board();
+  for (final c in [0, 1]) {
+    l.color[at(7, c)] = 6;
+  }
+  l.color[at(6, 2)] = 6;
+  l.color[at(5, 2)] = 6;
+  l.color[at(7, 3)] = 6;
+  final ls = l.swap(at(7, 3), at(7, 2));
+  expect('diamantes: una L deja una estrella en la esquina', ls != null && ls.first.made[at(7, 2)] == Diamantes.star);
+  // una llama que se va explota lo de alrededor
+  final e = board();
+  for (final c in [3, 4]) {
+    e.color[at(4, c)] = 5;
+  }
+  e.color[at(3, 5)] = 5;
+  e.special[at(4, 4)] = Diamantes.flame;
+  final es = e.swap(at(3, 5), at(4, 5));
+  expect('diamantes: la llama explota las 8 de alrededor', es != null && es.first.cleared.length >= 9 && es.first.fx.any((x) => x.$1 == 1));
+  // una estrella limpia su fila y su columna
+  final t = board();
+  for (final c in [3, 4]) {
+    t.color[at(4, c)] = 5;
+  }
+  t.color[at(3, 5)] = 5;
+  t.special[at(4, 3)] = Diamantes.star;
+  final ts = t.swap(at(3, 5), at(4, 5));
+  expect('diamantes: la estrella limpia la fila y la columna', ts != null && ts.first.cleared.length >= 15 && [for (var k = 0; k < n; k++) at(4, k)].every(ts.first.cleared.contains) && [for (var k = 0; k < n; k++) at(k, 3)].every(ts.first.cleared.contains));
+  // el cubo se lleva todo un color
+  final q = board();
+  q.color[at(4, 4)] = Diamantes.cube;
+  q.special[at(4, 4)] = Diamantes.hyper;
+  final target = q.color[at(4, 5)];
+  final howMany = q.color.where((c) => c == target).length;
+  final qs = q.swap(at(4, 4), at(4, 5));
+  expect('diamantes: el cubo se lleva todas las gemas de ese color', qs != null && qs.first.cleared.length == howMany + 1 && qs.first.fx.any((x) => x.$1 == 3));
+  expect('diamantes: no se cambian gemas que no son vecinas', !q.canSwap(0, 2) && !q.canSwap(7, 8) && q.swap(0, 9) == null && !q.canSwap(-1, 0) && !q.canSwap(63, 64));
 }
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.

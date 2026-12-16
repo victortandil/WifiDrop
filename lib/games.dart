@@ -67,6 +67,7 @@ class Game {
       case 'tactica':
       case 'soli':
       case 'sort':
+      case 'gems':
       case 'lin4':
       case 'tank':
       case 'bomb':
@@ -97,6 +98,7 @@ class Game {
     'lin4': 'Cuatro en línea',
     'mines': 'Buscaminas',
     'sort': 'La Góndola',
+    'gems': 'Diamantes',
     'soli': 'Solitario',
     'poker': 'Póker',
     'escoba': 'Escoba de 15',
