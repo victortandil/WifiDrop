@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'aliases.dart';
 import 'calls.dart';
@@ -27,8 +28,84 @@ class HomeWidget {
   static String _last = '';
   static Timer? _later;
 
+  /// Contactos fijados a mano (van primero, en este orden).
+  static List<String> pinned = [];
+  static const maxFavs = 4;
+
+  static bool isPinned(String id) => pinned.contains(id);
+
+  static Future<void> togglePin(String id) async {
+    if (!pinned.remove(id)) {
+      if (pinned.length >= maxFavs) pinned.removeAt(0);
+      pinned.add(id);
+    }
+    try {
+      (await SharedPreferences.getInstance()).setStringList('widgetFavs', pinned);
+    } catch (_) {}
+    await push();
+  }
+
+  /// Todos los contactos conocidos: {id: nombre}, primero los conectados.
+  static Map<String, String> known() {
+    final m = <String, String>{};
+    for (final p in appState.peers.values) {
+      if (!p.web && p.id != appState.me.id) m[p.id] = p.name;
+    }
+    for (final d in FarTrust.sorted) {
+      final id = d['id'] ?? '';
+      if (id.isNotEmpty) m.putIfAbsent(id, () => Aliases.name(id) ?? d['name'] ?? '');
+    }
+    for (final p in Pending.offline) {
+      m.putIfAbsent(p.id, () => p.name);
+    }
+    return m;
+  }
+
+  /// Pantalla para elegir cuáles van fijos en el widget.
+  static Future<void> choose(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(builder: (sheet, setSheet) {
+          final all = known();
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .75),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Contactos del widget', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text('Elegí hasta $maxFavs para que queden fijos. Si elegís menos, el resto se completa con los más recientes.', style: TextStyle(color: kMuted, fontSize: 13)),
+                  ]),
+                ),
+                if (all.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('Todavía no hay contactos conocidos.', style: TextStyle(color: kMuted))),
+                Flexible(
+                  child: ListView(shrinkWrap: true, children: [
+                    for (final e in all.entries)
+                      CheckboxListTile(
+                        value: isPinned(e.key),
+                        secondary: Avatar(id: e.key, type: appState.peers[e.key]?.type ?? DeviceType.phone, size: 40),
+                        title: Text(e.value.isEmpty ? 'Contacto' : e.value),
+                        subtitle: Text(appState.peers.containsKey(e.key) ? 'Conectado' : 'Sin conexión', style: TextStyle(color: kMuted)),
+                        onChanged: (_) async {
+                          await togglePin(e.key);
+                          setSheet(() {});
+                        },
+                      ),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        }),
+      );
+
   static void init() {
     if (!Platform.isAndroid) return;
+    SharedPreferences.getInstance().then((p) {
+      pinned = [...?p.getStringList('widgetFavs')];
+      schedule();
+    }).catchError((_) {});
     Aliases.changed.addListener(schedule);
     appState.addListener(schedule);
     schedule();
@@ -54,6 +131,10 @@ class HomeWidget {
         favs.add({'id': id, 'name': Aliases.name(id) ?? name, 'photo': photoFor(id) ?? ''});
       }
 
+      final all = known();
+      for (final id in pinned) {
+        if (all.containsKey(id)) add(id, all[id]!);
+      }
       for (final p in appState.peers.values) {
         if (!p.web) add(p.id, p.name);
       }
@@ -172,6 +253,14 @@ class HomeWidget {
               },
             ),
           ],
+          ListTile(
+            leading: Icon(isPinned(id) ? Icons.push_pin_rounded : Icons.push_pin_outlined),
+            title: Text(isPinned(id) ? 'Quitar de los fijos del widget' : 'Dejar fijo en el widget'),
+            onTap: () {
+              Navigator.pop(sheet);
+              togglePin(id);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.chat_bubble_rounded),
             title: const Text('Chat'),

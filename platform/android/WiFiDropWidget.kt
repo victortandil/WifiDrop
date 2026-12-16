@@ -86,7 +86,7 @@ class WiFiDropWidget : AppWidgetProvider() {
                 val dark = data.optBoolean("dark", true)
                 val colors = data.optJSONArray("colors")?.let { a -> IntArray(a.length()) { a.getInt(it) } }
                     ?.takeIf { it.size >= 2 } ?: intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(), 0xFFF472B6.toInt())
-                val text = if (dark) Color.WHITE else 0xFF111827.toInt()
+                val text = Color.WHITE // con sombra, se lee sobre cualquier fondo
                 val favs = data.optJSONArray("favs")
 
                 val opts = manager.getAppWidgetOptions(id)
@@ -98,7 +98,7 @@ class WiFiDropWidget : AppWidgetProvider() {
                 val px = (64 * context.resources.displayMetrics.density).toInt().coerceIn(64, 256) // se dibujan grandes y la vista los achica a lo que entre
 
                 val views = RemoteViews(context.packageName, R.layout.wifidrop_widget)
-                views.setInt(R.id.w_bg, "setColorFilter", if (dark) 0xFF141B2D.toInt() else Color.WHITE)
+                views.setInt(R.id.w_bg, "setColorFilter", if (dark) 0xFF141B2D.toInt() else 0xFF475569.toInt())
                 views.setInt(R.id.w_bg, "setImageAlpha", 150)
                 views.setOnClickPendingIntent(R.id.w_root, intentFor(context, "open"))
 

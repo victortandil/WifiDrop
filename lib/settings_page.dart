@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'aliases.dart';
+import 'home_widget.dart';
 import 'android_bg.dart';
 import 'app_lock.dart';
 import 'main.dart';
@@ -433,6 +434,22 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (Platform.isAndroid) ...[
+                  Card(
+                    elevation: 0,
+                    color: kCard.withValues(alpha: .72),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kGlassBorder)),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      leading: const GradientIcon(Icons.widgets_rounded, size: 30),
+                      title: const Text('Contactos del widget', style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('Elegir cuáles quedan fijos en el widget de la pantalla de inicio', style: TextStyle(color: kMuted)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => HomeWidget.choose(context),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Seguridad: emparejados y modo estricto
                 _section(Icons.verified_user_rounded, 'Seguridad y emparejamiento', [
