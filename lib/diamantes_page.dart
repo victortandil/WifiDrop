@@ -1925,8 +1925,8 @@ class _BoardPainter extends CustomPainter {
         // la imagen de la flecha: aparece expandiéndose con rebote y después late
         final since = now - s._hintAt;
         final pop = Curves.elasticOut.transform((since / .7).clamp(0.0, 1.0));
-        final beat = 1 + sin(since * 6).abs() * .16;
-        final w = cell * 1.25 * pop * beat, h = w * img.height / img.width;
+        final beat = 1 + sin(since * 6).abs() * .12;
+        final w = cell * .85 * pop * beat, h = w * img.height / img.width;
         final mid = Offset.lerp(a, c2, .5)!;
         canvas.save();
         canvas.translate(mid.dx, mid.dy);
