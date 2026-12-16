@@ -120,13 +120,26 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   int get _shape => _vs ? _seed % Diamantes.shapes.length : ((_level - 1) ~/ 3) % Diamantes.shapes.length;
 
   /// Gemas trabadas (solo): desde el nivel 2 hay congeladas, y desde el 4 algunas con cadena.
-  int get _frozen => _vs ? 0 : min(14, (_level - 1) * 2);
-  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _level >= 4);
+  int get _frozen => _vs ? 6 : min(14, (_level - 1) * 2);
+  bool get _chains => _vs || _level >= 4;
+  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains);
 
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
 
-  int get _need => 900 + _level * 350; // puntos para pasar de nivel
+  int get _need => 600 + _level * 100; // puntos para pasar un nivel sin hielo
+
+  // objetivo del nivel (solo, sin reloj): romper todo el hielo; en Clásico, con las movidas contadas
+  int _iceStart = 0, _levelMoves0 = 0;
+  int get _iceLeft => _g?.ice.fold<int>(0, (a, b) => a + b) ?? 0;
+  bool get _limited => !_vs && _solo == 'classic';
+  int get _budget => _iceStart > 0 ? 20 + 3 * _iceStart : 25;
+  int get _movesLeft => max(0, _budget - ((_g?.moves ?? 0) - _levelMoves0));
+  void _levelInit() {
+    _iceStart = _iceLeft;
+    _levelMoves0 = _g?.moves ?? 0;
+  }
+
   bool get _busy => _phase != 0;
   bool get _movesOut => _vs && _mode == 'moves' && (_g?.moves ?? 0) >= _goal;
   bool get _locked => _g == null || _over || _pausedAt != null || _movesOut;
@@ -162,6 +175,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           // para las capturas: un nivel más alto (otro fondo y otra forma)
           _level = l;
           final g = _g = _newBoard(_seed);
+          _levelInit();
           _dc = [...g.color];
           _ds = [...g.special];
         }
@@ -204,6 +218,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   void _begin() {
     _level = 1;
     final g = _g = _newBoard(_seed);
+    _levelInit();
     _dc = [...g.color];
     _ds = [...g.special];
     _steps = [];
@@ -229,7 +244,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       for (var i = 0; i < min(_botCount, 4 - _seats.length + _bots.length); i++) {
         if (_seats.length >= 4) break;
         _seats.add('cpu$i');
-        _bots['cpu$i'] = _GemBot(_seed, _shape, _botSkill, _rnd);
+        _bots['cpu$i'] = _GemBot(_newBoard(_seed), _botSkill, _rnd);
       }
       _score = {for (final s in _seats) s: 0};
       _moves = {for (final s in _seats) s: 0};
@@ -383,8 +398,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _ds = [...g.special];
     if (!_vs) {
       // niveles (clásico y relax por puntos; contrarreloj por barra llena)
-      final up = _solo == 'time' ? _bar >= 1 : g.score - _levelBase >= _need;
+      final up = _solo == 'time' ? _bar >= 1 : (_iceStart > 0 ? _iceLeft == 0 : g.score - _levelBase >= _need);
       if (up) {
+        if (_limited && _movesLeft > 0) {
+          // las movidas que sobran valen puntos
+          g.score += 20 * _movesLeft;
+          _cheer = '+${20 * _movesLeft} por movidas';
+          _cheerAt = _now;
+        }
         _levelBase = g.score;
         _level++;
         _bar = .5;
@@ -396,6 +417,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           ..moves = old.moves
           ..gems = old.gems
           ..bestChain = old.bestChain;
+        _levelInit();
         _dc = [...g.color];
         _ds = [...g.special];
         _sel = -1;
@@ -405,17 +427,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _audio.play('win', volume: .6);
       }
     }
-    if (g.hint() == null) {
-      if (!_vs && _solo == 'classic') {
-        _end('No quedan jugadas');
-      } else {
-        // sin jugadas: se mezcla solo
-        g.reshuffle();
-        _dc = [...g.color];
-        _ds = [...g.special];
-        _shuffleAt = _now;
-        _audio.play('shake');
-      }
+    if (_limited && !_over && _movesLeft <= 0 && (g.moves > _levelMoves0)) _end('Se acabaron las movidas');
+    if (!_over && g.hint() == null) {
+      // sin jugadas: se mezcla solo
+      g.reshuffle();
+      _dc = [...g.color];
+      _ds = [...g.special];
+      _shuffleAt = _now;
+      _audio.play('shake');
     }
     if (_vs) {
       _score[_me] = g.score;
@@ -846,9 +865,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                   const SizedBox(height: 8),
                   Text(
                       switch (_solo) {
-                        'classic' => 'Sin reloj. Juntá puntos para pasar de nivel; se termina cuando no quedan jugadas.',
+                        'classic' => 'Cada nivel tiene un objetivo (puntos, o romper todo el hielo) y movidas contadas. Las que sobran dan puntos; si se acaban, perdiste.',
                         'time' => 'La barra de tiempo baja sola y se recarga con cada jugada. Si se llena, pasás de nivel; si se vacía, perdiste.',
-                        _ => 'Sin reloj y sin perder: si no quedan jugadas, el tablero se mezcla solo.',
+                        _ => 'Los mismos objetivos por nivel, pero sin reloj, sin límite de movidas y sin perder.',
                       },
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
@@ -928,7 +947,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       label = 'Nivel $_level';
       if (frac < .25) cols = const [Color(0xFFDC2626), Color(0xFFF97316)];
     } else {
-      frac = (g.score - _levelBase) / _need;
+      frac = _iceStart > 0 ? 1 - _iceLeft / _iceStart : (g.score - _levelBase) / _need;
       label = 'Nivel $_level';
       cols = const [Color(0xFF7C3AED), Color(0xFFE879F9)];
     }
@@ -968,6 +987,24 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _title(label, size: 16),
         ]),
       ),
+      if (!_vs && _solo != 'time')
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(
+              child: Text(_iceStart > 0 ? 'Objetivo: romper todo el hielo · quedan $_iceLeft' : 'Objetivo: ${max(0, _need - (g.score - _levelBase))} puntos más',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w800, fontSize: 13.5, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+            ),
+            if (_limited) ...[
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(color: _movesLeft <= 5 ? const Color(0xFFDC2626) : const Color(0xFF4F46E5), borderRadius: BorderRadius.circular(12)),
+                child: Text('$_movesLeft movidas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+              ),
+            ],
+          ]),
+        ),
       if (_seats.length > 1)
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
@@ -1091,7 +1128,7 @@ class _GemBot {
   final int skill;
   final Random r;
   DateTime next = DateTime.now().add(const Duration(seconds: 2));
-  _GemBot(int seed, int shape, this.skill, this.r) : g = Diamantes(seed, shape: shape);
+  _GemBot(this.g, this.skill, this.r);
 
   void play() {
     final now = DateTime.now();
