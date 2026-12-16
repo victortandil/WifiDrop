@@ -95,11 +95,11 @@ class WiFiDropWidget : AppWidgetProvider() {
                 val cols = (w / 58).coerceIn(1, 6)
                 val nFav = favs?.length() ?: 0
                 val tall = h >= 130 && nFav > 0
-                val px = (42 * context.resources.displayMetrics.density).toInt().coerceIn(48, 220)
+                val px = (64 * context.resources.displayMetrics.density).toInt().coerceIn(64, 256) // se dibujan grandes y la vista los achica a lo que entre
 
                 val views = RemoteViews(context.packageName, R.layout.wifidrop_widget)
                 views.setInt(R.id.w_bg, "setColorFilter", if (dark) 0xFF141B2D.toInt() else Color.WHITE)
-                views.setInt(R.id.w_bg, "setImageAlpha", 225)
+                views.setInt(R.id.w_bg, "setImageAlpha", 150)
                 views.setOnClickPendingIntent(R.id.w_root, intentFor(context, "open"))
 
                 // contactos (solo si el widget es alto)
