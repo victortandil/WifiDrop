@@ -691,6 +691,20 @@ class _GondolaPageState extends State<GondolaPage> {
   /// Texto gordo con borde, estilo cartel de juguete.
   static const _ink = Color(0xFF2A1050); // el borde grueso de todo
 
+  /// Botón redondo con un emoji (fondo claro, aro grueso); si la imagen faltara, el ícono de siempre.
+  Widget _emo(String code, IconData icon, Color color) => Container(
+        width: 46,
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: RadialGradient(center: const Alignment(-.3, -.5), colors: [Colors.white, Color.lerp(color, Colors.white, .7)!]),
+          shape: BoxShape.circle,
+          border: Border.all(color: _ink, width: 4),
+          boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))],
+        ),
+        child: Image.asset('assets/gems/e_$code.png', width: 28, height: 28, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => Icon(icon, color: color, size: 26)),
+      );
+
   Widget _title(String t, {double size = 34, Color color = Colors.white}) => Stack(children: [
         Text(t,
             textAlign: TextAlign.center,
@@ -757,12 +771,7 @@ class _GondolaPageState extends State<GondolaPage> {
           padding: const EdgeInsets.all(8),
           child: GestureDetector(
             onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: _ink, width: 4), boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))]),
-              child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 26),
-            ),
+            child: _emo('2b05', Icons.arrow_back_rounded, const Color(0xFFF97316)),
           ),
         ),
       );
@@ -971,12 +980,7 @@ class _GondolaPageState extends State<GondolaPage> {
         child: Row(children: [
           GestureDetector(
             onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
-              child: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-            ),
+            child: _emo('2b05', Icons.arrow_back_rounded, const Color(0xFFF97316)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -995,12 +999,7 @@ class _GondolaPageState extends State<GondolaPage> {
           if (!_race) ...[
             GestureDetector(
               onTap: _pause,
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(color: const Color(0xFF0EA5E9), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
-                child: Icon(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white),
-              ),
+              child: _pausedAt == null ? _emo('23f8', Icons.pause_rounded, const Color(0xFF0EA5E9)) : _emo('25b6', Icons.play_arrow_rounded, const Color(0xFF0EA5E9)),
             ),
             const SizedBox(width: 6),
           ],
@@ -1009,12 +1008,7 @@ class _GondolaPageState extends State<GondolaPage> {
               await _audio.setMusic(!_audio.music);
               if (mounted) setState(() {});
             },
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: const Color(0xFFEC4899), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
-              child: Icon(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, color: Colors.white),
-            ),
+            child: _audio.music ? _emo('1f3b5', Icons.music_note_rounded, const Color(0xFFEC4899)) : _emo('1f507', Icons.music_off_rounded, const Color(0xFFEC4899)),
           ),
         ]),
       ),

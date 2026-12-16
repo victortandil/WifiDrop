@@ -1566,7 +1566,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
   final em = gemEmoji[kind == Diamantes.cube ? Diamantes.hyper : special];
   if (em != null && (special != 0 || kind == Diamantes.cube)) {
     // el emoji de la especial, encima de la gema (late un poquito)
-    final w = size * (.62 + .05 * sin(t * 5));
+    final w = size * (.48 + .04 * sin(t * 5));
     final at = c + Offset(0, r * .04);
     canvas.drawCircle(at, w * .5, Paint()..color = Color.fromARGB(al(.28), 20, 10, 50));
     canvas.drawImageRect(
