@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -95,6 +96,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   int _sa = -1, _sb = -1;
   int _sel = -1;
   List<int>? _hint;
+  ui.Image? _arrowImg; // la flecha doble de la pista
   double _hintAt = -10, _idleAt = 0, _levelUpAt = -10, _shuffleAt = -10;
   final List<_Spark> _sparks = [];
   final List<_Float> _floats = [];
@@ -258,6 +260,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _sub = _room!.stream.listen(_onLive);
       }
     }
+    rootBundle.load('assets/gems/flecha.png').then((d) async {
+      final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
+      final img = (await codec.getNextFrame()).image;
+      if (mounted) _arrowImg = img;
+    }).catchError((_) {});
     SharedPreferences.getInstance().then((p) {
       if (!mounted) return;
       setState(() {
@@ -1913,6 +1920,21 @@ class _BoardPainter extends CustomPainter {
     // pista: una flecha doble que va y viene entre las dos gemas a cambiar
     if (hint.length == 2) {
       final a = at(Diamantes.col(hint[0]).toDouble(), Diamantes.row(hint[0]).toDouble()), c2 = at(Diamantes.col(hint[1]).toDouble(), Diamantes.row(hint[1]).toDouble());
+      final img = s._arrowImg;
+      if (img != null) {
+        // la imagen de la flecha: aparece expandiéndose con rebote y después late
+        final since = now - s._hintAt;
+        final pop = Curves.elasticOut.transform((since / .7).clamp(0.0, 1.0));
+        final beat = 1 + sin(since * 6).abs() * .16;
+        final w = cell * 1.25 * pop * beat, h = w * img.height / img.width;
+        final mid = Offset.lerp(a, c2, .5)!;
+        canvas.save();
+        canvas.translate(mid.dx, mid.dy);
+        canvas.rotate(atan2(c2.dy - a.dy, c2.dx - a.dx));
+        canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()..filterQuality = FilterQuality.medium);
+        canvas.restore();
+        return;
+      }
       final dir = (c2 - a) / (c2 - a).distance, side = Offset(-dir.dy, dir.dx);
       final fade = ((now - s._hintAt) / .3).clamp(0.0, 1.0);
       final mid = Offset.lerp(a, c2, .5)! + dir * (sin(now * 7) * cell * .12);
