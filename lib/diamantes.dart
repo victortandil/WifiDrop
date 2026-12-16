@@ -527,7 +527,11 @@ class Diamantes {
   }
 
   /// Imán: todas las gemas del color de [c] se vienen a su alrededor (las trabadas no se mueven).
+  /// Qué gema fue a dónde en el último imán (para animar el vuelo).
+  final Map<int, int> lastFly = {};
+
   List<GemStep> magnet(int c) {
+    lastFly.clear();
     final k = color[c];
     if (k < 0 || k >= colors) return [];
     int far(int i) {
@@ -542,6 +546,8 @@ class Diamantes {
     final dst = [for (final i in want) if (color[i] != k) i];
     for (var j = 0; j < min(src.length, dst.length); j++) {
       _swapCells(src[j], dst[j]);
+      lastFly[src[j]] = dst[j];
+      lastFly[dst[j]] = src[j];
     }
     return _resolve({c});
   }

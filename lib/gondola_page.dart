@@ -689,6 +689,8 @@ class _GondolaPageState extends State<GondolaPage> {
   }
 
   /// Texto gordo con borde, estilo cartel de juguete.
+  static const _ink = Color(0xFF2A1050); // el borde grueso de todo
+
   Widget _title(String t, {double size = 34, Color color = Colors.white}) => Stack(children: [
         Text(t,
             textAlign: TextAlign.center,
@@ -698,9 +700,9 @@ class _GondolaPageState extends State<GondolaPage> {
                 letterSpacing: 1,
                 foreground: Paint()
                   ..style = PaintingStyle.stroke
-                  ..strokeWidth = size * .22
+                  ..strokeWidth = size * .32
                   ..strokeJoin = StrokeJoin.round
-                  ..color = const Color(0xFF4C1D95))),
+                  ..color = _ink)),
         Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 1, color: color)),
       ]);
 
@@ -715,10 +717,14 @@ class _GondolaPageState extends State<GondolaPage> {
           height: height,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: on ? [Color.lerp(color, Colors.white, .35)!, color] : [Colors.white70, Colors.white54]),
+            gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, .48, .52, 1],
+                colors: on ? [Color.lerp(color, Colors.white, .55)!, Color.lerp(color, Colors.white, .2)!, color, dark] : const [Colors.white, Color(0xFFF1EAFE), Color(0xFFE4D9FB), Color(0xFFD6C8F5)]),
             borderRadius: BorderRadius.circular(height / 2),
-            border: Border.all(color: Colors.white, width: 3.5),
-            boxShadow: [BoxShadow(color: on ? dark : Colors.black26, offset: const Offset(0, 5))],
+            border: Border.all(color: _ink, width: 4),
+            boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 6))],
           ),
           child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             if (image != null) ...[Image.asset(_img(image), width: height * .6, height: height * .6), const SizedBox(width: 8)],
@@ -726,7 +732,7 @@ class _GondolaPageState extends State<GondolaPage> {
               child: Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: on ? Colors.white : const Color(0xFF4C1D95), fontSize: height * .34, fontWeight: FontWeight.w900, shadows: on ? const [Shadow(color: Colors.black38, offset: Offset(0, 2))] : null)),
+                  style: TextStyle(color: on ? Colors.white : const Color(0xFF4C1D95), fontSize: height * .38, fontWeight: FontWeight.w900, shadows: on ? const [Shadow(color: _ink, offset: Offset(0, 2.5)), Shadow(color: _ink, offset: Offset(1.5, 0)), Shadow(color: _ink, offset: Offset(-1.5, 0)), Shadow(color: _ink, offset: Offset(0, -1.5))] : null)),
             ),
           ]),
         ),
@@ -738,9 +744,9 @@ class _GondolaPageState extends State<GondolaPage> {
         padding: pad,
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: .92),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: const Color(0xFFFDE047), width: 4),
-          boxShadow: const [BoxShadow(color: Color(0x554C1D95), offset: Offset(0, 6))],
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: _ink, width: 5),
+          boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 8))],
         ),
         child: child,
       );
@@ -754,7 +760,7 @@ class _GondolaPageState extends State<GondolaPage> {
             child: Container(
               width: 46,
               height: 46,
-              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Color(0xFF9A3412), offset: Offset(0, 4))]),
+              decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: _ink, width: 4), boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))]),
               child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 26),
             ),
           ),
@@ -872,7 +878,7 @@ class _GondolaPageState extends State<GondolaPage> {
   Widget _bar(double v, Color color, {double width = double.infinity, double height = 22}) => Container(
         width: width,
         height: height,
-        decoration: BoxDecoration(color: const Color(0x664C1D95), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: Colors.white, width: 3)),
+        decoration: BoxDecoration(color: const Color(0xFF3B1D6E), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: _ink, width: 4), boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 3))]),
         clipBehavior: Clip.antiAlias,
         child: Align(
           alignment: Alignment.centerLeft,
@@ -905,9 +911,9 @@ class _GondolaPageState extends State<GondolaPage> {
               height: 52,
               decoration: BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .35)!, color]),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white, width: 3),
-                boxShadow: const [BoxShadow(color: Color(0x88000000), offset: Offset(0, 4))],
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: _ink, width: 4),
+                boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))],
               ),
               child: Center(child: Image.asset(_img(image), width: 34)),
             ),
@@ -918,7 +924,7 @@ class _GondolaPageState extends State<GondolaPage> {
                 width: 26,
                 height: 26,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: const Color(0xFF22C55E), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5)),
+                decoration: BoxDecoration(color: const Color(0xFFEF4444), shape: BoxShape.circle, border: Border.all(color: _ink, width: 3)),
                 child: Text(n < 0 ? '∞' : '$n', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: n < 0 ? 16 : 13)),
               ),
             ),
@@ -928,11 +934,11 @@ class _GondolaPageState extends State<GondolaPage> {
 
   Widget _badge(String image, String text, {Color color = const Color(0xFF7C3AED)}) => Container(
         padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white, width: 2.5), boxShadow: const [BoxShadow(color: Color(0x554C1D95), offset: Offset(0, 3))]),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22), border: Border.all(color: _ink, width: 3.5), boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))]),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Image.asset(_img(image), width: 26, height: 26),
           const SizedBox(width: 5),
-          Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+          Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18, shadows: [Shadow(color: _ink, offset: Offset(0, 2))])),
         ]),
       );
 

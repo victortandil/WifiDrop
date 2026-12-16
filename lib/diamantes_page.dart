@@ -120,7 +120,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   int get _shape => _vs ? _seed % Diamantes.shapes.length : ((_level - 1) ~/ 3) % Diamantes.shapes.length;
 
   /// Gemas trabadas (solo): desde el nivel 2 hay congeladas, y desde el 4 algunas con cadena.
-  int get _frozen => _vs ? 6 : min(14, (_level - 1) * 2);
+  int get _frozen => 0; // sin gemas trabadas (el motor las sigue sabiendo manejar)
   bool get _chains => _vs || _level >= 4;
   Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains, gifts: 3);
 
@@ -157,7 +157,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   void _useTool(int c) {
     final g = _g!, t = _tool!;
     if (t != 'hammer' && (g.color[c] < 0 || g.color[c] >= Diamantes.colors)) return; // rayo e imán necesitan una gema de color
+    // la foto de antes, para que con el imán se vea a las gemas volar hasta su lugar
+    _dc = [...g.color];
+    _ds = [...g.special];
     final steps = switch (t) { 'hammer' => g.hammer(c), 'zap' => g.zap(c), _ => g.magnet(c) };
+    _fly = t == 'magnet' ? {...g.lastFly} : {};
     _tools[t] = _tools[t]! - 1;
     _tool = null;
     _sel = -1;
@@ -165,12 +169,18 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _steps = steps;
     _si = 0;
     _audio.play(t == 'magnet' ? 'shake' : 'boom', volume: .7);
-    if (steps.isEmpty) {
+    if (_fly.isNotEmpty) {
+      _phase = 5;
+      _t0 = _now;
+    } else if (steps.isEmpty) {
       _settled(g);
     } else {
       _startClear();
     }
   }
+
+  Map<int, int> _fly = {};
+  static const _durFly = .55;
 
   Widget _toolBtn(String t) {
     final (_, _, color) = _toolInfo[t]!;
@@ -399,6 +409,18 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         }
       case 4:
         if (el >= _durSwap) _phase = 0;
+      case 5:
+        // imán: terminaron de volar
+        if (el < _durFly) return;
+        _fly = {};
+        if (_steps.isEmpty) {
+          _phase = 0;
+          _idleAt = _now;
+          _settled(g);
+        } else {
+          _si = 0;
+          _startClear();
+        }
       case 2:
         if (el < _durClear) return;
         _phase = 3;
@@ -686,8 +708,6 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           const Text('Las líneas también valen en diagonal. En cada nivel vienen 3 especiales sueltas de regalo.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 6),
           const Text('Ayudas (abajo): 🔨 martillo rompe una casilla · ⚡ rayo se lleva un color · 🔀 mezcla el tablero · 🧲 imán junta un color alrededor de la gema que toques. Ganás una de cada una por nivel.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
-          const SizedBox(height: 6),
-          const Text('Desde el nivel 2 hay gemas congeladas y, más adelante, encadenadas: no se pueden mover. Se sueltan alineándolas o con una explosión (las encadenadas, dos veces).', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 6),
           const Text('Combos: cambiá entre sí dos especiales vecinas y explotan las dos, más fuerte. Cubo con una especial: todas las de ese color se vuelven esa especial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 4),
@@ -1645,6 +1665,15 @@ class _BoardPainter extends CustomPainter {
             if (s._phase == 4) k = 1 - k;
             col += (Diamantes.col(o) - col) * k;
             row += (Diamantes.row(o) - row) * k;
+          }
+        case 5:
+          // imán: cada gema vuela hasta la casilla que le toca
+          final to = s._fly[i];
+          if (to != null) {
+            final k = Curves.easeInOutBack.transform((el / _DiamantesPageState._durFly).clamp(0.0, 1.0));
+            col += (Diamantes.col(to) - col) * k;
+            row += (Diamantes.row(to) - row) * k;
+            scale = 1 + sin(k.clamp(0.0, 1.0) * pi) * .2;
           }
         case 2:
           if (st != null && st.cleared.contains(i)) {
