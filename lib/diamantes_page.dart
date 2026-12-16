@@ -307,6 +307,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     }
     final mid = st.cleared.isEmpty ? _board.center : sum / st.cleared.length.toDouble();
     _floats.add(_Float(mid, '+${st.points}', _now, cell * (.42 + min(.4, st.chain * .08)), Colors.white));
+    // cuando nace una especial, un cartelito dice qué hace
+    for (final e in st.made.entries) {
+      _floats.add(_Float(
+          _center(e.key) - Offset(0, cell * .7),
+          const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color'}[e.value] ?? '',
+          _now,
+          cell * .3,
+          const Color(0xFFFDE68A)));
+    }
     if (st.chain >= 2) {
       _cheer = const ['¡Bien!', '¡Genial!', '¡Increíble!', '¡Fantástico!', '¡Imparable!'][min(4, st.chain - 2)];
       _cheerAt = _now;
@@ -450,6 +459,59 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
+  }
+
+  /// Qué hace la gema especial que está elegida (para mostrarlo abajo).
+  String? get _selInfo {
+    final g = _g;
+    if (g == null || _sel < 0 || _phase != 0) return null;
+    if (g.color[_sel] == Diamantes.cube) return 'Cubo: cambialo con una gema y se lleva todas las de ese color';
+    return switch (g.special[_sel]) {
+      Diamantes.flame => 'Llama: cuando la alineás, explota las 8 de alrededor',
+      Diamantes.star => 'Estrella: cuando la alineás, limpia toda su fila y su columna',
+      _ => null,
+    };
+  }
+
+  /// Ayuda: las tres gemas especiales, con su dibujo y qué hacen.
+  void _help() {
+    final was = _pausedAt == null && !_vs && _g != null && !_over;
+    if (was) _pause();
+    showDialog<void>(
+      context: context,
+      builder: (c) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+          _title('Gemas especiales', size: 22, color: const Color(0xFFFDE68A)),
+          const SizedBox(height: 8),
+          for (final (kind, sp, name, how, what) in const [
+            (4, 1, 'Llama', 'Alineá 4 gemas', 'Cuando después la alineás, explota las 8 gemas que tiene alrededor.'),
+            (3, 2, 'Estrella', 'Alineá en forma de L o de T', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
+            (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color. Dos cubos juntos limpian todo.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 56, height: 56, child: CustomPaint(painter: _OneGem(kind, sp))),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17)),
+                    Text('Cómo sale: $how', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 13)),
+                    Text(what, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                  ]),
+                ),
+              ]),
+            ),
+          const SizedBox(height: 4),
+          const Text('Tocá una especial en el tablero y se marca lo que va a limpiar.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
+          const SizedBox(height: 10),
+          _jewel('Entendido', () => Navigator.pop(c), color: const Color(0xFF16A34A), height: 46),
+        ])),
+      ),
+    ).then((_) {
+      if (was && mounted) setState(_pause);
+    });
   }
 
   void _showHint() {
@@ -722,6 +784,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 ])),
               const SizedBox(height: 20),
               _jewel(_vs ? '¡EMPEZAR!' : '¡JUGAR!', _start, color: const Color(0xFFDB2777), icon: Icons.play_arrow_rounded, height: 68),
+              const SizedBox(height: 12),
+              _jewel('¿Qué hacen las gemas especiales?', _help, color: const Color(0xFF4F46E5), icon: Icons.question_mark_rounded, height: 42),
             ]),
           ),
         ),
@@ -811,6 +875,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ),
             ),
           ),
+          _round(Icons.question_mark_rounded, _help, color: const Color(0xFF7C3AED)),
+          const SizedBox(width: 6),
           if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7)),
           const SizedBox(width: 6),
           _round(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, () async {
@@ -871,7 +937,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           _jewel('MENÚ', () => Navigator.maybePop(context), color: const Color(0xFF16A34A), height: 50),
-          if (_movesOut && !_over) Flexible(child: _title('¡Sin movidas!', size: 15, color: const Color(0xFFFDE68A))),
+          if (_movesOut && !_over)
+            Flexible(child: _title('¡Sin movidas!', size: 15, color: const Color(0xFFFDE68A)))
+          else if (_selInfo != null)
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(_selInfo!, textAlign: TextAlign.center, maxLines: 3, style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w800, fontSize: 12.5, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+              ),
+            ),
           _jewel('PISTA', _locked || _busy ? null : _showHint, color: const Color(0xFF7C3AED), icon: Icons.lightbulb_rounded, height: 50),
         ]),
       ),
@@ -973,67 +1047,49 @@ class _GemBot {
 
 // ---------------- dibujo ----------------
 
-/// Dibuja una gema facetada. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
+/// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
   if (kind < 0 || size <= 0) return;
   final r = size / 2;
   final base = _DiamantesPageState._gemColors[kind.clamp(0, 7)];
+  List<Offset> ring(int sides, double rot, double k) => [for (var i = 0; i < sides; i++) Offset(cos(rot + i * 2 * pi / sides), sin(rot + i * 2 * pi / sides)) * k];
+  // contorno de cada gema (en unidades del radio)
+  final List<Offset> out = switch (kind) {
+    0 => const [Offset(-.5, -.82), Offset(.5, -.82), Offset(.82, -.5), Offset(.82, .5), Offset(.5, .82), Offset(-.5, .82), Offset(-.82, .5), Offset(-.82, -.5)], // rojo: cuadrado con las puntas talladas
+    1 => ring(6, pi / 6, .92), // naranja: hexágono
+    2 => const [Offset(0, -.96), Offset(.5, -.5), Offset(.82, 0), Offset(.5, .5), Offset(0, .96), Offset(-.5, .5), Offset(-.82, 0), Offset(-.5, -.5)], // amarillo: rombo
+    3 => ring(8, pi / 8, .92), // verde: octágono
+    4 => const [Offset(-.55, -.8), Offset(.55, -.8), Offset(.94, -.22), Offset(0, .94), Offset(-.94, -.22)], // azul: brillante
+    5 => const [Offset(0, -.94), Offset(.92, .72), Offset(-.92, .72)], // violeta: triángulo
+    6 => ring(12, 0, .86), // perla: talla redonda
+    _ => ring(4, t * 1.6, .9), // cubo
+  };
+  final table = kind == 4 ? const Offset(0, -.28) : (kind == 5 ? const Offset(0, .12) : Offset.zero); // centro de la cara de arriba
+  final k = kind == 5 ? .42 : .5;
+  final inn = [for (final o in out) table + (o - table) * k];
+  Offset p(Offset o) => c + o * r;
   Path poly(List<Offset> pts) {
-    final p = Path()..moveTo(c.dx + pts.first.dx * r, c.dy + pts.first.dy * r);
+    final path = Path()..moveTo(p(pts.first).dx, p(pts.first).dy);
     for (final o in pts.skip(1)) {
-      p.lineTo(c.dx + o.dx * r, c.dy + o.dy * r);
+      path.lineTo(p(o).dx, p(o).dy);
     }
-    return p..close();
+    return path..close();
   }
 
-  Path ring(int sides, double rot, double k) => poly([for (var i = 0; i < sides; i++) Offset(cos(rot + i * 2 * pi / sides), sin(rot + i * 2 * pi / sides)) * k]);
-  late Path shape, inner;
-  switch (kind) {
-    case 0: // rojo: cuadrado de puntas redondeadas
-      shape = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: c, radius: r * .8), Radius.circular(r * .22)));
-      inner = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: c, radius: r * .5), Radius.circular(r * .12)));
-    case 1: // naranja: hexágono
-      shape = ring(6, pi / 6, .9);
-      inner = ring(6, pi / 6, .55);
-    case 2: // amarillo: rombo
-      shape = poly(const [Offset(0, -.95), Offset(.8, 0), Offset(0, .95), Offset(-.8, 0)]);
-      inner = poly(const [Offset(0, -.55), Offset(.45, 0), Offset(0, .55), Offset(-.45, 0)]);
-    case 3: // verde: octágono
-      shape = ring(8, pi / 8, .9);
-      inner = ring(8, pi / 8, .56);
-    case 4: // azul: brillante (plano arriba, punta abajo)
-      shape = poly(const [Offset(-.55, -.8), Offset(.55, -.8), Offset(.92, -.25), Offset(0, .92), Offset(-.92, -.25)]);
-      inner = poly(const [Offset(-.32, -.5), Offset(.32, -.5), Offset(.52, -.2), Offset(0, .5), Offset(-.52, -.2)]);
-    case 5: // violeta: triángulo
-      shape = poly(const [Offset(0, -.92), Offset(.9, .72), Offset(-.9, .72)]);
-      inner = poly(const [Offset(0, -.42), Offset(.46, .42), Offset(-.46, .42)]);
-    case 6: // perla: redonda
-      shape = Path()..addOval(Rect.fromCircle(center: c, radius: r * .82));
-      inner = Path()..addOval(Rect.fromCircle(center: c, radius: r * .5));
-    default: // cubo: cuadrado girado, con todos los colores
-      shape = ring(4, t * 1.6, .88);
-      inner = ring(4, -t * 2.2, .5);
-  }
-  final a = (alpha.clamp(0.0, 1.0) * 255).round();
+  final shape = poly(out), inner = poly(inn);
+  final a = alpha.clamp(0.0, 1.0);
+  int al(double v) => (v * a * 255).round().clamp(0, 255);
   final box = Rect.fromCircle(center: c, radius: r);
   // resplandor de las especiales
   if (special == Diamantes.flame) {
     final pulse = .6 + .4 * sin(t * 7);
-    canvas.drawCircle(c, r * (1.15 + .1 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB((a * .85 * pulse).round(), 255, 140, 0), const Color(0x00FF3D00)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
+    canvas.drawCircle(c, r * (1.18 + .1 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.9 * pulse), 255, 140, 0), const Color(0x00FF3D00)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
   } else if (special == Diamantes.star) {
-    final p = Paint()
-      ..color = Color.fromARGB((a * .9).round(), 255, 255, 255)
-      ..strokeWidth = r * .14
-      ..strokeCap = StrokeCap.round;
-    for (var k = 0; k < 4; k++) {
-      final ang = t * 1.8 + k * pi / 4;
-      final len = r * (k.isEven ? 1.25 : .95);
-      canvas.drawLine(c - Offset(cos(ang), sin(ang)) * len, c + Offset(cos(ang), sin(ang)) * len, p..color = Color.fromARGB((a * (k.isEven ? .85 : .45)).round(), 255, 255, 255));
-    }
+    canvas.drawCircle(c, r * 1.2, Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.55 + .25 * sin(t * 6)), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: r * 1.25)));
   }
-  // sombra
-  canvas.drawPath(shape.shift(Offset(0, r * .1)), Paint()..color = Color.fromARGB((a * .35).round(), 0, 0, 0));
-  // cuerpo
+  // sombra en el piso
+  canvas.drawPath(shape.shift(Offset(0, r * .1)), Paint()..color = Color.fromARGB(al(.32), 0, 0, 0));
+  // cuerpo de cristal: deja pasar un poco el fondo y es más claro en el centro
   final body = Paint();
   if (kind == Diamantes.cube) {
     body.shader = SweepGradient(
@@ -1041,34 +1097,120 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
       colors: const [Color(0xFFEF4444), Color(0xFFFACC15), Color(0xFF22C55E), Color(0xFF3B82F6), Color(0xFFA855F7), Color(0xFFEF4444)],
     ).createShader(box);
   } else {
-    body.shader = RadialGradient(center: const Alignment(-.35, -.45), radius: 1.1, colors: [Color.lerp(base, Colors.white, .55)!, base, Color.lerp(base, Colors.black, .45)!], stops: const [0, .45, 1]).createShader(box);
+    body.shader = RadialGradient(
+      center: const Alignment(-.2, -.3),
+      radius: 1.0,
+      colors: [Color.lerp(base, Colors.white, .5)!.withAlpha(al(.95)), base.withAlpha(al(.88)), Color.lerp(base, Colors.black, .5)!.withAlpha(al(.92))],
+      stops: const [0, .55, 1],
+    ).createShader(box);
   }
-  if (a < 255) body.color = body.color.withAlpha(a);
   canvas.drawPath(shape, body);
-  // facetas: la cara de arriba más clara, con sus aristas
-  canvas.drawPath(inner, Paint()..color = Color.fromARGB((a * .28).round(), 255, 255, 255));
+  // facetas de la corona: las que miran a la luz (arriba a la izquierda) brillan; las otras quedan en sombra
+  final nv = out.length;
+  for (var i = 0; i < nv; i++) {
+    final o1 = out[i], o2 = out[(i + 1) % nv], i1 = inn[i], i2 = inn[(i + 1) % nv];
+    final mid = (o1 + o2) / 2 - table;
+    final len = mid.distance == 0 ? 1.0 : mid.distance;
+    final light = (-(mid.dx * .55 + mid.dy * .83) / len); // -1 sombra … 1 luz
+    final facet = Path()
+      ..moveTo(p(o1).dx, p(o1).dy)
+      ..lineTo(p(o2).dx, p(o2).dy)
+      ..lineTo(p(i2).dx, p(i2).dy)
+      ..lineTo(p(i1).dx, p(i1).dy)
+      ..close();
+    canvas.drawPath(facet, Paint()..color = light >= 0 ? Color.fromARGB(al(.10 + .42 * light), 255, 255, 255) : Color.fromARGB(al(.06 + .34 * -light), 0, 0, 30));
+    // aristas finas
+    canvas.drawLine(
+        p(o1),
+        p(i1),
+        Paint()
+          ..strokeWidth = r * .03
+          ..color = Color.fromARGB(al(.35), 255, 255, 255));
+  }
+  // la cara de arriba (la «mesa»): un vidrio claro con reflejo en diagonal
+  canvas.drawPath(inner, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.fromARGB(al(.55), 255, 255, 255), Color.fromARGB(al(.08), 255, 255, 255), Color.fromARGB(al(.22), 255, 255, 255)], stops: const [0, .55, 1]).createShader(box));
   canvas.drawPath(
       inner,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = r * .05
-        ..color = Color.fromARGB((a * .5).round(), 255, 255, 255));
+        ..strokeWidth = r * .04
+        ..color = Color.fromARGB(al(.6), 255, 255, 255));
   canvas.drawPath(
       shape,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = r * .09
+        ..strokeWidth = r * .08
         ..strokeJoin = StrokeJoin.round
-        ..color = Color.lerp(base, Colors.black, .55)!.withAlpha(a));
-  // brillo
-  canvas.drawOval(Rect.fromCenter(center: c + Offset(-r * .28, -r * .36), width: r * .42, height: r * .22), Paint()..color = Color.fromARGB((a * .75).round(), 255, 255, 255));
-  if (special == Diamantes.flame) {
-    // llamitas que suben
-    for (var k = 0; k < 3; k++) {
-      final ph = (t * 1.6 + k / 3) % 1;
-      canvas.drawCircle(c + Offset(sin(k * 2.1 + t * 3) * r * .35, r * .3 - ph * r * 1.1), r * .16 * (1 - ph), Paint()..color = Color.fromARGB((a * (1 - ph)).round(), 255, 200, 60));
-    }
+        ..color = Color.lerp(base, Colors.black, .6)!.withAlpha(al(1)));
+  // destellos: uno fijo y una estrellita que titila
+  canvas.drawOval(Rect.fromCenter(center: c + Offset(-r * .3, -r * .4), width: r * .38, height: r * .18), Paint()..color = Color.fromARGB(al(.85), 255, 255, 255));
+  final tw = (sin(t * 2.3) + 1) / 2;
+  if (tw > .7) {
+    final sc = c + Offset(r * .34, -r * .3), sl = r * .26 * (tw - .7) / .3;
+    final sp = Paint()
+      ..strokeWidth = r * .05
+      ..strokeCap = StrokeCap.round
+      ..color = Color.fromARGB(al(.95), 255, 255, 255);
+    canvas.drawLine(sc - Offset(sl, 0), sc + Offset(sl, 0), sp);
+    canvas.drawLine(sc - Offset(0, sl), sc + Offset(0, sl), sp);
   }
+  // el dibujo que cuenta qué hace cada especial
+  final edge = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  if (special == Diamantes.flame) {
+    // una llama en el centro: explota lo de alrededor
+    final fl = .9 + .1 * sin(t * 9);
+    Path flameP(double w, double h) => Path()
+      ..moveTo(c.dx, c.dy - h * fl)
+      ..quadraticBezierTo(c.dx + w * 1.1, c.dy - h * .1, c.dx + w * .55, c.dy + h * .55)
+      ..quadraticBezierTo(c.dx, c.dy + h * .95, c.dx - w * .55, c.dy + h * .55)
+      ..quadraticBezierTo(c.dx - w * 1.1, c.dy - h * .1, c.dx, c.dy - h * fl)
+      ..close();
+    canvas.drawPath(flameP(r * .46, r * .7), Paint()..color = Color.fromARGB(al(1), 124, 20, 0));
+    canvas.drawPath(flameP(r * .38, r * .6), Paint()..color = Color.fromARGB(al(1), 255, 120, 0));
+    canvas.drawPath(flameP(r * .2, r * .34).shift(Offset(0, r * .14)), Paint()..color = Color.fromARGB(al(1), 255, 230, 90));
+  } else if (special == Diamantes.star) {
+    // una cruz de flechas: limpia la fila y la columna
+    void arrows(Color col, double w) {
+      edge
+        ..color = col
+        ..strokeWidth = w;
+      final l = r * .62, h = r * .2;
+      for (final d in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) {
+        final tip = c + d * l, side = Offset(-d.dy, d.dx);
+        canvas.drawLine(c, tip, edge);
+        canvas.drawLine(tip, tip - d * h + side * h, edge);
+        canvas.drawLine(tip, tip - d * h - side * h, edge);
+      }
+    }
+
+    arrows(Color.fromARGB(al(1), 30, 27, 75), r * .24);
+    arrows(Color.fromARGB(al(1), 255, 255, 255), r * .12);
+  } else if (kind == Diamantes.cube) {
+    // el cubo: una estrellita blanca en el medio (comodín)
+    final st = Path();
+    for (var i = 0; i < 10; i++) {
+      final ang = -pi / 2 + i * pi / 5 + t;
+      final rad = r * (i.isEven ? .42 : .18);
+      final q = c + Offset(cos(ang), sin(ang)) * rad;
+      i == 0 ? st.moveTo(q.dx, q.dy) : st.lineTo(q.dx, q.dy);
+    }
+    st.close();
+    canvas.drawPath(st, Paint()..color = Color.fromARGB(al(1), 30, 27, 75));
+    canvas.drawPath(st, Paint()..color = Color.fromARGB(al(.95), 255, 255, 255)..style = PaintingStyle.stroke..strokeWidth = r * .07);
+  }
+}
+
+/// Una sola gema (para la ayuda).
+class _OneGem extends CustomPainter {
+  final int kind, special;
+  _OneGem(this.kind, this.special);
+  @override
+  void paint(Canvas canvas, Size s) => paintGem(canvas, s.center(Offset.zero), s.shortestSide * .8, kind, special, 1.2);
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
 class _RowPainter extends CustomPainter {
@@ -1127,17 +1269,36 @@ class _BoardPainter extends CustomPainter {
     Offset at(double col, double row) => Offset(b.left + (col + .5) * cell, b.top + (row + .5) * cell);
     // marco y casillas
     final frame = RRect.fromRectAndRadius(b.inflate(6), const Radius.circular(14));
-    canvas.drawRRect(frame.shift(const Offset(0, 5)), Paint()..color = const Color(0x88000000));
-    canvas.drawRRect(frame, Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
-    canvas.drawRRect(RRect.fromRectAndRadius(b.inflate(2), const Radius.circular(10)), Paint()..color = const Color(0xE60F172A));
+    canvas.drawRRect(
+        frame.deflate(2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
+    canvas.drawRRect(RRect.fromRectAndRadius(b.inflate(2), const Radius.circular(10)), Paint()..color = const Color(0x700B1026));
     for (var i = 0; i < Diamantes.cells; i++) {
       if ((Diamantes.row(i) + Diamantes.col(i)).isEven) {
-        canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x14FFFFFF));
+        canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x12FFFFFF));
+      }
+    }
+    final dc = s._dc, ds = s._ds;
+    if (s._phase == 0 && s._sel >= 0 && s._sel < ds.length && (ds[s._sel] != 0 || dc[s._sel] == Diamantes.cube)) {
+      // vista previa de lo que hace la especial elegida
+      final i = s._sel, pulse = .22 + .12 * sin(now * 6);
+      final hl = Paint()..color = Color.fromARGB((pulse * 255).round(), 255, 255, 255);
+      final cx = Diamantes.col(i), cy = Diamantes.row(i);
+      if (ds[i] == Diamantes.flame) {
+        final x0 = max(0, cx - 1), x1 = min(n - 1, cx + 1), y0 = max(0, cy - 1), y1 = min(n - 1, cy + 1);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(b.left + x0 * cell, b.top + y0 * cell, b.left + (x1 + 1) * cell, b.top + (y1 + 1) * cell), Radius.circular(cell * .2)), hl..color = Color.fromARGB((pulse * 255).round(), 255, 160, 40));
+      } else if (ds[i] == Diamantes.star) {
+        canvas.drawRect(Rect.fromLTWH(b.left, b.top + cy * cell, b.width, cell), hl);
+        canvas.drawRect(Rect.fromLTWH(b.left + cx * cell, b.top, cell, b.height), hl);
+      } else {
+        canvas.drawRect(b, hl..color = Color.fromARGB((pulse * 140).round(), 200, 160, 255));
       }
     }
     canvas.save();
     canvas.clipRect(b);
-    final dc = s._dc, ds = s._ds;
     final el = now - s._t0;
     final gem = cell * .86;
     final st = s._steps.isNotEmpty && s._si < s._steps.length ? s._steps[s._si] : null;
