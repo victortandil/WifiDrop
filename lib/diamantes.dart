@@ -15,7 +15,11 @@ class GemStep {
 
   /// Efectos: (1 explosión de llama, 2 rayo de estrella, 3 cubo; casilla).
   final List<(int, int)> fx;
-  GemStep(this.color, this.special, this.cleared, this.made, this.afterColor, this.afterSpecial, this.fromRow, this.points, this.chain, this.fx);
+
+  /// El hielo antes y después del paso, y las casillas donde se rompió una capa.
+  final List<int> ice, afterIce;
+  final Set<int> thawed;
+  GemStep(this.color, this.special, this.cleared, this.made, this.afterColor, this.afterSpecial, this.fromRow, this.points, this.chain, this.fx, this.ice, this.afterIce, this.thawed);
 }
 
 /// Diamantes: tablero de 8×8; se intercambian dos gemas vecinas para alinear tres o más iguales.
@@ -49,11 +53,27 @@ class Diamantes {
   bool open(int i) => shapes[shape].codeUnitAt(i) == 35;
   late final Random _r;
   final List<int> color = List.filled(cells, 0), special = List.filled(cells, 0);
+
+  /// Gemas trabadas: 1 congelada, 2 con cadena (hay que romperla dos veces). No se pueden mover;
+  /// se liberan alineándolas o con una explosión. El hielo viaja con la gema cuando cae.
+  final List<int> ice = List.filled(cells, 0);
   int score = 0, moves = 0, gems = 0, bestChain = 0;
 
-  Diamantes(this.seed, {int shape = 0}) : shape = shape % shapes.length {
+  Diamantes(this.seed, {int shape = 0, int frozen = 0, bool chains = false}) : shape = shape % shapes.length {
     _r = Random(seed * 7919 + 13);
     _fresh();
+    if (frozen > 0) {
+      final spots = [for (var i = 0; i < cells; i++) if (open(i)) i];
+      for (var tries = 0; tries < 40; tries++) {
+        ice.fillRange(0, cells, 0);
+        spots.shuffle(_r);
+        for (var k = 0; k < min(frozen, spots.length ~/ 3); k++) {
+          ice[spots[k]] = chains && k % 3 == 0 ? 2 : 1;
+        }
+        if (hint() != null) break;
+        if (tries == 39) ice.fillRange(0, cells, 0);
+      }
+    }
   }
 
   static int row(int i) => i ~/ n;
@@ -157,6 +177,9 @@ class Diamantes {
     special[a] = special[b];
     color[b] = c;
     special[b] = s;
+    final k = ice[a];
+    ice[a] = ice[b];
+    ice[b] = k;
   }
 
   bool _loose(int i) => color[i] == cube || color[i] == bombC;
@@ -187,7 +210,7 @@ class Diamantes {
           }
         }
       case bomb:
-        final r = boost ? 3 : 2;
+        final r = boost ? 2 : 1;
         for (var dy = -r; dy <= r; dy++) {
           for (var dx = -r; dx <= r; dx++) {
             if (dx.abs() + dy.abs() <= r + 1) add(cx + dx, cy + dy);
@@ -209,7 +232,7 @@ class Diamantes {
 
   /// ¿Cambiar [a] con [b] sirve? (forma una línea o un cuadrado, uno es cubo o bomba, o son dos especiales)
   bool canSwap(int a, int b) {
-    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return false;
+    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0 || ice[a] > 0 || ice[b] > 0) return false;
     if (_loose(a) || _loose(b) || (special[a] != 0 && special[b] != 0)) return true;
     _swapCells(a, b);
     final ok = _lineAt(a) || _lineAt(b);
@@ -219,7 +242,7 @@ class Diamantes {
 
   /// Cuántas gemas se irían de entrada con ese cambio (para que la compu elija).
   int gain(int a, int b) {
-    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return 0;
+    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0 || ice[a] > 0 || ice[b] > 0) return 0;
     if (color[a] == cube || color[b] == cube) {
       final other = color[a] == cube ? color[b] : color[a];
       return other == cube || other == bombC ? cells : color.where((c) => c == other).length + 1;
@@ -338,11 +361,13 @@ class Diamantes {
         }
       }
       chain++;
+      final beforeI = [...ice];
       // las especiales que se van, se disparan (y pueden disparar a otras)
       final queue = [...cleared];
       while (queue.isNotEmpty) {
         final c = queue.removeLast();
         final sp = special[c];
+        if (ice[c] > 0) continue; // trabada: solo se le rompe el hielo
         if (sp == 0 && color[c] != cube) continue;
         final extra = <int>[];
         if (sp != 0 && sp != hyper) {
@@ -368,9 +393,18 @@ class Diamantes {
           if (cleared.add(e)) queue.add(e);
         }
       }
+      // las trabadas no se van: pierden una capa de hielo
+      final thawed = <int>{};
+      cleared.removeWhere((c) {
+        if (ice[c] <= 0) return false;
+        ice[c]--;
+        thawed.add(c);
+        return true;
+      });
+      made.removeWhere((k, _) => thawed.contains(k));
       // una gema recién creada en una casilla que además explotó, igual queda
       final beforeC = [...color], beforeS = [...special];
-      var pts = 10 * cleared.length * chain;
+      var pts = 10 * cleared.length * chain + 5 * thawed.length;
       for (final v in made.values) {
         pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40}[v] ?? 20;
       }
@@ -396,11 +430,13 @@ class Diamantes {
           final i = ys[k] * n + x;
           if (color[i] < 0) continue;
           final t = ys[w] * n + x;
-          final c = color[i], s = special[i];
+          final c = color[i], s = special[i], ic = ice[i];
           color[i] = -1;
           special[i] = 0;
+          ice[i] = 0;
           color[t] = c;
           special[t] = s;
+          ice[t] = ic;
           fromRow[t] = ys[k];
           w--;
         }
@@ -409,12 +445,13 @@ class Diamantes {
           final t = ys[k] * n + x;
           color[t] = _r.nextInt(colors);
           special[t] = 0;
+          ice[t] = 0;
           fromRow[t] = k - missing; // entran desde arriba del tablero, en fila
         }
       }
       score += pts;
       if (chain > bestChain) bestChain = chain;
-      steps.add(GemStep(beforeC, beforeS, cleared, made, [...color], [...special], fromRow, pts, chain, fx));
+      steps.add(GemStep(beforeC, beforeS, cleared, made, [...color], [...special], fromRow, pts, chain, fx, beforeI, [...ice], thawed));
       moved = const {};
       boost = const {};
     }
@@ -426,10 +463,11 @@ class Diamantes {
     for (var tries = 0; tries < 300; tries++) {
       final spots = [for (var i = 0; i < cells; i++) if (open(i)) i];
       final order = [...spots]..shuffle(_r);
-      final c = [for (final i in order) color[i]], s = [for (final i in order) special[i]];
+      final c = [for (final i in order) color[i]], s = [for (final i in order) special[i]], ic = [for (final i in order) ice[i]];
       for (var k = 0; k < spots.length; k++) {
         color[spots[k]] = c[k];
         special[spots[k]] = s[k];
+        ice[spots[k]] = ic[k];
       }
       if (runs().isEmpty && hint() != null) return;
     }

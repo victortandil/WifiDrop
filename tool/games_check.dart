@@ -129,6 +129,43 @@ void _checkDiamantes(void Function(String, bool) expect) {
     }
   }
   expect('diamantes: los tableros con forma (${Diamantes.shapes.length}) juegan bien y respetan los huecos ($shapedMoves jugadas)', shaped);
+  // gemas trabadas (hielo y cadenas): no se mueven, se rompen de a una capa y nunca aparecen de la nada
+  var iceOk = true, thaws = 0, iceStart = 0;
+  for (var sd = 1; sd <= 12; sd++) {
+    final a = Diamantes(sd, shape: sd % Diamantes.shapes.length, frozen: 4 + sd, chains: sd.isEven);
+    final r = Random(sd);
+    var total = a.ice.fold(0, (x, y) => x + y);
+    iceStart += total;
+    if (a.hint() == null || a.runs().isNotEmpty) iceOk = false;
+    for (var k = 0; k < 120; k++) {
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (a.ice[i] < 0 || a.ice[i] > 2 || (a.ice[i] > 0 && (!a.open(i) || a.color[i] < 0))) iceOk = false;
+        if (a.ice[i] > 0 && i % n < n - 1 && a.canSwap(i, i + 1)) iceOk = false;
+        if (a.ice[i] > 0 && i >= n && a.canSwap(i, i - n)) iceOk = false;
+      }
+      final ms = a.allMoves();
+      if (ms.isEmpty) {
+        a.reshuffle();
+        if (a.ice.fold(0, (x, y) => x + y) != total) iceOk = false;
+        if (a.hint() == null) break;
+        continue;
+      }
+      final m = ms[r.nextInt(ms.length)];
+      final steps = a.swap(m[0], m[1]);
+      if (steps == null || a.runs().isNotEmpty) iceOk = false;
+      for (final st in steps ?? const <GemStep>[]) {
+        thaws += st.thawed.length;
+        if (st.thawed.any(st.cleared.contains)) iceOk = false;
+      }
+      final now = a.ice.fold(0, (x, y) => x + y);
+      if (now > total) iceOk = false;
+      total = now;
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (a.open(i) && (a.color[i] < 0 || a.color[i] > Diamantes.bombC)) iceOk = false;
+      }
+    }
+  }
+  expect('diamantes: las gemas congeladas y encadenadas no se mueven y se rompen de a una capa ($thaws de $iceStart)', iceOk && thaws > 0);
   expect('diamantes: la misma semilla arma el mismo tablero', same);
   expect('diamantes: el tablero nunca queda con líneas sin resolver y siempre hay jugada (o se mezcla)', clean);
   expect('diamantes: el tablero queda siempre lleno', full);

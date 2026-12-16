@@ -117,7 +117,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
   int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
   /// Forma del tablero: solo, cambia en cada nivel (el primero es el cuadrado entero); entre varios, sale de la semilla.
-  int get _shape => _vs ? _seed % Diamantes.shapes.length : (_level - 1) % Diamantes.shapes.length;
+  int get _shape => _vs ? _seed % Diamantes.shapes.length : ((_level - 1) ~/ 3) % Diamantes.shapes.length;
+
+  /// Gemas trabadas (solo): desde el nivel 2 hay congeladas, y desde el 4 algunas con cadena.
+  int get _frozen => _vs ? 0 : min(14, (_level - 1) * 2);
+  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _level >= 4);
 
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
@@ -157,11 +161,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         if (l > 1) {
           // para las capturas: un nivel más alto (otro fondo y otra forma)
           _level = l;
-          final g = _g = Diamantes(_seed, shape: _shape);
+          final g = _g = _newBoard(_seed);
           _dc = [...g.color];
           _ds = [...g.special];
         }
         if (DiamantesPage.demo == 'esp') {
+          for (final (cellI, v) in const [(41, 1), (43, 2), (50, 1)]) {
+            _g!.ice[cellI] = v;
+          }
           // para las capturas: una de cada especial, en fila
           final g = _g!;
           for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
@@ -196,7 +203,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   void _begin() {
     _level = 1;
-    final g = _g = Diamantes(_seed, shape: _shape);
+    final g = _g = _newBoard(_seed);
     _dc = [...g.color];
     _ds = [...g.special];
     _steps = [];
@@ -331,6 +338,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _sparks.add(_Spark(_center(c), Offset(cos(a), sin(a)) * cell * (1.5 + _rnd.nextDouble() * 2.5), col, _now, cell * (.08 + _rnd.nextDouble() * .1)));
       }
     }
+    // hielo que se rompe
+    for (final c in st.thawed) {
+      for (var k = 0; k < 4 && _sparks.length < 260; k++) {
+        final a = _rnd.nextDouble() * 2 * pi;
+        _sparks.add(_Spark(_center(c), Offset(cos(a), sin(a)) * cell * (1 + _rnd.nextDouble() * 2), const Color(0xFFBFE9FF), _now, cell * (.07 + _rnd.nextDouble() * .08)));
+      }
+    }
+    if (st.thawed.isNotEmpty) _audio.play('tap', volume: .6);
     for (final (k, c) in st.fx) {
       _beams.add(_Beam(k, c, _now));
     }
@@ -376,7 +391,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _levelUpAt = _now;
         // nivel nuevo: tablero nuevo, con otra forma (los puntos siguen)
         final old = g;
-        g = _g = Diamantes(_seed + _level * 101, shape: _shape)
+        g = _g = _newBoard(_seed + _level * 101)
           ..score = old.score
           ..moves = old.moves
           ..gems = old.gems
@@ -469,6 +484,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _dc = [...g.color];
     _ds = [...g.special];
     _steps = g.swap(a, b) ?? [];
+    _si = 0;
     _phase = 1;
     _t0 = _now;
     _audio.play('tap', volume: .35);
@@ -511,6 +527,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   String? get _selInfo {
     final g = _g;
     if (g == null || _sel < 0 || _phase != 0) return null;
+    if (g.ice[_sel] == 2) return 'Encadenada: no se mueve. Alineala o explotala dos veces para soltarla';
+    if (g.ice[_sel] == 1) return 'Congelada: no se mueve. Alineala con otras o explotala para romper el hielo';
     if (g.color[_sel] == Diamantes.cube) return 'Cubo: cambialo con una gema y se lleva todas las de ese color';
     if (g.color[_sel] == Diamantes.bombC) return 'Bomba: movela a cualquier casilla vecina y explota ahí';
     return switch (g.special[_sel]) {
@@ -557,6 +575,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ]),
             ),
           const SizedBox(height: 4),
+          const Text('Desde el nivel 2 hay gemas congeladas y, más adelante, encadenadas: no se pueden mover. Se sueltan alineándolas o con una explosión (las encadenadas, dos veces).', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const SizedBox(height: 6),
           const Text('Combos: cambiá entre sí dos especiales vecinas y explotan las dos, más fuerte. Cubo con una especial: todas las de ese color se vuelven esa especial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 4),
           const Text('Tocá una especial en el tablero y se marca lo que va a limpiar.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
@@ -1433,6 +1453,8 @@ class _BoardPainter extends CustomPainter {
     final gem = cell * .86;
     final st = s._steps.isNotEmpty && s._si < s._steps.length ? s._steps[s._si] : null;
     final hint = s._hint != null && now - s._hintAt < 3 ? s._hint! : const <int>[];
+    // el hielo que corresponde a lo que se está mostrando
+    final iceNow = st != null && s._phase == 3 ? st.afterIce : (st != null && s._phase != 0 ? st.ice : (g?.ice ?? const <int>[]));
     for (var i = 0; i < dc.length; i++) {
       var col = Diamantes.col(i).toDouble(), row = Diamantes.row(i).toDouble();
       var scale = 1.0, alpha = 1.0;
@@ -1492,6 +1514,36 @@ class _BoardPainter extends CustomPainter {
               ..color = const Color(0xFFFDE68A));
       }
       paintGem(canvas, c, gem * scale, kind, ds[i], now + i * .13, alpha: alpha);
+      final lock = i < iceNow.length ? iceNow[i] : 0;
+      if (lock > 0) {
+        // hielo: un bloque celeste translúcido encima de la gema
+        final ir = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: cell * .94, height: cell * .94), Radius.circular(cell * .16));
+        canvas.drawRRect(ir, Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x99E0F7FF), Color(0x5590D5FF), Color(0x88CDEFFF)]).createShader(ir.outerRect));
+        canvas.drawRRect(
+            ir,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = cell * .05
+              ..color = const Color(0xDDFFFFFF));
+        canvas.drawLine(c + Offset(-cell * .34, -cell * .18), c + Offset(-cell * .12, -cell * .36), Paint()..color = const Color(0xCCFFFFFF)..strokeWidth = cell * .05..strokeCap = StrokeCap.round);
+        if (lock > 1) {
+          // cadena cruzada y candado
+          for (final d in const [Offset(1, 1), Offset(1, -1)]) {
+            canvas.drawLine(c - d * (cell * .42), c + d * (cell * .42), Paint()..color = const Color(0xFF1F2937)..strokeWidth = cell * .15..strokeCap = StrokeCap.round);
+            canvas.drawLine(
+                c - d * (cell * .42),
+                c + d * (cell * .42),
+                Paint()
+                  ..color = const Color(0xFFCBD5E1)
+                  ..strokeWidth = cell * .08
+                  ..strokeCap = StrokeCap.round);
+          }
+          final lk = Rect.fromCenter(center: c + Offset(0, cell * .05), width: cell * .34, height: cell * .28);
+          canvas.drawArc(Rect.fromCenter(center: c - Offset(0, cell * .1), width: cell * .2, height: cell * .24), pi, pi, false, Paint()..style = PaintingStyle.stroke..strokeWidth = cell * .06..color = const Color(0xFF475569));
+          canvas.drawRRect(RRect.fromRectAndRadius(lk, Radius.circular(cell * .06)), Paint()..color = const Color(0xFFFACC15));
+          canvas.drawCircle(lk.center, cell * .04, Paint()..color = const Color(0xFF713F12));
+        }
+      }
     }
     canvas.restore();
     // rayos, anillos y destellos de las especiales
