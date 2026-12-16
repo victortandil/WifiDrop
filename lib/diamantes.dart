@@ -519,6 +519,7 @@ class Diamantes {
         color[r[1]] = (color[r[1]] + 1 + _r.nextInt(colors - 1)) % colors;
       }
     }
+    if (steps.isNotEmpty) steps.last.afterColor.setAll(0, color); // que lo último que se muestra sea lo que quedó
     return steps;
   }
 
