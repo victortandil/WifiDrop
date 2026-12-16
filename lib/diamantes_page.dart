@@ -86,6 +86,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   // lo que se ve (el motor ya resolvió la jugada; esto la va mostrando)
   List<int> _dc = [], _ds = [];
+  Path? _shapePath;
+  String _shapeKey = '';
   List<GemStep> _steps = [];
   int _si = 0;
   int _phase = 0; // 0 quieto · 1 cambiando · 2 se van · 3 caen · 4 vuelve (no servía)
@@ -114,6 +116,12 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   bool get _host => widget.solo || (_room?.isHost ?? true);
   String _name(String id) => id == _me ? 'Vos' : (id.startsWith('cpu') ? const ['Compu Ana', 'Compu Beto', 'Compu Cata'][int.parse(id.substring(3)) % 3] : (_room?.name(id) ?? 'Jugador'));
   int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
+  /// Forma del tablero: solo, cambia en cada nivel (el primero es el cuadrado entero); entre varios, sale de la semilla.
+  int get _shape => _vs ? _seed % Diamantes.shapes.length : (_level - 1) % Diamantes.shapes.length;
+
+  /// Fondo: cambia en cada nivel.
+  int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
+
   int get _need => 900 + _level * 350; // puntos para pasar de nivel
   bool get _busy => _phase != 0;
   bool get _movesOut => _vs && _mode == 'moves' && (_g?.moves ?? 0) >= _goal;
@@ -142,7 +150,19 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       if (mounted) setState(() => _best = {for (final m in ['classic', 'time', 'relax']) m: p.getInt('gemsBest_$m') ?? 0});
     });
     _ticker = createTicker(_tick)..start();
-    if (DiamantesPage.demo.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    if (DiamantesPage.demo.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _start();
+        final l = int.tryParse(DiamantesPage.demo) ?? 1;
+        if (l > 1) {
+          // para las capturas: un nivel más alto (otro fondo y otra forma)
+          _level = l;
+          final g = _g = Diamantes(_seed, shape: _shape);
+          _dc = [...g.color];
+          _ds = [...g.special];
+        }
+      });
+    }
   }
 
   @override
@@ -162,7 +182,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   void _begin() {
-    final g = _g = Diamantes(_seed);
+    _level = 1;
+    final g = _g = Diamantes(_seed, shape: _shape);
     _dc = [...g.color];
     _ds = [...g.special];
     _steps = [];
@@ -188,7 +209,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       for (var i = 0; i < min(_botCount, 4 - _seats.length + _bots.length); i++) {
         if (_seats.length >= 4) break;
         _seats.add('cpu$i');
-        _bots['cpu$i'] = _GemBot(_seed, _botSkill, _rnd);
+        _bots['cpu$i'] = _GemBot(_seed, _shape, _botSkill, _rnd);
       }
       _score = {for (final s in _seats) s: 0};
       _moves = {for (final s in _seats) s: 0};
@@ -340,6 +361,18 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _level++;
         _bar = .5;
         _levelUpAt = _now;
+        // nivel nuevo: tablero nuevo, con otra forma (los puntos siguen)
+        final old = g;
+        g = _g = Diamantes(_seed + _level * 101, shape: _shape)
+          ..score = old.score
+          ..moves = old.moves
+          ..gems = old.gems
+          ..bestChain = old.bestChain;
+        _dc = [...g.color];
+        _ds = [...g.special];
+        _sel = -1;
+        _hint = null;
+        _shuffleAt = _now;
         _confetti++;
         _audio.play('win', volume: .6);
       }
@@ -455,7 +488,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     // tocar una y después su vecina
     final c = _downCell;
     _downCell = -1;
-    if (c < 0 || _locked || _busy) return;
+    if (c < 0 || _locked || _busy || !(_g?.open(c) ?? false)) return;
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
@@ -603,7 +636,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     return Scaffold(
       backgroundColor: const Color(0xFF0B1026),
       body: Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: _SkyPainter(_now))),
+        Positioned.fill(child: CustomPaint(painter: _SkyPainter(_now, _scene))),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
         Positioned.fill(child: IgnorePointer(child: Confetti(shot: _confetti))),
         if (_over && g != null) Positioned.fill(child: _endCard(g)),
@@ -1016,7 +1049,7 @@ class _GemBot {
   final int skill;
   final Random r;
   DateTime next = DateTime.now().add(const Duration(seconds: 2));
-  _GemBot(int seed, this.skill, this.r) : g = Diamantes(seed);
+  _GemBot(int seed, int shape, this.skill, this.r) : g = Diamantes(seed, shape: shape);
 
   void play() {
     final now = DateTime.now();
@@ -1229,24 +1262,43 @@ class _RowPainter extends CustomPainter {
 }
 
 /// Fondo: cielo de noche con resplandores que se mueven y estrellas que titilan.
+/// Fondos: tres colores del cielo (de arriba a abajo) y cuatro nubes de color.
+const _scenes = <(List<Color>, List<Color>)>[
+  ([Color(0xFF0B1026), Color(0xFF2E1065), Color(0xFF7C2D12)], [Color(0x553B82F6), Color(0x55A855F7), Color(0x44F97316), Color(0x4422C55E)]),
+  ([Color(0xFF021B2B), Color(0xFF064E63), Color(0xFF0F766E)], [Color(0x5522D3EE), Color(0x5534D399), Color(0x443B82F6), Color(0x44FDE68A)]),
+  ([Color(0xFF1A0B2E), Color(0xFF6D1A5B), Color(0xFFDB2777)], [Color(0x55F472B6), Color(0x55A855F7), Color(0x44FB923C), Color(0x44FDE68A)]),
+  ([Color(0xFF04140C), Color(0xFF14532D), Color(0xFF3F6212)], [Color(0x5584CC16), Color(0x5522C55E), Color(0x44FACC15), Color(0x4414B8A6)]),
+  ([Color(0xFF1C0A05), Color(0xFF7C2D12), Color(0xFFD97706)], [Color(0x55F97316), Color(0x55EF4444), Color(0x44FDE047), Color(0x44DB2777)]),
+  ([Color(0xFF05070F), Color(0xFF1E293B), Color(0xFF334155)], [Color(0x5560A5FA), Color(0x55E2E8F0), Color(0x4494A3B8), Color(0x44A78BFA)]),
+  ([Color(0xFF0C0A2A), Color(0xFF1E3A8A), Color(0xFF0EA5E9)], [Color(0x5538BDF8), Color(0x55818CF8), Color(0x44F0ABFC), Color(0x44FFFFFF)]),
+  ([Color(0xFF14041F), Color(0xFF4C1D95), Color(0xFF0F766E)], [Color(0x55C084FC), Color(0x552DD4BF), Color(0x44F472B6), Color(0x4460A5FA)]),
+  ([Color(0xFF1F0510), Color(0xFF881337), Color(0xFF4C0519)], [Color(0x55FB7185), Color(0x55FDBA74), Color(0x44E879F9), Color(0x44FDE68A)]),
+  ([Color(0xFF07111F), Color(0xFF134E4A), Color(0xFF7E22CE)], [Color(0x552DD4BF), Color(0x55C084FC), Color(0x44FDE047), Color(0x4438BDF8)]),
+];
+
 class _SkyPainter extends CustomPainter {
   final double t;
-  _SkyPainter(this.t);
+  final int scene;
+  _SkyPainter(this.t, this.scene);
   @override
   void paint(Canvas canvas, Size s) {
     final rect = Offset.zero & s;
-    canvas.drawRect(rect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0B1026), Color(0xFF2E1065), Color(0xFF7C2D12)], stops: [0, .6, 1]).createShader(rect));
-    for (final (x, y, r, col, sp) in const [
-      (.2, .25, .45, Color(0x553B82F6), .13),
-      (.85, .15, .4, Color(0x55A855F7), .09),
-      (.7, .8, .5, Color(0x44F97316), .11),
-      (.1, .9, .35, Color(0x4422C55E), .07),
+    final (sky, clouds) = _scenes[scene % _scenes.length];
+    canvas.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: sky, stops: const [0, .6, 1]).createShader(rect));
+    var q = 0;
+    for (final (x, y, r, sp) in const [
+      (.2, .25, .45, .13),
+      (.85, .15, .4, .09),
+      (.7, .8, .5, .11),
+      (.1, .9, .35, .07),
     ]) {
-      final c = Offset((x + sin(t * sp) * .06) * s.width, (y + cos(t * sp * 1.3) * .04) * s.height);
+      final col = clouds[q++];
+      // en cada fondo las nubes quedan en otro lugar
+      final c = Offset(((x + scene * .23) % 1.0 + sin(t * sp) * .06) * s.width, (y + cos(t * sp * 1.3) * .04) * s.height);
       final rad = r * s.shortestSide;
       canvas.drawCircle(c, rad, Paint()..shader = RadialGradient(colors: [col, col.withAlpha(0)]).createShader(Rect.fromCircle(center: c, radius: rad)));
     }
-    final rnd = Random(7);
+    final rnd = Random(7 + scene);
     for (var k = 0; k < 60; k++) {
       final p = Offset(rnd.nextDouble() * s.width, rnd.nextDouble() * s.height * .75);
       final tw = .35 + .65 * sin(t * (1 + rnd.nextDouble() * 2) + k).abs();
@@ -1267,23 +1319,38 @@ class _BoardPainter extends CustomPainter {
     const n = Diamantes.n;
     final b = s._board, cell = b.width / n, now = s._now;
     Offset at(double col, double row) => Offset(b.left + (col + .5) * cell, b.top + (row + .5) * cell);
-    // marco y casillas
-    final frame = RRect.fromRectAndRadius(b.inflate(6), const Radius.circular(14));
-    canvas.drawRRect(
-        frame.deflate(2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
-    canvas.drawRRect(RRect.fromRectAndRadius(b.inflate(2), const Radius.circular(10)), Paint()..color = const Color(0x700B1026));
+    // marco y casillas, con la forma del tablero
+    final g = s._g;
+    bool open(int i) => g == null || g.open(i);
+    // el contorno se arma una vez por forma y tamaño
+    final key = '${g?.shape}|$b';
+    if (s._shapeKey != key || s._shapePath == null) {
+      var sp = Path();
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (open(i)) sp = Path.combine(PathOperation.union, sp, Path()..addRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell - .5, b.top + Diamantes.row(i) * cell - .5, cell + 1, cell + 1)));
+      }
+      s._shapePath = sp;
+      s._shapeKey = key;
+    }
+    final shapePath = s._shapePath!;
+    canvas.drawPath(shapePath, Paint()..color = const Color(0x700B1026));
     for (var i = 0; i < Diamantes.cells; i++) {
-      if ((Diamantes.row(i) + Diamantes.col(i)).isEven) {
+      if (open(i) && (Diamantes.row(i) + Diamantes.col(i)).isEven) {
         canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x12FFFFFF));
       }
     }
+    canvas.drawPath(
+        shapePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..strokeJoin = StrokeJoin.round
+          ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
     final dc = s._dc, ds = s._ds;
     if (s._phase == 0 && s._sel >= 0 && s._sel < ds.length && (ds[s._sel] != 0 || dc[s._sel] == Diamantes.cube)) {
       // vista previa de lo que hace la especial elegida
+      canvas.save();
+      canvas.clipPath(shapePath);
       final i = s._sel, pulse = .22 + .12 * sin(now * 6);
       final hl = Paint()..color = Color.fromARGB((pulse * 255).round(), 255, 255, 255);
       final cx = Diamantes.col(i), cy = Diamantes.row(i);
@@ -1296,9 +1363,11 @@ class _BoardPainter extends CustomPainter {
       } else {
         canvas.drawRect(b, hl..color = Color.fromARGB((pulse * 140).round(), 200, 160, 255));
       }
+      canvas.restore();
     }
     canvas.save();
     canvas.clipRect(b);
+    canvas.clipPath(shapePath);
     final el = now - s._t0;
     final gem = cell * .86;
     final st = s._steps.isNotEmpty && s._si < s._steps.length ? s._steps[s._si] : null;
@@ -1307,6 +1376,7 @@ class _BoardPainter extends CustomPainter {
       var col = Diamantes.col(i).toDouble(), row = Diamantes.row(i).toDouble();
       var scale = 1.0, alpha = 1.0;
       final kind = dc[i];
+      if (kind == Diamantes.hole) continue;
       switch (s._phase) {
         case 1 || 4:
           // las dos gemas se cruzan (y si no servía, vuelven)

@@ -430,9 +430,9 @@ void main() {
             GondolaPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const GondolaPage(peerId: 'cpu', mid: '', solo: true)));
           }));
-      if (mode != '5') {
-        testWidgets('diamantes $mode $k', (t) => shot(t, '${k}_42_diamantes_${mode.isEmpty ? 'setup' : 'juego'}', s, (nav) async {
-              DiamantesPage.demo = mode;
+      for (final dm in mode == '' ? [''] : (mode == '1' ? ['1', '2'] : ['5', '7', '10'])) {
+        testWidgets('diamantes $dm $k', (t) => shot(t, '${k}_42_diamantes_${dm.isEmpty ? 'setup' : (dm == '1' ? 'juego' : 'nivel$dm')}', s, (nav) async {
+              DiamantesPage.demo = dm;
               nav.push(MaterialPageRoute(builder: (_) => const DiamantesPage(peerId: 'cpu', mid: '', solo: true)));
             }));
       }

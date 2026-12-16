@@ -93,6 +93,42 @@ void _checkDiamantes(void Function(String, bool) expect) {
       if ('${steps.last.afterColor}' != '${a.color}' || '${steps.last.afterSpecial}' != '${a.special}') falls = false;
     }
   }
+  // tableros con forma (huecos): los huecos no se tocan, el resto queda lleno y las gemas caen bien
+  var shaped = true, shapedMoves = 0;
+  for (var sh = 0; sh < Diamantes.shapes.length; sh++) {
+    if (Diamantes.shapes[sh].length != Diamantes.cells) shaped = false;
+    for (var sd = 1; sd <= 6; sd++) {
+      final a = Diamantes(sd, shape: sh);
+      final r = Random(sd * 31 + sh);
+      if (a.runs().isNotEmpty || a.hint() == null) shaped = false;
+      for (var k = 0; k < 80; k++) {
+        final ms = a.allMoves();
+        if (ms.isEmpty) {
+          a.reshuffle();
+          if (a.runs().isNotEmpty || a.hint() == null) shaped = false;
+          continue;
+        }
+        final m = ms[r.nextInt(ms.length)];
+        final steps = a.swap(m[0], m[1]);
+        shapedMoves++;
+        if (steps == null || steps.isEmpty || a.runs().isNotEmpty) shaped = false;
+        for (var i = 0; i < Diamantes.cells; i++) {
+          if (a.open(i) ? (a.color[i] < 0 || a.color[i] > Diamantes.cube) : (a.color[i] != Diamantes.hole || a.special[i] != 0)) shaped = false;
+        }
+        for (final st in steps ?? const <GemStep>[]) {
+          if (st.cleared.any((c) => !a.open(c))) shaped = false;
+          for (var i = 0; i < Diamantes.cells; i++) {
+            final fr = st.fromRow[i];
+            if (!a.open(i) || fr < 0) continue;
+            final src = fr * n + Diamantes.col(i);
+            if (fr > Diamantes.row(i) || !a.open(src)) shaped = false;
+            if (st.made[src] != Diamantes.hyper && st.afterColor[i] != st.color[src]) shaped = false;
+          }
+        }
+      }
+    }
+  }
+  expect('diamantes: los tableros con forma (${Diamantes.shapes.length}) juegan bien y respetan los huecos ($shapedMoves jugadas)', shaped);
   expect('diamantes: la misma semilla arma el mismo tablero', same);
   expect('diamantes: el tablero nunca queda con líneas sin resolver y siempre hay jugada (o se mezcla)', clean);
   expect('diamantes: el tablero queda siempre lleno', full);

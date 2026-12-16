@@ -24,12 +24,30 @@ class GemStep {
 class Diamantes {
   static const n = 8, cells = 64, colors = 7, cube = 7;
   static const flame = 1, star = 2, hyper = 3;
-  final int seed;
+
+  /// Casilla que no existe (el tablero puede tener huecos según su forma).
+  static const hole = -2;
+
+  /// Formas de tablero: '#' es casilla, '.' es hueco.
+  static const shapes = [
+    '################################################################',
+    '.######.' '########' '########' '########' '########' '########' '########' '.######.',
+    '########' '########' '########' '###..###' '###..###' '########' '########' '########',
+    '..####..' '..####..' '########' '########' '########' '########' '..####..' '..####..',
+    '###..###' '########' '########' '.######.' '.######.' '########' '########' '###..###',
+    '########' '########' '##.##.##' '########' '########' '##.##.##' '########' '########',
+    '..####..' '.######.' '########' '########' '########' '########' '.######.' '..####..',
+    '########' '#.####.#' '########' '###..###' '###..###' '########' '#.####.#' '########',
+    '#..##..#' '########' '########' '########' '########' '########' '########' '#..##..#',
+    '...##...' '..####..' '.######.' '########' '########' '.######.' '..####..' '...##...',
+  ];
+  final int seed, shape;
+  bool open(int i) => shapes[shape].codeUnitAt(i) == 35;
   late final Random _r;
   final List<int> color = List.filled(cells, 0), special = List.filled(cells, 0);
   int score = 0, moves = 0, gems = 0, bestChain = 0;
 
-  Diamantes(this.seed) {
+  Diamantes(this.seed, {int shape = 0}) : shape = shape % shapes.length {
     _r = Random(seed * 7919 + 13);
     _fresh();
   }
@@ -42,6 +60,10 @@ class Diamantes {
     for (var tries = 0; tries < 200; tries++) {
       for (var i = 0; i < cells; i++) {
         special[i] = 0;
+        if (!open(i)) {
+          color[i] = hole;
+          continue;
+        }
         while (true) {
           final c = _r.nextInt(colors);
           final x = col(i), y = row(i);
@@ -119,7 +141,7 @@ class Diamantes {
 
   /// ¿Cambiar [a] con [b] sirve? (forma una línea, o uno de los dos es un cubo)
   bool canSwap(int a, int b) {
-    if (!adjacent(a, b)) return false;
+    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return false;
     if (color[a] == cube || color[b] == cube) return true;
     _swapCells(a, b);
     final ok = _lineAt(a) || _lineAt(b);
@@ -129,7 +151,7 @@ class Diamantes {
 
   /// Cuántas gemas se irían de entrada con ese cambio (para que la compu elija).
   int gain(int a, int b) {
-    if (!adjacent(a, b)) return 0;
+    if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return 0;
     if (color[a] == cube || color[b] == cube) {
       final other = color[a] == cube ? color[b] : color[a];
       return other == cube ? cells : color.where((c) => c == other).length + 1;
@@ -166,7 +188,7 @@ class Diamantes {
       final other = color[a] == cube ? color[b] : color[a];
       final forced = <int>{a, b};
       for (var i = 0; i < cells; i++) {
-        if (other == cube || color[i] == other) forced.add(i);
+        if (open(i) && (other == cube || color[i] == other)) forced.add(i);
       }
       // el cubo se gasta: deja de ser especial para que no se dispare otra vez
       for (final x in [a, b]) {
@@ -226,15 +248,15 @@ class Diamantes {
           for (var dy = -1; dy <= 1; dy++) {
             for (var dx = -1; dx <= 1; dx++) {
               final x = col(c) + dx, y = row(c) + dy;
-              if (x >= 0 && x < n && y >= 0 && y < n) extra.add(y * n + x);
+              if (x >= 0 && x < n && y >= 0 && y < n && open(y * n + x)) extra.add(y * n + x);
             }
           }
         } else if (sp == star) {
           fx.add((2, c));
           for (var k = 0; k < n; k++) {
-            extra
-              ..add(row(c) * n + k)
-              ..add(k * n + col(c));
+            for (final e in [row(c) * n + k, k * n + col(c)]) {
+              if (open(e)) extra.add(e);
+            }
           }
         } else if (sp == hyper) {
           // un cubo alcanzado por una explosión: se lleva el color que más hay
@@ -276,25 +298,27 @@ class Diamantes {
       // caen y entran nuevas por arriba
       final fromRow = List.filled(cells, 0);
       for (var x = 0; x < n; x++) {
-        var w = n - 1;
-        for (var y = n - 1; y >= 0; y--) {
-          final i = y * n + x;
+        // las casillas de la columna (sin los huecos), de arriba hacia abajo: las gemas pasan de largo los huecos
+        final ys = [for (var y = 0; y < n; y++) if (open(y * n + x)) y];
+        var w = ys.length - 1;
+        for (var k = ys.length - 1; k >= 0; k--) {
+          final i = ys[k] * n + x;
           if (color[i] < 0) continue;
-          final t = w * n + x;
+          final t = ys[w] * n + x;
           final c = color[i], s = special[i];
           color[i] = -1;
           special[i] = 0;
           color[t] = c;
           special[t] = s;
-          fromRow[t] = y;
+          fromRow[t] = ys[k];
           w--;
         }
         final missing = w + 1;
-        for (var y = w; y >= 0; y--) {
-          final t = y * n + x;
+        for (var k = w; k >= 0; k--) {
+          final t = ys[k] * n + x;
           color[t] = _r.nextInt(colors);
           special[t] = 0;
-          fromRow[t] = y - missing; // entran desde arriba del tablero, en fila
+          fromRow[t] = k - missing; // entran desde arriba del tablero, en fila
         }
       }
       score += pts;
@@ -308,11 +332,12 @@ class Diamantes {
   /// Mezcla el tablero cuando no quedan jugadas (las especiales viajan con su gema).
   void reshuffle() {
     for (var tries = 0; tries < 300; tries++) {
-      final order = List.generate(cells, (i) => i)..shuffle(_r);
+      final spots = [for (var i = 0; i < cells; i++) if (open(i)) i];
+      final order = [...spots]..shuffle(_r);
       final c = [for (final i in order) color[i]], s = [for (final i in order) special[i]];
-      for (var i = 0; i < cells; i++) {
-        color[i] = c[i];
-        special[i] = s[i];
+      for (var k = 0; k < spots.length; k++) {
+        color[spots[k]] = c[k];
+        special[spots[k]] = s[k];
       }
       if (runs().isEmpty && hint() != null) return;
     }
