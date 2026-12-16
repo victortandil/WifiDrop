@@ -361,7 +361,7 @@ class Diamantes {
   List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx, Set<int> boost = const {}}) {
     final steps = <GemStep>[];
     var chain = 0;
-    while (chain < 60) {
+    while (chain < 12) {
       final made = <int, int>{};
       final cleared = <int>{};
       final fx = <(int, int)>[...?firstFx];
@@ -405,6 +405,15 @@ class Diamantes {
         // cuadrado de 2×2 (si no es parte de una línea): bomba
         for (final r in rs) {
           if (isSquare(r) && !r.any(made.containsKey) && !r.any(at.containsKey)) made[pick(r)] = bomb;
+        }
+        // Para que una jugada no se vuelva una cadena interminable: solo la jugada del jugador deja
+        // especiales (lo que cae después, no), y como mucho dos, las mejores.
+        if (chain > 0) {
+          made.clear();
+        } else if (made.length > 2) {
+          const rank = {nova: 5, hyper: 4, cross: 3, star: 2, bomb: 1, flame: 1};
+          final keep = (made.keys.toList()..sort((a, b) => (rank[made[b]] ?? 0) - (rank[made[a]] ?? 0))).take(2).toSet();
+          made.removeWhere((k, _) => !keep.contains(k));
         }
       }
       chain++;
@@ -451,7 +460,7 @@ class Diamantes {
       made.removeWhere((k, _) => thawed.contains(k));
       // una gema recién creada en una casilla que además explotó, igual queda
       final beforeC = [...color], beforeS = [...special];
-      var pts = 10 * cleared.length * chain + 5 * thawed.length;
+      var pts = 10 * cleared.length * min(chain, 5) + 5 * thawed.length;
       for (final v in made.values) {
         pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40}[v] ?? 20;
       }
