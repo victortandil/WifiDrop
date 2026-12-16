@@ -142,6 +142,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _audio.play('tap', volume: .4);
     if (t == 'mix') {
       _tools[t] = _tools[t]! - 1;
+      _saveProgress();
       _tool = null;
       _sel = -1;
       _hint = null;
@@ -165,6 +166,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final steps = switch (t) { 'hammer' => g.hammer(c), 'zap' => g.zap(c), _ => g.magnet(c) };
     _fly = t == 'magnet' ? {...g.lastFly} : {};
     _tools[t] = _tools[t]! - 1;
+    _saveProgress();
     _tool = null;
     _sel = -1;
     _hint = null;
@@ -268,10 +270,12 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _sub = _room!.stream.listen(_onLive);
       }
     }
-    if (gemBombImg == null) {
-      rootBundle.load('assets/gems/e_1f4a3.png').then((d) async {
+    // los emojis de las especiales (se cargan una vez)
+    for (final e in const {1: '1f525', 2: '2b50', 3: '1f308', 4: '1f4a3', 5: '274c', 6: '1f4a5'}.entries) {
+      if (gemEmoji.containsKey(e.key)) continue;
+      rootBundle.load('assets/gems/e_${e.value}.png').then((d) async {
         final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
-        gemBombImg = (await codec.getNextFrame()).image;
+        gemEmoji[e.key] = (await codec.getNextFrame()).image;
       }).catchError((_) {});
     }
     rootBundle.load('assets/gems/flecha.png').then((d) async {
@@ -286,6 +290,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         for (final m in ['classic', 'relax']) {
           _savedLevel[m] = p.getInt('gemsLevel_$m') ?? 1;
           _savedScore[m] = p.getInt('gemsScore_$m') ?? 0;
+          final t = [for (final x in (p.getString('gemsTools_$m') ?? '').split(',')) int.tryParse(x)];
+          if (t.length == 4 && !t.contains(null)) _savedTools[m] = [for (final x in t) x!.clamp(0, 5).toInt()];
         }
       });
     });
@@ -347,12 +353,20 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final lv = clear ? 1 : _level, sc = clear ? 0 : _levelBase;
     _savedLevel[_solo] = lv;
     _savedScore[_solo] = sc;
+    if (clear) {
+      _tools.updateAll((k, v) => k == 'zap' || k == 'magnet' ? 2 : 3);
+    }
+    _savedTools[_solo] = [for (final k in _toolInfo.keys) _tools[k] ?? 0];
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt('gemsLevel_$_solo', lv);
       await p.setInt('gemsScore_$_solo', sc);
+      await p.setString('gemsTools_$_solo', _savedTools[_solo]!.join(','));
     } catch (_) {}
   }
+
+  /// Las ayudas que quedan también se guardan (Clásico y Relax).
+  final Map<String, List<int>> _savedTools = {};
 
   void _begin() {
     _level = _keeps ? (_savedLevel[_solo] ?? 1) : 1;
@@ -368,6 +382,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _levelBase = g.score;
     _tool = null;
     _tools.updateAll((k, v) => _vs ? 1 : (k == 'zap' || k == 'magnet' ? 2 : 3));
+    final kept = _keeps ? _savedTools[_solo] : null;
+    if (kept != null && kept.length == _toolInfo.length) {
+      var i = 0;
+      for (final k in _toolInfo.keys) {
+        _tools[k] = kept[i++];
+      }
+    }
     _bar = .5;
     _over = false;
     _endShown = false;
@@ -927,18 +948,21 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         child: child,
       );
 
-  Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5)}) => GestureDetector(
+  Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5), String? emoji}) => GestureDetector(
         onTap: onTap,
         child: Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            gradient: RadialGradient(center: const Alignment(-.3, -.5), colors: [Color.lerp(color, Colors.white, .6)!, color]),
+            gradient: RadialGradient(center: const Alignment(-.3, -.5), colors: emoji != null ? [Colors.white, Color.lerp(color, Colors.white, .72)!] : [Color.lerp(color, Colors.white, .6)!, color]),
             shape: BoxShape.circle,
             border: Border.all(color: _ink, width: 4),
             boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))],
           ),
-          child: Icon(icon, color: Colors.white, size: 26, shadows: const [Shadow(color: _ink, offset: Offset(0, 2))]),
+          alignment: Alignment.center,
+          child: emoji == null
+              ? Icon(icon, color: Colors.white, size: 26, shadows: const [Shadow(color: _ink, offset: Offset(0, 2))])
+              : Image.asset('assets/gems/e_$emoji.png', width: 30, height: 30, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => Icon(icon, color: color, size: 26)),
         ),
       );
 
@@ -962,7 +986,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     String unit(int v) => switch (_mode) { 'time' => '$v min', 'points' => '$v pts', _ => '$v mov.' };
     final maxBots = 4 - (_online ? _room!.players.length : 1);
     return Stack(children: [
-      Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)))),
+      Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'))),
       Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 60, 18, 20),
@@ -1062,7 +1086,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   Widget _waiting() => Stack(children: [
-        Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)))),
+        Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'))),
         Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             _logo(),
@@ -1131,7 +1155,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
         child: Row(children: [
-          _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context)),
+          _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'),
           const SizedBox(width: 10),
           Expanded(
             child: FittedBox(
@@ -1144,14 +1168,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ),
             ),
           ),
-          _round(Icons.question_mark_rounded, _help, color: const Color(0xFF7C3AED)),
+          _round(Icons.question_mark_rounded, _help, color: const Color(0xFF7C3AED), emoji: '2753'),
           const SizedBox(width: 6),
-          if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7)),
+          if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7), emoji: _pausedAt == null ? '23f8' : '25b6'),
           const SizedBox(width: 6),
           _round(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, () async {
             await _audio.setMusic(!_audio.music);
             if (mounted) setState(() {});
-          }, color: const Color(0xFFDB2777)),
+          }, color: const Color(0xFFDB2777), emoji: _audio.music ? '1f3b5' : '1f507'),
         ]),
       ),
       Padding(
@@ -1373,8 +1397,8 @@ class _GemBot {
 // ---------------- dibujo ----------------
 
 
-/// El emoji de la bomba (se carga una vez).
-ui.Image? gemBombImg;
+/// Los emojis de las especiales, por tipo: 1 llama, 2 estrella, 3 cubo, 4 bomba, 5 aspa, 6 supernova.
+final Map<int, ui.Image> gemEmoji = {};
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
@@ -1386,7 +1410,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     int al0(double v) => (v * a0 * 255).round().clamp(0, 255);
     final pulse = .5 + .5 * sin(t * 6);
     canvas.drawCircle(c, r * (1.15 + .15 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al0(.55 + .4 * pulse), 255, 40, 20), const Color(0x00FF2814)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
-    final bi = gemBombImg;
+    final bi = gemEmoji[Diamantes.bomb];
     if (bi != null) {
       // el emoji de la bomba, latiendo
       final w = size * (.92 + .06 * pulse);
@@ -1536,7 +1560,20 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
-  if (special == Diamantes.flame) {
+  final em = gemEmoji[kind == Diamantes.cube ? Diamantes.hyper : special];
+  if (em != null && (special != 0 || kind == Diamantes.cube)) {
+    // el emoji de la especial, encima de la gema (late un poquito)
+    final w = size * (.62 + .05 * sin(t * 5));
+    final at = c + Offset(0, r * .04);
+    canvas.drawCircle(at, w * .5, Paint()..color = Color.fromARGB(al(.28), 20, 10, 50));
+    canvas.drawImageRect(
+        em,
+        Rect.fromLTWH(0, 0, em.width.toDouble(), em.height.toDouble()),
+        Rect.fromCenter(center: at, width: w, height: w),
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromARGB(al(1), 255, 255, 255));
+  } else if (special == Diamantes.flame) {
     // una llama en el centro: explota lo de alrededor
     final fl = .9 + .1 * sin(t * 9);
     Path flameP(double w, double h) => Path()
