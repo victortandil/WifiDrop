@@ -181,14 +181,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         opacity: left > 0 ? 1 : .4,
         child: Stack(clipBehavior: Clip.none, children: [
           Container(
-            width: 50,
-            height: 50,
+            width: 56,
+            height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .5)!, color]),
               shape: BoxShape.circle,
-              border: Border.all(color: on ? Colors.white : const Color(0xFFFDE68A), width: on ? 4 : 2),
-              boxShadow: [BoxShadow(color: on ? Colors.white70 : Colors.black54, offset: on ? Offset.zero : const Offset(0, 3), blurRadius: on ? 12 : 0)],
+              border: Border.all(color: on ? Colors.white : _ink, width: 4),
+              boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 5), blurRadius: on ? 14 : 0)],
             ),
             child: Text(emoji, style: const TextStyle(fontSize: 24)),
           ),
@@ -197,8 +197,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
             top: -4,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(color: const Color(0xFF1E1B4B), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFFDE68A))),
-              child: Text('$left', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+              decoration: BoxDecoration(color: const Color(0xFFEF4444), borderRadius: BorderRadius.circular(12), border: Border.all(color: _ink, width: 3)),
+              child: Text('$left', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
             ),
           ),
         ]),
@@ -209,13 +209,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
 
-  int get _need => 600 + _level * 100; // puntos para pasar un nivel sin hielo
+  int get _need => 500 + _level * 150; // puntos para pasar de nivel
 
   // objetivo del nivel (solo, sin reloj): romper todo el hielo; en Clásico, con las movidas contadas
   int _iceStart = 0, _levelMoves0 = 0;
   int get _iceLeft => _g?.ice.fold<int>(0, (a, b) => a + b) ?? 0;
   bool get _limited => !_vs && _solo == 'classic';
-  int get _budget => _iceStart > 0 ? 20 + 3 * _iceStart : 25;
+  int get _budget => 30;
   int get _movesLeft => max(0, _budget - ((_g?.moves ?? 0) - _levelMoves0));
   void _levelInit() {
     _iceStart = _iceLeft;
@@ -482,7 +482,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _ds = [...g.special];
     if (!_vs) {
       // niveles (clásico y relax por puntos; contrarreloj por barra llena)
-      final up = _solo == 'time' ? _bar >= 1 : (_iceStart > 0 ? _iceLeft == 0 : g.score - _levelBase >= _need);
+      final up = _solo == 'time' ? _bar >= 1 : g.score - _levelBase >= _need;
       if (up) {
         if (_limited && _movesLeft > 0) {
           // las movidas que sobran valen puntos
@@ -796,6 +796,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     );
   }
 
+  static const _ink = Color(0xFF1B1140); // el borde grueso de todo
+
   Widget _title(String t, {double size = 34, Color color = Colors.white, Color edge = const Color(0xFF1E1B4B)}) => Stack(children: [
         Text(t,
             textAlign: TextAlign.center,
@@ -805,7 +807,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 letterSpacing: 1,
                 foreground: Paint()
                   ..style = PaintingStyle.stroke
-                  ..strokeWidth = size * .2
+                  ..strokeWidth = size * .3
                   ..strokeJoin = StrokeJoin.round
                   ..color = edge)),
         Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, letterSpacing: 1, color: color)),
@@ -823,10 +825,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: on ? [Color.lerp(color, Colors.white, .45)!, color, Color.lerp(color, Colors.black, .35)!] : [const Color(0x55FFFFFF), const Color(0x33FFFFFF), const Color(0x22FFFFFF)]),
+                  stops: const [0, .48, .52, 1],
+                  colors: on
+                      ? [Color.lerp(color, Colors.white, .55)!, Color.lerp(color, Colors.white, .2)!, color, Color.lerp(color, Colors.black, .12)!]
+                      : const [Color(0xFF6B6690), Color(0xFF5B567E), Color(0xFF4A456C), Color(0xFF423D63)]),
               borderRadius: BorderRadius.circular(height / 2),
-              border: Border.all(color: on ? const Color(0xFFFDE68A) : Colors.white38, width: 2.5),
-              boxShadow: [BoxShadow(color: on ? color.withValues(alpha: .6) : Colors.transparent, blurRadius: 14), const BoxShadow(color: Colors.black54, offset: Offset(0, 4))],
+              border: Border.all(color: _ink, width: 4),
+              boxShadow: [const BoxShadow(color: _ink, offset: Offset(0, 6)), if (on) BoxShadow(color: color.withValues(alpha: .55), blurRadius: 16, offset: const Offset(0, 6))],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               if (icon != null) ...[Icon(icon, color: Colors.white, size: height * .46), const SizedBox(width: 6)],
@@ -834,7 +839,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontSize: height * .34, fontWeight: FontWeight.w900, letterSpacing: .5, shadows: const [Shadow(color: Colors.black54, offset: Offset(0, 2))])),
+                    style: TextStyle(color: Colors.white, fontSize: height * .38, fontWeight: FontWeight.w900, letterSpacing: .5, shadows: const [Shadow(color: _ink, offset: Offset(0, 2.5)), Shadow(color: _ink, offset: Offset(1.5, 0)), Shadow(color: _ink, offset: Offset(-1.5, 0)), Shadow(color: _ink, offset: Offset(0, -1.5))])),
               ),
             ]),
           ),
@@ -844,10 +849,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(14)}) => Container(
         padding: pad,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE61E1B4B), Color(0xE6312E81)]),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFFFDE68A), width: 2),
-          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 6))],
+          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xF24F46E5), Color(0xF2312E81)]),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: _ink, width: 5),
+          boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 8)), BoxShadow(color: Color(0x66FDE68A), blurRadius: 0, spreadRadius: -7)],
         ),
         child: child,
       );
@@ -855,15 +860,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5)}) => GestureDetector(
         onTap: onTap,
         child: Container(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           decoration: BoxDecoration(
-            gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .5)!, color]),
+            gradient: RadialGradient(center: const Alignment(-.3, -.5), colors: [Color.lerp(color, Colors.white, .6)!, color]),
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFFDE68A), width: 2),
-            boxShadow: const [BoxShadow(color: Colors.black54, offset: Offset(0, 3))],
+            border: Border.all(color: _ink, width: 4),
+            boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))],
           ),
-          child: Icon(icon, color: Colors.white),
+          child: Icon(icon, color: Colors.white, size: 26, shadows: const [Shadow(color: _ink, offset: Offset(0, 2))]),
         ),
       );
 
@@ -956,9 +961,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                   const SizedBox(height: 8),
                   Text(
                       switch (_solo) {
-                        'classic' => 'Cada nivel tiene un objetivo (puntos, o romper todo el hielo) y movidas contadas. Las que sobran dan puntos; si se acaban, perdiste.',
+                        'classic' => 'Juntá los puntos de cada nivel con 30 movidas. Las que sobran dan puntos; si se acaban, perdiste.',
                         'time' => 'La barra de tiempo baja sola y se recarga con cada jugada. Si se llena, pasás de nivel; si se vacía, perdiste.',
-                        _ => 'Los mismos objetivos por nivel, pero sin reloj, sin límite de movidas y sin perder.',
+                        _ => 'Pasás de nivel por puntos, sin reloj, sin límite de movidas y sin perder.',
                       },
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
@@ -990,28 +995,29 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       ]);
 
   /// Barra brillante (avance, tiempo o meta).
-  Widget _barW(double v, List<Color> colors, {double height = 20}) => Container(
+  static const _rainbow = [Color(0xFFFF3B6B), Color(0xFFFF8A1F), Color(0xFFFFE03D), Color(0xFF3DDC5B), Color(0xFF29C7F5), Color(0xFF5B6CFF), Color(0xFFC04DFF)];
+
+  /// Barra gordita con borde grueso; [rainbow]: se va descubriendo un arcoíris.
+  Widget _barW(double v, List<Color> colors, {double height = 20, bool rainbow = false}) => Container(
         height: height,
-        decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: const Color(0xFFFDE68A), width: 2)),
+        decoration: BoxDecoration(color: const Color(0xFF2A1F5C), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: _ink, width: 4), boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))]),
         clipBehavior: Clip.antiAlias,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
-            widthFactor: v.clamp(0.0, 1.0),
-            heightFactor: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: colors),
-                boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .8), blurRadius: 10)],
-              ),
-              // brillo que recorre la barra
+        child: LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth, f = v.clamp(0.0, 1.0);
+          return Stack(children: [
+            ClipRect(
               child: Align(
-                alignment: Alignment(-1 + 2 * ((_now * .6) % 1), 0),
-                child: Container(width: 18, color: Colors.white.withValues(alpha: .35)),
+                alignment: Alignment.centerLeft,
+                widthFactor: f <= 0 ? 0.0001 : f,
+                child: Container(width: w, decoration: BoxDecoration(gradient: LinearGradient(colors: rainbow ? _rainbow : colors))),
               ),
             ),
-          ),
-        ),
+            // brillo de arriba, como de caramelo
+            Positioned(left: 6, right: 6, top: 2, height: height * .22, child: DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .45), borderRadius: BorderRadius.circular(height)))),
+            // destello que recorre la parte llena
+            if (f > 0.05) Positioned(left: (w * f - 22) * ((_now * .6) % 1), top: 0, bottom: 0, width: 16, child: ColoredBox(color: Colors.white.withValues(alpha: .3))),
+          ]);
+        }),
       );
 
   Widget _playing(Diamantes g) {
@@ -1038,7 +1044,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       label = 'Nivel $_level';
       if (frac < .25) cols = const [Color(0xFFDC2626), Color(0xFFF97316)];
     } else {
-      frac = _iceStart > 0 ? 1 - _iceLeft / _iceStart : (g.score - _levelBase) / _need;
+      frac = (g.score - _levelBase) / _need;
       label = 'Nivel $_level';
       cols = const [Color(0xFF7C3AED), Color(0xFFE879F9)];
     }
@@ -1056,7 +1062,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               child: Transform.scale(
                 scale: g.score > _shownScore ? 1.08 : 1.0,
                 alignment: Alignment.centerLeft,
-                child: _title('$_shownScore', size: 34, color: const Color(0xFFFDE68A)),
+                child: _title('$_shownScore', size: 42, color: const Color(0xFFFDE68A)),
               ),
             ),
           ),
@@ -1073,25 +1079,27 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         child: Row(children: [
-          Expanded(child: Transform.scale(scale: low ? 1 + sin(_now * 9).abs() * .03 : 1, child: _barW(frac, cols))),
+          Expanded(child: Transform.scale(scale: low ? 1 + sin(_now * 9).abs() * .03 : 1, child: _barW(frac, cols, height: 30, rainbow: !low))),
           const SizedBox(width: 10),
-          _title(label, size: 16),
+          _title(label, size: 21),
         ]),
       ),
       if (!_vs && _solo != 'time')
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(
-              child: Text(_iceStart > 0 ? 'Rompé el hielo: quedan $_iceLeft' : 'Objetivo: ${max(0, _need - (g.score - _levelBase))} puntos más',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w800, fontSize: 13.5, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
-            ),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _title('Faltan ${max(0, _need - (g.score - _levelBase))} puntos', size: 19, color: const Color(0xFFBFE9FF)))),
             if (_limited) ...[
               const SizedBox(width: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                decoration: BoxDecoration(color: _movesLeft <= 5 ? const Color(0xFFDC2626) : const Color(0xFF4F46E5), borderRadius: BorderRadius.circular(12)),
-                child: Text('$_movesLeft movidas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _movesLeft <= 5 ? const Color(0xFFEF4444) : const Color(0xFF6366F1),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _ink, width: 3.5),
+                  boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 3))],
+                ),
+                child: Text('$_movesLeft movidas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
               ),
             ],
           ]),
@@ -1557,7 +1565,14 @@ class _BoardPainter extends CustomPainter {
         shapePath,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
+          ..strokeWidth = 13
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xFF1B1140));
+    canvas.drawPath(
+        shapePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
           ..strokeJoin = StrokeJoin.round
           ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFDE68A), Color(0xFFB45309), Color(0xFFFDE68A)]).createShader(b));
     final dc = s._dc, ds = s._ds;

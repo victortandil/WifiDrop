@@ -202,26 +202,27 @@ void _checkDiamantes(void Function(String, bool) expect) {
   expect('diamantes: tres en diagonal también se van', dgs != null && [at(2, 2), at(3, 3), at(4, 4)].every(dgs.first.cleared.contains));
   // ayudas: martillo, rayo e imán dejan el tablero bien armado
   var toolsOk = true, gathered = 0;
+  final why = <int>{};
   for (var sd = 1; sd <= 30; sd++) {
     final a = Diamantes(sd, shape: sd % Diamantes.shapes.length, frozen: sd % 5, chains: true, palette: 6, gifts: 3);
     final r = Random(sd);
-    if (a.special.where((x) => x != 0).length != 3 || a.color.any((c) => c >= 6 && c < Diamantes.colors) || a.runs().isNotEmpty) toolsOk = false;
+    if (a.special.where((x) => x != 0).length != 3 || a.color.any((c) => c >= 6 && c < Diamantes.colors) || a.runs().isNotEmpty) { toolsOk = false; why.add(1); }
     for (var k = 0; k < 12; k++) {
       final c = r.nextInt(Diamantes.cells);
       if (!a.open(c)) continue;
       final kind = a.color[c], iceC = a.ice[c];
       final before = a.color.where((x) => x == kind).length;
       final steps = switch (k % 3) { 0 => a.hammer(c), 1 => a.zap(c), _ => a.magnet(c) };
-      if (k % 3 == 0 && (steps.isEmpty || !(iceC > 0 ? steps.first.thawed.contains(c) : steps.first.cleared.contains(c)))) toolsOk = false;
-      if (k % 3 == 1 && kind < Diamantes.colors && steps.first.cleared.length + steps.first.thawed.length < before) toolsOk = false;
+      if (k % 3 == 0 && (steps.isEmpty || !(iceC > 0 ? steps.first.thawed.contains(c) : steps.first.cleared.contains(c)))) { toolsOk = false; why.add(2); }
+      if (k % 3 == 1 && kind < Diamantes.colors && steps.first.cleared.length + steps.first.thawed.length < before) { toolsOk = false; why.add(3); }
       if (k % 3 == 2 && steps.isNotEmpty) gathered += steps.first.cleared.length;
-      if (a.runs().isNotEmpty) toolsOk = false;
+      if (a.runs().isNotEmpty) { toolsOk = false; why.add(4); }
       for (var i = 0; i < Diamantes.cells; i++) {
-        if (a.open(i) ? (a.color[i] < 0 || a.color[i] > Diamantes.bombC) : a.color[i] != Diamantes.hole) toolsOk = false;
+        if (a.open(i) ? (a.color[i] < 0 || a.color[i] > Diamantes.bombC) : a.color[i] != Diamantes.hole) { toolsOk = false; why.add(5); }
       }
     }
   }
-  expect('diamantes: martillo, rayo e imán funcionan y dejan el tablero completo (el imán juntó $gathered)', toolsOk && gathered > 50);
+  expect('diamantes: martillo, rayo e imán funcionan y dejan el tablero completo (el imán juntó $gathered) $why', toolsOk && gathered > 50);
   // cinco en línea → cubo
   final h = board();
   for (final c in [0, 1, 3, 4]) {
