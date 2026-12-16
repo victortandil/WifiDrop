@@ -1,0 +1,2 @@
+Íconos de las ayudas y de la bomba: Noto Emoji (Google), ver LICENSE.txt.
+flecha.png: imagen aportada por el dueño de la app.

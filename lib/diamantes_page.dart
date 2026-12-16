@@ -202,9 +202,16 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               border: Border.all(color: on ? Colors.white : _ink, width: 4),
               boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 5), blurRadius: on ? 14 : 0)],
             ),
-            child: t == 'magnet'
-                ? const SizedBox(width: 30, height: 30, child: CustomPaint(painter: _MagnetIcon()))
-                : Icon(const {'hammer': Icons.gavel_rounded, 'zap': Icons.bolt_rounded, 'mix': Icons.shuffle_rounded}[t], color: Colors.white, size: 32, shadows: const [Shadow(color: _ink, offset: Offset(0, 2.5))]),
+            // el emoji de cada ayuda (si la imagen faltara, queda el dibujo de antes)
+            child: Image.asset(
+              'assets/gems/e_${const {'hammer': '1f528', 'zap': '26a1', 'mix': '1f500', 'magnet': '1f9f2'}[t]}.png',
+              width: 38,
+              height: 38,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, __, ___) => t == 'magnet'
+                  ? const SizedBox(width: 30, height: 30, child: CustomPaint(painter: _MagnetIcon()))
+                  : Icon(const {'hammer': Icons.gavel_rounded, 'zap': Icons.bolt_rounded, 'mix': Icons.shuffle_rounded}[t], color: Colors.white, size: 32),
+            ),
           ),
           Positioned(
             right: -4,
@@ -259,6 +266,12 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _room = LiveRoom.of(g, widget.mid, _me)..start();
         _sub = _room!.stream.listen(_onLive);
       }
+    }
+    if (gemBombImg == null) {
+      rootBundle.load('assets/gems/e_1f4a3.png').then((d) async {
+        final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
+        gemBombImg = (await codec.getNextFrame()).image;
+      }).catchError((_) {});
     }
     rootBundle.load('assets/gems/flecha.png').then((d) async {
       final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
@@ -1358,6 +1371,10 @@ class _GemBot {
 
 // ---------------- dibujo ----------------
 
+
+/// El emoji de la bomba (se carga una vez).
+ui.Image? gemBombImg;
+
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
   if (kind < 0 || size <= 0) return;
@@ -1368,6 +1385,20 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     int al0(double v) => (v * a0 * 255).round().clamp(0, 255);
     final pulse = .5 + .5 * sin(t * 6);
     canvas.drawCircle(c, r * (1.15 + .15 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al0(.55 + .4 * pulse), 255, 40, 20), const Color(0x00FF2814)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
+    final bi = gemBombImg;
+    if (bi != null) {
+      // el emoji de la bomba, latiendo
+      final w = size * (.92 + .06 * pulse);
+      canvas.drawImageRect(
+          bi,
+          Rect.fromLTWH(0, 0, bi.width.toDouble(), bi.height.toDouble()),
+          Rect.fromCenter(center: c, width: w, height: w),
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..color = Color.fromARGB(al0(1), 255, 255, 255));
+      canvas.drawCircle(c + Offset(-r * .1, r * .12), r * .6, Paint()..color = Color.fromARGB(al0(.12 + .2 * pulse), 255, 30, 20));
+      return;
+    }
     final bc = c + Offset(0, r * .1), br = r * .72;
     canvas.drawCircle(bc + Offset(0, r * .08), br, Paint()..color = Color.fromARGB(al0(.35), 0, 0, 0));
     canvas.drawCircle(bc, br, Paint()..shader = RadialGradient(center: const Alignment(-.35, -.4), colors: [Color.fromARGB(al0(1), 120, 40, 40), Color.fromARGB(al0(1), 30, 8, 8)]).createShader(Rect.fromCircle(center: bc, radius: br)));
