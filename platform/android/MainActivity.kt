@@ -31,6 +31,28 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var mirrorResult: MethodChannel.Result? = null
     private var soundResult: MethodChannel.Result? = null
+    private var photoResult: MethodChannel.Result? = null
+    private var photoFile: File? = null
+
+    /// Abre la cámara del teléfono para sacar una foto (queda en la caché de la app).
+    private fun launchCamera() {
+        val r = photoResult ?: return
+        try {
+            val dir = File(cacheDir, "fotos").apply { mkdirs() }
+            val f = File(dir, "foto_${System.currentTimeMillis()}.jpg")
+            photoFile = f
+            val uri = FileProvider.getUriForFile(this, "$packageName.wifidrop.files", f)
+            val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            i.clipData = android.content.ClipData.newRawUri("", uri)
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, 7313)
+        } catch (e: Exception) {
+            photoResult = null
+            try { r.success(null) } catch (x: Exception) { }
+        }
+    }
 
     @Deprecated("API de actividad clásica, alcanza para pedir el permiso de captura")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -48,6 +70,16 @@ class MainActivity : FlutterActivity() {
             } else {
                 r?.success("denied")
             }
+            return
+        }
+        if (requestCode == 7313) {
+            val r = photoResult
+            photoResult = null
+            val f = photoFile
+            photoFile = null
+            try {
+                r?.success(if (resultCode == RESULT_OK && f != null && f.exists() && f.length() > 0) f.absolutePath else null)
+            } catch (e: Exception) { }
             return
         }
         if (requestCode == 7311) {
@@ -603,6 +635,15 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "takePhoto" -> {
+                    try { photoResult?.success(null) } catch (e: Exception) { }
+                    photoResult = result
+                    if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), 13)
+                    } else {
+                        launchCamera()
+                    }
+                }
                 "widgetData" -> {
                     WiFiDropWidget.save(this, call.arguments as? String ?: "{}")
                     result.success(true)
@@ -642,6 +683,16 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 13) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                launchCamera()
+            } else {
+                val r = photoResult
+                photoResult = null
+                try { r?.success(null) } catch (e: Exception) { }
+            }
+            return
+        }
         if (requestCode != 9) return
         val r = locResult ?: return
         locResult = null

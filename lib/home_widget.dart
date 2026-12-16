@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'aliases.dart';
+import 'calls.dart';
 import 'chat_page.dart';
 import 'cleaner_page.dart';
 import 'far_trust.dart';
@@ -77,8 +78,11 @@ class HomeWidget {
   static Future<void> act(String q, AppState state) async {
     final nav = LiveAlerts.navKey.currentState;
     try {
-      if (q == 'file' || q == 'photo') {
-        final picked = await FilePicker.pickFiles(type: q == 'photo' ? FileType.image : FileType.any);
+      if (q == 'photo') {
+        final f = await takePhoto();
+        if (f != null) state.setPendingShare(PendingShare([f], null));
+      } else if (q == 'file') {
+        final picked = await FilePicker.pickFiles(type: FileType.any);
         final files = <OutFile>[];
         for (final f in picked) {
           final path = f.path;
@@ -96,8 +100,89 @@ class HomeWidget {
       } else if (q == 'clean') {
         nav?.push(MaterialPageRoute(builder: (_) => const CleanerPage()));
       } else if (q.startsWith('peer:')) {
-        nav?.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: q.substring(5))));
+        final ctx = nav?.context;
+        if (ctx != null && ctx.mounted) await _contact(ctx, q.substring(5));
       }
     } catch (_) {}
+  }
+
+  /// Saca una foto con la cámara del teléfono (null si se canceló o no dieron permiso).
+  static Future<OutFile?> takePhoto() async {
+    try {
+      final path = await _ch.invokeMethod<String>('takePhoto');
+      return path == null ? null : await OutFile.fromPath(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// La pantalla principal presta su forma de enviar (con compresión, avisos y pendientes).
+  static Future<void> Function(String peerId, List<OutFile> files)? sendTo;
+  static Future<void> Function(String peerId)? pickFor;
+
+  /// Tocaron un contacto del widget: qué hacer con él.
+  static Future<void> _contact(BuildContext context, String id) async {
+    final peer = appState.peers[id];
+    final name = peer?.name ?? Aliases.name(id) ?? FarTrust.devices.where((d) => d['id'] == id).map((d) => d['name']).firstOrNull ?? 'Contacto';
+    final calls = Calls.callable([id]);
+    final nav = Navigator.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: Avatar(id: id, type: peer?.type ?? DeviceType.phone, size: 44),
+            title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            subtitle: Text(peer != null ? 'Conectado' : 'No está conectado ahora', style: TextStyle(color: kMuted)),
+          ),
+          if (peer != null && pickFor != null)
+            ListTile(
+              leading: const Icon(Icons.attach_file_rounded),
+              title: const Text('Enviar archivo'),
+              onTap: () {
+                Navigator.pop(sheet);
+                pickFor!(id);
+              },
+            ),
+          if (peer != null && sendTo != null)
+            ListTile(
+              leading: const Icon(Icons.photo_camera_rounded),
+              title: const Text('Sacar una foto y enviarla'),
+              onTap: () async {
+                Navigator.pop(sheet);
+                final f = await takePhoto();
+                if (f != null) await sendTo!(id, [f]);
+              },
+            ),
+          if (calls.isNotEmpty) ...[
+            ListTile(
+              leading: const Icon(Icons.call_rounded),
+              title: const Text('Llamar'),
+              onTap: () {
+                Navigator.pop(sheet);
+                Calls.start(nav.context, calls, video: false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_rounded),
+              title: const Text('Videollamada'),
+              onTap: () {
+                Navigator.pop(sheet);
+                Calls.start(nav.context, calls, video: true);
+              },
+            ),
+          ],
+          ListTile(
+            leading: const Icon(Icons.chat_bubble_rounded),
+            title: const Text('Chat'),
+            onTap: () {
+              Navigator.pop(sheet);
+              nav.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: pickFor)));
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
   }
 }

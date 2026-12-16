@@ -4,6 +4,7 @@ import 'locate.dart';
 import 'sound_cast.dart';
 import 'watch.dart';
 import 'calls.dart';
+import 'home_widget.dart';
 import 'far_page.dart';
 import 'notes.dart';
 import 'notes_board.dart';
@@ -80,6 +81,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    // el widget de inicio usa esta misma forma de enviar
+    HomeWidget.sendTo = _sendFiles;
+    HomeWidget.pickFor = (id) => _pick(id, FileType.any);
     _subs.add(appState.incoming.listen(_showIncoming));
     _subs.add(appState.received.listen(_onReceived));
     _subs.add(appState.textReceived.listen(_onText));
