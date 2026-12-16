@@ -197,9 +197,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .5)!, color]),
+              // fondo claro para que el emoji resalte; el color de cada ayuda queda en el aro
+              gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Colors.white, Color.lerp(color, Colors.white, .72)!]),
               shape: BoxShape.circle,
-              border: Border.all(color: on ? Colors.white : _ink, width: 4),
+              border: Border.all(color: on ? const Color(0xFFFFE03D) : _ink, width: 4),
               boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 5), blurRadius: on ? 14 : 0)],
             ),
             // el emoji de cada ayuda (si la imagen faltara, queda el dibujo de antes)
