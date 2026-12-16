@@ -122,7 +122,7 @@ class _GondolaPageState extends State<GondolaPage> {
 
   /// Segundos que tiene cada nivel jugando solo.
   /// El tiempo base se achica de a poco con el nivel; cada trío que se va suma 3 segundos.
-  int get _soloLimit => 40 + ((_g?.total ?? 0) * max(.8, 2.1 - _level * .09)).round() + 3 * (_g?.cleared ?? 0);
+  int get _soloLimit => max(120, 300 - (_level - 1) * 10) + 3 * (_g?.cleared ?? 0); // 5 minutos al principio; 10 segundos menos por nivel
 
   /// Ayudas por tablero: en los niveles altos hay menos.
   int get _shufflesMax => _level >= 8 ? 1 : 2;
@@ -450,6 +450,19 @@ class _GondolaPageState extends State<GondolaPage> {
     return g.usable(at.$1) ? g.front(at.$1)[at.$2] : -1;
   }
 
+  /// ¿Tiene candadito? (no se puede mover)
+  bool _pinnedAt((int, int) at) => at.$1 >= 0 && _g!.front(at.$1)[at.$2] >= 0 && _g!.pinned(at.$1, at.$2);
+
+  void _pinnedTap((int, int) at) {
+    _audio.play('bad', volume: .3);
+    _shakeAt = at;
+    _shakeT = DateTime.now();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(duration: Duration(seconds: 2), content: Text('🔒 Ese no se mueve: traele los otros dos iguales a su casillero')));
+    setState(() => _sel = null);
+  }
+
   // la cinta: se mueve sola hacia la izquierda y da la vuelta
   double _beltT = 0, _bSpacing = 0, _bLoop = 1, _bItem = 0, _bSpeed = 50;
   Rect _beltRect = Rect.zero;
@@ -489,7 +502,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _dragStart = p;
     _dragAt = p;
     _dragMoved = false;
-    _drag = at != null && _kindAt(at) >= 0 ? at : null;
+    _drag = at != null && _kindAt(at) >= 0 && !_pinnedAt(at) ? at : null;
   }
 
   void _moveFinger(Offset p) {
@@ -531,6 +544,7 @@ class _GondolaPageState extends State<GondolaPage> {
     if (sel != null && at.$1 != sel.$1 && g.front(at.$1)[at.$2] < 0) {
       return _move(sel.$1, sel.$2, at.$1, at.$2);
     }
+    if (g.front(at.$1)[at.$2] >= 0 && _pinnedAt(at)) return _pinnedTap(at);
     if (g.front(at.$1)[at.$2] >= 0) {
       _audio.play('tap', volume: .4);
       return setState(() => _sel = sel == at ? null : at);
@@ -1261,6 +1275,17 @@ class _GondolaPageState extends State<GondolaPage> {
                       ),
                     );
                   }(),
+            // candaditos: el producto no se mueve hasta que le traigan sus dos iguales
+            for (var s = 0; s < n; s++)
+              for (var c = 0; c < 3; c++)
+                if (g.front(s)[c] >= 0 && g.pinned(s, c))
+                  Positioned(
+                    left: slot(s, c).dx + item * .56,
+                    top: slot(s, c).dy + item * .5,
+                    width: item * .46,
+                    height: item * .46,
+                    child: IgnorePointer(child: Image.asset(_img('fx_lock'))),
+                  ),
             // trabados: vidrio (se rompe con una jugada de al lado) o cadena con candado y contador
             for (var s = 0; s < n; s++)
               if (g.lock[s] > 0)

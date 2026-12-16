@@ -40,7 +40,7 @@ Future<void> main() async {
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.
 void _checkGondola(void Function(String, bool) expect) {
-  var same = true, triples = true, noStart = true, free = true, locks = true, deep = true, bombsOk = true, blasts = 0, ends = 0, played = 0, doors = 0, stuckN = 0, stepsSum = 0;
+  var same = true, triples = true, noStart = true, free = true, locks = true, deep = true, pinsOk = true, pinsSeen = 0, bombsOk = true, blasts = 0, ends = 0, played = 0, doors = 0, stuckN = 0, stepsSum = 0;
   for (var lvl = 1; lvl <= 10; lvl++) {
     for (var sd = 1; sd <= 6; sd++) {
       final a = Gondola(sd, lvl), b = Gondola(sd, lvl);
@@ -63,6 +63,14 @@ void _checkGondola(void Function(String, bool) expect) {
         if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) noStart = false;
       }
       if (lvl >= 3 && (a.lock.every((x) => x == 0) || !a.glass.contains(true))) locks = false;
+      pinsSeen += a.pinsLeft;
+      if (lvl < 3 && a.pinsLeft > 0) pinsOk = false;
+      // un producto con candadito no se puede sacar de su lugar
+      for (var sh = 0; sh < a.shelves; sh++) {
+        for (var c = 0; c < 3; c++) {
+          if (a.pinned(sh, c) && [for (var t = 0; t < a.shelves; t++) for (var tc = 0; tc < 3; tc++) a.canMove(sh, c, t, tc)].any((x) => x)) pinsOk = false;
+        }
+      }
       final lk = a.lock.indexWhere((x) => x > 0);
       if (lk >= 0 && [for (var t = 0; t < a.shelves; t++) a.move(lk, 0, t, 0)].any((x) => x != -2)) locks = false;
       // jugar: la pista si hay, si no una jugada al azar; cada tanto, mezclar
@@ -114,6 +122,7 @@ void _checkGondola(void Function(String, bool) expect) {
       if (a.done) ends++;
       doors += a.closed.where((x) => x).length;
       if (a.done && a.lock.any((x) => x > 0)) locks = false;
+      if (a.done && a.pinsLeft > 0) pinsOk = false;
     }
   }
   final steps = played == 0 ? 0 : stepsSum ~/ played;
@@ -126,6 +135,7 @@ void _checkGondola(void Function(String, bool) expect) {
   expect('góndola: mucha variedad (nivel 1: ${Gondola(1, 1).kinds} productos; nivel 6: ${Gondola(1, 6).kinds})', Gondola(1, 1).kinds >= 9 && Gondola(1, 6).kinds >= 30);
   expect('góndola: hay casilleros de vidrio y con cadena, y de ahí no se saca nada hasta abrirlos', locks);
   expect('góndola: siempre queda un lugar libre adelante (sin movidas: $stuckN veces)', free);
+  expect('góndola: desde el nivel 3 hay productos con candadito que no se mueven ($pinsSeen en total)', pinsOk && pinsSeen > 0);
   expect('góndola: las bombas se llevan tríos completos ($blasts explosiones)', bombsOk && blasts > 0);
   expect('góndola: se cierran puertas de casilleros vacíos ($doors en total)', doors > 0);
   expect('góndola: jugando razonablemente (con errores) se vacían todos los tableros ($ends de $played, $steps jugadas en promedio)', ends == played);

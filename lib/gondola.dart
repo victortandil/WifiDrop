@@ -50,6 +50,12 @@ class Gondola {
 
   static List<String> mask(int level) => level <= 8 ? _masks[level - 1] : _masks[7 + (level - 8) % 3];
 
+  /// Productos con candadito: no se pueden mover; solo se van trayéndoles los otros dos iguales.
+  /// Misma forma que [stock] (casillero → fila → lugar).
+  late final List<List<List<bool>>> pin;
+  bool pinned(int s, int c) => pin[s][0][c];
+  int get pinsLeft => pin.fold(0, (a, sh) => a + sh.fold(0, (b, l) => b + l.where((x) => x).length));
+
   /// Productos explosivos (bomba y dinamita): al juntar tres, estallan y se llevan productos de alrededor.
   static const bombKinds = [307, 308];
   static bool isBomb(int k) => k >= 307;
@@ -135,6 +141,28 @@ class Gondola {
         }
       }
     }
+    // Candaditos (desde el nivel 3): en algunos tríos, uno de los tres queda fijo.
+    // Se elige el que está más al fondo: así sus dos compañeros siempre aparecen antes o a la vez que él,
+    // y nunca queda un candado esperando algo que está tapado por otro candado.
+    pin = [for (var i = 0; i < s; i++) [for (var j = 0; j < l; j++) [false, false, false]]];
+    if (level >= 3) {
+      final where = <int, List<(int, int, int)>>{};
+      for (var i = 0; i < s; i++) {
+        for (var j = 0; j < l; j++) {
+          for (var c = 0; c < 3; c++) {
+            final k2 = stock[i][j][c];
+            if (k2 >= 0 && !isBomb(k2)) (where[k2] ??= []).add((i, j, c));
+          }
+        }
+      }
+      final onBelt = belt.toSet();
+      final cands = [for (final e in where.entries) if (e.value.length == 3 && !onBelt.contains(e.key)) e.value]..shuffle(r);
+      final want = (cands.length * min(.45, .12 + level * .03)).round();
+      for (final g in cands.take(want)) {
+        final deep = ([...g]..sort((x, y) => y.$2 - x.$2)).first;
+        pin[deep.$1][deep.$2][deep.$3] = true;
+      }
+    }
     // trabados: solo casilleros con el frente lleno (así los lugares libres quedan a mano)
     lock = List.filled(s, 0);
     glass = List.filled(s, false);
@@ -180,7 +208,7 @@ class Gondola {
       fs == -1
           // de la cinta se baja si queda lugar de sobra, o si con eso se juntan tres
           ? fc >= 0 && fc < belt.length && belt[fc] >= 0 && ts >= 0 && ts < shelves && tc >= 0 && tc < 3 && usable(ts) && stock[ts][0][tc] < 0 && (emptyFront >= 4 || stock[ts][0].where((x) => x == belt[fc]).length == 2)
-          : fs >= 0 && fs < shelves && ts >= 0 && ts < shelves && fc >= 0 && fc < 3 && tc >= 0 && tc < 3 && fs != ts && usable(fs) && usable(ts) && stock[fs][0][fc] >= 0 && stock[ts][0][tc] < 0;
+          : fs >= 0 && fs < shelves && ts >= 0 && ts < shelves && fc >= 0 && fc < 3 && tc >= 0 && tc < 3 && fs != ts && usable(fs) && usable(ts) && stock[fs][0][fc] >= 0 && !pin[fs][0][fc] && stock[ts][0][tc] < 0;
 
   /// Mueve un producto. Devuelve el casillero donde se juntaron tres iguales (-1 si no hubo, -2 si no se puede).
   int move(int fs, int fc, int ts, int tc, {int nowMs = 0}) {
@@ -201,6 +229,7 @@ class Gondola {
     if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
       final boom = isBomb(f[0]);
       stock[ts][0] = [-1, -1, -1];
+      pin[ts][0] = [false, false, false];
       if (boom) _explode(ts);
       // seguidos (menos de 5 segundos entre uno y otro) valen cada vez más
       combo = nowMs - _lastMatchMs < 5000 ? combo + 1 : 1;
@@ -248,6 +277,7 @@ class Gondola {
       final k = stock[n][0][c];
       if (k < 0 || !hitKinds.add(k)) continue;
       stock[n][0][c] = -1;
+      pin[n][0][c] = false;
       justBlasted.add((n, k));
       // los otros dos: primero los que estén más a la vista
       var need = 2;
@@ -257,6 +287,7 @@ class Gondola {
           for (var x = 0; need > 0 && x < 3; x++) {
             if (stock[sh][layer][x] == k) {
               stock[sh][layer][x] = -1;
+              pin[sh][layer][x] = false;
               need--;
               if (layer == 0 && usable(sh)) justBlasted.add((sh, k));
             }
@@ -288,6 +319,7 @@ class Gondola {
   void _advance(int s) {
     while (stock[s].length > 1 && stock[s][0].every((x) => x < 0)) {
       stock[s].removeAt(0);
+      pin[s].removeAt(0);
     }
   }
 
@@ -306,6 +338,13 @@ class Gondola {
   void shuffle(Random r) {
     justOpened.clear();
     justClosed.clear();
+    // al mezclar se sueltan los candaditos de esos casilleros (si no, podría quedar uno imposible)
+    for (var i = 0; i < shelves; i++) {
+      if (!usable(i)) continue;
+      for (final l in pin[i]) {
+        l.fillRange(0, 3, false);
+      }
+    }
     final open = [for (var i = 0; i < shelves; i++) if (usable(i)) stock[i]];
     final items = <int>[for (final sh in open) for (final l in sh) ...l.where((x) => x >= 0)]..shuffle(r);
     var n = 0;
@@ -321,6 +360,7 @@ class Gondola {
       final f = stock[s][0];
       if (usable(s) && f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
         stock[s][0] = [-1, -1, -1];
+        pin[s][0] = [false, false, false];
         score += 10;
         _matched(s);
         _advance(s);
@@ -345,6 +385,7 @@ class Gondola {
     final touched = <int>{};
     for (final (s, c) in where[k]!.take(3)) {
       stock[s][0][c] = -1;
+      pin[s][0][c] = false;
       touched.add(s);
     }
     score += 10;
@@ -403,8 +444,9 @@ class Gondola {
       if (f.where((x) => x == k).length != 2) continue;
       for (var s = 0; s < shelves; s++) {
         if (s == t || !usable(s)) continue;
-        final c = stock[s][0].indexOf(k);
-        if (c >= 0) return [s, c, t, e];
+        for (var c = 0; c < 3; c++) {
+          if (stock[s][0][c] == k && !pin[s][0][c]) return [s, c, t, e];
+        }
       }
       final b = belt.indexOf(k);
       if (b >= 0) return [-1, b, t, e];
@@ -425,7 +467,7 @@ class Gondola {
       for (var i = 0; i < belt.length; i++) if (belt[i] >= 0) (-1, i, belt[i]),
       for (var sh = 0; sh < shelves; sh++)
         if (usable(sh))
-          for (var c = 0; c < 3; c++) if (stock[sh][0][c] >= 0) (sh, c, stock[sh][0][c]),
+          for (var c = 0; c < 3; c++) if (stock[sh][0][c] >= 0 && !pin[sh][0][c]) (sh, c, stock[sh][0][c]),
     ]..shuffle(r);
     for (final (fs, fc, k) in sources) {
       if (fs >= 0 && count(fs, k) >= 2) continue; // ya está en pareja
@@ -440,7 +482,11 @@ class Gondola {
       ..shuffle(r)
       ..sort((x, y) => stock[x][0].where((v) => v >= 0).length - stock[y][0].where((v) => v >= 0).length);
     for (final fs in dig) {
-      final fc = stock[fs][0].indexWhere((x) => x >= 0);
+      var fc = -1;
+      for (var c = 0; c < 3; c++) {
+        if (stock[fs][0][c] >= 0 && !pin[fs][0][c]) fc = c;
+      }
+      if (fc < 0) continue; // solo queda lo que tiene candado
       final ts = [for (final t in free) if (t != fs) t]..shuffle(r);
       // mejor a un casillero que no vaya a pasar de fila enseguida
       ts.sort((x, y) => stock[y][0].where((v) => v >= 0).length - stock[x][0].where((v) => v >= 0).length);
@@ -467,7 +513,7 @@ class Gondola {
         if (canMove(-1, i, t, tc)) return false;
       }
       for (var s = 0; s < shelves; s++) {
-        if (s != t && usable(s) && stock[s][0].any((x) => x >= 0)) return false;
+        if (s != t && usable(s) && [0, 1, 2].any((c) => stock[s][0][c] >= 0 && !pin[s][0][c])) return false;
       }
     }
     return true;
