@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart' as c;
@@ -178,8 +179,14 @@ class FarTrust {
 
   // ---------------- estar atento a llamadas ----------------
 
+  static int _calm = 0;
+  static final Map<String, int> _putAt = {};
+
   static Future<void> _poll() async {
     if (_busy || devices.isEmpty || !RemoteConfig.ready) return;
+    // En segundo plano y sin llamada se consulta cada 18 s en vez de cada 6 (cada consulta usa internet:
+    // es de lo que más batería y datos gasta). Una llamada que entra tarda, como mucho, eso en sonar.
+    if (Platform.isAndroid && !Notifier.inForeground && Calls.current == null && (_calm++ % 3 != 0)) return;
     _busy = true;
     _ticks++;
     try {
@@ -193,7 +200,11 @@ class FarTrust {
         if (RemoteSessions.of(id) != null) continue;
         final rid = _rid(d['secret']!);
         // «sigo acá» cada minuto, así el otro sabe que puede llamarme
-        if (_ticks % 10 == 1) await FireLite.put('rv/$rid/seen/${appState.me.id}', DateTime.now().millisecondsSinceEpoch);
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (nowMs - (_putAt[id] ?? 0) > 55000) {
+          _putAt[id] = nowMs;
+          await FireLite.put('rv/$rid/seen/${appState.me.id}', nowMs);
+        }
         final node = await FireLite.get('rv/$rid');
         if (node is! Map) continue;
         final seenMap = node['seen'];

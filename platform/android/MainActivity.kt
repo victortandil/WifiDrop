@@ -25,6 +25,7 @@ import java.io.File
 object NetLocks {
     var multicast: WifiManager.MulticastLock? = null
     var wake: PowerManager.WakeLock? = null
+    var wifi: WifiManager.WifiLock? = null
 }
 
 class MainActivity : FlutterActivity() {
@@ -156,8 +157,18 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                         NetLocks.wake?.acquire(2 * 60 * 60 * 1000L)
+                        // WiFi a toda potencia solo mientras se transfiere (tenerlo siempre así gasta mucha batería)
+                        try {
+                            if (NetLocks.wifi == null) {
+                                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                                @Suppress("DEPRECATION")
+                                NetLocks.wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "wifidrop:transfer").apply { setReferenceCounted(false) }
+                            }
+                            NetLocks.wifi?.acquire()
+                        } catch (e: Exception) { }
                     } else {
                         NetLocks.wake?.let { if (it.isHeld) it.release() }
+                        try { NetLocks.wifi?.let { if (it.isHeld) it.release() } } catch (e: Exception) { }
                     }
                     result.success(true)
                 }

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'notifier.dart';
 import 'state.dart';
 
 /// Descubrimiento de dispositivos en la red local mediante UDP
@@ -47,9 +48,17 @@ class Discovery {
     await _refreshBroadcasts();
     announce(ask: true);
     _timer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (++_tick % 10 == 0) await _refreshBroadcasts();
+      _tick++;
+      // Con la app en segundo plano y sin nada en curso se anuncia la mitad de veces (ahorra batería);
+      // igual se contesta al instante cuando otro equipo pregunta quién está.
+      final calm = Platform.isAndroid && !Notifier.inForeground && state.transfers.isEmpty;
+      if (calm && _tick.isOdd) {
+        state.prunePeers(const Duration(seconds: 15));
+        return;
+      }
+      if (_tick % 10 == 0) await _refreshBroadcasts();
       announce();
-      if (_tick % 2 == 0) {
+      if (_tick % (calm ? 4 : 2) == 0) {
         for (final h in state.manualHosts) {
           manualConnect?.call(h);
         }

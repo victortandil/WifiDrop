@@ -89,14 +89,7 @@ class WifiDropService : Service() {
             startForeground(NOTIF_ID, notification)
         }
 
-        if (wifiLock == null) {
-            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "wifidrop:bg").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        }
+        // (el WiFi a toda potencia ya no se pide acá todo el tiempo: solo durante las transferencias)
         // Con la pantalla apagada Android duerme la CPU: sin esto la app deja de anunciarse
         // y de responder a los pocos segundos. Se puede desactivar (gasta algo más de batería).
         val keepAwake = intent?.getBooleanExtra("keepAwake", true) ?: true

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'main.dart';
+import 'mobile_data.dart';
 import 'state.dart';
 import 'stats.dart';
 import 'widgets.dart';
@@ -146,6 +147,10 @@ class _StatsPageState extends State<StatsPage> {
                 ]),
         ),
         const SizedBox(height: 18),
+        if (Platform.isAndroid) ...[
+          _card('Datos móviles usados', const MobileDataCard()),
+          const SizedBox(height: 18),
+        ],
         _card(
           'Limpiar archivos recibidos',
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
