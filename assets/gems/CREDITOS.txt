@@ -1,2 +1,2 @@
-Piezas, especiales y ayudas (p_*, s_*, t_*): hojas de íconos aportadas por el dueño de la app.
+Piezas, especiales, ayudas e interfaz (p_*, s_*, t_*, u_*): hojas de íconos aportadas por el dueño de la app.
 Botones y flechas (e_*): Noto Emoji (Google), ver LICENSE.txt.

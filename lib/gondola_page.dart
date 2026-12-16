@@ -691,18 +691,13 @@ class _GondolaPageState extends State<GondolaPage> {
   /// Texto gordo con borde, estilo cartel de juguete.
   static const _ink = Color(0xFF2A1050); // el borde grueso de todo
 
-  /// Botón redondo con un emoji (fondo claro, aro grueso); si la imagen faltara, el ícono de siempre.
-  Widget _emo(String code, IconData icon, Color color) => Container(
-        width: 46,
-        height: 46,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          gradient: RadialGradient(center: const Alignment(-.3, -.5), colors: [Colors.white, Color.lerp(color, Colors.white, .7)!]),
-          shape: BoxShape.circle,
-          border: Border.all(color: _ink, width: 4),
-          boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))],
-        ),
-        child: Image.asset('assets/gems/e_$code.png', width: 28, height: 28, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => Icon(icon, color: color, size: 26)),
+  /// Botón redondo dibujado (casa, pausa, seguir, música, silencio); si la imagen faltara, el ícono de siempre.
+  Widget _emo(String code, IconData icon, Color color) => Image.asset(
+        'assets/gems/u_r_${const {'2b05': 'home', '23f8': 'pause', '25b6': 'play', '1f3b5': 'music', '1f507': 'mute'}[code]}.png',
+        width: 48,
+        height: 48,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => Icon(icon, color: color, size: 30),
       );
 
   Widget _title(String t, {double size = 34, Color color = Colors.white}) => Stack(children: [

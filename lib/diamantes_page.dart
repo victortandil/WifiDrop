@@ -187,7 +187,6 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   static const _durFly = .55;
 
   Widget _toolBtn(String t) {
-    final (_, _, color) = _toolInfo[t]!;
     final left = _tools[t] ?? 0, on = _tool == t;
     return GestureDetector(
       onTap: () => setState(() => _pressTool(t)),
@@ -195,15 +194,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         opacity: left > 0 ? 1 : .4,
         child: Stack(clipBehavior: Clip.none, children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 60,
+            height: 60,
             alignment: Alignment.center,
+            // el aro dorado (celeste cuando la ayuda está elegida)
             decoration: BoxDecoration(
-              // fondo claro para que el emoji resalte; el color de cada ayuda queda en el aro
-              gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Colors.white, Color.lerp(color, Colors.white, .72)!]),
               shape: BoxShape.circle,
-              border: Border.all(color: on ? const Color(0xFFFFE03D) : _ink, width: 4),
-              boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 5), blurRadius: on ? 14 : 0)],
+              color: const Color(0xFFFFF1D6),
+              image: DecorationImage(image: AssetImage('assets/gems/${on ? 'u_ring_blue' : 'u_ring'}.png'), fit: BoxFit.fill),
+              boxShadow: [BoxShadow(color: on ? Colors.white : _ink, offset: on ? Offset.zero : const Offset(0, 4), blurRadius: on ? 14 : 0)],
             ),
             // el emoji de cada ayuda (si la imagen faltara, queda el dibujo de antes)
             child: Image.asset(
@@ -275,6 +274,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       for (var th = 0; th < gemThemes; th++)
         for (var k = 0; k < Diamantes.colors; k++) 'p_${th}_$k',
       's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube',
+      for (final c in _pills.values) 'u_pill_$c',
+      'u_panel', 'u_ribbon_red',
     ]) {
       if (gemArt.containsKey(name)) continue;
       rootBundle.load('assets/gems/$name.png').then((d) async {
@@ -914,14 +915,25 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       ]);
 
   /// Botón de joya: brillante, con borde dorado.
+  // botones largos dibujados: el que más se parece al color pedido (por el tono)
+  static const _pills = {0: 'red', 50: 'yellow', 133: 'green', 180: 'teal', 216: 'blue', 248: 'indigo', 280: 'purple', 322: 'pink', 360: 'red'};
+  static String _pillFor(Color c) {
+    final h = HSVColor.fromColor(c).hue;
+    return _pills.entries.reduce((a, b) => (a.key - h).abs() <= (b.key - h).abs() ? a : b).value;
+  }
+
   Widget _jewel(String label, VoidCallback? onTap, {Color color = const Color(0xFF7C3AED), IconData? icon, double height = 56, bool on = true}) => GestureDetector(
         onTap: onTap,
         child: Opacity(
           opacity: onTap == null ? .45 : 1,
-          child: Container(
+          child: CustomPaint(
+            painter: gemArt['u_pill_${_pillFor(color)}'] == null ? null : _Slice3(gemArt['u_pill_${_pillFor(color)}']!, !on),
+            child: Container(
             height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: BoxDecoration(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: gemArt['u_pill_${_pillFor(color)}'] != null
+                ? null
+                : BoxDecoration(
               gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -943,10 +955,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ),
             ]),
           ),
+          ),
         ),
       );
 
-  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(14)}) => Container(
+  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(14)}) => gemArt['u_panel'] != null
+      // el panel de madera, estirado sin deformar las esquinas
+      ? CustomPaint(painter: _Slice9(gemArt['u_panel']!), child: Padding(padding: pad + const EdgeInsets.all(8), child: child))
+      : Container(
         padding: pad,
         decoration: BoxDecoration(
           gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xF24F46E5), Color(0xF2312E81)]),
@@ -957,9 +973,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         child: child,
       );
 
-  Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5), String? emoji}) => GestureDetector(
+  Widget _round(IconData icon, VoidCallback onTap, {Color color = const Color(0xFF4F46E5), String? emoji, String? art}) => GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: art != null
+            ? Image.asset('assets/gems/u_r_$art.png', width: 50, height: 50, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => Icon(icon, color: Colors.white, size: 30))
+            : Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
@@ -995,7 +1013,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     String unit(int v) => switch (_mode) { 'time' => '$v min', 'points' => '$v pts', _ => '$v mov.' };
     final maxBots = 4 - (_online ? _room!.players.length : 1);
     return Stack(children: [
-      Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'))),
+      Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), art: 'home'))),
       Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 60, 18, 20),
@@ -1095,7 +1113,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   Widget _waiting() => Stack(children: [
-        Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'))),
+        Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(8), child: _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), art: 'home'))),
         Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             _logo(),
@@ -1164,7 +1182,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
         child: Row(children: [
-          _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), emoji: '2b05'),
+          _round(Icons.arrow_back_rounded, () => Navigator.maybePop(context), art: 'home'),
           const SizedBox(width: 10),
           Expanded(
             child: FittedBox(
@@ -1177,14 +1195,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ),
             ),
           ),
-          _round(Icons.question_mark_rounded, _help, color: const Color(0xFF7C3AED), emoji: '2753'),
+          _round(Icons.question_mark_rounded, _help, color: const Color(0xFF7C3AED), art: 'help'),
           const SizedBox(width: 6),
-          if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7), emoji: _pausedAt == null ? '23f8' : '25b6'),
+          if (!_vs) _round(_pausedAt == null ? Icons.pause_rounded : Icons.play_arrow_rounded, () => setState(_pause), color: const Color(0xFF0284C7), art: _pausedAt == null ? 'pause' : 'play'),
           const SizedBox(width: 6),
           _round(_audio.music ? Icons.music_note_rounded : Icons.music_off_rounded, () async {
             await _audio.setMusic(!_audio.music);
             if (mounted) setState(() {});
-          }, color: const Color(0xFFDB2777), emoji: _audio.music ? '1f3b5' : '1f507'),
+          }, color: const Color(0xFFDB2777), art: _audio.music ? 'music' : 'mute'),
         ]),
       ),
       Padding(
@@ -1690,6 +1708,50 @@ class _MagnetIcon extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
+/// Botón largo: las dos puntas tal cual y el medio estirado.
+class _Slice3 extends CustomPainter {
+  final ui.Image img;
+  final bool grey;
+  _Slice3(this.img, this.grey);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ih = img.height.toDouble(), iw = img.width.toDouble();
+    final cap = ih * .55, capD = min(cap * size.height / ih, size.width / 2);
+    final p = Paint()..filterQuality = FilterQuality.medium;
+    // apagado (opción no elegida): gris y más oscuro
+    if (grey) p.colorFilter = const ColorFilter.matrix([.2, .35, .1, 0, 0, .2, .35, .1, 0, 0, .25, .4, .15, 0, 0, 0, 0, 0, 1, 0]);
+    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, cap, ih), Rect.fromLTWH(0, 0, capD, size.height), p);
+    canvas.drawImageRect(img, Rect.fromLTWH(cap, 0, iw - 2 * cap, ih), Rect.fromLTWH(capD - .5, 0, size.width - 2 * capD + 1, size.height), p);
+    canvas.drawImageRect(img, Rect.fromLTWH(iw - cap, 0, cap, ih), Rect.fromLTWH(size.width - capD, 0, capD, size.height), p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Slice3 old) => old.img != img || old.grey != grey;
+}
+
+/// Panel: las cuatro esquinas tal cual, los bordes y el centro estirados.
+class _Slice9 extends CustomPainter {
+  final ui.Image img;
+  _Slice9(this.img);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final iw = img.width.toDouble(), ih = img.height.toDouble();
+    const c = 40.0; // esquina en la imagen
+    final d = min(30.0, min(size.width, size.height) / 2); // esquina en pantalla
+    final p = Paint()..filterQuality = FilterQuality.medium;
+    final sx = [0.0, c, iw - c, iw], sy = [0.0, c, ih - c, ih];
+    final dx = [0.0, d, size.width - d, size.width], dy = [0.0, d, size.height - d, size.height];
+    for (var y = 0; y < 3; y++) {
+      for (var x = 0; x < 3; x++) {
+        canvas.drawImageRect(img, Rect.fromLTRB(sx[x], sy[y], sx[x + 1], sy[y + 1]), Rect.fromLTRB(dx[x] - (x > 0 ? .5 : 0), dy[y] - (y > 0 ? .5 : 0), dx[x + 1], dy[y + 1]), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Slice9 old) => old.img != img;
+}
+
 /// Una sola gema (para la ayuda).
 class _OneGem extends CustomPainter {
   final int kind, special;
@@ -2024,6 +2086,15 @@ class _BoardPainter extends CustomPainter {
     }
     final lk = now - s._levelUpAt;
     if (lk < 1.6) {
+      final rb = gemArt['u_ribbon_red'];
+      if (rb != null) {
+        final pop = Curves.elasticOut.transform((lk / .7).clamp(0.0, 1.0)), fade = (1 - max(0.0, lk - 1.1) / .5).clamp(0.0, 1.0);
+        final w = b.width * .98 * pop;
+        canvas.drawImageRect(rb, Rect.fromLTWH(0, 0, rb.width.toDouble(), rb.height.toDouble()), Rect.fromCenter(center: b.center + Offset(0, cell * .12), width: w, height: w * rb.height / rb.width),
+            Paint()
+              ..filterQuality = FilterQuality.medium
+              ..color = Color.fromARGB((fade * 255).round(), 255, 255, 255));
+      }
       text('¡NIVEL ${s._level}!', b.center, cell * .95 * Curves.elasticOut.transform((lk / .7).clamp(0.0, 1.0)), Colors.white, (1 - max(0.0, lk - 1.1) / .5).clamp(0.0, 1.0));
     }
     // pista: una flecha doble que va y viene entre las dos gemas a cambiar
