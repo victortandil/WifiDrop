@@ -361,7 +361,7 @@ class Diamantes {
   List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx, Set<int> boost = const {}}) {
     final steps = <GemStep>[];
     var chain = 0;
-    while (chain < 12) {
+    while (chain < 60) {
       final made = <int, int>{};
       final cleared = <int>{};
       final fx = <(int, int)>[...?firstFx];
