@@ -110,8 +110,18 @@ class WiFiDropWidget : AppWidgetProvider() {
                     if (!show) continue
                     val f = favs!!.getJSONObject(k)
                     val name = f.optString("name", "?")
-                    views.setImageViewBitmap(FAV_I[k], face(f.optString("photo", ""), name, colors, px))
-                    views.setTextViewText(FAV_T[k], name)
+                    // estado: en esta red (verde), lejos (celeste) o sin conexión (gris y apagado)
+                    val st = f.optString("st", "off")
+                    val (stText, stColor) = when (st) {
+                        "lan" -> "En esta red" to 0xFF4ADE80.toInt()
+                        "far" -> "Lejos" to 0xFF38BDF8.toInt()
+                        else -> "Sin conexión" to 0xFFCBD5E1.toInt()
+                    }
+                    views.setImageViewBitmap(FAV_I[k], face(f.optString("photo", ""), name, colors, px, st, stColor))
+                    val label = android.text.SpannableString(name + "\n● " + stText)
+                    label.setSpan(android.text.style.ForegroundColorSpan(stColor), name.length + 1, label.length, 0)
+                    label.setSpan(android.text.style.RelativeSizeSpan(.85f), name.length + 1, label.length, 0)
+                    views.setTextViewText(FAV_T[k], label)
                     views.setTextColor(FAV_T[k], text)
                     views.setOnClickPendingIntent(FAV[k], intentFor(context, "peer:" + f.optString("id")))
                 }
@@ -153,7 +163,7 @@ class WiFiDropWidget : AppWidgetProvider() {
         }
 
         /** La foto del contacto en redondo; si no tiene, su inicial sobre el degradado. */
-        private fun face(path: String, name: String, colors: IntArray, px: Int): Bitmap {
+        private fun face(path: String, name: String, colors: IntArray, px: Int, st: String, stColor: Int): Bitmap {
             val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
             val r = px / 2f
@@ -185,12 +195,44 @@ class WiFiDropWidget : AppWidgetProvider() {
                 }
                 c.drawText(name.trim().take(1).uppercase(), r, r - (p.descent() + p.ascent()) / 2, p)
             }
-            // aro del color del tema
-            c.drawCircle(r, r, r - px * .035f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // sin conexión: la foto queda apagada
+            if (st == "off") c.drawCircle(r, r, r - 1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99141B2D.toInt() })
+            // aro del color del estado
+            c.drawCircle(r, r, r - px * .04f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = px * .06f
-                color = colors[0]
+                strokeWidth = px * .07f
+                color = stColor
             })
+            if (st != "off") {
+                // globito abajo a la derecha: una casita (esta red) o un mundo (lejos)
+                val br = px * .17f
+                val bx = px - br - 1
+                val by = px - br - 1
+                c.drawCircle(bx, by, br, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt() })
+                c.drawCircle(bx, by, br * .84f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = stColor })
+                val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFF0F172A.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = br * .17f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                if (st == "lan") {
+                    val h = android.graphics.Path()
+                    h.moveTo(bx - br * .5f, by - br * .02f)
+                    h.lineTo(bx, by - br * .5f)
+                    h.lineTo(bx + br * .5f, by - br * .02f)
+                    h.moveTo(bx - br * .34f, by - br * .1f)
+                    h.lineTo(bx - br * .34f, by + br * .42f)
+                    h.lineTo(bx + br * .34f, by + br * .42f)
+                    h.lineTo(bx + br * .34f, by - br * .1f)
+                    c.drawPath(h, ink)
+                } else {
+                    c.drawCircle(bx, by, br * .48f, ink)
+                    c.drawLine(bx - br * .48f, by, bx + br * .48f, by, ink)
+                    c.drawOval(android.graphics.RectF(bx - br * .2f, by - br * .48f, bx + br * .2f, by + br * .48f), ink)
+                }
+            }
             return b
         }
     }

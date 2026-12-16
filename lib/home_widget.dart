@@ -86,7 +86,7 @@ class HomeWidget {
                         value: isPinned(e.key),
                         secondary: Avatar(id: e.key, type: appState.peers[e.key]?.type ?? DeviceType.phone, size: 40),
                         title: Text(e.value.isEmpty ? 'Contacto' : e.value),
-                        subtitle: Text(appState.peers.containsKey(e.key) ? 'Conectado' : 'Sin conexión', style: TextStyle(color: kMuted)),
+                        subtitle: Text(appState.peers.containsKey(e.key) ? (appState.peers[e.key]!.ip == '127.0.0.1' ? 'Conectado, lejos' : 'Conectado, en esta red') : (FarTrust.available(e.key) ? 'Lejos, disponible' : 'Sin conexión'), style: TextStyle(color: kMuted)),
                         onChanged: (_) async {
                           await togglePin(e.key);
                           setSheet(() {});
@@ -107,6 +107,7 @@ class HomeWidget {
       schedule();
     }).catchError((_) {});
     Aliases.changed.addListener(schedule);
+    Timer.periodic(const Duration(seconds: 45), (_) => schedule()); // los de lejos cambian sin avisar
     appState.addListener(schedule);
     schedule();
   }
@@ -128,7 +129,10 @@ class HomeWidget {
       final favs = <Map<String, String>>[];
       void add(String id, String name) {
         if (favs.length >= 4 || id.isEmpty || id == appState.me.id || !seen.add(id)) return;
-        favs.add({'id': id, 'name': Aliases.name(id) ?? name, 'photo': photoFor(id) ?? ''});
+        final p = appState.peers[id];
+        // en esta red, lejos (conectado por internet o disponible para llamar) o sin conexión
+        final st = p != null ? (p.ip == '127.0.0.1' ? 'far' : 'lan') : (FarTrust.available(id) ? 'far' : 'off');
+        favs.add({'id': id, 'name': Aliases.name(id) ?? name, 'photo': photoFor(id) ?? '', 'st': st});
       }
 
       final all = known();

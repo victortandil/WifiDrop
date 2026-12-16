@@ -11,7 +11,7 @@
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingTop="5dp" android:paddingBottom="3dp">
             <ImageView android:id="@+id/w_f0_i" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"/>
             <TextView android:id="@+id/w_f0_t" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+                android:gravity="center" android:maxLines="2" android:ellipsize="end" android:textSize="11sp"
                 android:textStyle="bold" android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" android:paddingTop="2dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
         </LinearLayout>
         <LinearLayout android:id="@+id/w_f1" android:layout_width="0dp" android:layout_weight="1"
@@ -19,7 +19,7 @@
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingTop="5dp" android:paddingBottom="3dp">
             <ImageView android:id="@+id/w_f1_i" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"/>
             <TextView android:id="@+id/w_f1_t" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+                android:gravity="center" android:maxLines="2" android:ellipsize="end" android:textSize="11sp"
                 android:textStyle="bold" android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" android:paddingTop="2dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
         </LinearLayout>
         <LinearLayout android:id="@+id/w_f2" android:layout_width="0dp" android:layout_weight="1"
@@ -27,7 +27,7 @@
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingTop="5dp" android:paddingBottom="3dp">
             <ImageView android:id="@+id/w_f2_i" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"/>
             <TextView android:id="@+id/w_f2_t" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+                android:gravity="center" android:maxLines="2" android:ellipsize="end" android:textSize="11sp"
                 android:textStyle="bold" android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" android:paddingTop="2dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
         </LinearLayout>
         <LinearLayout android:id="@+id/w_f3" android:layout_width="0dp" android:layout_weight="1"
@@ -35,7 +35,7 @@
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingTop="5dp" android:paddingBottom="3dp">
             <ImageView android:id="@+id/w_f3_i" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"/>
             <TextView android:id="@+id/w_f3_t" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+                android:gravity="center" android:maxLines="2" android:ellipsize="end" android:textSize="11sp"
                 android:textStyle="bold" android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" android:paddingTop="2dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
         </LinearLayout>
         </LinearLayout>
