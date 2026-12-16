@@ -74,7 +74,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
       }
       if (a.score <= s0 || steps.any((st) => st.points <= 0)) pts = false;
       if (a.runs().isNotEmpty) clean = false;
-      if (a.color.any((c) => c < 0 || c > Diamantes.cube)) full = false;
+      if (a.color.any((c) => c < 0 || c > Diamantes.bombC)) full = false;
       for (final st in steps) {
         specials += st.made.length;
         // lo que cayó viene de la misma columna, de más arriba (o de afuera), y es la misma gema
@@ -85,7 +85,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
             final src = fr * n + Diamantes.col(i);
             final kept = st.made.containsKey(src) || !st.cleared.contains(src);
             if (!kept) falls = false;
-            if (st.made[src] != Diamantes.hyper && st.afterColor[i] != st.color[src]) falls = false;
+            if (st.made[src] != Diamantes.hyper && st.made[src] != Diamantes.bomb && st.afterColor[i] != st.color[src]) falls = false;
           }
         }
         if ('${st.afterColor}' != '${steps.last.afterColor}' && st == steps.last) falls = false;
@@ -113,7 +113,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
         shapedMoves++;
         if (steps == null || steps.isEmpty || a.runs().isNotEmpty) shaped = false;
         for (var i = 0; i < Diamantes.cells; i++) {
-          if (a.open(i) ? (a.color[i] < 0 || a.color[i] > Diamantes.cube) : (a.color[i] != Diamantes.hole || a.special[i] != 0)) shaped = false;
+          if (a.open(i) ? (a.color[i] < 0 || a.color[i] > Diamantes.bombC) : (a.color[i] != Diamantes.hole || a.special[i] != 0)) shaped = false;
         }
         for (final st in steps ?? const <GemStep>[]) {
           if (st.cleared.any((c) => !a.open(c))) shaped = false;
@@ -122,7 +122,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
             if (!a.open(i) || fr < 0) continue;
             final src = fr * n + Diamantes.col(i);
             if (fr > Diamantes.row(i) || !a.open(src)) shaped = false;
-            if (st.made[src] != Diamantes.hyper && st.afterColor[i] != st.color[src]) shaped = false;
+            if (st.made[src] != Diamantes.hyper && st.made[src] != Diamantes.bomb && st.afterColor[i] != st.color[src]) shaped = false;
           }
         }
       }
@@ -174,6 +174,40 @@ void _checkDiamantes(void Function(String, bool) expect) {
   l.color[at(7, 3)] = 6;
   final ls = l.swap(at(7, 3), at(7, 2));
   expect('diamantes: una L deja una estrella en la esquina', ls != null && ls.first.made[at(7, 2)] == Diamantes.star);
+  // cuadrado de 2×2 → bomba; al moverla explota donde cae
+  final sq = board();
+  for (final x in [at(6, 3), at(7, 3), at(7, 4), at(5, 4)]) {
+    sq.color[x] = 6;
+  }
+  final ss = sq.swap(at(5, 4), at(6, 4));
+  final bombOk = ss != null && ss.first.made[at(6, 4)] == Diamantes.bomb && ss.first.cleared.length == 4;
+  var bombAt = -1;
+  for (var i = 0; i < Diamantes.cells; i++) {
+    if (sq.color[i] == Diamantes.bombC) bombAt = i;
+  }
+  var blastOk = false;
+  if (bombAt >= 0 && sq.special[bombAt] == Diamantes.bomb) {
+    final to = Diamantes.row(bombAt) > 0 ? bombAt - n : bombAt + n;
+    final bs = sq.swap(bombAt, to);
+    blastOk = bs != null && bs.first.fx.any((x) => x.$1 == 4) && sq.blast(to, Diamantes.bomb).every(bs.first.cleared.contains) && bs.first.cleared.length >= 9 && !sq.color.contains(Diamantes.bombC);
+  }
+  expect('diamantes: un cuadrado de 2×2 deja una bomba, y al moverla explota donde cae', bombOk && blastOk);
+  // T → aspa (limpia las diagonales)
+  final t3 = board();
+  for (final x in [at(6, 1), at(6, 3), at(5, 2), at(4, 2), at(7, 2)]) {
+    t3.color[x] = 6;
+  }
+  final t3s = t3.swap(at(7, 2), at(6, 2));
+  expect('diamantes: una T deja un aspa', t3s != null && t3s.first.made[at(6, 2)] == Diamantes.cross);
+  final d = board();
+  final dg = d.blast(at(3, 3), Diamantes.cross);
+  expect('diamantes: el aspa rompe las dos diagonales', dg.contains(at(0, 0)) && dg.contains(at(7, 7)) && dg.contains(at(6, 0)) && dg.contains(at(0, 6)) && !dg.contains(at(3, 4)));
+  // dos especiales juntas se pueden cambiar y explotan las dos
+  final two = board();
+  two.special[at(4, 3)] = Diamantes.flame;
+  two.special[at(4, 4)] = Diamantes.star;
+  final tw = two.swap(at(4, 3), at(4, 4));
+  expect('diamantes: dos especiales juntas explotan las dos', tw != null && tw.first.fx.length >= 2 && tw.first.cleared.length >= 25);
   // una llama que se va explota lo de alrededor
   final e = board();
   for (final c in [3, 4]) {

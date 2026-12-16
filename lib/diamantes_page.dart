@@ -161,6 +161,19 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _dc = [...g.color];
           _ds = [...g.special];
         }
+        if (DiamantesPage.demo == 'esp') {
+          // para las capturas: una de cada especial, en fila
+          final g = _g!;
+          for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
+            g.special[25 + k] = sp;
+            if (sp == Diamantes.hyper) g.color[25 + k] = Diamantes.cube;
+            if (sp == Diamantes.bomb) g.color[25 + k] = Diamantes.bombC;
+          }
+          _dc = [...g.color];
+          _ds = [...g.special];
+          _sel = 28;
+        }
+        if (DiamantesPage.demo == 'ayuda') _help();
       });
     }
   }
@@ -332,7 +345,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     for (final e in st.made.entries) {
       _floats.add(_Float(
           _center(e.key) - Offset(0, cell * .7),
-          const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color'}[e.value] ?? '',
+          const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color', 4: '💣 Bomba: movela y explota', 5: '✖ Aspa: las dos diagonales', 6: '✹ Supernova: 3 filas y 3 columnas'}[e.value] ?? '',
           _now,
           cell * .3,
           const Color(0xFFFDE68A)));
@@ -499,7 +512,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final g = _g;
     if (g == null || _sel < 0 || _phase != 0) return null;
     if (g.color[_sel] == Diamantes.cube) return 'Cubo: cambialo con una gema y se lleva todas las de ese color';
+    if (g.color[_sel] == Diamantes.bombC) return 'Bomba: movela a cualquier casilla vecina y explota ahí';
     return switch (g.special[_sel]) {
+      Diamantes.cross => 'Aspa: cuando la alineás, limpia sus dos diagonales',
+      Diamantes.nova => 'Supernova: cuando la alineás, limpia 3 filas y 3 columnas',
       Diamantes.flame => 'Llama: cuando la alineás, explota las 8 de alrededor',
       Diamantes.star => 'Estrella: cuando la alineás, limpia toda su fila y su columna',
       _ => null,
@@ -514,33 +530,39 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       context: context,
       builder: (c) => Dialog(
         backgroundColor: Colors.transparent,
-        child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
+        child: _panel(SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
           _title('Gemas especiales', size: 22, color: const Color(0xFFFDE68A)),
           const SizedBox(height: 8),
           for (final (kind, sp, name, how, what) in const [
             (4, 1, 'Llama', 'Alineá 4 gemas', 'Cuando después la alineás, explota las 8 gemas que tiene alrededor.'),
-            (3, 2, 'Estrella', 'Alineá en forma de L o de T', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
-            (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color. Dos cubos juntos limpian todo.'),
+            (8, 4, 'Bomba', 'Juntá 4 en un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
+            (3, 2, 'Estrella', 'Alineá en forma de L (esquina)', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
+            (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Cuando después la alineás, limpia sus dos diagonales.'),
+            (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color.'),
+            (6, 6, 'Supernova', 'Alineá 6, o un cruce de 7 o más', 'Cuando después la alineás, limpia 3 filas y 3 columnas.'),
           ])
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 56, height: 56, child: CustomPaint(painter: _OneGem(kind, sp))),
+                SizedBox(width: 52, height: 52, child: CustomPaint(painter: _OneGem(kind, sp))),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17)),
-                    Text('Cómo sale: $how', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 13)),
-                    Text(what, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                    Text('Cómo sale: $how', style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    Text(what, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
                   ]),
                 ),
               ]),
             ),
           const SizedBox(height: 4),
+          const Text('Combos: cambiá entre sí dos especiales vecinas y explotan las dos, más fuerte. Cubo con una especial: todas las de ese color se vuelven esa especial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const SizedBox(height: 4),
           const Text('Tocá una especial en el tablero y se marca lo que va a limpiar.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
           const SizedBox(height: 10),
           _jewel('Entendido', () => Navigator.pop(c), color: const Color(0xFF16A34A), height: 46),
-        ])),
+        ]))),
       ),
     ).then((_) {
       if (was && mounted) setState(_pause);
@@ -1084,6 +1106,40 @@ class _GemBot {
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
   if (kind < 0 || size <= 0) return;
   final r = size / 2;
+  if (kind == Diamantes.bombC) {
+    // la bomba: negra, con un rojo que late y la mecha encendida
+    final a0 = alpha.clamp(0.0, 1.0);
+    int al0(double v) => (v * a0 * 255).round().clamp(0, 255);
+    final pulse = .5 + .5 * sin(t * 6);
+    canvas.drawCircle(c, r * (1.15 + .15 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al0(.55 + .4 * pulse), 255, 40, 20), const Color(0x00FF2814)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
+    final bc = c + Offset(0, r * .1), br = r * .72;
+    canvas.drawCircle(bc + Offset(0, r * .08), br, Paint()..color = Color.fromARGB(al0(.35), 0, 0, 0));
+    canvas.drawCircle(bc, br, Paint()..shader = RadialGradient(center: const Alignment(-.35, -.4), colors: [Color.fromARGB(al0(1), 120, 40, 40), Color.fromARGB(al0(1), 30, 8, 8)]).createShader(Rect.fromCircle(center: bc, radius: br)));
+    canvas.drawCircle(bc, br, Paint()..color = Color.fromARGB(al0(.15 + .4 * pulse), 255, 30, 20));
+    canvas.drawCircle(
+        bc,
+        br,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * .07
+          ..color = Color.fromARGB(al0(.9), 20, 0, 0));
+    canvas.drawOval(Rect.fromCenter(center: bc + Offset(-br * .35, -br * .4), width: br * .5, height: br * .28), Paint()..color = Color.fromARGB(al0(.7), 255, 255, 255));
+    // boquilla, mecha y chispa
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: bc + Offset(0, -br * .98), width: br * .5, height: br * .3), Radius.circular(br * .08)), Paint()..color = Color.fromARGB(al0(1), 70, 60, 60));
+    final tip = bc + Offset(br * .55, -br * 1.45);
+    canvas.drawPath(
+        Path()
+          ..moveTo(bc.dx, bc.dy - br * 1.1)
+          ..quadraticBezierTo(bc.dx + br * .1, bc.dy - br * 1.6, tip.dx, tip.dy),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = r * .09
+          ..color = Color.fromARGB(al0(1), 214, 180, 120));
+    canvas.drawCircle(tip, r * (.16 + .08 * pulse), Paint()..color = Color.fromARGB(al0(.9), 255, 150, 20));
+    canvas.drawCircle(tip, r * (.08 + .04 * pulse), Paint()..color = Color.fromARGB(al0(1), 255, 250, 200));
+    return;
+  }
   final base = _DiamantesPageState._gemColors[kind.clamp(0, 7)];
   List<Offset> ring(int sides, double rot, double k) => [for (var i = 0; i < sides; i++) Offset(cos(rot + i * 2 * pi / sides), sin(rot + i * 2 * pi / sides)) * k];
   // contorno de cada gema (en unidades del radio)
@@ -1117,7 +1173,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
   if (special == Diamantes.flame) {
     final pulse = .6 + .4 * sin(t * 7);
     canvas.drawCircle(c, r * (1.18 + .1 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.9 * pulse), 255, 140, 0), const Color(0x00FF3D00)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
-  } else if (special == Diamantes.star) {
+  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova) {
     canvas.drawCircle(c, r * 1.2, Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.55 + .25 * sin(t * 6)), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: r * 1.25)));
   }
   // sombra en el piso
@@ -1204,14 +1260,19 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     canvas.drawPath(flameP(r * .46, r * .7), Paint()..color = Color.fromARGB(al(1), 124, 20, 0));
     canvas.drawPath(flameP(r * .38, r * .6), Paint()..color = Color.fromARGB(al(1), 255, 120, 0));
     canvas.drawPath(flameP(r * .2, r * .34).shift(Offset(0, r * .14)), Paint()..color = Color.fromARGB(al(1), 255, 230, 90));
-  } else if (special == Diamantes.star) {
-    // una cruz de flechas: limpia la fila y la columna
+  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova) {
+    // flechas que muestran para dónde limpia: en cruz (estrella), en diagonal (aspa) o para todos lados (supernova)
+    const q = .7071;
+    final dirs = [
+      if (special != Diamantes.cross) ...const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)],
+      if (special != Diamantes.star) ...const [Offset(q, q), Offset(-q, q), Offset(q, -q), Offset(-q, -q)],
+    ];
     void arrows(Color col, double w) {
       edge
         ..color = col
         ..strokeWidth = w;
       final l = r * .62, h = r * .2;
-      for (final d in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) {
+      for (final d in dirs) {
         final tip = c + d * l, side = Offset(-d.dy, d.dx);
         canvas.drawLine(c, tip, edge);
         canvas.drawLine(tip, tip - d * h + side * h, edge);
@@ -1220,7 +1281,8 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     }
 
     arrows(Color.fromARGB(al(1), 30, 27, 75), r * .24);
-    arrows(Color.fromARGB(al(1), 255, 255, 255), r * .12);
+    arrows(Color.fromARGB(al(1), 255, 255, 255), r * (special == Diamantes.nova ? .1 : .12));
+    if (special == Diamantes.nova) canvas.drawCircle(c, r * .17, Paint()..color = Color.fromARGB(al(1), 255, 240, 150));
   } else if (kind == Diamantes.cube) {
     // el cubo: una estrellita blanca en el medio (comodín)
     final st = Path();
@@ -1353,15 +1415,14 @@ class _BoardPainter extends CustomPainter {
       canvas.clipPath(shapePath);
       final i = s._sel, pulse = .22 + .12 * sin(now * 6);
       final hl = Paint()..color = Color.fromARGB((pulse * 255).round(), 255, 255, 255);
-      final cx = Diamantes.col(i), cy = Diamantes.row(i);
-      if (ds[i] == Diamantes.flame) {
-        final x0 = max(0, cx - 1), x1 = min(n - 1, cx + 1), y0 = max(0, cy - 1), y1 = min(n - 1, cy + 1);
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(b.left + x0 * cell, b.top + y0 * cell, b.left + (x1 + 1) * cell, b.top + (y1 + 1) * cell), Radius.circular(cell * .2)), hl..color = Color.fromARGB((pulse * 255).round(), 255, 160, 40));
-      } else if (ds[i] == Diamantes.star) {
-        canvas.drawRect(Rect.fromLTWH(b.left, b.top + cy * cell, b.width, cell), hl);
-        canvas.drawRect(Rect.fromLTWH(b.left + cx * cell, b.top, cell, b.height), hl);
-      } else {
+      if (dc[i] == Diamantes.cube || g == null) {
         canvas.drawRect(b, hl..color = Color.fromARGB((pulse * 140).round(), 200, 160, 255));
+      } else {
+        final warm = ds[i] == Diamantes.flame || ds[i] == Diamantes.bomb;
+        hl.color = warm ? Color.fromARGB((pulse * 255).round(), 255, 140, 40) : Color.fromARGB((pulse * 255).round(), 255, 255, 255);
+        for (final x in g.blast(i, ds[i]).toSet()) {
+          canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(x) * cell, b.top + Diamantes.row(x) * cell, cell, cell), hl);
+        }
       }
       canvas.restore();
     }
@@ -1451,6 +1512,28 @@ class _BoardPainter extends CustomPainter {
         final p = Paint()..color = Color.fromARGB(a, 255, 255, 220);
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, c.dy - w / 2, b.width, w), Radius.circular(w / 2)), p);
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - w / 2, b.top, w, b.height), Radius.circular(w / 2)), p);
+      } else if (bm.kind == 4) {
+        // bomba: fogonazo y onda grande
+        canvas.drawCircle(c, cell * (1 + k * 1.8), Paint()..color = Color.fromARGB((a * .5).round(), 255, 90, 30));
+        canvas.drawCircle(
+            c,
+            cell * (.6 + k * 2.6),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = cell * .5 * (1 - k)
+              ..color = Color.fromARGB(a, 255, 200, 80));
+      } else if (bm.kind == 5 || bm.kind == 6) {
+        final lp = Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = cell * (bm.kind == 6 ? 1.6 : .5) * (1 - k * .6)
+          ..color = Color.fromARGB(a, bm.kind == 6 ? 255 : 180, 240, 255);
+        final far = b.width * 1.5;
+        for (final d in bm.kind == 5 ? const [Offset(1, 1), Offset(1, -1)] : const [Offset(1, 0), Offset(0, 1)]) {
+          canvas.save();
+          canvas.clipRect(b);
+          canvas.drawLine(c - d * far, c + d * far, lp);
+          canvas.restore();
+        }
       } else {
         canvas.drawRect(b, Paint()..color = Color.fromARGB((a * .45).round(), 255, 255, 255));
         canvas.drawCircle(

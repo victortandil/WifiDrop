@@ -23,7 +23,11 @@ class GemStep {
 /// y cinco en línea dejan un cubo (comodín: se lleva todas las del color con el que se lo cambia).
 class Diamantes {
   static const n = 8, cells = 64, colors = 7, cube = 7;
-  static const flame = 1, star = 2, hyper = 3;
+  static const flame = 1, star = 2, hyper = 3, bomb = 4, cross = 5, nova = 6;
+
+  /// La bomba no tiene color: es una ficha aparte (como el cubo).
+  static const bombC = 8;
+  static bool isSquare(List<int> r) => r.length == 4 && r[1] == r[0] + 1 && r[2] == r[0] + n;
 
   /// Casilla que no existe (el tablero puede tener huecos según su forma).
   static const hole = -2;
@@ -68,6 +72,7 @@ class Diamantes {
           final c = _r.nextInt(colors);
           final x = col(i), y = row(i);
           if (x >= 2 && color[i - 1] == c && color[i - 2] == c) continue;
+          if (x >= 1 && y >= 1 && color[i - 1] == c && color[i - n] == c && color[i - n - 1] == c) continue;
           if (y >= 2 && color[i - n] == c && color[i - 2 * n] == c) continue;
           color[i] = c;
           break;
@@ -77,7 +82,7 @@ class Diamantes {
     }
   }
 
-  /// Todas las líneas de tres o más iguales (horizontales y verticales).
+  /// Todas las líneas de tres o más iguales (horizontales y verticales) y los cuadrados de 2×2.
   List<List<int>> runs() {
     final out = <List<int>>[];
     for (var y = 0; y < n; y++) {
@@ -88,7 +93,7 @@ class Diamantes {
         while (e < n && color[y * n + e] == c) {
           e++;
         }
-        if (c >= 0 && c != cube && e - x >= 3) out.add([for (var k = x; k < e; k++) y * n + k]);
+        if (c >= 0 && c < colors && e - x >= 3) out.add([for (var k = x; k < e; k++) y * n + k]);
         x = e;
       }
     }
@@ -100,8 +105,14 @@ class Diamantes {
         while (e < n && color[e * n + x] == c) {
           e++;
         }
-        if (c >= 0 && c != cube && e - y >= 3) out.add([for (var k = y; k < e; k++) k * n + x]);
+        if (c >= 0 && c < colors && e - y >= 3) out.add([for (var k = y; k < e; k++) k * n + x]);
         y = e;
+      }
+    }
+    for (var y = 0; y < n - 1; y++) {
+      for (var x = 0; x < n - 1; x++) {
+        final i = y * n + x, c = color[i];
+        if (c >= 0 && c < colors && color[i + 1] == c && color[i + n] == c && color[i + n + 1] == c) out.add([i, i + 1, i + n, i + n + 1]);
       }
     }
     return out;
@@ -110,8 +121,17 @@ class Diamantes {
   /// ¿La gema de [i] forma parte de una línea de tres o más?
   bool _lineAt(int i) {
     final c = color[i];
-    if (c < 0 || c == cube) return false;
+    if (c < 0 || c >= colors) return false;
     final x = col(i), y = row(i);
+    // un cuadrado de 2×2 que incluya esta casilla
+    for (final dy in const [-1, 0]) {
+      for (final dx in const [-1, 0]) {
+        final x0 = x + dx, y0 = y + dy;
+        if (x0 < 0 || y0 < 0 || x0 >= n - 1 || y0 >= n - 1) continue;
+        final k = y0 * n + x0;
+        if (color[k] == c && color[k + 1] == c && color[k + n] == c && color[k + n + 1] == c) return true;
+      }
+    }
     var a = x, b = x;
     while (a > 0 && color[y * n + a - 1] == c) {
       a--;
@@ -139,10 +159,58 @@ class Diamantes {
     special[b] = s;
   }
 
-  /// ¿Cambiar [a] con [b] sirve? (forma una línea, o uno de los dos es un cubo)
+  bool _loose(int i) => color[i] == cube || color[i] == bombC;
+
+  /// Las casillas que rompe una especial desde [c] ([boost]: más fuerte, cuando se juntan dos).
+  List<int> blast(int c, int sp, {bool boost = false}) {
+    final out = <int>[];
+    final cx = col(c), cy = row(c);
+    void add(int x, int y) {
+      if (x >= 0 && x < n && y >= 0 && y < n && open(y * n + x)) out.add(y * n + x);
+    }
+
+    void lines(int w) {
+      for (var k = 0; k < n; k++) {
+        for (var d = -w; d <= w; d++) {
+          add(k, cy + d);
+          add(cx + d, k);
+        }
+      }
+    }
+
+    switch (sp) {
+      case flame:
+        final r = boost ? 2 : 1;
+        for (var dy = -r; dy <= r; dy++) {
+          for (var dx = -r; dx <= r; dx++) {
+            add(cx + dx, cy + dy);
+          }
+        }
+      case bomb:
+        final r = boost ? 3 : 2;
+        for (var dy = -r; dy <= r; dy++) {
+          for (var dx = -r; dx <= r; dx++) {
+            if (dx.abs() + dy.abs() <= r + 1) add(cx + dx, cy + dy);
+          }
+        }
+      case star:
+        lines(boost ? 1 : 0);
+      case cross:
+        for (var k = -n; k <= n; k++) {
+          add(cx + k, cy + k);
+          add(cx + k, cy - k);
+        }
+        if (boost) lines(0);
+      case nova:
+        lines(boost ? 2 : 1);
+    }
+    return out;
+  }
+
+  /// ¿Cambiar [a] con [b] sirve? (forma una línea o un cuadrado, uno es cubo o bomba, o son dos especiales)
   bool canSwap(int a, int b) {
     if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return false;
-    if (color[a] == cube || color[b] == cube) return true;
+    if (_loose(a) || _loose(b) || (special[a] != 0 && special[b] != 0)) return true;
     _swapCells(a, b);
     final ok = _lineAt(a) || _lineAt(b);
     _swapCells(a, b);
@@ -154,8 +222,10 @@ class Diamantes {
     if (!adjacent(a, b) || color[a] < 0 || color[b] < 0) return 0;
     if (color[a] == cube || color[b] == cube) {
       final other = color[a] == cube ? color[b] : color[a];
-      return other == cube ? cells : color.where((c) => c == other).length + 1;
+      return other == cube || other == bombC ? cells : color.where((c) => c == other).length + 1;
     }
+    if (_loose(a) || _loose(b)) return 13;
+    if (special[a] != 0 && special[b] != 0) return 14;
     _swapCells(a, b);
     final set = <int>{for (final r in runs()) ...r};
     final v = (_lineAt(a) || _lineAt(b)) ? set.length : 0;
@@ -184,11 +254,16 @@ class Diamantes {
     if (!canSwap(a, b)) return null;
     moves++;
     if (color[a] == cube || color[b] == cube) {
-      // cubo: se lleva todas las del color de la otra gema (dos cubos: todo el tablero)
-      final other = color[a] == cube ? color[b] : color[a];
+      // cubo: se lleva todas las del color de la otra gema (dos cubos, o cubo y bomba: todo el tablero)
+      final oc = color[a] == cube ? b : a;
+      final other = color[oc], osp = special[oc];
+      final all = other == cube || other == bombC;
       final forced = <int>{a, b};
       for (var i = 0; i < cells; i++) {
-        if (open(i) && (other == cube || color[i] == other)) forced.add(i);
+        if (!open(i) || !(all || color[i] == other)) continue;
+        forced.add(i);
+        // cubo con una especial: todas las de ese color se vuelven esa especial
+        if (!all && (osp == flame || osp == star || osp == cross || osp == nova)) special[i] = osp;
       }
       // el cubo se gasta: deja de ser especial para que no se dispare otra vez
       for (final x in [a, b]) {
@@ -196,11 +271,24 @@ class Diamantes {
       }
       return _resolve(const {}, forced: forced, firstFx: [(3, color[a] == cube ? a : b)]);
     }
+    if (color[a] == bombC || color[b] == bombC) {
+      // bomba: se mueve y explota donde cae (dos bombas juntas: más grande)
+      final both = color[a] == bombC && color[b] == bombC;
+      final dest = color[a] == bombC ? b : a;
+      _swapCells(a, b);
+      if (both) special[dest == a ? b : a] = 0;
+      return _resolve(const {}, forced: both ? {a, b} : {dest}, boost: both ? {dest} : const {});
+    }
+    if (special[a] != 0 && special[b] != 0) {
+      // dos especiales juntas: explotan las dos, y más fuerte
+      _swapCells(a, b);
+      return _resolve(const {}, forced: {a, b}, boost: {a, b});
+    }
     _swapCells(a, b);
     return _resolve({a, b});
   }
 
-  List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx}) {
+  List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx, Set<int> boost = const {}}) {
     final steps = <GemStep>[];
     var chain = 0;
     while (chain < 60) {
@@ -214,25 +302,39 @@ class Diamantes {
       } else {
         final rs = runs();
         if (rs.isEmpty) break;
-        final seen = <int, int>{}; // casilla → en cuántas líneas está
+        final lines = [for (final r in rs) if (!isSquare(r)) r];
+        final at = <int, List<List<int>>>{}; // casilla → las líneas en las que está
         for (final r in rs) {
-          for (final i in r) {
-            seen[i] = (seen[i] ?? 0) + 1;
-          }
           cleared.addAll(r);
         }
-        int pick(List<int> r) => r.firstWhere(moved.contains, orElse: () => r[1]);
-        // cinco o más en línea: cubo
-        for (final r in rs) {
-          if (r.length >= 5) made[pick(r)] = hyper;
+        for (final r in lines) {
+          for (final i in r) {
+            (at[i] ??= []).add(r);
+          }
         }
-        // cruce de dos líneas (L o T): estrella
-        for (final e in seen.entries) {
-          if (e.value >= 2) made.putIfAbsent(e.key, () => star);
+        int pick(List<int> r) => r.firstWhere(moved.contains, orElse: () => r[1]);
+        // seis o más en línea: supernova; cinco: cubo
+        for (final r in lines) {
+          if (r.length >= 6) {
+            made[pick(r)] = nova;
+          } else if (r.length == 5) {
+            made[pick(r)] = hyper;
+          }
+        }
+        // cruce de dos líneas: en esquina (L) estrella, por el medio (T o cruz) aspa, y si es grande (7 o más) supernova
+        for (final e in at.entries) {
+          if (e.value.length < 2 || made.containsKey(e.key)) continue;
+          final total = e.value[0].length + e.value[1].length - 1;
+          final middle = e.value.any((r) => r.first != e.key && r.last != e.key);
+          made[e.key] = total >= 7 ? nova : (middle ? cross : star);
         }
         // cuatro en línea (si esa línea no dejó ya otra cosa): llama
-        for (final r in rs) {
+        for (final r in lines) {
           if (r.length == 4 && !r.any(made.containsKey)) made[pick(r)] = flame;
+        }
+        // cuadrado de 2×2 (si no es parte de una línea): bomba
+        for (final r in rs) {
+          if (isSquare(r) && !r.any(made.containsKey) && !r.any(at.containsKey)) made[pick(r)] = bomb;
         }
       }
       chain++;
@@ -243,21 +345,9 @@ class Diamantes {
         final sp = special[c];
         if (sp == 0 && color[c] != cube) continue;
         final extra = <int>[];
-        if (sp == flame) {
-          fx.add((1, c));
-          for (var dy = -1; dy <= 1; dy++) {
-            for (var dx = -1; dx <= 1; dx++) {
-              final x = col(c) + dx, y = row(c) + dy;
-              if (x >= 0 && x < n && y >= 0 && y < n && open(y * n + x)) extra.add(y * n + x);
-            }
-          }
-        } else if (sp == star) {
-          fx.add((2, c));
-          for (var k = 0; k < n; k++) {
-            for (final e in [row(c) * n + k, k * n + col(c)]) {
-              if (open(e)) extra.add(e);
-            }
-          }
+        if (sp != 0 && sp != hyper) {
+          fx.add((sp, c));
+          extra.addAll(blast(c, sp, boost: boost.contains(c)));
         } else if (sp == hyper) {
           // un cubo alcanzado por una explosión: se lleva el color que más hay
           fx.add((3, c));
@@ -282,13 +372,14 @@ class Diamantes {
       final beforeC = [...color], beforeS = [...special];
       var pts = 10 * cleared.length * chain;
       for (final v in made.values) {
-        pts += v == hyper ? 100 : (v == star ? 50 : 20);
+        pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40}[v] ?? 20;
       }
       for (final c in cleared) {
         final m = made[c];
         if (m != null) {
           special[c] = m;
           if (m == hyper) color[c] = cube;
+          if (m == bomb) color[c] = bombC;
         } else {
           color[c] = -1;
           special[c] = 0;
@@ -325,6 +416,7 @@ class Diamantes {
       if (chain > bestChain) bestChain = chain;
       steps.add(GemStep(beforeC, beforeS, cleared, made, [...color], [...special], fromRow, pts, chain, fx));
       moved = const {};
+      boost = const {};
     }
     return steps;
   }
