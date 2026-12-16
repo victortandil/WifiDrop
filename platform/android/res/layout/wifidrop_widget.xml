@@ -6,6 +6,9 @@
         android:orientation="vertical" android:padding="8dp">
         <LinearLayout android:id="@+id/w_favs" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1.25" android:orientation="horizontal" android:gravity="center">
+        <TextView android:id="@+id/w_prev" android:layout_width="26dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="‹" android:textSize="26sp" android:textStyle="bold" android:textColor="#FFFFFFFF"
+            android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4"/>
         <LinearLayout android:id="@+id/w_f0" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="match_parent" android:orientation="vertical" android:gravity="center"
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingTop="5dp" android:paddingBottom="3dp">
@@ -38,6 +41,9 @@
                 android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
                 android:textStyle="bold" android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4" android:paddingTop="2dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
         </LinearLayout>
+        <TextView android:id="@+id/w_next" android:layout_width="26dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="›" android:textSize="26sp" android:textStyle="bold" android:textColor="#FFFFFFFF"
+            android:shadowColor="#E6000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="4"/>
         </LinearLayout>
         <LinearLayout android:id="@+id/w_acts" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:orientation="horizontal" android:gravity="center">

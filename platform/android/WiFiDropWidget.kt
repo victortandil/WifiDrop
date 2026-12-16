@@ -34,7 +34,34 @@ class WiFiDropWidget : AppWidgetProvider() {
         render(context, manager, id)
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_PAGE) {
+            // flechitas del carrusel de contactos
+            val id = intent.getIntExtra("wid", 0)
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().putInt("page_$id", prefs.getInt("page_$id", 0) + intent.getIntExtra("d", 1)).apply()
+            try {
+                render(context, AppWidgetManager.getInstance(context), id)
+            } catch (_: Exception) {
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     companion object {
+        private const val ACTION_PAGE = "com.victortandil.wifidrop.WIDGET_PAGE"
+
+        private fun pageIntent(c: Context, id: Int, d: Int): PendingIntent {
+            val i = Intent(c, WiFiDropWidget::class.java).apply {
+                action = ACTION_PAGE
+                data = Uri.parse("wifidrop-widget://page/$id/$d")
+                putExtra("wid", id)
+                putExtra("d", d)
+            }
+            return PendingIntent.getBroadcast(c, id * 2 + (if (d > 0) 1 else 0), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
         private const val PREFS = "wifidrop_widget"
         private val FAV = intArrayOf(R.id.w_f0, R.id.w_f1, R.id.w_f2, R.id.w_f3)
         private val FAV_I = intArrayOf(R.id.w_f0_i, R.id.w_f1_i, R.id.w_f2_i, R.id.w_f3_i)
@@ -113,11 +140,22 @@ class WiFiDropWidget : AppWidgetProvider() {
                 }
                 // contactos (solo si el widget es alto)
                 views.setViewVisibility(R.id.w_favs, if (tall) View.VISIBLE else View.GONE)
+                // si hay más contactos de los que entran, se pasan de a tandas con las flechitas
+                val per = maxOf(cols - 1, 2).coerceAtMost(4)
+                val pages = if (nFav == 0) 1 else (nFav + per - 1) / per
+                val rawPage = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("page_$id", 0)
+                val page = ((rawPage % pages) + pages) % pages
+                val arrows = if (tall && pages > 1) View.VISIBLE else View.GONE
+                views.setViewVisibility(R.id.w_prev, arrows)
+                views.setViewVisibility(R.id.w_next, arrows)
+                views.setOnClickPendingIntent(R.id.w_prev, pageIntent(context, id, -1))
+                views.setOnClickPendingIntent(R.id.w_next, pageIntent(context, id, 1))
                 for (k in FAV.indices) {
-                    val show = tall && k < nFav && k < maxOf(cols, 2).coerceAtMost(4)
+                    val idx = page * per + k
+                    val show = tall && k < per && idx < nFav
                     views.setViewVisibility(FAV[k], if (show) View.VISIBLE else View.GONE)
                     if (!show) continue
-                    val f = favs!!.getJSONObject(k)
+                    val f = favs!!.getJSONObject(idx)
                     val name = f.optString("name", "?")
                     // estado: en esta red (verde), lejos (celeste) o sin conexión (gris y apagado)
                     val st = f.optString("st", "off")

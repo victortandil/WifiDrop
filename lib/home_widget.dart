@@ -11,6 +11,7 @@ import 'aliases.dart';
 import 'calls.dart';
 import 'chat_page.dart';
 import 'cleaner_page.dart';
+import 'far_page.dart';
 import 'far_trust.dart';
 import 'games_page.dart';
 import 'live_room.dart';
@@ -76,7 +77,7 @@ class HomeWidget {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Contactos del widget', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    Text('Elegí hasta $maxFavs para que queden fijos. Si elegís menos, el resto se completa con los más recientes.', style: TextStyle(color: kMuted, fontSize: 13)),
+                    Text('Los que elijas (hasta $maxFavs) van primero dentro de su grupo. En el widget se ven todos, de a tandas con las flechitas: primero los conectados.', style: TextStyle(color: kMuted, fontSize: 13)),
                   ]),
                 ),
                 if (all.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('Todavía no hay contactos conocidos.', style: TextStyle(color: kMuted))),
@@ -108,6 +109,7 @@ class HomeWidget {
       schedule();
     }).catchError((_) {});
     Aliases.changed.addListener(schedule);
+    FarTrust.changed.addListener(schedule);
     Timer.periodic(const Duration(seconds: 45), (_) => schedule()); // los de lejos cambian sin avisar
     appState.addListener(schedule);
     schedule();
@@ -129,7 +131,7 @@ class HomeWidget {
       final seen = <String>{};
       final favs = <Map<String, String>>[];
       void add(String id, String name) {
-        if (favs.length >= 4 || id.isEmpty || id == appState.me.id || !seen.add(id)) return;
+        if (favs.length >= 16 || id.isEmpty || id == appState.me.id || !seen.add(id)) return;
         final p = appState.peers[id];
         // en esta red, lejos (conectado por internet o disponible para llamar) o sin conexión
         final st = p != null ? (p.ip == '127.0.0.1' ? 'far' : 'lan') : (FarTrust.available(id) ? 'far' : 'off');
@@ -149,6 +151,14 @@ class HomeWidget {
       for (final p in Pending.offline) {
         add(p.id, p.name);
       }
+      // primero los conectados en esta red, después los de lejos disponibles y al final los que no están
+      // (dentro de cada grupo se respeta el orden: fijos primero)
+      const rank = {'lan': 0, 'far': 1, 'off': 2};
+      final order = {for (var i = 0; i < favs.length; i++) favs[i]['id']!: i};
+      favs.sort((a, b) {
+        final d = rank[a['st']]! - rank[b['st']]!;
+        return d != 0 ? d : order[a['id']]! - order[b['id']]!;
+      });
       final map = <String, dynamic>{
         'dark': isDarkPalette,
         'colors': [for (final c in currentColors.colors) c.toARGB32()],
@@ -213,19 +223,39 @@ class HomeWidget {
 
   /// Tocaron un contacto del widget: qué hacer con él.
   static Future<void> _contact(BuildContext context, String id) async {
-    final peer = appState.peers[id];
-    final name = peer?.name ?? Aliases.name(id) ?? FarTrust.devices.where((d) => d['id'] == id).map((d) => d['name']).firstOrNull ?? 'Contacto';
-    final calls = Calls.callable([id]);
     final nav = Navigator.of(context);
     await showModalBottomSheet<void>(
       context: context,
-      builder: (sheet) => SafeArea(
+      builder: (sheet) => ListenableBuilder(
+        // al abrir la app desde el widget, enterarse de quién está lleva unos segundos: la hoja se pone al día sola
+        listenable: Listenable.merge([appState, FarTrust.changed]),
+        builder: (sheet, _) {
+          final peer = appState.peers[id];
+          final name = peer?.name ?? Aliases.name(id) ?? FarTrust.devices.where((d) => d['id'] == id).map((d) => d['name']).firstOrNull ?? 'Contacto';
+          final calls = Calls.callable([id]);
+          final far = peer == null && FarTrust.isTrusted(id);
+          final farOn = far && FarTrust.available(id);
+          void farDo(String pick) {
+            Navigator.pop(sheet);
+            farAction(nav.context, id, name, pick);
+          }
+
+          return SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: Avatar(id: id, type: peer?.type ?? DeviceType.phone, size: 44),
             title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-            subtitle: Text(peer != null ? 'Conectado' : 'No está conectado ahora', style: TextStyle(color: kMuted)),
+            subtitle: Text(
+                peer != null
+                    ? (peer.ip == '127.0.0.1' ? 'Conectado, lejos' : 'Conectado, en esta red')
+                    : (farOn ? 'Lejos, disponible' : (far ? 'Lejos: no está disponible ahora (buscando…)' : 'No está conectado ahora')),
+                style: TextStyle(color: peer != null || farOn ? kOk : kMuted)),
           ),
+          if (farOn) ...[
+            ListTile(leading: const Icon(Icons.call_rounded), title: const Text('Llamar'), onTap: () => farDo('voz')),
+            ListTile(leading: const Icon(Icons.videocam_rounded), title: const Text('Videollamada'), onTap: () => farDo('video')),
+            ListTile(leading: const Icon(Icons.link_rounded), title: const Text('Conectar (archivos, chat, juegos)'), onTap: () => farDo('link')),
+          ],
           if (peer != null && pickFor != null)
             ListTile(
               leading: const Icon(Icons.attach_file_rounded),
@@ -281,6 +311,8 @@ class HomeWidget {
           ),
           const SizedBox(height: 8),
         ]),
+      );
+        },
       ),
     );
   }
