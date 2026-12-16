@@ -54,7 +54,7 @@ class _GondolaPageState extends State<GondolaPage> {
   Gondola? _g;
   int _seed = 0, _level = 1;
   int _base = 0, _movesBase = 0; // lo juntado en tableros anteriores
-  int _shuffles = 2, _hints = 3;
+  int _shuffles = 2;
   DateTime? _startAt;
   bool _over = false, _endShown = false, _won = false;
   String? _winner; // id o 'empate'
@@ -79,6 +79,16 @@ class _GondolaPageState extends State<GondolaPage> {
   final Map<int, DateTime> _revealAt = {}, _closeAt = {};
   (int, int)? _shakeAt;
   DateTime _shakeT = DateTime(2000);
+
+  /// Entrada: los productos de cada casillero rebotan en cascada (al empezar un tablero o al mezclar).
+  void _dropIn() {
+    final g = _g;
+    if (g == null) return;
+    final now = DateTime.now();
+    for (var i = 0; i < g.shelves; i++) {
+      _revealAt[i] = now.add(Duration(milliseconds: 60 * (g.cell[i].$1 + g.cell[i].$2 * 2)));
+    }
+  }
 
   /// Rebote de gelatina: (ancho, alto) según los milisegundos desde que cayó.
   (double, double) _jelly(DateTime? at, DateTime now, {double amp = .3}) {
@@ -114,7 +124,6 @@ class _GondolaPageState extends State<GondolaPage> {
   int get _soloLimit => 45 + ((_g?.total ?? 0) * max(1.7, 3.3 - _level * .16)).round();
 
   /// Ayudas por tablero: en los niveles altos hay menos.
-  int get _hintsMax => max(1, 3 - _level ~/ 4);
   int get _shufflesMax => _level >= 8 ? 1 : 2;
 
   Game? get _game {
@@ -158,7 +167,6 @@ class _GondolaPageState extends State<GondolaPage> {
     _base = 0;
     _movesBase = 0;
     _shuffles = _shufflesMax;
-    _hints = _hintsMax;
     _magnets = 1;
     _pausedAt = null;
     _over = false;
@@ -185,6 +193,7 @@ class _GondolaPageState extends State<GondolaPage> {
     _beltT = 0;
     _levelUpAt = null;
     _g = Gondola(_seed, _level);
+    _dropIn();
     _startAt = DateTime.now();
     _audio.play('start');
     _send();
@@ -246,11 +255,11 @@ class _GondolaPageState extends State<GondolaPage> {
         _landAt.clear();
         _revealAt.clear();
         _closeAt.clear();
+        _dropIn();
         _sel = null;
         _drag = null;
         _shuffles = _shufflesMax;
-        _hints = _hintsMax;
-        _magnets = 1;
+            _magnets = 1;
         if (!_race) {
           // nivel nuevo: reloj a cero y las compus arrancan de nuevo, con el mismo tablero que vos
           _startAt = DateTime.now();
@@ -322,6 +331,7 @@ class _GondolaPageState extends State<GondolaPage> {
     if (hit >= 0) {
       _pops.add(_Pop(hit, kinds, 10 * g.combo, g.combo));
       _audio.play(g.combo > 1 ? 'coin' : 'good', volume: .8);
+      if (g.combo >= 3) _confetti++; // racha larga: papelitos
       HapticFeedback.lightImpact();
     } else {
       _audio.play('place', volume: .5);
@@ -366,6 +376,7 @@ class _GondolaPageState extends State<GondolaPage> {
     if (g == null || _locked || _shuffles <= 0) return;
     _shuffles--;
     g.shuffle(_rnd);
+    _dropIn();
     _sel = null;
     _audio.play('shake');
     _afterMove(-1, const []);
@@ -405,7 +416,7 @@ class _GondolaPageState extends State<GondolaPage> {
 
   void _showHint() {
     final g = _g;
-    if (g == null || _locked || _hints <= 0) return;
+    if (g == null || _locked) return;
     final h = g.visibleTriple();
     if (h == null) {
       // no hay tres iguales a la vista: no se gasta la pista
@@ -414,7 +425,6 @@ class _GondolaPageState extends State<GondolaPage> {
         ..showSnackBar(const SnackBar(duration: Duration(seconds: 3), content: Text('Todavía no hay tres iguales a la vista: vaciá algún casillero para que aparezcan más')));
       return;
     }
-    _hints--;
     _hint = h.toSet();
     _audio.play('tap', volume: .4);
     setState(() {});
@@ -447,7 +457,7 @@ class _GondolaPageState extends State<GondolaPage> {
     final col = ((p.dx - _area.left) / _cw).floor(), row = ((p.dy - _area.top) / _ch).floor();
     final s = g.cell.indexOf((col, row));
     if (s < 0) return null;
-    final inner = _cw * .9, left = _area.left + col * _cw + _cw * .05;
+    final inner = _cw * .91, left = _area.left + col * _cw + _cw * .045;
     final c = ((p.dx - left) / (inner / 3)).floor().clamp(0, 2);
     return (s, c);
   }
@@ -882,7 +892,7 @@ class _GondolaPageState extends State<GondolaPage> {
                 height: 26,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: const Color(0xFF22C55E), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5)),
-                child: Text('$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                child: Text(n < 0 ? '∞' : '$n', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: n < 0 ? 16 : 13)),
               ),
             ),
           ]),
@@ -978,7 +988,10 @@ class _GondolaPageState extends State<GondolaPage> {
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         child: Row(children: [
-          Image.asset(_img(_race && _mode != 'time' ? (_mode == 'points' ? 'fx_star' : 'fx_ok') : 'fx_clock'), width: 30),
+          Transform.scale(
+            scale: frac < .25 && (!_race || _mode == 'time') ? 1 + sin(_tick / 2).abs() * .25 : 1,
+            child: Image.asset(_img(_race && _mode != 'time' ? (_mode == 'points' ? 'fx_star' : 'fx_ok') : 'fx_clock'), width: 30),
+          ),
           const SizedBox(width: 6),
           Expanded(child: _bar(frac, barColor)),
           const SizedBox(width: 8),
@@ -1048,7 +1061,7 @@ class _GondolaPageState extends State<GondolaPage> {
         ),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: Row(children: [
-          _help('fx_bulb', _hints, _locked || _hints <= 0 ? null : _showHint, const Color(0xFF0EA5E9)),
+          _help('fx_bulb', -1, _locked ? null : _showHint, const Color(0xFF0EA5E9)),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1091,10 +1104,10 @@ class _GondolaPageState extends State<GondolaPage> {
         _cw = cw;
         _ch = ch;
         _area = Rect.fromLTWH(left, top, cw * cols, ch * rows);
-        final step = cw * .9 / 3; // lugar de cada producto (para tocar)
-        final item = step * 1.36; // se dibujan más grandes y se pisan apenas entre sí, sin salirse del casillero // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
+        final step = cw * .91 / 3; // lugar de cada producto (para tocar)
+        final item = step * 1.04; // casi todo el ancho de su lugar: grandes pero separados // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
         // el primero y el último quedan pegados a los bordes de adentro; el del medio, al centro
-        final inner0 = cw * .055, innerW = cw * .89;
+        final inner0 = cw * .045, innerW = cw * .91;
         Offset slot(int s, int c) => Offset(left + cx(s) * cw + inner0 + (innerW - item) * c / 2, top + cy(s) * ch + ch * .9 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
@@ -1204,6 +1217,15 @@ class _GondolaPageState extends State<GondolaPage> {
                       final w = sin(_tick / 2.2) * .07;
                       jx = 1 + w;
                       jy = 1 - w;
+                    }
+                    if (jx == 1 && !picked) {
+                      // cada tanto, alguno pega un saltito (para que la góndola se vea viva)
+                      final beat = (_tick ~/ 4 + s * 7 + c * 13) % 97;
+                      if (beat < 4) {
+                        final w = sin(beat / 4 * pi) * .09;
+                        jx = 1 - w;
+                        jy = 1 + w;
+                      }
                     }
                     final shakeMs = now.difference(_shakeT).inMilliseconds;
                     final shake = _shakeAt == (s, c) && shakeMs < 350 ? sin(shakeMs / 22) * item * .12 * (1 - shakeMs / 350) : 0.0;

@@ -34,23 +34,24 @@ class Gondola {
   /// Casilleros que cambiaron en la última jugada (para animar): abiertos y cerrados.
   final List<int> justOpened = [], justClosed = [];
 
+  // Siempre 3 columnas y hasta 4 filas: así los productos entran grandes y separados en el celular.
   static const _masks = [
     ['###', '###', '###'],
-    ['.##.', '####', '####', '.##.'],
-    ['####', '#..#', '####', '#..#', '####'],
-    ['####', '####', '####', '####'],
-    ['####', '.##.', '####', '.##.', '####'],
-    ['####', '####', '####', '####', '####'],
-    ['####', '####', '#..#', '####', '####', '####'],
-    ['####', '####', '####', '####', '####', '####'],
-    ['#..#', '####', '####', '####', '####', '#..#'],
-    ['####', '#..#', '####', '####', '#..#', '####'],
+    ['###', '###', '###', '###'],
+    ['#.#', '###', '###', '#.#'],
+    ['###', '#.#', '###', '###'],
+    ['###', '###', '###', '###'],
+    ['.#.', '###', '###', '###'],
+    ['###', '###', '#.#', '###'],
+    ['###', '###', '###', '###'],
+    ['#.#', '###', '###', '###'],
+    ['###', '###', '###', '.#.'],
   ];
 
   static List<String> mask(int level) => level <= 8 ? _masks[level - 1] : _masks[7 + (level - 8) % 3];
 
   /// Filas hacia el fondo y variedad de productos de cada nivel.
-  static (int, int) depth_(int level) => (min(8, 3 + level ~/ 2), kindsTotal);
+  static (int, int) depth_(int level) => (min(10, 3 + (level * 2) ~/ 3), kindsTotal);
 
   /// Cinta: productos que pasan de largo arriba del mueble (desde el nivel 4). Se agarran al pasar.
   late final List<int> belt;

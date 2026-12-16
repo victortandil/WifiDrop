@@ -478,26 +478,12 @@ class FarBar extends StatelessWidget {
               if (!here(d['id']!) && (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited)) d
           ];
           if (list.isEmpty) return const SizedBox.shrink();
-          return SizedBox(
-            height: 54,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), children: [
-              Center(child: Text('🌐 Lejos:', style: TextStyle(color: kMuted, fontSize: 13))),
-              const SizedBox(width: 8),
-              for (final d in list)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Builder(
-                    builder: (chip) => GestureDetector(
-                      onLongPress: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage())),
-                      child: ActionChip(
-                        avatar: _face(d['id']!, 24),
-                        label: Text(appState.chatName(d['id']!) == 'Dispositivo' ? d['name']! : appState.chatName(d['id']!)),
-                        onPressed: () => _fan(chip, d['id']!, d['name']!),
-                      ),
-                    ),
-                  ),
-                ),
-            ]),
+          final on = list.where((d) => RemoteSessions.of(d['id']!) != null || FarTrust.available(d['id']!)).length;
+          // un solo botón: al tocarlo se despliega la lista (antes estaban todos sueltos en la pantalla)
+          return ActionChip(
+            avatar: Icon(Icons.public_rounded, size: 18, color: on > 0 ? kOk : kMuted),
+            label: Text('Lejos · ${list.length}${on > 0 ? '  ($on disponible${on > 1 ? 's' : ''})' : ''}'),
+            onPressed: () => showFarList(context),
           );
         },
       ),
@@ -532,26 +518,88 @@ Widget _face(String id, double size) {
 }
 
 
-/// Menú en abanico sobre un contacto lejano: llamar, videollamada o conectar.
-Future<void> _fan(BuildContext chip, String id, String name) async {
-  final box = chip.findRenderObject() as RenderBox?;
-  if (box == null) return;
-  final nav = Navigator.of(chip, rootNavigator: true);
-  final messenger = ScaffoldMessenger.maybeOf(chip);
-  // si no está disponible (WiFiDrop cerrado o equipo apagado), no tiene sentido ofrecer llamarlo
-  if (RemoteSessions.of(id) == null && !FarTrust.available(id)) {
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$name no está conectado ahora (tiene WiFiDrop cerrado o el equipo apagado). Cuando lo abra, el puntito se pone verde.')));
-    return;
-  }
-  final c = box.localToGlobal(box.size.center(Offset.zero));
-  final pick = await showFan(chip, c, const [
-    ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A)),
-    ('video', Icons.videocam_rounded, 'Video', Color(0xFF2563EB)),
-    ('link', Icons.link_rounded, 'Conectar', Color(0xFF7C3AED)),
-  ]);
-  if (pick == null) return;
+
+String agoText(int ms) {
+  if (ms <= 0) return '';
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+  if (d.inMinutes < 2) return 'recién';
+  if (d.inMinutes < 60) return 'hace ${d.inMinutes} min';
+  if (d.inHours < 24) return 'hace ${d.inHours} h';
+  return 'hace ${d.inDays} día${d.inDays > 1 ? 's' : ''}';
+}
+
+/// La lista desplegable de contactos que están lejos: primero los conectados y disponibles, después por recientes.
+void showFarList(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .7),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([FarTrust.changed, RemoteSessions.changed, appState]),
+          builder: (c, _) {
+            final list = [
+              for (final d in FarTrust.sorted)
+                if (!(appState.peers[d['id']!] != null && appState.peers[d['id']!]!.ip != '127.0.0.1')) d
+            ];
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+                child: Row(children: [
+                  const Expanded(child: Text('🌐 Contactos que están lejos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage()));
+                    },
+                    child: const Text('Invitar / más'),
+                  ),
+                ]),
+              ),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  if (list.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No hay contactos lejos.', textAlign: TextAlign.center)),
+                  for (final d in list)
+                    () {
+                      final id = d['id']!, name = appState.chatName(id) == 'Dispositivo' ? d['name']! : appState.chatName(id);
+                      final s = RemoteSessions.of(id);
+                      final av = s != null || FarTrust.available(id);
+                      final status = s != null
+                          ? (s.limited ? 'Conectado solo para llamadas' : 'Conectado')
+                          : (av ? 'Disponible' : 'No está conectado${agoText(int.tryParse(d['last'] ?? '') ?? 0).isEmpty ? '' : ' · última vez ${agoText(int.tryParse(d['last'] ?? '') ?? 0)}'}');
+                      void act(String pick) {
+                        Navigator.pop(sheet);
+                        farAction(context, id, name, pick);
+                      }
+
+                      return ListTile(
+                        leading: _face(id, 40),
+                        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(status, style: TextStyle(color: av ? kOk : kMuted, fontSize: 12.5)),
+                        trailing: av
+                            ? Row(mainAxisSize: MainAxisSize.min, children: [
+                                IconButton(icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
+                                IconButton(icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
+                                if (s == null || s.limited) IconButton(icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
+                              ])
+                            : null,
+                      );
+                    }(),
+                  const SizedBox(height: 8),
+                ]),
+              ),
+            ]);
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// Llamar, videollamar o conectar con un contacto lejano (avisando abajo cómo va).
+Future<void> farAction(BuildContext context, String id, String name, String pick) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
   void say(String t) {
     if (t.isEmpty) return;
     messenger
@@ -571,6 +619,7 @@ Future<void> _fan(BuildContext chip, String id, String name) async {
     return;
   }
   say('Llamando a $name…');
-  final err = await FarTrust.ring(nav.context, id, video: pick == 'video', onStatus: (_) {});
+  if (!context.mounted) return;
+  final err = await FarTrust.ring(context, id, video: pick == 'video', onStatus: (_) {});
   if (err != null) say(err);
 }

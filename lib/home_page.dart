@@ -1500,27 +1500,46 @@ class _HomePageState extends State<HomePage> {
   // ---------- Equipos sin conexión y envíos pendientes ----------
   Widget _offlineBar() {
     final off = Pending.offline;
-    return SizedBox(
-      height: 54,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        children: [
-          Center(child: Text('Sin conexión:', style: TextStyle(color: kMuted, fontSize: 13))),
-          const SizedBox(width: 8),
-          for (final p in off)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ActionChip(
-                avatar: Icon(p.type == DeviceType.desktop ? Icons.computer_rounded : Icons.smartphone_rounded,
-                    size: 18, color: kMuted),
-                label: Text(
-                  Pending.forPeer(p.id).isEmpty ? p.name : '${p.name} · ${Pending.forPeer(p.id).length} pendiente(s)',
-                ),
-                onPressed: () => _offlineSheet(p),
+    final waiting = off.where((p) => Pending.forPeer(p.id).isNotEmpty).length;
+    return ActionChip(
+      avatar: Icon(Icons.cloud_off_rounded, size: 18, color: kMuted),
+      label: Text('Sin conexión · ${off.length}${waiting > 0 ? '  ($waiting con envíos pendientes)' : ''}'),
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .7),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
+                child: Align(alignment: Alignment.centerLeft, child: Text('Equipos sin conexión', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
               ),
-            ),
-        ],
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  // los que estuvieron hace menos tiempo, primero
+                  for (final p in Pending.offline)
+                    ListTile(
+                      leading: Avatar(id: p.id, type: p.type, size: 40),
+                      title: Text(appState.chatName(p.id) == 'Dispositivo' ? p.name : appState.chatName(p.id), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                          [
+                            if (agoText(Pending.lastSeen(p.id)).isNotEmpty) 'Visto ${agoText(Pending.lastSeen(p.id))}',
+                            if (Pending.forPeer(p.id).isNotEmpty) '${Pending.forPeer(p.id).length} envío(s) pendiente(s)',
+                          ].join(' · '),
+                          style: TextStyle(color: kMuted, fontSize: 12.5)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        _offlineSheet(p);
+                      },
+                    ),
+                  const SizedBox(height: 8),
+                ]),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -1906,8 +1925,15 @@ class _HomePageState extends State<HomePage> {
                     ),
                 ]),
               ),
-              if (!_selecting) const FarBar(),
-              if (Pending.offline.isNotEmpty && !_selecting) _offlineBar(),
+              // contactos lejanos y equipos sin conexión: dos botones que despliegan su lista
+              if (!_selecting)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                  child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, children: [
+                    const FarBar(),
+                    if (Pending.offline.isNotEmpty) _offlineBar(),
+                  ]),
+                ),
               if (appState.transfers.isNotEmpty)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .4, maxWidth: 640),

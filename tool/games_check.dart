@@ -105,6 +105,7 @@ void _checkGondola(void Function(String, bool) expect) {
   expect('góndola: de cada producto hay de a tres', triples);
   expect('góndola: ningún casillero empieza con tres iguales', noStart);
   expect('góndola: todos los casilleros tienen 3 o más filas de fondo', deep);
+  expect('góndola: el mueble nunca pasa de 3 columnas por 4 filas', [for (var l = 1; l <= 30; l++) Gondola(1, l)].every((x) => x.cols == 3 && x.rows <= 4 && x.shelves >= 9));
   expect('góndola: desde el nivel 4 hay cinta con productos que pasan, y antes no', Gondola(1, 3).belt.isEmpty && Gondola(1, 4).belt.length >= 4 && Gondola(1, 9).belt.length >= 9);
   expect('góndola: mucha variedad (nivel 1: ${Gondola(1, 1).kinds} productos; nivel 6: ${Gondola(1, 6).kinds})', Gondola(1, 1).kinds >= 12 && Gondola(1, 6).kinds >= 60);
   expect('góndola: hay casilleros de vidrio y con cadena, y de ahí no se saca nada hasta abrirlos', locks);

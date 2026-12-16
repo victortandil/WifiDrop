@@ -62,6 +62,9 @@ class Pending {
   }
 
   /// Equipos conocidos que ahora no están en la red.
+  /// Cuándo se vio por última vez a un equipo en la red (0 si no se sabe).
+  static int lastSeen(String id) => (known[id]?['seen'] as num?)?.toInt() ?? 0;
+
   static List<Peer> get offline {
     final l = <Peer>[];
     for (final e in known.entries) {
@@ -70,7 +73,8 @@ class Pending {
         l.add(Peer.fromJson(Map<String, dynamic>.from(e.value['peer'] as Map), ip: ''));
       } catch (_) {}
     }
-    l.sort((a, b) => a.name.compareTo(b.name));
+    // los vistos más recientemente, primero
+    l.sort((a, b) => lastSeen(b.id).compareTo(lastSeen(a.id)));
     return l;
   }
 
