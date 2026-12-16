@@ -221,7 +221,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
 
-  int get _need => 500 + _level * 150; // puntos para pasar de nivel
+  int get _need => 1000 + _level * 500; // puntos para pasar de nivel (con las cadenas y diagonales se junta rápido)
 
   // objetivo del nivel (solo, sin reloj): romper todo el hielo; en Clásico, con las movidas contadas
   int _iceStart = 0, _levelMoves0 = 0;
@@ -480,7 +480,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final mid = st.cleared.isEmpty ? _board.center : sum / st.cleared.length.toDouble();
     _floats.add(_Float(mid, '+${st.points}', _now, cell * (.42 + min(.4, st.chain * .08)), Colors.white));
     // cuando nace una especial, un cartelito dice qué hace
-    for (final e in st.made.entries) {
+    // (uno solo por paso, para que no se encimen)
+    for (final e in st.made.entries.take(1)) {
       _floats.add(_Float(
           _center(e.key) - Offset(0, cell * .7),
           const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color', 4: '💣 Bomba: movela y explota', 5: '✖ Aspa: las dos diagonales', 6: '✹ Supernova: 3 filas y 3 columnas'}[e.value] ?? '',
@@ -511,8 +512,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         if (_limited && _movesLeft > 0) {
           // las movidas que sobran valen puntos
           g.score += 20 * _movesLeft;
-          _cheer = '+${20 * _movesLeft} por movidas';
-          _cheerAt = _now;
+          _floats.add(_Float(_board.center + Offset(0, _board.width / n * 1.3), '+${20 * _movesLeft} por movidas', _now, _board.width / n * .42, const Color(0xFFFDE68A)));
         }
         _levelBase = g.score;
         _level++;
