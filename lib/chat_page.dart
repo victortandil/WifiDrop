@@ -336,6 +336,11 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
             ]),
+          if (_isGroup && m.mine)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(m.readBy.isEmpty ? 'Todavía no lo leyó nadie' : 'Leído por: ${m.readBy.values.join(', ')}', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+            ),
           const SizedBox(height: 14),
           Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
             SizedBox(
@@ -442,15 +447,28 @@ class _ChatPageState extends State<ChatPage> {
 
   bool _acking = false;
 
-  /// Avisarle al otro que leí lo que me mandó (solo chats de a dos, con la conversación a la vista).
+  /// Cuántos integrantes tiene el grupo además de mí.
+  int get _others => _group == null ? 1 : Groups.members(_group!).where((x) => x != appState.me.id).length;
+
+  /// Avisar que leí lo que me mandaron, con la conversación a la vista (en grupos, a cada integrante conectado).
   Future<void> _ackReads() async {
-    if (_acking || _isGroup || id == 'all' || !Notifier.inForeground) return;
-    final p = appState.peers[id];
-    if (p == null || !p.has('msgop')) return;
-    final pend = [for (final m in appState.chatWith(id)) if (!m.mine && !m.acked) m];
-    if (pend.isEmpty) return;
+    if (_acking || id == 'all' || !Notifier.inForeground) return;
     _acking = true;
     try {
+      final all = appState.chatWith(id);
+      if (_isGroup) {
+        for (final p in _opTargets()) {
+          if (!p.has('msgop')) continue;
+          final pend = [for (final m in all) if (!m.mine && !m.ackTo.contains(p.id)) m];
+          if (pend.isEmpty) continue;
+          if (await client.sendMsgOp(p, _op({'op': 'read', 'mids': [for (final m in pend) m.id]}))) appState.markAcked(pend, to: p.id);
+        }
+        return;
+      }
+      final p = appState.peers[id];
+      if (p == null || !p.has('msgop')) return;
+      final pend = [for (final m in all) if (!m.mine && !m.acked) m];
+      if (pend.isEmpty) return;
       if (await client.sendMsgOp(p, _op({'op': 'read', 'mids': [for (final m in pend) m.id]}))) appState.markAcked(pend);
     } finally {
       _acking = false;
@@ -536,9 +554,12 @@ class _ChatPageState extends State<ChatPage> {
         switch (m.status) {
           MsgStatus.sending => Icon(Icons.schedule_rounded, size: 14, color: big ? kMuted : fg.withValues(alpha: .65)),
           // un tilde: enviado · dos tildes azules: lo leyó
-          MsgStatus.sent => m.read
+          // en grupos: dos tildes grises si lo leyó alguno, azules si lo leyeron todos
+          MsgStatus.sent => m.read || (_isGroup && m.readBy.isNotEmpty && m.readBy.length >= _others)
               ? Icon(Icons.done_all_rounded, size: 16, color: big ? const Color(0xFF38BDF8) : const Color(0xFF0048D9))
-              : Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8)),
+              : (_isGroup && m.readBy.isNotEmpty
+                  ? Icon(Icons.done_all_rounded, size: 16, color: big ? kMuted : fg.withValues(alpha: .8))
+                  : Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8))),
           MsgStatus.failed => Icon(Icons.error_rounded, size: 15, color: kDanger),
         },
       ],
@@ -913,7 +934,11 @@ class _ChatPageState extends State<ChatPage> {
             ? onlineCount > 0
             : (id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id));
         final all = appState.chatWith(id);
-        if (all.any((m) => !m.mine && !m.acked)) WidgetsBinding.instance.addPostFrameCallback((_) => _ackReads());
+        if (_isGroup
+            ? _opTargets().any((p) => p.has('msgop') && all.any((m) => !m.mine && !m.ackTo.contains(p.id)))
+            : all.any((m) => !m.mine && !m.acked)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _ackReads());
+        }
         final q = (_query ?? '').trim().toLowerCase();
         final msgs = q.isEmpty ? all : [for (final m in all) if (m.text.toLowerCase().contains(q)) m];
         final pinned = [for (final m in all) if (m.pinned) m];

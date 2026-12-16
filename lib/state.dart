@@ -212,6 +212,9 @@ class ChatMessage {
   String text; // se puede editar después de enviado
   /// Lo leyó el otro (mensajes míos) · fue editado · ya avisé que lo leí (mensajes de otros).
   bool read, edited, acked;
+  /// En grupos: quiénes lo leyeron (id → nombre) y a quiénes ya les avisé que lo leí.
+  final Map<String, String> readBy;
+  final Set<String> ackTo;
   final bool mine;
   final DateTime at;
   MsgStatus status;
@@ -243,10 +246,14 @@ class ChatMessage {
       this.read = false,
       this.edited = false,
       this.acked = false,
+      Map<String, String>? readBy,
+      Set<String>? ackTo,
       this.game})
       : at = at ?? DateTime.now(),
         id = id ?? _newMsgId(),
-        reactions = reactions ?? {};
+        reactions = reactions ?? {},
+        readBy = readBy ?? {},
+        ackTo = ackTo ?? {};
 
   static int _seq = 0;
   static String _newMsgId() =>
@@ -269,6 +276,8 @@ class ChatMessage {
         if (read) 'rd': true,
         if (edited) 'ed': true,
         if (acked) 'ak': true,
+        if (readBy.isNotEmpty) 'rb': readBy,
+        if (ackTo.isNotEmpty) 'at2': ackTo.toList(),
         if (game != null) 'g': game,
       };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -283,6 +292,8 @@ class ChatMessage {
         read: j['rd'] == true,
         edited: j['ed'] == true,
         acked: j['ak'] == true,
+        readBy: j['rb'] is Map ? Map<String, String>.from(j['rb'] as Map) : null,
+        ackTo: j['at2'] is List ? {for (final x in j['at2'] as List) '$x'} : null,
         game: j['g'] is Map ? Map<String, dynamic>.from(j['g'] as Map) : null,
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
@@ -1251,7 +1262,12 @@ class AppState extends ChangeNotifier {
     if (op == 'read') {
       final ids = {for (final x in (body['mids'] as List? ?? const [])) '$x'};
       for (final m in list) {
-        if (m.mine && ids.contains(m.id)) m.read = true;
+        if (!m.mine || !ids.contains(m.id)) continue;
+        if (g is Map) {
+          m.readBy[from.id] = from.name;
+        } else {
+          m.read = true;
+        }
       }
     } else {
       // borrar y editar: solo sobre mensajes que NO son míos (los suyos)
@@ -1278,9 +1294,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Ya le avisé al otro que leí estos.
-  void markAcked(Iterable<ChatMessage> ms) {
+  void markAcked(Iterable<ChatMessage> ms, {String? to}) {
     for (final m in ms) {
-      m.acked = true;
+      to == null ? m.acked = true : m.ackTo.add(to);
     }
     _saveChats();
   }
