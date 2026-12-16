@@ -20,6 +20,9 @@ class DiamantesPage extends StatefulWidget {
   final bool solo;
   const DiamantesPage({super.key, required this.peerId, required this.mid, this.solo = false});
 
+  /// Para las capturas automáticas: '1' arranca directo una partida ('' = pantalla de armado).
+  static String demo = '';
+
   @override
   State<DiamantesPage> createState() => _DiamantesPageState();
 }
@@ -139,6 +142,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       if (mounted) setState(() => _best = {for (final m in ['classic', 'time', 'relax']) m: p.getInt('gemsBest_$m') ?? 0});
     });
     _ticker = createTicker(_tick)..start();
+    if (DiamantesPage.demo.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
   @override

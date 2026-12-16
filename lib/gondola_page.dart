@@ -21,6 +21,9 @@ class GondolaPage extends StatefulWidget {
   final bool solo;
   const GondolaPage({super.key, required this.peerId, required this.mid, this.solo = false});
 
+  /// Para las capturas automáticas: arranca directo en ese nivel ('' = pantalla de armado).
+  static String demo = '';
+
   @override
   State<GondolaPage> createState() => _GondolaPageState();
 }
@@ -150,6 +153,7 @@ class _GondolaPageState extends State<GondolaPage> {
       if (mounted) setState(() => _bestLevel = p.getInt('gondolaLevel') ?? 1);
     });
     _timer = Timer.periodic(const Duration(milliseconds: 60), (_) => _loop());
+    if (GondolaPage.demo.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _start(level: int.tryParse(GondolaPage.demo) ?? 1));
   }
 
   @override

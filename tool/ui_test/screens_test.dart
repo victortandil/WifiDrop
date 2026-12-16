@@ -45,6 +45,8 @@ import 'package:wifidrop/doble_page.dart';
 import 'package:wifidrop/generala_page.dart';
 import 'package:wifidrop/tactica_page.dart';
 import 'package:wifidrop/solitaire_page.dart';
+import 'package:wifidrop/gondola_page.dart';
+import 'package:wifidrop/diamantes_page.dart';
 import 'package:wifidrop/trivia_page.dart';
 import 'package:wifidrop/tutti_page.dart';
 import 'package:wifidrop/game_ai.dart';
@@ -422,6 +424,18 @@ void main() {
             MinesPage.demo = mode;
             nav.push(MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
           }));
+    }
+    for (final mode in ['', '1', '5']) {
+      testWidgets('gondola $mode $k', (t) => shot(t, '${k}_41_gondola_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
+            GondolaPage.demo = mode;
+            nav.push(MaterialPageRoute(builder: (_) => const GondolaPage(peerId: 'cpu', mid: '', solo: true)));
+          }));
+      if (mode != '5') {
+        testWidgets('diamantes $mode $k', (t) => shot(t, '${k}_42_diamantes_${mode.isEmpty ? 'setup' : 'juego'}', s, (nav) async {
+              DiamantesPage.demo = mode;
+              nav.push(MaterialPageRoute(builder: (_) => const DiamantesPage(peerId: 'cpu', mid: '', solo: true)));
+            }));
+      }
     }
     for (final mode in ['', '1', '4']) {
       testWidgets('soli $mode $k', (t) => shot(t, '${k}_31_soli_${mode.isEmpty ? 'setup' : mode}', s, (nav) async {
