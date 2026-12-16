@@ -150,7 +150,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       _dc = [...g.color];
       _ds = [...g.special];
       _shuffleAt = _now;
-      _audio.play('shake');
+      _audio.play('g_shuffle');
       return;
     }
     _tool = _tool == t ? null : t;
@@ -172,7 +172,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _hint = null;
     _steps = steps;
     _si = 0;
-    _audio.play(t == 'magnet' ? 'shake' : 'boom', volume: .7);
+    _audio.play(const {'hammer': 'g_pop2', 'zap': 'g_power', 'magnet': 'g_unlock'}[t] ?? 'boom', volume: .8);
     if (_fly.isNotEmpty) {
       _phase = 5;
       _t0 = _now;
@@ -207,9 +207,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
             ),
             // el emoji de cada ayuda (si la imagen faltara, queda el dibujo de antes)
             child: Image.asset(
-              'assets/gems/e_${const {'hammer': '1f528', 'zap': '26a1', 'mix': '1f500', 'magnet': '1f9f2'}[t]}.png',
-              width: 38,
-              height: 38,
+              'assets/gems/t_$t.png',
+              width: 42,
+              height: 42,
               filterQuality: FilterQuality.medium,
               errorBuilder: (_, __, ___) => t == 'magnet'
                   ? const SizedBox(width: 30, height: 30, child: CustomPaint(painter: _MagnetIcon()))
@@ -270,12 +270,16 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _sub = _room!.stream.listen(_onLive);
       }
     }
-    // los emojis de las especiales (se cargan una vez)
-    for (final e in const {1: '1f525', 2: '2b50', 3: '1f308', 4: '1f4a3', 5: '274c', 6: '1f4a5'}.entries) {
-      if (gemEmoji.containsKey(e.key)) continue;
-      rootBundle.load('assets/gems/e_${e.value}.png').then((d) async {
+    // los dibujos de las piezas (4 juegos de 7), las especiales y la bomba (se cargan una vez)
+    for (final name in [
+      for (var th = 0; th < gemThemes; th++)
+        for (var k = 0; k < Diamantes.colors; k++) 'p_${th}_$k',
+      's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube',
+    ]) {
+      if (gemArt.containsKey(name)) continue;
+      rootBundle.load('assets/gems/$name.png').then((d) async {
         final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
-        gemEmoji[e.key] = (await codec.getNextFrame()).image;
+        gemArt[name] = (await codec.getNextFrame()).image;
       }).catchError((_) {});
     }
     // las flechas de la pista: ↔ si las gemas están lado a lado, ↕ si están una sobre otra
@@ -428,6 +432,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _now = t;
     _frame++;
     final g = _g;
+    gemTheme = g == null ? 0 : (_vs ? _seed % gemThemes : (_level - 1) % gemThemes);
     if (g != null && _pausedAt == null) {
       _advance(g);
       // la pista sale sola si pasan 5 segundos sin jugar
@@ -476,7 +481,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         if (_steps.isEmpty) {
           _phase = 4; // no servía: vuelve
           _t0 = _now;
-          _audio.play('bad', volume: .3);
+          _audio.play('g_denied', volume: .7);
         } else {
           _si = 0;
           _startClear();
@@ -504,7 +509,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _ds = st.afterSpecial;
       case 3:
         if (el < _durFall) return;
-        _audio.play('place', volume: .25);
+        _audio.play('g_swap', volume: .5);
         if (_si + 1 < _steps.length) {
           _si++;
           _startClear();
@@ -568,9 +573,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       _cheerAt = _now;
     }
     final big = st.fx.isNotEmpty;
-    _audio.play(big ? 'boom' : (st.chain > 1 ? 'coin' : 'good'), volume: big ? .8 : .7);
+    // explosión si se disparó una especial; si no, un sonido de combinación que cambia con la cadena
+    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? .9 : .7);
     if (big) HapticFeedback.mediumImpact();
-    if (st.made.isNotEmpty) _audio.play('powerup', volume: .6);
+    if (st.made.isNotEmpty) _audio.play('g_power', volume: .6);
     // contrarreloj: lo que se va recarga la barra
     if (!_vs && _solo == 'time') _bar = min(1.0, _bar + st.cleared.length * .011 * (1 + st.chain * .15));
   }
@@ -608,7 +614,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _hint = null;
         _shuffleAt = _now;
         _confetti++;
-        _audio.play('win', volume: .6);
+        _audio.play('g_level', volume: .9);
       }
     }
     if (_limited && !_over && _movesLeft <= 0 && (g.moves > _levelMoves0)) _end('Se acabaron las movidas');
@@ -618,7 +624,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       _dc = [...g.color];
       _ds = [...g.special];
       _shuffleAt = _now;
-      _audio.play('shake');
+      _audio.play('g_shuffle');
     }
     if (_vs) {
       _score[_me] = g.score;
@@ -1400,8 +1406,13 @@ class _GemBot {
 // ---------------- dibujo ----------------
 
 
-/// Los emojis de las especiales, por tipo: 1 llama, 2 estrella, 3 cubo, 4 bomba, 5 aspa, 6 supernova.
-final Map<int, ui.Image> gemEmoji = {};
+/// Los dibujos: piezas 'p_<tema>_<color>', especiales 's_flame/star/cross/nova', 's_bomb', 's_cube'.
+final Map<String, ui.Image> gemArt = {};
+
+/// Cuántos juegos de piezas hay (gemas, dulces, frutas, criaturas) y cuál se está mostrando.
+const gemThemes = 4;
+int gemTheme = 0;
+const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova'};
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
@@ -1413,7 +1424,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     int al0(double v) => (v * a0 * 255).round().clamp(0, 255);
     final pulse = .5 + .5 * sin(t * 6);
     canvas.drawCircle(c, r * (1.15 + .15 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al0(.55 + .4 * pulse), 255, 40, 20), const Color(0x00FF2814)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
-    final bi = gemEmoji[Diamantes.bomb];
+    final bi = gemArt['s_bomb'];
     if (bi != null) {
       // el emoji de la bomba, latiendo
       final w = size * (.92 + .06 * pulse);
@@ -1491,6 +1502,32 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
   } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova) {
     canvas.drawCircle(c, r * 1.2, Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.55 + .25 * sin(t * 6)), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: r * 1.25)));
   }
+  final art = gemArt[kind == Diamantes.cube ? 's_cube' : 'p_${gemTheme % gemThemes}_$kind'];
+  if (art != null) {
+    // la pieza dibujada (el cubo gira despacito y late)
+    final ip = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Color.fromARGB(al(1), 255, 255, 255);
+    Rect src(ui.Image i) => Rect.fromLTWH(0, 0, i.width.toDouble(), i.height.toDouble());
+    final w = size * (kind == Diamantes.cube ? 1.04 + .05 * sin(t * 4) : 1.1);
+    canvas.drawImageRect(art, src(art), Rect.fromCenter(center: c, width: w, height: w), ip);
+    // la especial va como un sello abajo a la derecha, para que se siga viendo qué pieza es
+    final badge = kind == Diamantes.cube ? null : gemArt[_gemBadge[special]];
+    if (badge != null) {
+      final bw = size * (.6 + .05 * sin(t * 5));
+      final at = c + Offset(r * .36, r * .36);
+      canvas.drawCircle(at, bw * .5, Paint()..color = Color.fromARGB(al(.9), 27, 17, 64));
+      canvas.drawCircle(
+          at,
+          bw * .5,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = r * .07
+            ..color = Color.fromARGB(al(1), 255, 255, 255));
+      canvas.drawImageRect(badge, src(badge), Rect.fromCenter(center: at, width: bw * .84, height: bw * .84), ip);
+    }
+    return;
+  }
   // sombra en el piso
   canvas.drawPath(shape.shift(Offset(0, r * .1)), Paint()..color = Color.fromARGB(al(.32), 0, 0, 0));
   // cuerpo de cristal: deja pasar un poco el fondo y es más claro en el centro
@@ -1563,7 +1600,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
-  final em = gemEmoji[kind == Diamantes.cube ? Diamantes.hyper : special];
+  final em = gemArt[kind == Diamantes.cube ? 's_cube' : _gemBadge[special]];
   if (em != null && (special != 0 || kind == Diamantes.cube)) {
     // el emoji de la especial, encima de la gema (late un poquito)
     final w = size * (.48 + .04 * sin(t * 5));

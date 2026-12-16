@@ -1,2 +1,2 @@
-Íconos de las ayudas y de la bomba: Noto Emoji (Google), ver LICENSE.txt.
-
+Piezas, especiales y ayudas (p_*, s_*, t_*): hojas de íconos aportadas por el dueño de la app.
+Botones y flechas (e_*): Noto Emoji (Google), ver LICENSE.txt.
