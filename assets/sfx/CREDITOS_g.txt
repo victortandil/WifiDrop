@@ -1,3 +1,4 @@
 Sonidos g_*.wav:
-- g_bomb, g_shuffle, g_denied, g_unlock, g_rotate: "Free Puzzle and Match Sounds" (moneywithjjcom.itch.io), libres para uso comercial y no comercial, sin atribución.
+- g_bomb: hecho por código (explosión sintetizada).
+- g_shuffle, g_denied, g_unlock, g_rotate: "Free Puzzle and Match Sounds" (moneywithjjcom.itch.io), libres para uso comercial y no comercial, sin atribución.
 - g_match*, g_pop*, g_level, g_power, g_cheer, g_swap, g_fail: pack "Triple Treat SFX", aportado por el dueño de la app como de licencia libre (el zip no trae archivo de licencia).

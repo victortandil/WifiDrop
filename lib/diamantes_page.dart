@@ -277,7 +277,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube',
       for (final c in artPills.values) 'u_pill_$c',
       'u_panel', 'u_ribbon_red', 'u_star_off', 'u_star_on',
-      for (var th = 0; th < gemThemes; th++) 'u_tile_$th',
+      'u_tile_0', 'u_tile_2', 'u_tile_3',
     ], () {
       if (mounted) setState(() {}); // la pantalla de armado no se redibuja sola
     });
@@ -1227,7 +1227,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                       builder: (context, box) => SizedBox(
                         height: 40,
                         child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-                          Padding(padding: const EdgeInsets.only(right: 14), child: _barW(frac, cols, height: 30, rainbow: !low)),
+                          Positioned(left: 0, right: 14, top: 5, height: 30, child: _barW(frac, cols, height: 30, rainbow: !low)),
                           for (final (at, sz) in const [(.33, 30.0), (.66, 30.0), (1.0, 40.0)])
                             Positioned(
                               left: (box.maxWidth - 14) * at - sz / 2 - (at == 1.0 ? 6 : 0),
@@ -1820,12 +1820,13 @@ class _BoardPainter extends CustomPainter {
       s._shapeKey = key;
     }
     final shapePath = s._shapePath!;
-    final tile = gemArt['u_tile_${gemTheme % gemThemes}'];
+    // baldosa según el juego de piezas, elegida para que ninguna pieza se pierda contra el fondo
+    final tile = gemArt['u_tile_${const [2, 3, 0, 2][gemTheme % gemThemes]}'];
     if (tile != null) {
       // una baldosa por casilla (cambia con el juego de piezas), apenas transparente
       final tp = Paint()
         ..filterQuality = FilterQuality.medium
-        ..color = const Color(0xD9FFFFFF);
+        ..color = const Color(0xB8FFFFFF);
       final src = Rect.fromLTWH(0, 0, tile.width.toDouble(), tile.height.toDouble());
       for (var i = 0; i < Diamantes.cells; i++) {
         if (open(i)) canvas.drawImageRect(tile, src, Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), tp);
