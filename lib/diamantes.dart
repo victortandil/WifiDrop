@@ -460,7 +460,7 @@ class Diamantes {
       made.removeWhere((k, _) => thawed.contains(k));
       // una gema recién creada en una casilla que además explotó, igual queda
       final beforeC = [...color], beforeS = [...special];
-      var pts = 10 * cleared.length * min(chain, 5) + 5 * thawed.length;
+      var pts = 10 * cleared.length * (chain > 5 ? 5 : chain) + 5 * thawed.length;
       for (final v in made.values) {
         pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40}[v] ?? 20;
       }
