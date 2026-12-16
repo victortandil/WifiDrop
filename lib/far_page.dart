@@ -463,12 +463,20 @@ class FarBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: FarTrust.changed,
-      builder: (context, _, __) => ValueListenableBuilder<int>(
-        valueListenable: RemoteSessions.changed,
-        builder: (context, _, __) {
-          final list = [for (final d in FarTrust.sorted) if (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited) d];
+    return ListenableBuilder(
+      listenable: Listenable.merge([FarTrust.changed, RemoteSessions.changed, appState]),
+      builder: (context, _) => Builder(
+        builder: (context) {
+          // el que está en esta misma red ya aparece arriba como un equipo más (y es lo más rápido): acá no se repite
+          bool here(String id) {
+            final p = appState.peers[id];
+            return p != null && p.ip != '127.0.0.1';
+          }
+
+          final list = [
+            for (final d in FarTrust.sorted)
+              if (!here(d['id']!) && (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited)) d
+          ];
           if (list.isEmpty) return const SizedBox.shrink();
           return SizedBox(
             height: 54,
@@ -530,6 +538,13 @@ Future<void> _fan(BuildContext chip, String id, String name) async {
   if (box == null) return;
   final nav = Navigator.of(chip, rootNavigator: true);
   final messenger = ScaffoldMessenger.maybeOf(chip);
+  // si no está disponible (WiFiDrop cerrado o equipo apagado), no tiene sentido ofrecer llamarlo
+  if (RemoteSessions.of(id) == null && !FarTrust.available(id)) {
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('$name no está conectado ahora (tiene WiFiDrop cerrado o el equipo apagado). Cuando lo abra, el puntito se pone verde.')));
+    return;
+  }
   final c = box.localToGlobal(box.size.center(Offset.zero));
   final pick = await showFan(chip, c, const [
     ('voz', Icons.call_rounded, 'Llamar', Color(0xFF16A34A)),
