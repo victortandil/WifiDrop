@@ -1101,30 +1101,62 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         child: Row(children: [
+          if (!_vs) ...[
+            // el nivel, en un círculo
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: const RadialGradient(center: Alignment(-.3, -.5), colors: [Color(0xFFFFF3A3), Color(0xFFFFB020)]),
+                shape: BoxShape.circle,
+                border: Border.all(color: _ink, width: 4),
+                boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))],
+              ),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.all(3), child: _title('$_level', size: 22))),
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(child: Transform.scale(scale: low ? 1 + sin(_now * 9).abs() * .03 : 1, child: _barW(frac, cols, height: 30, rainbow: !low))),
-          const SizedBox(width: 10),
-          _title(label, size: 21),
+          if (_vs) ...[const SizedBox(width: 10), _title(label, size: 21)],
         ]),
       ),
-      if (!_vs && _solo != 'time')
+      if (_limited)
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _title('Faltan ${max(0, _need - (g.score - _levelBase))} puntos', size: 19, color: const Color(0xFFBFE9FF)))),
-            if (_limited) ...[
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          padding: const EdgeInsets.only(top: 10),
+          child: Center(
+            child: Transform.scale(
+              scale: _movesLeft <= 5 ? 1 + sin(_now * 8).abs() * .06 : 1,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(8, 5, 18, 5),
                 decoration: BoxDecoration(
-                  color: _movesLeft <= 5 ? const Color(0xFFEF4444) : const Color(0xFF6366F1),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _ink, width: 3.5),
-                  boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 3))],
+                  gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, .48, .52, 1],
+                      colors: _movesLeft <= 5
+                          ? const [Color(0xFFFFA3A3), Color(0xFFFF6B6B), Color(0xFFEF4444), Color(0xFFDC2626)]
+                          : const [Color(0xFF8BE9FF), Color(0xFF38C6F4), Color(0xFF1EA7E8), Color(0xFF1687D6)]),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: _ink, width: 4),
+                  boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 5))],
                 ),
-                child: Text('$_movesLeft movidas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0xFFFFE03D), shape: BoxShape.circle, border: Border.all(color: _ink, width: 3)),
+                    child: const Icon(Icons.swap_horiz_rounded, color: _ink, size: 24),
+                  ),
+                  const SizedBox(width: 8),
+                  _title('$_movesLeft', size: 26, color: const Color(0xFFFFF3A3)),
+                  const SizedBox(width: 6),
+                  _title('movidas', size: 18),
+                ]),
               ),
-            ],
-          ]),
+            ),
+          ),
         ),
       if (_seats.length > 1)
         Padding(
