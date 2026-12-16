@@ -461,6 +461,9 @@ class AppState extends ChangeNotifier {
   /// Nombre/tipo conocidos de cada conversación (para mostrarla aunque el otro esté desconectado).
   final Map<String, Map<String, dynamic>> chatPeers = {};
   String? openChat; // conversación visible en pantalla
+
+  /// Quién está escribiendo en cada conversación: (cuándo avisó, nombre).
+  final Map<String, (DateTime, String)> typing = {};
   final _chatStore = JsonStore('chats.json');
   final _textIn = StreamController<Peer>.broadcast();
   final _gameOut = StreamController<(String, ChatMessage)>.broadcast();
@@ -1256,9 +1259,16 @@ class AppState extends ChangeNotifier {
   /// Otro equipo avisa algo sobre mensajes: que los leyó, que borró uno suyo o que lo editó.
   void receiveMsgOp(Peer from, Map<String, dynamic> body) {
     final g = body['group'];
-    final list = chats[g is Map ? 'g:${g['id']}' : from.id];
-    if (list == null) return;
+    final key = g is Map ? 'g:${g['id']}' : from.id;
     final op = '${body['op']}';
+    if (op == 'typing') {
+      // «está escribiendo»: no se guarda, dura unos segundos
+      typing[key] = (DateTime.now(), from.name);
+      notifyListeners();
+      return;
+    }
+    final list = chats[key];
+    if (list == null) return;
     if (op == 'read') {
       final ids = {for (final x in (body['mids'] as List? ?? const [])) '$x'};
       for (final m in list) {

@@ -177,6 +177,10 @@ class HomeWidget {
 
   /// Tocaron algo en el widget.
   static Future<void> act(String q, AppState state) async {
+    // si la app se abrió recién por este toque, la pantalla todavía no está lista: esperarla un poco
+    for (var i = 0; i < 40 && LiveAlerts.navKey.currentState == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
     final nav = LiveAlerts.navKey.currentState;
     try {
       if (q == 'photo') {

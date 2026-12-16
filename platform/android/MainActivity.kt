@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
         val r = photoResult ?: return
         try {
             val dir = File(cacheDir, "fotos").apply { mkdirs() }
+            // las fotos viejas (más de un día) se van: ya se enviaron o se descartaron
+            try { dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86400000L) it.delete() } } catch (e: Exception) { }
             val f = File(dir, "foto_${System.currentTimeMillis()}.jpg")
             photoFile = f
             val uri = FileProvider.getUriForFile(this, "$packageName.wifidrop.files", f)

@@ -84,14 +84,53 @@ class _ChatPageState extends State<ChatPage> {
     _ctrl.addListener(() {
       final has = _ctrl.text.trim().isNotEmpty;
       if (has != _hasText) setState(() => _hasText = has);
+      // avisar «está escribiendo», como mucho cada 3 segundos
+      final now = DateTime.now();
+      if (has && id != 'all' && now.difference(_typingSent).inSeconds >= 3) {
+        _typingSent = now;
+        for (final p in _opTargets()) {
+          if (p.has('msgop')) client.sendMsgOp(p, _op({'op': 'typing'})).catchError((_) => false);
+        }
+      }
+    });
+    // para que el «escribiendo…» se apague solo cuando deja de llegar
+    _typeTick = Timer.periodic(const Duration(seconds: 2), (_) {
+      final t = appState.typing[id];
+      if (t != null && mounted) {
+        if (DateTime.now().difference(t.$1).inSeconds > 8) appState.typing.remove(id);
+        setState(() {});
+      }
     });
     _focus.addListener(() {
       if (_focus.hasFocus && _showEmoji && !isDesktopPlatform) setState(() => _showEmoji = false);
     });
   }
 
+  DateTime _typingSent = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _typeTick;
+
+  /// Quién está escribiendo ahora en esta conversación (null si nadie).
+  String? get _typingName {
+    final t = appState.typing[id];
+    if (t == null || DateTime.now().difference(t.$1).inSeconds > 5) return null;
+    // si después de avisar ya llegó su mensaje, terminó de escribir
+    final last = appState.chatWith(id).where((m) => !m.mine).lastOrNull;
+    return last != null && last.at.isAfter(t.$1) ? null : t.$2;
+  }
+
+  String _ago(int ms) {
+    final at = DateTime.fromMillisecondsSinceEpoch(ms), d = DateTime.now().difference(at);
+    String two(int n) => n.toString().padLeft(2, '0');
+    if (d.inMinutes < 2) return 'recién';
+    if (d.inMinutes < 60) return 'hace ${d.inMinutes} min';
+    if (d.inHours < 24 && at.day == DateTime.now().day) return 'hoy a las ${two(at.hour)}:${two(at.minute)}';
+    if (d.inDays < 2) return 'ayer a las ${two(at.hour)}:${two(at.minute)}';
+    return 'el ${two(at.day)}/${two(at.month)}';
+  }
+
   @override
   void dispose() {
+    _typeTick?.cancel();
     appState.openChat = null;
     _recTick?.cancel();
     if (_recording) _rec.cancel();
@@ -976,9 +1015,14 @@ class _ChatPageState extends State<ChatPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(_isGroup ? '${_group?['name'] ?? appState.chatName(id)}' : appState.chatName(id),
                       overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                  if (_isGroup)
+                  if (_typingName != null)
+                    Text(_isGroup ? '$_typingName está escribiendo…' : 'escribiendo…', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: kOk, fontStyle: FontStyle.italic))
+                  else if (_isGroup)
                     Text('${members.length + 1} miembros · $onlineCount ${onlineCount == 1 ? 'conectado' : 'conectados'}',
-                        style: TextStyle(fontSize: 12, color: kMuted)),
+                        style: TextStyle(fontSize: 12, color: kMuted))
+                  else if (id != 'all')
+                    Text(online ? 'en línea' : (Pending.lastSeen(id) > 0 ? 'últ. vez ${_ago(Pending.lastSeen(id))}' : 'sin conexión'),
+                        overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: online ? kOk : kMuted)),
                 ]),
               ),
             ]),
