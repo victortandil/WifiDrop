@@ -1100,7 +1100,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     body.shader = RadialGradient(
       center: const Alignment(-.2, -.3),
       radius: 1.0,
-      colors: [Color.lerp(base, Colors.white, .5)!.withAlpha(al(.95)), base.withAlpha(al(.88)), Color.lerp(base, Colors.black, .5)!.withAlpha(al(.92))],
+      colors: [Color.lerp(base, Colors.white, .3)!.withAlpha(al(.95)), base.withAlpha(al(.9)), Color.lerp(base, Colors.black, .5)!.withAlpha(al(.93))],
       stops: const [0, .55, 1],
     ).createShader(box);
   }
@@ -1118,7 +1118,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
       ..lineTo(p(i2).dx, p(i2).dy)
       ..lineTo(p(i1).dx, p(i1).dy)
       ..close();
-    canvas.drawPath(facet, Paint()..color = light >= 0 ? Color.fromARGB(al(.10 + .42 * light), 255, 255, 255) : Color.fromARGB(al(.06 + .34 * -light), 0, 0, 30));
+    canvas.drawPath(facet, Paint()..color = light >= 0 ? Color.fromARGB(al(.06 + .32 * light), 255, 255, 255) : Color.fromARGB(al(.08 + .4 * -light), 0, 0, 30));
     // aristas finas
     canvas.drawLine(
         p(o1),
@@ -1128,7 +1128,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
           ..color = Color.fromARGB(al(.35), 255, 255, 255));
   }
   // la cara de arriba (la «mesa»): un vidrio claro con reflejo en diagonal
-  canvas.drawPath(inner, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.fromARGB(al(.55), 255, 255, 255), Color.fromARGB(al(.08), 255, 255, 255), Color.fromARGB(al(.22), 255, 255, 255)], stops: const [0, .55, 1]).createShader(box));
+  canvas.drawPath(inner, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.fromARGB(al(.42), 255, 255, 255), Color.fromARGB(al(.04), 255, 255, 255), Color.fromARGB(al(.16), 255, 255, 255)], stops: const [0, .5, 1]).createShader(box));
   canvas.drawPath(
       inner,
       Paint()
