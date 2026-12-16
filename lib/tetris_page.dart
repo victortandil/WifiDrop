@@ -903,7 +903,7 @@ class _TetrisPageState extends State<TetrisPage> with SingleTickerProviderStateM
       child: FittedBox(
       fit: BoxFit.scaleDown,
       child: SizedBox(
-      width: max(330, box.maxWidth - 28),
+      width: max(346, box.maxWidth - 28),
       child: Row(children: [
         // flechas (no palanca): con la palanca, al mover de costado se iba para abajo sin querer
         () {
