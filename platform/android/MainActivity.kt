@@ -635,6 +635,30 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "mobileData" -> {
+                    // datos móviles que usó ESTA app desde el momento indicado (-1 si el teléfono no lo informa)
+                    val since = (call.argument<Number>("since") ?: 0).toLong()
+                    Thread {
+                        var total = -1L
+                        try {
+                            if (Build.VERSION.SDK_INT >= 23) {
+                                val nsm = getSystemService(Context.NETWORK_STATS_SERVICE) as android.app.usage.NetworkStatsManager
+                                @Suppress("DEPRECATION")
+                                val st = nsm.queryDetailsForUid(android.net.ConnectivityManager.TYPE_MOBILE, null, since, System.currentTimeMillis() + 3600000L, android.os.Process.myUid())
+                                val b = android.app.usage.NetworkStats.Bucket()
+                                total = 0L
+                                while (st.hasNextBucket()) {
+                                    st.getNextBucket(b)
+                                    total += b.rxBytes + b.txBytes
+                                }
+                                st.close()
+                            }
+                        } catch (e: Exception) {
+                            total = -1L
+                        }
+                        runOnUiThread { try { result.success(total) } catch (e: Exception) { } }
+                    }.start()
+                }
                 "takePhoto" -> {
                     try { photoResult?.success(null) } catch (e: Exception) { }
                     photoResult = result

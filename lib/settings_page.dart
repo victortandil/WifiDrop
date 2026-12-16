@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'aliases.dart';
 import 'home_widget.dart';
@@ -577,6 +579,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ]),
 
+                if (Platform.isAndroid) _section(Icons.signal_cellular_alt_rounded, 'Datos móviles usados', const [_MobileData()]),
+
                 // Recepción
                 _section(Icons.download_rounded, 'Recepción', [
                   SwitchListTile(
@@ -716,4 +720,75 @@ class _SettingsPageState extends State<SettingsPage> {
           Text(text, style: TextStyle(color: kMuted)),
         ]),
       );
+}
+
+/// Cuántos datos móviles gastó WiFiDrop (lo informa Android), con un botón para volver a cero.
+class _MobileData extends StatefulWidget {
+  const _MobileData();
+  @override
+  State<_MobileData> createState() => _MobileDataState();
+}
+
+class _MobileDataState extends State<_MobileData> {
+  static const _ch = MethodChannel('wifidrop/net');
+  int? _bytes; // null: cargando; -1: el teléfono no lo informa
+  int _t0 = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<int> _read(int since) async {
+    try {
+      return (await _ch.invokeMethod<int>('mobileData', {'since': since})) ?? -1;
+    } catch (_) {
+      return -1;
+    }
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    final p = await SharedPreferences.getInstance();
+    var t0 = p.getInt('mobT0') ?? 0, base = p.getInt('mobB0') ?? 0;
+    if (t0 == 0 || reset) {
+      // Android cuenta de a tramos de un par de horas: se anota lo que ya había en el tramo para restarlo
+      t0 = DateTime.now().millisecondsSinceEpoch;
+      final now = await _read(t0 - 4 * 3600000);
+      base = now < 0 ? 0 : now;
+      await p.setInt('mobT0', t0);
+      await p.setInt('mobB0', base);
+    }
+    final v = await _read(t0 - 4 * 3600000);
+    if (!mounted) return;
+    setState(() {
+      _t0 = t0;
+      _bytes = v < 0 ? -1 : (v - base < 0 ? 0 : v - base);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = DateTime.fromMillisecondsSinceEpoch(_t0);
+    String two(int n) => n.toString().padLeft(2, '0');
+    final b = _bytes;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(b == null ? '…' : (b < 0 ? 'No disponible' : fmtSize(b)), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+            Text(
+                b != null && b < 0
+                    ? 'Este teléfono no informa el consumo por app.'
+                    : (_t0 == 0 ? '' : 'Desde el ${two(d.day)}/${two(d.month)} a las ${two(d.hour)}:${two(d.minute)}'),
+                style: TextStyle(color: kMuted)),
+          ]),
+        ),
+        IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh_rounded), onPressed: () => _load()),
+        FilledButton.tonalIcon(onPressed: () => _load(reset: true), icon: const Icon(Icons.restart_alt_rounded), label: const Text('Poner en cero')),
+      ]),
+      const SizedBox(height: 6),
+      Text('Lo que WiFiDrop envió y recibió por la red del celular (conexiones lejanas, llamadas, avisos). Lo que va por WiFi no cuenta. Android lo informa con algo de demora.', style: TextStyle(color: kMuted, fontSize: 12.5)),
+    ]);
+  }
 }
