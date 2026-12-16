@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'game_page.dart';
+import 'game_art.dart';
 import 'game_fx.dart';
 import 'games.dart';
 import 'gondola.dart';
@@ -139,6 +140,9 @@ class _GondolaPageState extends State<GondolaPage> {
   void initState() {
     super.initState();
     _audio.load().then((_) {
+      if (mounted) setState(() {});
+    });
+    loadArt([for (final c in artPills.values) 'u_pill_$c', 'u_panel_cream'], () {
       if (mounted) setState(() {});
     });
     _audio.startMusic('music2');
@@ -718,14 +722,18 @@ class _GondolaPageState extends State<GondolaPage> {
   /// Botón de caramelo: color fuerte, borde blanco y sombra dura.
   Widget _candy(String label, VoidCallback? onTap, {Color color = const Color(0xFF22C55E), String? image, double height = 60, bool on = true}) {
     final dark = HSLColor.fromColor(color).withLightness((HSLColor.fromColor(color).lightness - .2).clamp(0, 1)).toColor();
+    final pill = gemArt['u_pill_${pillFor(color)}'];
     return GestureDetector(
       onTap: onTap,
       child: Opacity(
         opacity: onTap == null ? .45 : 1,
-        child: Container(
+        child: CustomPaint(
+          // el botón dibujado (apagado si la opción no está elegida)
+          painter: pill == null ? null : Slice3(pill, !on),
+          child: Container(
           height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: pill != null ? null : BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -741,15 +749,19 @@ class _GondolaPageState extends State<GondolaPage> {
               child: Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: on ? Colors.white : const Color(0xFF4C1D95), fontSize: height * .38, fontWeight: FontWeight.w900, shadows: on ? const [Shadow(color: _ink, offset: Offset(0, 2.5)), Shadow(color: _ink, offset: Offset(1.5, 0)), Shadow(color: _ink, offset: Offset(-1.5, 0)), Shadow(color: _ink, offset: Offset(0, -1.5))] : null)),
+                  style: TextStyle(color: on || pill != null ? Colors.white : const Color(0xFF4C1D95), fontSize: height * .38, fontWeight: FontWeight.w900, shadows: on || pill != null ? const [Shadow(color: _ink, offset: Offset(0, 2.5)), Shadow(color: _ink, offset: Offset(1.5, 0)), Shadow(color: _ink, offset: Offset(-1.5, 0)), Shadow(color: _ink, offset: Offset(0, -1.5))] : null)),
             ),
           ]),
+        ),
         ),
       ),
     );
   }
 
-  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(16)}) => Container(
+  Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(16)}) => gemArt['u_panel_cream'] != null
+      // el panel crema con borde de chocolate, estirado sin deformar las esquinas
+      ? CustomPaint(painter: Slice9(gemArt['u_panel_cream']!, corner: 52, show: 34), child: Padding(padding: pad + const EdgeInsets.all(10), child: child))
+      : Container(
         padding: pad,
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: .92),

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diamantes.dart';
+import 'game_art.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
@@ -270,20 +271,16 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       }
     }
     // los dibujos de las piezas (4 juegos de 7), las especiales y la bomba (se cargan una vez)
-    for (final name in [
+    loadArt([
       for (var th = 0; th < gemThemes; th++)
         for (var k = 0; k < Diamantes.colors; k++) 'p_${th}_$k',
       's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube',
-      for (final c in _pills.values) 'u_pill_$c',
-      'u_panel', 'u_ribbon_red',
-    ]) {
-      if (gemArt.containsKey(name)) continue;
-      rootBundle.load('assets/gems/$name.png').then((d) async {
-        final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
-        gemArt[name] = (await codec.getNextFrame()).image;
-        if (mounted) setState(() {}); // la pantalla de armado no se redibuja sola
-      }).catchError((_) {});
-    }
+      for (final c in artPills.values) 'u_pill_$c',
+      'u_panel', 'u_ribbon_red', 'u_star_off', 'u_star_on',
+      for (var th = 0; th < gemThemes; th++) 'u_tile_$th',
+    ], () {
+      if (mounted) setState(() {}); // la pantalla de armado no se redibuja sola
+    });
     // las flechas de la pista: ↔ si las gemas están lado a lado, ↕ si están una sobre otra
     for (final (k, code) in const [(0, '2194'), (1, '2195')]) {
       rootBundle.load('assets/gems/e_$code.png').then((d) async {
@@ -916,19 +913,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       ]);
 
   /// Botón de joya: brillante, con borde dorado.
-  // botones largos dibujados: el que más se parece al color pedido (por el tono)
-  static const _pills = {0: 'red', 50: 'yellow', 133: 'green', 180: 'teal', 216: 'blue', 248: 'indigo', 280: 'purple', 322: 'pink', 360: 'red'};
-  static String _pillFor(Color c) {
-    final h = HSVColor.fromColor(c).hue;
-    return _pills.entries.reduce((a, b) => (a.key - h).abs() <= (b.key - h).abs() ? a : b).value;
-  }
+  static String _pillFor(Color c) => pillFor(c);
 
   Widget _jewel(String label, VoidCallback? onTap, {Color color = const Color(0xFF7C3AED), IconData? icon, double height = 56, bool on = true}) => GestureDetector(
         onTap: onTap,
         child: Opacity(
           opacity: onTap == null ? .45 : 1,
           child: CustomPaint(
-            painter: gemArt['u_pill_${_pillFor(color)}'] == null ? null : _Slice3(gemArt['u_pill_${_pillFor(color)}']!, !on),
+            painter: gemArt['u_pill_${_pillFor(color)}'] == null ? null : Slice3(gemArt['u_pill_${_pillFor(color)}']!, !on),
             child: Container(
             height: height,
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -962,7 +954,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   Widget _panel(Widget child, {EdgeInsets pad = const EdgeInsets.all(14)}) => gemArt['u_panel'] != null
       // el panel de madera, estirado sin deformar las esquinas
-      ? CustomPaint(painter: _Slice9(gemArt['u_panel']!), child: Padding(padding: pad + const EdgeInsets.all(8), child: child))
+      ? CustomPaint(painter: Slice9(gemArt['u_panel']!), child: Padding(padding: pad + const EdgeInsets.all(8), child: child))
       : Container(
         padding: pad,
         decoration: BoxDecoration(
@@ -1225,7 +1217,31 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
             ),
             const SizedBox(width: 8),
           ],
-          Expanded(child: Transform.scale(scale: low ? 1 + sin(_now * 9).abs() * .03 : 1, child: _barW(frac, cols, height: 30, rainbow: !low))),
+          Expanded(
+            child: Transform.scale(
+              scale: low ? 1 + sin(_now * 9).abs() * .03 : 1,
+              child: _vs
+                  ? _barW(frac, cols, height: 30, rainbow: !low)
+                  // tres estrellas que se van prendiendo a medida que se llena
+                  : LayoutBuilder(
+                      builder: (context, box) => SizedBox(
+                        height: 40,
+                        child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+                          Padding(padding: const EdgeInsets.only(right: 14), child: _barW(frac, cols, height: 30, rainbow: !low)),
+                          for (final (at, sz) in const [(.33, 30.0), (.66, 30.0), (1.0, 40.0)])
+                            Positioned(
+                              left: (box.maxWidth - 14) * at - sz / 2 - (at == 1.0 ? 6 : 0),
+                              top: 20 - sz / 2 - 2,
+                              child: Transform.scale(
+                                scale: frac >= at ? 1.08 + sin(_now * 5 + at * 6) * .08 : 1,
+                                child: Image.asset('assets/gems/${frac >= at ? 'u_star_on' : 'u_star_off'}.png', width: sz, height: sz, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const SizedBox()),
+                              ),
+                            ),
+                        ]),
+                      ),
+                    ),
+            ),
+          ),
           if (_vs) ...[const SizedBox(width: 10), _title(label, size: 21)],
         ]),
       ),
@@ -1425,8 +1441,6 @@ class _GemBot {
 // ---------------- dibujo ----------------
 
 
-/// Los dibujos: piezas 'p_<tema>_<color>', especiales 's_flame/star/cross/nova', 's_bomb', 's_cube'.
-final Map<String, ui.Image> gemArt = {};
 
 /// Cuántos juegos de piezas hay (gemas, dulces, frutas, criaturas) y cuál se está mostrando.
 const gemThemes = 4;
@@ -1709,50 +1723,6 @@ class _MagnetIcon extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-/// Botón largo: las dos puntas tal cual y el medio estirado.
-class _Slice3 extends CustomPainter {
-  final ui.Image img;
-  final bool grey;
-  _Slice3(this.img, this.grey);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ih = img.height.toDouble(), iw = img.width.toDouble();
-    final cap = ih * .55, capD = min(cap * size.height / ih, size.width / 2);
-    final p = Paint()..filterQuality = FilterQuality.medium;
-    // apagado (opción no elegida): gris y más oscuro
-    if (grey) p.colorFilter = const ColorFilter.matrix([.2, .35, .1, 0, 0, .2, .35, .1, 0, 0, .25, .4, .15, 0, 0, 0, 0, 0, 1, 0]);
-    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, cap, ih), Rect.fromLTWH(0, 0, capD, size.height), p);
-    canvas.drawImageRect(img, Rect.fromLTWH(cap, 0, iw - 2 * cap, ih), Rect.fromLTWH(capD - .5, 0, size.width - 2 * capD + 1, size.height), p);
-    canvas.drawImageRect(img, Rect.fromLTWH(iw - cap, 0, cap, ih), Rect.fromLTWH(size.width - capD, 0, capD, size.height), p);
-  }
-
-  @override
-  bool shouldRepaint(covariant _Slice3 old) => old.img != img || old.grey != grey;
-}
-
-/// Panel: las cuatro esquinas tal cual, los bordes y el centro estirados.
-class _Slice9 extends CustomPainter {
-  final ui.Image img;
-  _Slice9(this.img);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final iw = img.width.toDouble(), ih = img.height.toDouble();
-    const c = 40.0; // esquina en la imagen
-    final d = min(30.0, min(size.width, size.height) / 2); // esquina en pantalla
-    final p = Paint()..filterQuality = FilterQuality.medium;
-    final sx = [0.0, c, iw - c, iw], sy = [0.0, c, ih - c, ih];
-    final dx = [0.0, d, size.width - d, size.width], dy = [0.0, d, size.height - d, size.height];
-    for (var y = 0; y < 3; y++) {
-      for (var x = 0; x < 3; x++) {
-        canvas.drawImageRect(img, Rect.fromLTRB(sx[x], sy[y], sx[x + 1], sy[y + 1]), Rect.fromLTRB(dx[x] - (x > 0 ? .5 : 0), dy[y] - (y > 0 ? .5 : 0), dx[x + 1], dy[y + 1]), p);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _Slice9 old) => old.img != img;
-}
-
 /// Una sola gema (para la ayuda).
 class _OneGem extends CustomPainter {
   final int kind, special;
@@ -1850,10 +1820,22 @@ class _BoardPainter extends CustomPainter {
       s._shapeKey = key;
     }
     final shapePath = s._shapePath!;
-    canvas.drawPath(shapePath, Paint()..color = const Color(0x700B1026));
-    for (var i = 0; i < Diamantes.cells; i++) {
-      if (open(i) && (Diamantes.row(i) + Diamantes.col(i)).isEven) {
-        canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x12FFFFFF));
+    final tile = gemArt['u_tile_${gemTheme % gemThemes}'];
+    if (tile != null) {
+      // una baldosa por casilla (cambia con el juego de piezas), apenas transparente
+      final tp = Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = const Color(0xD9FFFFFF);
+      final src = Rect.fromLTWH(0, 0, tile.width.toDouble(), tile.height.toDouble());
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (open(i)) canvas.drawImageRect(tile, src, Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), tp);
+      }
+    } else {
+      canvas.drawPath(shapePath, Paint()..color = const Color(0x700B1026));
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (open(i) && (Diamantes.row(i) + Diamantes.col(i)).isEven) {
+          canvas.drawRect(Rect.fromLTWH(b.left + Diamantes.col(i) * cell, b.top + Diamantes.row(i) * cell, cell, cell), Paint()..color = const Color(0x12FFFFFF));
+        }
       }
     }
     canvas.drawPath(
