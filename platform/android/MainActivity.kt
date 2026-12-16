@@ -603,6 +603,10 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "widgetData" -> {
+                    WiFiDropWidget.save(this, call.arguments as? String ?: "{}")
+                    result.success(true)
+                }
                 "takeQuick" -> {
                     result.success(pendingQuick)
                     pendingQuick = null

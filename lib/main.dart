@@ -1,3 +1,4 @@
+import 'home_widget.dart';
 import 'dart:io';
 
 import 'far_trust.dart';
@@ -93,6 +94,7 @@ Future<void> main(List<String> args) async {
   }
   ShareIntent.connect = client.connectHost;
   await ShareIntent.init(appState);
+  HomeWidget.init();
   await Notifier.init();
   AndroidBackground.watch(appState);
   if (appState.backgroundMode) await AndroidBackground.setEnabled(true, keepAwake: appState.keepAwake);

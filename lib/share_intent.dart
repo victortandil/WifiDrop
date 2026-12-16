@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'calls.dart';
+import 'home_widget.dart';
 import 'sound_cast.dart';
 
 import 'mirror.dart';
@@ -40,7 +41,11 @@ class ShareIntent {
   static Future<void> _takeQuick(AppState state) async {
     try {
       final q = await _ch.invokeMethod<String>('takeQuick');
-      if (q != 'clipboard') return;
+      if (q == null) return;
+      if (q != 'clipboard') {
+        await HomeWidget.act(q, state);
+        return;
+      }
       // Android solo deja leer el portapapeles con la app ya visible: esperar un instante
       for (var i = 0; i < 6; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 350));
