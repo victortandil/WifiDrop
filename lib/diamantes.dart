@@ -361,6 +361,7 @@ class Diamantes {
   List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx, Set<int> boost = const {}}) {
     final steps = <GemStep>[];
     var chain = 0;
+    var chainColored = 0;
     while (chain < 60) {
       final made = <int, int>{};
       final cleared = <int>{};
@@ -406,11 +407,18 @@ class Diamantes {
         for (final r in rs) {
           if (isSquare(r) && !r.any(made.containsKey) && !r.any(at.containsKey)) made[pick(r)] = bomb;
         }
-        // Para que una jugada no se vuelva una cadena interminable: solo la jugada del jugador deja
-        // especiales (lo que cae después, no), y como mucho dos, las mejores.
+        // Las cadenas también dejan especiales, pero con medida para que una jugada no se vuelva interminable:
+        // como mucho dos por paso (las mejores) y, de las que explotan solas al alinearse (estrella, aspa,
+        // supernova), una sola por jugada si nacen en cadena. Bombas y cubos no explotan solos: esos van siempre.
         if (chain > 0) {
-          made.clear();
-        } else if (made.length > 2) {
+          made.removeWhere((k, v) {
+            if (v == bomb || v == hyper) return false;
+            if (chainColored >= 1) return true;
+            chainColored++;
+            return false;
+          });
+        }
+        if (made.length > 2) {
           const rank = {nova: 5, hyper: 4, cross: 3, star: 2, bomb: 1, flame: 1};
           final keep = (made.keys.toList()..sort((a, b) => (rank[made[b]] ?? 0) - (rank[made[a]] ?? 0))).take(2).toSet();
           made.removeWhere((k, _) => !keep.contains(k));

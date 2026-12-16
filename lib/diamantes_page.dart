@@ -234,7 +234,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _levelMoves0 = _g?.moves ?? 0;
   }
 
-  bool get _busy => _phase != 0;
+  // también mientras llueve el tablero (nivel nuevo o mezcla): no se juega hasta que todo esté en su lugar
+  bool get _busy => _phase != 0 || _now - _shuffleAt < 1.0;
   bool get _movesOut => _vs && _mode == 'moves' && (_g?.moves ?? 0) >= _goal;
   bool get _locked => _g == null || _over || _pausedAt != null || _movesOut;
 
@@ -258,7 +259,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       }
     }
     SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _best = {for (final m in ['classic', 'time', 'relax']) m: p.getInt('gemsBest_$m') ?? 0});
+      if (!mounted) return;
+      setState(() {
+        _best = {for (final m in ['classic', 'time', 'relax']) m: p.getInt('gemsBest_$m') ?? 0};
+        for (final m in ['classic', 'relax']) {
+          _savedLevel[m] = p.getInt('gemsLevel_$m') ?? 1;
+          _savedScore[m] = p.getInt('gemsScore_$m') ?? 0;
+        }
+      });
     });
     _ticker = createTicker(_tick)..start();
     if (DiamantesPage.demo.isNotEmpty) {
@@ -309,9 +317,26 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _send();
   }
 
+  // nivel y puntos guardados (Clásico y Relax siguen donde quedaron)
+  final Map<String, int> _savedLevel = {}, _savedScore = {};
+  bool get _keeps => !_vs && _solo != 'time';
+
+  Future<void> _saveProgress({bool clear = false}) async {
+    if (!_keeps) return;
+    final lv = clear ? 1 : _level, sc = clear ? 0 : _levelBase;
+    _savedLevel[_solo] = lv;
+    _savedScore[_solo] = sc;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt('gemsLevel_$_solo', lv);
+      await p.setInt('gemsScore_$_solo', sc);
+    } catch (_) {}
+  }
+
   void _begin() {
-    _level = 1;
-    final g = _g = _newBoard(_seed);
+    _level = _keeps ? (_savedLevel[_solo] ?? 1) : 1;
+    final g = _g = _newBoard(_keeps ? _seed + _level * 101 : _seed);
+    if (_keeps) g.score = _savedScore[_solo] ?? 0;
     _levelInit();
     _dc = [...g.color];
     _ds = [...g.special];
@@ -319,8 +344,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _phase = 0;
     _sel = -1;
     _hint = null;
-    _level = 1;
-    _levelBase = 0;
+    _levelBase = g.score;
     _tool = null;
     _tools.updateAll((k, v) => _vs ? 1 : (k == 'zap' || k == 'magnet' ? 2 : 3));
     _bar = .5;
@@ -330,7 +354,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _winner = null;
     _endWhy = null;
     _pausedAt = null;
-    _shownScore = 0;
+    _shownScore = g.score;
     _sparks.clear();
     _floats.clear();
     _beams.clear();
@@ -532,6 +556,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           ..gems = old.gems
           ..bestChain = old.bestChain;
         _levelInit();
+        _saveProgress();
         _dc = [...g.color];
         _ds = [...g.special];
         _sel = -1;
@@ -562,6 +587,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _over = true;
     _won = false;
     _endWhy = why;
+    _saveProgress(clear: true); // perdió: la próxima arranca del nivel 1
     _finish();
   }
 
@@ -998,6 +1024,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               const SizedBox(height: 20),
               _jewel(_vs ? '¡EMPEZAR!' : '¡JUGAR!', _start, color: const Color(0xFFDB2777), icon: Icons.play_arrow_rounded, height: 68),
               const SizedBox(height: 12),
+              if (_keeps && (_savedLevel[_solo] ?? 1) > 1) ...[
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(child: _title('Seguís desde el nivel ${_savedLevel[_solo]}', size: 17, color: const Color(0xFFFDE68A))),
+                  const SizedBox(width: 10),
+                  _jewel('De cero', () => setState(() => _saveProgress(clear: true)), color: const Color(0xFFDC2626), height: 38),
+                ]),
+                const SizedBox(height: 12),
+              ],
               _jewel('¿Qué hacen las gemas especiales?', _help, color: const Color(0xFF4F46E5), icon: Icons.question_mark_rounded, height: 42),
             ]),
           ),
