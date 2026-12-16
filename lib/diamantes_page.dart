@@ -1413,7 +1413,7 @@ class _BoardPainter extends CustomPainter {
       // vista previa de lo que hace la especial elegida
       canvas.save();
       canvas.clipPath(shapePath);
-      final i = s._sel, pulse = .22 + .12 * sin(now * 6);
+      final i = s._sel, pulse = .34 + .12 * sin(now * 6);
       final hl = Paint()..color = Color.fromARGB((pulse * 255).round(), 255, 255, 255);
       if (dc[i] == Diamantes.cube || g == null) {
         canvas.drawRect(b, hl..color = Color.fromARGB((pulse * 140).round(), 200, 160, 255));
