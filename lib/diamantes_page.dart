@@ -1926,12 +1926,14 @@ class _BoardPainter extends CustomPainter {
         final since = now - s._hintAt;
         final pop = Curves.elasticOut.transform((since / .7).clamp(0.0, 1.0));
         final beat = 1 + sin(since * 6).abs() * .12;
-        final w = cell * .85 * pop * beat, h = w * img.height / img.width;
+        final w = cell * .65 * pop * beat, h = w * img.height / img.width;
         final mid = Offset.lerp(a, c2, .5)!;
         canvas.save();
         canvas.translate(mid.dx, mid.dy);
         canvas.rotate(atan2(c2.dy - a.dy, c2.dx - a.dx));
-        canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()..filterQuality = FilterQuality.medium);
+        canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()
+              ..filterQuality = FilterQuality.medium
+              ..color = const Color(0xB3FFFFFF)); // algo transparente, para que se vean las gemas de abajo
         canvas.restore();
         return;
       }
