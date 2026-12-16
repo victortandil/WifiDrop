@@ -121,7 +121,8 @@ class _GondolaPageState extends State<GondolaPage> {
   int get _secs => _startAt == null ? 0 : (_pausedAt ?? DateTime.now()).difference(_startAt!).inSeconds;
 
   /// Segundos que tiene cada nivel jugando solo.
-  int get _soloLimit => 45 + ((_g?.total ?? 0) * max(1.7, 3.3 - _level * .16)).round();
+  /// El tiempo base se achica de a poco con el nivel; cada trío que se va suma 3 segundos.
+  int get _soloLimit => 40 + ((_g?.total ?? 0) * max(.8, 2.1 - _level * .09)).round() + 3 * (_g?.cleared ?? 0);
 
   /// Ayudas por tablero: en los niveles altos hay menos.
   int get _shufflesMax => _level >= 8 ? 1 : 2;
@@ -320,6 +321,14 @@ class _GondolaPageState extends State<GondolaPage> {
     _hint = {};
     for (final o in g.justOpened) {
       _opens.add((o, DateTime.now()));
+    }
+    if (g.justBlasted.isNotEmpty) {
+      for (final (sh, _) in g.justBlasted) {
+        _opens.add((sh, DateTime.now()));
+      }
+      _audio.play('boom');
+      HapticFeedback.heavyImpact();
+      _confetti++;
     }
     if (g.justOpened.isNotEmpty) _audio.play('boom', volume: .5);
     if (g.justClosed.isNotEmpty) _audio.play('drop', volume: .5);
@@ -1089,12 +1098,13 @@ class _GondolaPageState extends State<GondolaPage> {
         final cols = g.cols, rows = g.rows;
         int cx(int s) => g.cell[s].$1;
         int cy(int s) => g.cell[s].$2;
-        const ratio = 1.0; // ancho / alto de cada casillero
         final hasBelt = g.belt.isNotEmpty;
         final beltH = hasBelt ? min(78.0, box.maxHeight * .14) : 0.0;
         // el ancho manda; si sobra alto, los casilleros se estiran hacia arriba para aprovecharlo
-        final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - beltH - 16) / rows * ratio);
-        final ch = min((box.maxHeight - beltH - 16) / rows, cw * 1.3);
+        // casilleros anchos y bajos: apenas más altos que los productos (sin lugar desperdiciado arriba)
+        const tall = .47; // alto / ancho
+        final cw = min((box.maxWidth - 16) / cols, (box.maxHeight - beltH - 16) / rows / tall);
+        final ch = cw * tall;
         final left = (box.maxWidth - cw * cols) / 2, top = beltH + (box.maxHeight - beltH - ch * rows) / 2;
         _bItem = beltH * .8;
         _bSpacing = _bItem * 1.45;
@@ -1108,7 +1118,7 @@ class _GondolaPageState extends State<GondolaPage> {
         final item = step * 1.04; // casi todo el ancho de su lugar: grandes pero separados // se dibujan un poco más grandes y se pisan apenas, como en una góndola llena
         // el primero y el último quedan pegados a los bordes de adentro; el del medio, al centro
         final inner0 = cw * .045, innerW = cw * .91;
-        Offset slot(int s, int c) => Offset(left + cx(s) * cw + inner0 + (innerW - item) * c / 2, top + cy(s) * ch + ch * .9 - item);
+        Offset slot(int s, int c) => Offset(left + cx(s) * cw + inner0 + (innerW - item) * c / 2, top + cy(s) * ch + ch * .93 - item);
         final drag = _drag, moving = drag != null && _dragMoved;
         final now = DateTime.now();
         return Listener(
@@ -1187,7 +1197,7 @@ class _GondolaPageState extends State<GondolaPage> {
                   ),
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: Container(height: ch * .075, color: _th.$7),
+                    child: Container(height: ch * .09, color: _th.$7),
                   ),
                 ),
               ),
@@ -1238,8 +1248,15 @@ class _GondolaPageState extends State<GondolaPage> {
                         alignment: Alignment.bottomCenter,
                         transform: Matrix4.diagonal3Values(jx, jy, 1),
                         child: DecoratedBox(
-                          decoration: picked ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)]) : const BoxDecoration(),
-                          child: Image.asset(_img('p${g.front(s)[c]}')),
+                          decoration: picked
+                              ? const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0xCCFDE047), blurRadius: 18, spreadRadius: 2)])
+                              : (Gondola.isBomb(g.front(s)[c])
+                                  // explosivo: resplandor rojo que late
+                                  ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color.fromARGB((120 + 110 * sin(_tick / 2.4).abs()).round(), 255, 40, 20), blurRadius: 14 + 8 * sin(_tick / 2.4).abs(), spreadRadius: 1)])
+                                  : const BoxDecoration()),
+                          child: Gondola.isBomb(g.front(s)[c])
+                              ? Image.asset(_img('p${g.front(s)[c]}'), color: Color.fromARGB((70 * sin(_tick / 2.4).abs()).round(), 255, 0, 0), colorBlendMode: BlendMode.srcATop)
+                              : Image.asset(_img('p${g.front(s)[c]}')),
                         ),
                       ),
                     );
@@ -1270,15 +1287,15 @@ class _GondolaPageState extends State<GondolaPage> {
                             decoration: BoxDecoration(color: const Color(0x99332211), borderRadius: BorderRadius.circular(cw * .04)),
                             child: Stack(alignment: Alignment.center, children: [
                               Positioned.fill(child: Opacity(opacity: .85, child: Image.asset(_img('fx_chain'), fit: BoxFit.contain))),
-                              Image.asset(_img('fx_lock'), width: cw * .42),
+                              Image.asset(_img('fx_lock'), width: ch * .7),
                               Align(
                                 alignment: const Alignment(.85, -.85),
                                 child: Container(
-                                  width: cw * .26,
-                                  height: cw * .26,
+                                  width: ch * .4,
+                                  height: ch * .4,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(color: const Color(0xFFF97316), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                                  child: Text('${g.lock[s]}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: cw * .15)),
+                                  child: Text('${g.lock[s]}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: ch * .24)),
                                 ),
                               ),
                             ]),
@@ -1355,7 +1372,7 @@ class _GondolaPageState extends State<GondolaPage> {
                         ]),
                         for (final (ax, ay) in const [(-.8, -.3), (.8, -.5), (.2, .8)])
                           Align(alignment: Alignment(ax * (.4 + t * .6), ay * (.4 + t * .6)), child: Image.asset(_img('fx_star'), width: w * .16)),
-                        Align(alignment: const Alignment(0, -.95), child: _title('+${p.pts}${p.combo > 1 ? '  ¡x${p.combo}!' : ''}', size: 20, color: const Color(0xFFFDE047))),
+                        Align(alignment: const Alignment(0, -.95), child: _title('+${p.pts}${p.combo > 1 ? '  ¡x${p.combo}!' : ''}${_race ? '' : '  +3 s'}', size: 20, color: const Color(0xFFFDE047))),
                       ]),
                     ),
                   ),

@@ -34,24 +34,32 @@ class Gondola {
   /// Casilleros que cambiaron en la última jugada (para animar): abiertos y cerrados.
   final List<int> justOpened = [], justClosed = [];
 
-  // Siempre 3 columnas y hasta 4 filas: así los productos entran grandes y separados en el celular.
+  // Dos casilleros por fila (anchos y bajos): así los productos se ven bien grandes en el celular.
   static const _masks = [
-    ['###', '###', '###'],
-    ['###', '###', '###', '###'],
-    ['#.#', '###', '###', '#.#'],
-    ['###', '#.#', '###', '###'],
-    ['###', '###', '###', '###'],
-    ['.#.', '###', '###', '###'],
-    ['###', '###', '#.#', '###'],
-    ['###', '###', '###', '###'],
-    ['#.#', '###', '###', '###'],
-    ['###', '###', '###', '.#.'],
+    ['##', '##', '##'],
+    ['##', '##', '##', '##'],
+    ['##', '#.', '##', '.#', '##'],
+    ['##', '##', '##', '##', '##'],
+    ['.#', '##', '##', '##', '#.'],
+    ['##', '##', '##', '##', '##'],
+    ['#.', '##', '##', '##', '##'],
+    ['##', '##', '##', '##', '##'],
+    ['##', '##', '.#', '##', '##'],
+    ['##', '##', '##', '##', '.#'],
   ];
 
   static List<String> mask(int level) => level <= 8 ? _masks[level - 1] : _masks[7 + (level - 8) % 3];
 
+  /// Productos explosivos (bomba y dinamita): al juntar tres, estallan y se llevan productos de alrededor.
+  static const bombKinds = [307, 308];
+  static bool isBomb(int k) => k >= 307;
+
+  /// Lo que voló en la última jugada: (casillero donde se vio, producto).
+  final List<(int, int)> justBlasted = [];
+  late final Random _fx;
+
   /// Filas hacia el fondo y variedad de productos de cada nivel.
-  static (int, int) depth_(int level) => (min(10, 3 + (level * 2) ~/ 3), kindsTotal);
+  static (int, int) depth_(int level) => (min(9, 3 + level ~/ 2), kindsTotal);
 
   /// Cinta: productos que pasan de largo arriba del mueble (desde el nivel 4). Se agarran al pasar.
   late final List<int> belt;
@@ -78,7 +86,12 @@ class Gondola {
     final pool = List.generate(kindsTotal, (i) => i)..shuffle(r);
     // Los tríos se reparten por capas: los tres iguales quedan casi siempre a la misma profundidad
     // (o en capas vecinas), así cada fila que aparece se puede ir resolviendo.
-    final items = <int>[for (var t = 0; t < triples; t++) ...List.filled(3, pool[t % kinds])];
+    // desde el nivel 2, algunos tríos son explosivos
+    _fx = Random(seed * 17 + level);
+    final nBombs = level < 2 ? 0 : min(4, 1 + level ~/ 3);
+    final bombAt = <int>{for (var b = 0; b < nBombs; b++) ((b + 1) * triples ~/ (nBombs + 1))};
+    var bi = 0;
+    final items = <int>[for (var t = 0; t < triples; t++) ...List.filled(3, bombAt.contains(t) ? bombKinds[bi++ % 2] : pool[t % kinds])];
     final block = 2 * s;
     for (var a = 0; a < items.length; a += block) {
       final part = items.sublist(a, min(items.length, a + block))..shuffle(r);
@@ -174,6 +187,7 @@ class Gondola {
     if (!canMove(fs, fc, ts, tc)) return -2;
     justOpened.clear();
     justClosed.clear();
+    justBlasted.clear();
     if (fs == -1) {
       stock[ts][0][tc] = belt[fc];
       belt[fc] = -1;
@@ -185,7 +199,9 @@ class Gondola {
     var hit = -1;
     final f = stock[ts][0];
     if (f[0] >= 0 && f[0] == f[1] && f[1] == f[2]) {
+      final boom = isBomb(f[0]);
       stock[ts][0] = [-1, -1, -1];
+      if (boom) _explode(ts);
       // seguidos (menos de 5 segundos entre uno y otro) valen cada vez más
       combo = nowMs - _lastMatchMs < 5000 ? combo + 1 : 1;
       _lastMatchMs = nowMs;
@@ -199,11 +215,62 @@ class Gondola {
         _loosen(i);
       }
     }
+    if (justBlasted.isNotEmpty) {
+      // la explosión tocó otros casilleros: se acomodan todos
+      for (var i = 0; i < shelves; i++) {
+        _advance(i);
+      }
+    }
     if (fs >= 0) _advance(fs);
     _advance(ts);
     if (fs >= 0) _door(fs);
     _door(ts);
+    if (justBlasted.isNotEmpty) {
+      for (var i = 0; i < shelves; i++) {
+        _door(i);
+      }
+    }
     return hit;
+  }
+
+  /// Explosión en [s]: se lleva hasta dos productos que estén a la vista alrededor, y con cada uno
+  /// sus otros dos iguales (estén donde estén), para que nunca quede un trío sin poder armarse.
+  void _explode(int s) {
+    final near = <(int, int)>[
+      for (final n in around(s))
+        if (usable(n))
+          for (var c = 0; c < 3; c++)
+            if (stock[n][0][c] >= 0 && !isBomb(stock[n][0][c])) (n, c),
+    ]..shuffle(_fx);
+    final hitKinds = <int>{};
+    for (final (n, c) in near) {
+      if (hitKinds.length >= 2) break;
+      final k = stock[n][0][c];
+      if (k < 0 || !hitKinds.add(k)) continue;
+      stock[n][0][c] = -1;
+      justBlasted.add((n, k));
+      // los otros dos: primero los que estén más a la vista
+      var need = 2;
+      for (var layer = 0; need > 0 && layer < 12; layer++) {
+        for (var sh = 0; need > 0 && sh < shelves; sh++) {
+          if (layer >= stock[sh].length) continue;
+          for (var x = 0; need > 0 && x < 3; x++) {
+            if (stock[sh][layer][x] == k) {
+              stock[sh][layer][x] = -1;
+              need--;
+              if (layer == 0 && usable(sh)) justBlasted.add((sh, k));
+            }
+          }
+        }
+      }
+      for (var i = 0; need > 0 && i < belt.length; i++) {
+        if (belt[i] == k) {
+          belt[i] = -1;
+          need--;
+        }
+      }
+      score += 5;
+    }
   }
 
   void _matched(int s) {
