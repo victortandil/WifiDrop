@@ -96,7 +96,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   int _sa = -1, _sb = -1;
   int _sel = -1;
   List<int>? _hint;
-  ui.Image? _arrowImg; // la flecha doble de la pista
+  final List<ui.Image?> _arrowImg = [null, null]; // las flechas de la pista: ↔ y ↕
   double _hintAt = -10, _idleAt = 0, _levelUpAt = -10, _shuffleAt = -10;
   final List<_Spark> _sparks = [];
   final List<_Float> _floats = [];
@@ -278,11 +278,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         gemEmoji[e.key] = (await codec.getNextFrame()).image;
       }).catchError((_) {});
     }
-    rootBundle.load('assets/gems/flecha.png').then((d) async {
-      final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
-      final img = (await codec.getNextFrame()).image;
-      if (mounted) _arrowImg = img;
-    }).catchError((_) {});
+    // las flechas de la pista: ↔ si las gemas están lado a lado, ↕ si están una sobre otra
+    for (final (k, code) in const [(0, '2194'), (1, '2195')]) {
+      rootBundle.load('assets/gems/e_$code.png').then((d) async {
+        final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
+        final img = (await codec.getNextFrame()).image;
+        if (mounted) _arrowImg[k] = img;
+      }).catchError((_) {});
+    }
     SharedPreferences.getInstance().then((p) {
       if (!mounted) return;
       setState(() {
@@ -1989,7 +1992,7 @@ class _BoardPainter extends CustomPainter {
     // pista: una flecha doble que va y viene entre las dos gemas a cambiar
     if (hint.length == 2) {
       final a = at(Diamantes.col(hint[0]).toDouble(), Diamantes.row(hint[0]).toDouble()), c2 = at(Diamantes.col(hint[1]).toDouble(), Diamantes.row(hint[1]).toDouble());
-      final img = s._arrowImg;
+      final img = s._arrowImg[(c2.dy - a.dy).abs() > (c2.dx - a.dx).abs() ? 1 : 0];
       if (img != null) {
         // la imagen de la flecha: aparece expandiéndose con rebote y después late
         final since = now - s._hintAt;
@@ -1999,7 +2002,6 @@ class _BoardPainter extends CustomPainter {
         final mid = Offset.lerp(a, c2, .5)!;
         canvas.save();
         canvas.translate(mid.dx, mid.dy);
-        canvas.rotate(atan2(c2.dy - a.dy, c2.dx - a.dx));
         canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()
               ..filterQuality = FilterQuality.medium
               ..color = const Color(0xB3FFFFFF)); // algo transparente, para que se vean las gemas de abajo
