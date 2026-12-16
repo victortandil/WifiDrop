@@ -384,11 +384,36 @@ class _ChatPageState extends State<ChatPage> {
                   },
                 ),
               ),
+            if (m.mine && !m.isVoice && m.game == null && id != 'all')
+              SizedBox(
+                width: 86,
+                child: BigAction(
+                  icon: Icons.edit_rounded,
+                  label: 'Editar',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _editMessage(m);
+                  },
+                ),
+              ),
+            if (m.mine && id != 'all')
+              SizedBox(
+                width: 86,
+                child: BigAction(
+                  icon: Icons.delete_forever_rounded,
+                  label: 'Borrar para todos',
+                  color: kDanger,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _deleteForAll(m);
+                  },
+                ),
+              ),
             SizedBox(
               width: 86,
               child: BigAction(
                 icon: Icons.delete_outline_rounded,
-                label: 'Borrar',
+                label: m.mine ? 'Borrar acá' : 'Borrar',
                 color: kDanger,
                 onTap: () {
                   appState.deleteMessage(id, m);
@@ -400,6 +425,64 @@ class _ChatPageState extends State<ChatPage> {
         ]),
       ),
     );
+  }
+
+  // ---------- Leído, editar y borrar para todos ----------
+  List<Peer> _opTargets() => _isGroup
+      ? [if (_group != null) for (final pid in Groups.members(_group!)) if (appState.peers[pid] != null) appState.peers[pid]!]
+      : _targets();
+  Map<String, dynamic> _op(Map<String, dynamic> op) => {'from': appState.me.toJson(), ...op, if (_isGroup) 'group': {'id': id.substring(2)}};
+
+  void _say(String t) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  bool _acking = false;
+
+  /// Avisarle al otro que leí lo que me mandó (solo chats de a dos, con la conversación a la vista).
+  Future<void> _ackReads() async {
+    if (_acking || _isGroup || id == 'all' || !Notifier.inForeground) return;
+    final p = appState.peers[id];
+    if (p == null || !p.has('msgop')) return;
+    final pend = [for (final m in appState.chatWith(id)) if (!m.mine && !m.acked) m];
+    if (pend.isEmpty) return;
+    _acking = true;
+    try {
+      if (await client.sendMsgOp(p, _op({'op': 'read', 'mids': [for (final m in pend) m.id]}))) appState.markAcked(pend);
+    } finally {
+      _acking = false;
+    }
+  }
+
+  Future<void> _editMessage(ChatMessage m) async {
+    final ctrl = TextEditingController(text: m.text);
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCard,
+        title: const Text('Editar mensaje'),
+        content: TextField(controller: ctrl, autofocus: true, minLines: 1, maxLines: 6),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (text == null || text.isEmpty || text == m.text) return;
+    appState.editMessage(m, text);
+    final ts = _opTargets();
+    final res = await Future.wait(ts.map((p) => client.sendMsgOp(p, _op({'op': 'edit', 'mid': m.id, 'text': text}))));
+    if (ts.isEmpty || res.any((r) => !r)) _say('Se editó acá. Al otro no le llegó el cambio (no está conectado o tiene una versión vieja).');
+  }
+
+  Future<void> _deleteForAll(ChatMessage m) async {
+    final ts = _opTargets();
+    final res = await Future.wait(ts.map((p) => client.sendMsgOp(p, _op({'op': 'del', 'mid': m.id}))));
+    appState.deleteMessage(id, m);
+    if (ts.isEmpty || res.any((r) => !r)) _say('Se borró acá. Al otro no se le pudo borrar (no está conectado o tiene una versión vieja).');
   }
 
   Future<void> _confirmClear() async {
@@ -446,12 +529,16 @@ class _ChatPageState extends State<ChatPage> {
     final url = m.isVoice ? null : _urlRe.firstMatch(m.text)?.group(0);
     final fg = m.mine ? const Color(0xFF0B1220) : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (m.edited) Text('editado · ', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: big ? kMuted : fg.withValues(alpha: .65))),
       Text(_hm(m.at), style: TextStyle(fontSize: 11, color: big ? kMuted : fg.withValues(alpha: .65))),
       if (m.mine) ...[
         const SizedBox(width: 4),
         switch (m.status) {
           MsgStatus.sending => Icon(Icons.schedule_rounded, size: 14, color: big ? kMuted : fg.withValues(alpha: .65)),
-          MsgStatus.sent => Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8)),
+          // un tilde: enviado · dos tildes azules: lo leyó
+          MsgStatus.sent => m.read
+              ? Icon(Icons.done_all_rounded, size: 16, color: big ? const Color(0xFF38BDF8) : const Color(0xFF0048D9))
+              : Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8)),
           MsgStatus.failed => Icon(Icons.error_rounded, size: 15, color: kDanger),
         },
       ],
@@ -826,6 +913,7 @@ class _ChatPageState extends State<ChatPage> {
             ? onlineCount > 0
             : (id == 'all' ? appState.peers.isNotEmpty : appState.peers.containsKey(id));
         final all = appState.chatWith(id);
+        if (all.any((m) => !m.mine && !m.acked)) WidgetsBinding.instance.addPostFrameCallback((_) => _ackReads());
         final q = (_query ?? '').trim().toLowerCase();
         final msgs = q.isEmpty ? all : [for (final m in all) if (m.text.toLowerCase().contains(q)) m];
         final pinned = [for (final m in all) if (m.pinned) m];

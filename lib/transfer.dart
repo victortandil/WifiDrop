@@ -845,6 +845,15 @@ class TransferServer {
         return await _json(req, 200, {'ok': true});
       }
 
+      if (req.method == 'POST' && path == '/api/msgop') {
+        // confirmación de lectura, borrar para todos, editar
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        final from = _peerFrom(body['from'], req);
+        if (state.onlyPaired && (verifiedId == null || verifiedId != from.id)) return await _json(req, 403, {'error': 'pairing'});
+        state.receiveMsgOp(from, body);
+        return await _json(req, 200, {'ok': true});
+      }
+
       if (req.method == 'POST' && path == '/api/text') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final text = '${body['text'] ?? ''}';
@@ -2087,6 +2096,9 @@ class TransferClient {
 
   /// Tetris de a dos: estado en vivo.
   Future<bool> sendTetris(Peer p, Map<String, dynamic> live) => _postJson(p, '/api/tetris', live);
+
+  /// Aviso sobre mensajes: {op: read, mids} · {op: del, mid} · {op: edit, mid, text} (con group si es de un grupo).
+  Future<bool> sendMsgOp(Peer p, Map<String, dynamic> op) async => p.web || !p.has('msgop') ? false : await _postJson(p, '/api/msgop', op);
 
   /// Reacción a un mensaje (vacío = quitarla).
   Future<bool> sendReaction(Peer p, String mid, String emoji, {Map<String, dynamic>? group}) =>

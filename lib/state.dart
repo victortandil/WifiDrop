@@ -209,7 +209,9 @@ class Transfer {
 enum MsgStatus { sending, sent, failed }
 
 class ChatMessage {
-  final String text;
+  String text; // se puede editar después de enviado
+  /// Lo leyó el otro (mensajes míos) · fue editado · ya avisé que lo leí (mensajes de otros).
+  bool read, edited, acked;
   final bool mine;
   final DateTime at;
   MsgStatus status;
@@ -238,6 +240,9 @@ class ChatMessage {
       this.replyTo,
       Map<String, String>? reactions,
       this.pinned = false,
+      this.read = false,
+      this.edited = false,
+      this.acked = false,
       this.game})
       : at = at ?? DateTime.now(),
         id = id ?? _newMsgId(),
@@ -261,6 +266,9 @@ class ChatMessage {
         if (replyTo != null) 'r': replyTo,
         if (reactions.isNotEmpty) 'x': reactions,
         if (pinned) 'p': true,
+        if (read) 'rd': true,
+        if (edited) 'ed': true,
+        if (acked) 'ak': true,
         if (game != null) 'g': game,
       };
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -272,6 +280,9 @@ class ChatMessage {
         replyTo: j['r'] is Map ? Map<String, dynamic>.from(j['r'] as Map) : null,
         reactions: j['x'] is Map ? Map<String, String>.from(j['x'] as Map) : null,
         pinned: j['p'] == true,
+        read: j['rd'] == true,
+        edited: j['ed'] == true,
+        acked: j['ak'] == true,
         game: j['g'] is Map ? Map<String, dynamic>.from(j['g'] as Map) : null,
         mine: j['m'] == true,
         at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
@@ -1229,6 +1240,49 @@ class AppState extends ChangeNotifier {
     _saveChats();
     notifyListeners();
     return now;
+  }
+
+  /// Otro equipo avisa algo sobre mensajes: que los leyó, que borró uno suyo o que lo editó.
+  void receiveMsgOp(Peer from, Map<String, dynamic> body) {
+    final g = body['group'];
+    final list = chats[g is Map ? 'g:${g['id']}' : from.id];
+    if (list == null) return;
+    final op = '${body['op']}';
+    if (op == 'read') {
+      final ids = {for (final x in (body['mids'] as List? ?? const [])) '$x'};
+      for (final m in list) {
+        if (m.mine && ids.contains(m.id)) m.read = true;
+      }
+    } else {
+      // borrar y editar: solo sobre mensajes que NO son míos (los suyos)
+      final m = list.where((x) => x.id == '${body['mid']}' && !x.mine).firstOrNull;
+      if (m == null) return;
+      if (op == 'del') {
+        list.remove(m);
+      } else if (op == 'edit' && '${body['text'] ?? ''}'.trim().isNotEmpty && !m.isVoice && m.game == null) {
+        m.text = '${body['text']}';
+        m.edited = true;
+      } else {
+        return;
+      }
+    }
+    _saveChats();
+    notifyListeners();
+  }
+
+  void editMessage(ChatMessage m, String text) {
+    m.text = text;
+    m.edited = true;
+    _saveChats();
+    notifyListeners();
+  }
+
+  /// Ya le avisé al otro que leí estos.
+  void markAcked(Iterable<ChatMessage> ms) {
+    for (final m in ms) {
+      m.acked = true;
+    }
+    _saveChats();
   }
 
   void setPinned(ChatMessage m, bool v) {

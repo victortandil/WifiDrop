@@ -361,6 +361,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final g = _g;
     if (g != null && _pausedAt == null) {
       _advance(g);
+      // la pista sale sola si pasan 5 segundos sin jugar
+      if (_hint == null && _phase == 0 && !_locked && _tool == null && _now - _idleAt > 5 && _now - _touchAt > 5) {
+        _hint = g.hint();
+        _hintAt = _now;
+      }
       if (_shownScore < g.score) _shownScore += max(1, (g.score - _shownScore) ~/ 8);
       if (!_over) {
         if (!_vs && _solo == 'time' && !_busy) {
@@ -624,7 +629,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     return r * n + c;
   }
 
+  double _touchAt = 0;
+
   void _down(Offset p) {
+    _touchAt = _now;
+    _hint = null;
     _downCell = _locked || _busy ? -1 : _cellAt(p);
     _downAt = p;
   }
@@ -719,14 +728,6 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     ).then((_) {
       if (was && mounted) setState(_pause);
     });
-  }
-
-  void _showHint() {
-    final g = _g;
-    if (g == null || _locked || _busy) return;
-    _hint = g.hint();
-    _hintAt = _now;
-    _audio.play('tap', volume: .4);
   }
 
   void _pause() {
@@ -1215,7 +1216,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 child: Text(_selInfo!, textAlign: TextAlign.center, maxLines: 3, style: const TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w800, fontSize: 12.5, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
               ),
             ),
-          _jewel('PISTA', _locked || _busy ? null : _showHint, color: const Color(0xFF7C3AED), icon: Icons.lightbulb_rounded, height: 50),
+          const SizedBox(width: 70),
         ]),
       ),
     ]);
@@ -1680,7 +1681,7 @@ class _BoardPainter extends CustomPainter {
     final el = now - s._t0;
     final gem = cell * .86;
     final st = s._steps.isNotEmpty && s._si < s._steps.length ? s._steps[s._si] : null;
-    final hint = s._hint != null && now - s._hintAt < 3 ? s._hint! : const <int>[];
+    final hint = s._hint != null && s._phase == 0 ? s._hint! : const <int>[];
     // el hielo que corresponde a lo que se está mostrando
     final iceNow = st != null && s._phase == 3 ? st.afterIce : (st != null && s._phase != 0 ? st.ice : (g?.ice ?? const <int>[]));
     for (var i = 0; i < dc.length; i++) {
@@ -1875,12 +1876,34 @@ class _BoardPainter extends CustomPainter {
     if (lk < 1.6) {
       text('¡NIVEL ${s._level}!', b.center, cell * .95 * Curves.elasticOut.transform((lk / .7).clamp(0.0, 1.0)), Colors.white, (1 - max(0.0, lk - 1.1) / .5).clamp(0.0, 1.0));
     }
-    // flecha de la pista
+    // pista: una flecha doble que va y viene entre las dos gemas a cambiar
     if (hint.length == 2) {
       final a = at(Diamantes.col(hint[0]).toDouble(), Diamantes.row(hint[0]).toDouble()), c2 = at(Diamantes.col(hint[1]).toDouble(), Diamantes.row(hint[1]).toDouble());
-      final mid = Offset.lerp(a, c2, .5 + sin(now * 8) * .18)!;
-      canvas.drawCircle(mid, cell * .13, Paint()..color = Colors.white);
-      canvas.drawCircle(mid, cell * .09, Paint()..color = const Color(0xFF7C3AED));
+      final dir = (c2 - a) / (c2 - a).distance, side = Offset(-dir.dy, dir.dx);
+      final fade = ((now - s._hintAt) / .3).clamp(0.0, 1.0);
+      final mid = Offset.lerp(a, c2, .5)! + dir * (sin(now * 7) * cell * .12);
+      final half = cell * (.42 + sin(now * 7).abs() * .06), head = cell * .2;
+      final p1 = mid - dir * half, p2 = mid + dir * half;
+      void arrow(Color col, double w) {
+        final pt = Paint()
+          ..color = col.withValues(alpha: fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        canvas.drawLine(p1, p2, pt);
+        for (final (tip, sg) in [(p1, 1.0), (p2, -1.0)]) {
+          canvas.drawPath(
+              Path()
+                ..moveTo(tip.dx + (dir.dx * sg + side.dx) * head, tip.dy + (dir.dy * sg + side.dy) * head)
+                ..lineTo(tip.dx, tip.dy)
+                ..lineTo(tip.dx + (dir.dx * sg - side.dx) * head, tip.dy + (dir.dy * sg - side.dy) * head),
+              pt);
+        }
+      }
+
+      arrow(const Color(0xFF1B1140), cell * .2);
+      arrow(const Color(0xFFFFE03D), cell * .1);
     }
   }
 
