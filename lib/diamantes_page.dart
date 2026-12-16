@@ -281,6 +281,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       rootBundle.load('assets/gems/$name.png').then((d) async {
         final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
         gemArt[name] = (await codec.getNextFrame()).image;
+        if (mounted) setState(() {}); // la pantalla de armado no se redibuja sola
       }).catchError((_) {});
     }
     // las flechas de la pista: ↔ si las gemas están lado a lado, ↕ si están una sobre otra
