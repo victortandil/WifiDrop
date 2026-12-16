@@ -122,7 +122,89 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Gemas trabadas (solo): desde el nivel 2 hay congeladas, y desde el 4 algunas con cadena.
   int get _frozen => _vs ? 6 : min(14, (_level - 1) * 2);
   bool get _chains => _vs || _level >= 4;
-  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains);
+  Diamantes _newBoard(int seed) => Diamantes(seed, shape: _shape, frozen: _frozen, chains: _chains, palette: _vs || _level < 7 ? 6 : 7, gifts: 3);
+
+  // ayudas: martillo, rayo, mezclar e imán
+  final Map<String, int> _tools = {'hammer': 0, 'zap': 0, 'mix': 0, 'magnet': 0};
+  String? _tool; // la que está elegida, esperando que toquen una gema
+  static const _toolInfo = {
+    'hammer': ('🔨', 'Martillo: tocá la casilla que querés romper', Color(0xFFB45309)),
+    'zap': ('⚡', 'Rayo: tocá una gema y se van todas las de ese color', Color(0xFFCA8A04)),
+    'mix': ('🔀', 'Mezclar', Color(0xFF0D9488)),
+    'magnet': ('🧲', 'Imán: tocá una gema y las de su color se juntan a su alrededor', Color(0xFFBE123C)),
+  };
+
+  void _pressTool(String t) {
+    final g = _g;
+    if (g == null || _locked || _busy || (_tools[t] ?? 0) <= 0) return;
+    _audio.play('tap', volume: .4);
+    if (t == 'mix') {
+      _tools[t] = _tools[t]! - 1;
+      _tool = null;
+      _sel = -1;
+      _hint = null;
+      g.reshuffle();
+      _dc = [...g.color];
+      _ds = [...g.special];
+      _shuffleAt = _now;
+      _audio.play('shake');
+      return;
+    }
+    _tool = _tool == t ? null : t;
+    _sel = -1;
+  }
+
+  void _useTool(int c) {
+    final g = _g!, t = _tool!;
+    if (t != 'hammer' && (g.color[c] < 0 || g.color[c] >= Diamantes.colors)) return; // rayo e imán necesitan una gema de color
+    final steps = switch (t) { 'hammer' => g.hammer(c), 'zap' => g.zap(c), _ => g.magnet(c) };
+    _tools[t] = _tools[t]! - 1;
+    _tool = null;
+    _sel = -1;
+    _hint = null;
+    _steps = steps;
+    _si = 0;
+    _audio.play(t == 'magnet' ? 'shake' : 'boom', volume: .7);
+    if (steps.isEmpty) {
+      _settled(g);
+    } else {
+      _startClear();
+    }
+  }
+
+  Widget _toolBtn(String t) {
+    final (emoji, _, color) = _toolInfo[t]!;
+    final left = _tools[t] ?? 0, on = _tool == t;
+    return GestureDetector(
+      onTap: () => setState(() => _pressTool(t)),
+      child: Opacity(
+        opacity: left > 0 ? 1 : .4,
+        child: Stack(clipBehavior: Clip.none, children: [
+          Container(
+            width: 50,
+            height: 50,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: RadialGradient(center: const Alignment(-.3, -.4), colors: [Color.lerp(color, Colors.white, .5)!, color]),
+              shape: BoxShape.circle,
+              border: Border.all(color: on ? Colors.white : const Color(0xFFFDE68A), width: on ? 4 : 2),
+              boxShadow: [BoxShadow(color: on ? Colors.white70 : Colors.black54, offset: on ? Offset.zero : const Offset(0, 3), blurRadius: on ? 12 : 0)],
+            ),
+            child: Text(emoji, style: const TextStyle(fontSize: 24)),
+          ),
+          Positioned(
+            right: -4,
+            top: -4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(color: const Color(0xFF1E1B4B), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFFDE68A))),
+              child: Text('$left', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
@@ -227,6 +309,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _hint = null;
     _level = 1;
     _levelBase = 0;
+    _tool = null;
+    _tools.updateAll((k, v) => _vs ? 1 : (k == 'zap' || k == 'magnet' ? 2 : 3));
     _bar = .5;
     _over = false;
     _endShown = false;
@@ -409,6 +493,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _levelBase = g.score;
         _level++;
         _bar = .5;
+        _tools.updateAll((k, v) => min(5, v + 1)); // una ayuda más de cada una por nivel
         _levelUpAt = _now;
         // nivel nuevo: tablero nuevo, con otra forma (los puntos siguen)
         final old = g;
@@ -537,6 +622,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final c = _downCell;
     _downCell = -1;
     if (c < 0 || _locked || _busy || !(_g?.open(c) ?? false)) return;
+    if (_tool != null) return _useTool(c);
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
@@ -545,6 +631,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Qué hace la gema especial que está elegida (para mostrarlo abajo).
   String? get _selInfo {
     final g = _g;
+    if (_tool != null) return _toolInfo[_tool]!.$2;
     if (g == null || _sel < 0 || _phase != 0) return null;
     if (g.ice[_sel] == 2) return 'Encadenada: no se mueve. Alineala o explotala dos veces para soltarla';
     if (g.ice[_sel] == 1) return 'Congelada: no se mueve. Alineala con otras o explotala para romper el hielo';
@@ -572,8 +659,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _title('Gemas especiales', size: 22, color: const Color(0xFFFDE68A)),
           const SizedBox(height: 8),
           for (final (kind, sp, name, how, what) in const [
-            (4, 1, 'Llama', 'Alineá 4 gemas', 'Cuando después la alineás, explota las 8 gemas que tiene alrededor.'),
-            (8, 4, 'Bomba', 'Juntá 4 en un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
+            (4, 1, 'Llama', 'Viene suelta al empezar cada nivel', 'Cuando la alineás, explota las 8 gemas que tiene alrededor.'),
+            (8, 4, 'Bomba', 'Alineá 4, o juntá un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
             (3, 2, 'Estrella', 'Alineá en forma de L (esquina)', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
             (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Cuando después la alineás, limpia sus dos diagonales.'),
             (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color.'),
@@ -594,6 +681,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ]),
             ),
           const SizedBox(height: 4),
+          const Text('Las líneas también valen en diagonal. En cada nivel vienen 3 especiales sueltas de regalo.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const SizedBox(height: 6),
+          const Text('Ayudas (abajo): 🔨 martillo rompe una casilla · ⚡ rayo se lleva un color · 🔀 mezcla el tablero · 🧲 imán junta un color alrededor de la gema que toques. Ganás una de cada una por nivel.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const SizedBox(height: 6),
           const Text('Desde el nivel 2 hay gemas congeladas y, más adelante, encadenadas: no se pueden mover. Se sueltan alineándolas o con una explosión (las encadenadas, dos veces).', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFBFE9FF), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 6),
           const Text('Combos: cambiá entre sí dos especiales vecinas y explotan las dos, más fuerte. Cubo con una especial: todas las de ese color se vuelven esa especial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
@@ -1044,6 +1135,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 ])),
               )
             : _boardW(g),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [for (final t in _toolInfo.keys) _toolBtn(t)]),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),

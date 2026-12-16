@@ -59,7 +59,12 @@ class Diamantes {
   final List<int> ice = List.filled(cells, 0);
   int score = 0, moves = 0, gems = 0, bestChain = 0;
 
-  Diamantes(this.seed, {int shape = 0, int frozen = 0, bool chains = false}) : shape = shape % shapes.length {
+  /// Cuántos colores se usan (menos colores: salen más combinaciones).
+  final int palette;
+
+  Diamantes(this.seed, {int shape = 0, int frozen = 0, bool chains = false, int palette = colors, int gifts = 0})
+      : shape = shape % shapes.length,
+        palette = palette < 5 ? 5 : (palette > colors ? colors : palette) {
     _r = Random(seed * 7919 + 13);
     _fresh();
     if (frozen > 0) {
@@ -72,6 +77,13 @@ class Diamantes {
         }
         if (hint() != null) break;
         if (tries == 39) ice.fillRange(0, cells, 0);
+      }
+    }
+    // especiales sueltas de regalo, para arrancar con algo
+    if (gifts > 0) {
+      final spots = [for (var i = 0; i < cells; i++) if (open(i) && ice[i] == 0) i]..shuffle(_r);
+      for (var k = 0; k < min(gifts, spots.length); k++) {
+        special[spots[k]] = const [flame, star, cross][k % 3];
       }
     }
   }
@@ -88,9 +100,13 @@ class Diamantes {
           color[i] = hole;
           continue;
         }
-        while (true) {
-          final c = _r.nextInt(colors);
+        for (var att = 0;; att++) {
+          final c = _r.nextInt(palette);
           final x = col(i), y = row(i);
+          if (att < 40) {
+            if (x >= 2 && y >= 2 && color[i - n - 1] == c && color[i - 2 * n - 2] == c) continue;
+            if (x <= n - 3 && y >= 2 && color[i - n + 1] == c && color[i - 2 * n + 2] == c) continue;
+          }
           if (x >= 2 && color[i - 1] == c && color[i - 2] == c) continue;
           if (x >= 1 && y >= 1 && color[i - 1] == c && color[i - n] == c && color[i - n - 1] == c) continue;
           if (y >= 2 && color[i - n] == c && color[i - 2 * n] == c) continue;
@@ -98,11 +114,11 @@ class Diamantes {
           break;
         }
       }
-      if (hint() != null) return;
+      if (hint() != null && runs().isEmpty) return;
     }
   }
 
-  /// Todas las líneas de tres o más iguales (horizontales y verticales) y los cuadrados de 2×2.
+  /// Todas las líneas de tres o más iguales (horizontales, verticales y diagonales) y los cuadrados de 2×2.
   List<List<int>> runs() {
     final out = <List<int>>[];
     for (var y = 0; y < n; y++) {
@@ -129,6 +145,24 @@ class Diamantes {
         y = e;
       }
     }
+    // diagonales
+    for (var i = 0; i < cells; i++) {
+      final c = color[i];
+      if (c < 0 || c >= colors) continue;
+      final x = col(i), y = row(i);
+      for (final dx in const [1, -1]) {
+        final px = x - dx, py = y - 1;
+        if (px >= 0 && px < n && py >= 0 && color[py * n + px] == c) continue; // no es la punta
+        final line = [i];
+        var qx = x + dx, qy = y + 1;
+        while (qx >= 0 && qx < n && qy < n && color[qy * n + qx] == c) {
+          line.add(qy * n + qx);
+          qx += dx;
+          qy++;
+        }
+        if (line.length >= 3) out.add(line);
+      }
+    }
     for (var y = 0; y < n - 1; y++) {
       for (var x = 0; x < n - 1; x++) {
         final i = y * n + x, c = color[i];
@@ -151,6 +185,19 @@ class Diamantes {
         final k = y0 * n + x0;
         if (color[k] == c && color[k + 1] == c && color[k + n] == c && color[k + n + 1] == c) return true;
       }
+    }
+    // las dos diagonales
+    for (final dx in const [1, -1]) {
+      var len = 1;
+      for (final dir in const [1, -1]) {
+        var qx = x + dx * dir, qy = y + dir;
+        while (qx >= 0 && qx < n && qy >= 0 && qy < n && color[qy * n + qx] == c) {
+          len++;
+          qx += dx * dir;
+          qy += dir;
+        }
+      }
+      if (len >= 3) return true;
     }
     var a = x, b = x;
     while (a > 0 && color[y * n + a - 1] == c) {
@@ -351,9 +398,9 @@ class Diamantes {
           final middle = e.value.any((r) => r.first != e.key && r.last != e.key);
           made[e.key] = total >= 7 ? nova : (middle ? cross : star);
         }
-        // cuatro en línea (si esa línea no dejó ya otra cosa): llama
+        // cuatro en línea (si esa línea no dejó ya otra cosa): bomba
         for (final r in lines) {
-          if (r.length == 4 && !r.any(made.containsKey)) made[pick(r)] = flame;
+          if (r.length == 4 && !r.any(made.containsKey)) made[pick(r)] = bomb;
         }
         // cuadrado de 2×2 (si no es parte de una línea): bomba
         for (final r in rs) {
@@ -443,7 +490,7 @@ class Diamantes {
         final missing = w + 1;
         for (var k = w; k >= 0; k--) {
           final t = ys[k] * n + x;
-          color[t] = _r.nextInt(colors);
+          color[t] = _r.nextInt(palette);
           special[t] = 0;
           ice[t] = 0;
           fromRow[t] = k - missing; // entran desde arriba del tablero, en fila
@@ -459,6 +506,38 @@ class Diamantes {
   }
 
   /// Mezcla el tablero cuando no quedan jugadas (las especiales viajan con su gema).
+  // ── ayudas ──
+
+  /// Martillo: rompe una casilla (si es una especial, se dispara; si está trabada, le saca una capa).
+  List<GemStep> hammer(int c) => !open(c) || color[c] < 0 ? [] : _resolve(const {}, forced: {c});
+
+  /// Rayo: se lleva todas las gemas del color de [c].
+  List<GemStep> zap(int c) {
+    final k = color[c];
+    if (k < 0 || k >= colors) return [];
+    return _resolve(const {}, forced: {for (var i = 0; i < cells; i++) if (color[i] == k) i}, firstFx: [(3, c)]);
+  }
+
+  /// Imán: todas las gemas del color de [c] se vienen a su alrededor (las trabadas no se mueven).
+  List<GemStep> magnet(int c) {
+    final k = color[c];
+    if (k < 0 || k >= colors) return [];
+    int far(int i) {
+      final dx = col(i) - col(c), dy = row(i) - row(c);
+      return max(dx.abs(), dy.abs()) * 1000 + dx * dx + dy * dy;
+    }
+
+    final targets = [for (var i = 0; i < cells; i++) if (open(i) && i != c && ice[i] == 0) i]..sort((a, b) => far(a) - far(b));
+    final mine = [for (final i in targets) if (color[i] == k) i];
+    final want = targets.take(mine.length).toSet();
+    final src = [for (final i in mine) if (!want.contains(i)) i];
+    final dst = [for (final i in want) if (color[i] != k) i];
+    for (var j = 0; j < min(src.length, dst.length); j++) {
+      _swapCells(src[j], dst[j]);
+    }
+    return _resolve({c});
+  }
+
   void reshuffle() {
     for (var tries = 0; tries < 300; tries++) {
       final spots = [for (var i = 0; i < cells; i++) if (open(i)) i];
