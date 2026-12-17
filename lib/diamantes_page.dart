@@ -139,7 +139,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   void _pressTool(String t) {
     final g = _g;
-    if (g == null || _locked || _busy || (_tools[t] ?? 0) <= 0) return;
+    if (g == null || _locked || (_tools[t] ?? 0) <= 0) return;
+    // mezclar necesita el tablero quieto; las otras se pueden usar aunque haya piezas cayendo
+    if (_busy && (t == 'mix' || (_phase != 2 && _phase != 3))) return;
     _audio.play('tap', volume: .4);
     if (t == 'mix') {
       _tools[t] = _tools[t]! - 1;
@@ -161,6 +163,19 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   void _useTool(int c) {
     final g = _g!, t = _tool!;
     if (t != 'hammer' && (g.color[c] < 0 || g.color[c] >= Diamantes.colors)) return; // rayo e imán necesitan una gema de color
+    if (_busy) {
+      // en plena animación: lo que hace la ayuda se suma a la cola y se ve apenas termina lo anterior
+      final more = switch (t) { 'hammer' => g.hammer(c), 'zap' => g.zap(c), _ => g.magnet(c) };
+      _tools[t] = _tools[t]! - 1;
+      _saveProgress();
+      _tool = null;
+      _sel = -1;
+      _hint = null;
+      _steps = [..._steps, ...more];
+      if (t == 'magnet') _holdQueue = true; // el imán reacomoda todo: hasta que se vea, no se toca nada más
+      _audio.play(const {'hammer': 'g_pop2', 'zap': 'g_power', 'magnet': 'g_unlock'}[t] ?? 'boom', volume: .8);
+      return;
+    }
     // la foto de antes, para que con el imán se vea a las gemas volar hasta su lugar
     _dc = [...g.color];
     _ds = [...g.special];
@@ -606,6 +621,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   /// Terminó de acomodarse el tablero después de una jugada.
   void _settled(Diamantes g) {
+    _holdQueue = false;
     _dc = [...g.color];
     _ds = [...g.special];
     if (!_vs) {
@@ -713,7 +729,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final g = _g;
     if (g == null || _locked || c < 0 || !g.open(c)) return false;
     if (!_busy) return true;
-    if ((_phase != 2 && _phase != 3) || _now - _shuffleAt < 1.0) return false;
+    if (_holdQueue || (_phase != 2 && _phase != 3) || _now - _shuffleAt < 1.0) return false;
     final r = Diamantes.row(c);
     for (var k = _si; k < _steps.length; k++) {
       final st = _steps[k];
@@ -745,11 +761,18 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     }
     sw(_dc);
     sw(_ds);
+    _qa = a;
+    _qb = b;
+    _qAt = _now;
     _steps = [..._steps, ...more];
     _sel = -1;
     _hint = null;
     _audio.play('g_swap', volume: .5);
   }
+
+  bool _holdQueue = false;
+  int _qa = -1, _qb = -1; // la última jugada hecha en plena animación (para deslizarla)
+  double _qAt = -10;
 
   void _trySwap(int a, int b) {
     final g = _g;
@@ -802,10 +825,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     final c = _downCell;
     _downCell = -1;
     if (c < 0 || !_free(c)) return;
-    if (_tool != null) {
-      if (!_busy) _useTool(c);
-      return;
-    }
+    if (_tool != null) return _useTool(c);
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
@@ -2067,6 +2087,13 @@ class _BoardPainter extends CustomPainter {
           if (now - s._idleAt > 2 && ((s._frame ~/ 6 + i * 37) % 211) < 3) scale = 1.12;
       }
       if (scale <= 0 || alpha <= 0) continue;
+      // jugada hecha en plena animación: las dos piezas se deslizan a su lugar nuevo
+      if ((i == s._qa || i == s._qb) && now - s._qAt < _DiamantesPageState._durSwap * 1.4) {
+        final other = i == s._qa ? s._qb : s._qa;
+        final k = 1 - Curves.easeOut.transform(((now - s._qAt) / (_DiamantesPageState._durSwap * 1.4)).clamp(0.0, 1.0));
+        col += (Diamantes.col(other) - Diamantes.col(i)) * k;
+        row += (Diamantes.row(other) - Diamantes.row(i)) * k;
+      }
       final c = at(col, row);
       if (i == s._sel && s._phase == 0) {
         canvas.drawCircle(c, cell * .5, Paint()..color = const Color(0x55FFFFFF));
