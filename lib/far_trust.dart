@@ -193,11 +193,25 @@ class FarTrust {
     return ip.startsWith('192.168.') || ip.startsWith('10.') || (p[0] == '172' && b >= 16 && b <= 31);
   }
 
+  /// Por qué un contacto de confianza no aparece como equipo de esta red (para mostrarlo y poder revisarlo).
+  static final Map<String, String> lanNote = {};
+  static void _note(String id, String text) {
+    if (lanNote[id] == text) return;
+    lanNote[id] = text;
+    changed.value++;
+  }
+
   static void _tryLan(String id) {
     final host = _lanOf[id];
     final here = appState.peers[id];
-    if (here != null && here.ip != '127.0.0.1') return; // ya lo veo por la red local
-    if (host == null) return;
+    if (here != null && here.ip != '127.0.0.1') {
+      lanNote.remove(id);
+      return; // ya lo veo por la red local
+    }
+    if (host == null) {
+      if (available(id) && _mark[id] != null) _note(id, 'Red local: todavía no publicó su dirección (¿tiene la versión 2.113 o más nueva?)');
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - (_lanTried[id] ?? 0) < 30000) return;
     _lanTried[id] = now;
@@ -206,14 +220,22 @@ class FarTrust {
         // solo si los dos estamos en la misma red (mismos dos primeros números): con datos móviles no tiene sentido
         final mine = await bestLocalIp();
         final a = (mine ?? '').split('.'), b = host.split(':').first.split('.');
-        if (mine == null || !_private(mine) || a.length != 4 || b.length != 4 || a[0] != b[0] || a[1] != b[1]) {
+        if (mine == null || !_private(mine)) {
           appState.autoHosts.remove(id);
+          _note(id, 'Red local: este equipo no está en un WiFi');
+          return;
+        }
+        if (a.length != 4 || b.length != 4 || a[0] != b[0] || a[1] != b[1]) {
+          appState.autoHosts.remove(id);
+          _note(id, 'Red local: está en otra red (yo $mine, él ${host.split(':').first})');
           return;
         }
         if (await client.connectHost(host)) {
           appState.autoHosts[id] = host; // la búsqueda de equipos lo mantiene a la vista
+          lanNote.remove(id);
         } else {
           appState.autoHosts.remove(id);
+          _note(id, 'Red local: su dirección ${host.split(':').first} no responde desde acá ($mine). El router no deja pasar entre los dos.');
         }
       } catch (_) {}
     }());

@@ -576,7 +576,11 @@ void showFarList(BuildContext context) {
                       return ListTile(
                         leading: _face(id, 40),
                         title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(status, style: TextStyle(color: av ? kOk : kMuted, fontSize: 12.5)),
+                        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(status, style: TextStyle(color: av ? kOk : kMuted, fontSize: 12.5)),
+                          // por qué no se lo ve como equipo de esta red (si se intentó)
+                          if (av && FarTrust.lanNote[id] != null) Text(FarTrust.lanNote[id]!, style: TextStyle(color: kMuted, fontSize: 10.5)),
+                        ]),
                         trailing: av
                             ? Row(mainAxisSize: MainAxisSize.min, children: [
                                 IconButton(icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
