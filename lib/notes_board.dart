@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'dart:io';
 import 'dart:math';
 
@@ -797,6 +799,7 @@ class _NoteEditor extends StatefulWidget {
 }
 
 class _NoteEditorState extends State<_NoteEditor> {
+  final _stylesScroll = ScrollController();
   late final TextEditingController _text = TextEditingController(text: '${widget.note?['text'] ?? ''}');
   final _reply = TextEditingController();
   late Map<String, dynamic> _s = {
@@ -825,6 +828,7 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   @override
   void dispose() {
+    _stylesScroll.dispose();
     _text.dispose();
     _reply.dispose();
     super.dispose();
@@ -997,9 +1001,22 @@ class _NoteEditorState extends State<_NoteEditor> {
             const SizedBox(height: 10),
             // estilo del papel
             // (son muchos: van en una tira de miniaturas que se desliza de costado)
+            // En la PC: barra de desplazamiento siempre a la vista, y también se arrastra con el mouse o se gira la rueda.
             SizedBox(
-              height: 92,
-              child: ListView(scrollDirection: Axis.horizontal, children: [
+              height: 106,
+              child: Listener(
+                onPointerSignal: (e) {
+                  if (e is PointerScrollEvent && _stylesScroll.hasClients) {
+                    final d = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
+                    _stylesScroll.jumpTo((_stylesScroll.offset + d).clamp(0.0, _stylesScroll.position.maxScrollExtent));
+                  }
+                },
+                child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false, dragDevices: const {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad, PointerDeviceKind.stylus}),
+                child: Scrollbar(
+                controller: _stylesScroll,
+                thumbVisibility: true,
+                child: ListView(controller: _stylesScroll, padding: const EdgeInsets.only(bottom: 14), scrollDirection: Axis.horizontal, children: [
                 for (final st in Notes.styles)
                   GestureDetector(
                     onTap: () => setState(() => _s['style'] = st),
@@ -1021,6 +1038,9 @@ class _NoteEditorState extends State<_NoteEditor> {
                     ),
                   ),
               ]),
+              ),
+              ),
+              ),
             ),
             // el color del listón, aparte del de la nota
             if (_s['style'] == 'liston')
