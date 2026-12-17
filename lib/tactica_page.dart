@@ -719,7 +719,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
         ),
       ),
       SizedBox(
-        width: 330,
+        width: min(330.0, MediaQuery.of(context).size.width), // en pantallas muy chicas, el panel ocupa todo
         child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 16, 16), children: [
           Row(children: [
             IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
