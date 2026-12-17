@@ -707,9 +707,54 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   // ---------------- jugar ----------------
+  /// ¿Se puede tocar esta casilla ahora? Sí aunque haya piezas cayendo o explotando en otra parte,
+  /// siempre que a ESA pieza no le vaya a pasar nada en lo que queda de la animación.
+  bool _free(int c) {
+    final g = _g;
+    if (g == null || _locked || c < 0 || !g.open(c)) return false;
+    if (!_busy) return true;
+    if ((_phase != 2 && _phase != 3) || _now - _shuffleAt < 1.0) return false;
+    final r = Diamantes.row(c);
+    for (var k = _si; k < _steps.length; k++) {
+      final st = _steps[k];
+      if (st.cleared.contains(c) || st.thawed.contains(c) || st.fromRow[c] != r) return false;
+    }
+    return true;
+  }
+
+  /// Jugada hecha mientras todavía se acomoda la anterior: el cambio se ve ya mismo y lo que provoca
+  /// se suma a la cola (se ve apenas termina lo que estaba pasando).
+  void _swapWhileBusy(Diamantes g, int a, int b) {
+    if (!_free(a) || !_free(b) || (_limited && _movesLeft <= 0)) return;
+    final more = g.swap(a, b);
+    if (more == null) {
+      _audio.play('g_denied', volume: .5);
+      return;
+    }
+    void sw(List<int> l) {
+      final t = l[a];
+      l[a] = l[b];
+      l[b] = t;
+    }
+
+    for (var k = _si; k < _steps.length; k++) {
+      final st = _steps[k];
+      for (final l in [st.color, st.special, st.afterColor, st.afterSpecial, st.ice, st.afterIce]) {
+        sw(l);
+      }
+    }
+    sw(_dc);
+    sw(_ds);
+    _steps = [..._steps, ...more];
+    _sel = -1;
+    _hint = null;
+    _audio.play('g_swap', volume: .5);
+  }
+
   void _trySwap(int a, int b) {
     final g = _g;
-    if (g == null || _locked || _busy || !Diamantes.adjacent(a, b)) return;
+    if (g == null || _locked || !Diamantes.adjacent(a, b)) return;
+    if (_busy) return _swapWhileBusy(g, a, b);
     _hint = null;
     _sel = -1;
     _sa = a;
@@ -735,7 +780,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   void _down(Offset p) {
     _touchAt = _now;
     _hint = null;
-    _downCell = _locked || _busy ? -1 : _cellAt(p);
+    final at = _cellAt(p);
+    _downCell = _free(at) ? at : -1;
     _downAt = p;
   }
 
@@ -755,8 +801,11 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     // tocar una y después su vecina
     final c = _downCell;
     _downCell = -1;
-    if (c < 0 || _locked || _busy || !(_g?.open(c) ?? false)) return;
-    if (_tool != null) return _useTool(c);
+    if (c < 0 || !_free(c)) return;
+    if (_tool != null) {
+      if (!_busy) _useTool(c);
+      return;
+    }
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
