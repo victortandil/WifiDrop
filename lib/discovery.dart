@@ -60,7 +60,7 @@ class Discovery {
       if (_tick % 10 == 0) await _refreshBroadcasts();
       announce();
       if (_tick % (calm ? 4 : 2) == 0) {
-        for (final h in state.manualHosts) {
+        for (final h in [...state.manualHosts, ...state.autoHosts.values]) {
           manualConnect?.call(h);
         }
       }

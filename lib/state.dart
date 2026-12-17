@@ -522,6 +522,10 @@ class AppState extends ChangeNotifier {
   // ---------- Conexión manual por IP ----------
   List<String> manualHosts = [];
 
+  /// Equipos de la misma casa que no se ven por el anuncio de red (por ejemplo, uno en WiFi de 2,4 y otro
+  /// en 5 GHz con el router separando las bandas): su dirección local, sabida por la conexión de lejos.
+  final Map<String, String> autoHosts = {};
+
   Future<void> addManualHost(String host) async {
     if (manualHosts.contains(host)) return;
     manualHosts = [...manualHosts, host];

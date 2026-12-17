@@ -26,6 +26,10 @@ class Notes {
 
   static const colors = [0xFFFFF176, 0xFFFFB74D, 0xFFF48FB1, 0xFF81D4FA, 0xFFA5D6A7, 0xFFCE93D8, 0xFFFFFFFF, 0xFFB0BEC5];
   static const fonts = ['normal', 'mano', 'marcador', 'clasica', 'maquina'];
+
+  /// Estilos de papel de la nota.
+  static const styles = ['postit', 'renglones', 'cuadros', 'ondulada', 'marco', 'dulce', 'madera'];
+  static const styleNames = {'postit': 'Papelito', 'renglones': 'Con renglones', 'cuadros': 'Cuadriculada', 'ondulada': 'Ondulada', 'marco': 'Marco dorado', 'dulce': 'Marco dulce', 'madera': 'Madera'};
   static const fontNames = {'normal': 'Normal', 'mano': 'A mano', 'marcador': 'Marcador', 'clasica': 'Clásica', 'maquina': 'Máquina'};
 
   /// Las notas visibles, de abajo hacia arriba (la última tocada queda arriba).
@@ -225,6 +229,7 @@ class Notes {
         n[k] = n[k] == true;
       }
       if (!fonts.contains(n['font'])) n['font'] = 'normal';
+      if (!styles.contains(n['style'])) n['style'] = 'postit';
       n['replies'] = [
         for (final r in (n['replies'] is List ? n['replies'] as List : const []))
           if (r is Map) {'by': '${r['by'] ?? ''}', 'text': '${r['text'] ?? ''}', 'at': i(r['at'])}

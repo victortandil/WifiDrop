@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'calls.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'net_util.dart';
 import 'notifier.dart';
 import 'remote_link.dart';
 
@@ -179,6 +180,45 @@ class FarTrust {
 
   // ---------------- estar atento a llamadas ----------------
 
+  // Misma casa, distinta banda de WiFi: algunos routers no dejan pasar el anuncio entre 2,4 y 5 GHz,
+  // y los equipos se veían solo «de lejos». Cada uno publica su dirección local a sus contactos de
+  // confianza; si la del otro es de mi misma red, pruebo llegarle directo. Si responde, queda como
+  // equipo de esta red (más rápido y sin gastar internet).
+  static final Map<String, String> _lanOf = {};
+  static final Map<String, int> _lanTried = {};
+  static bool _private(String ip) {
+    final p = ip.split('.');
+    if (p.length != 4) return false;
+    final b = int.tryParse(p[1]) ?? -1;
+    return ip.startsWith('192.168.') || ip.startsWith('10.') || (p[0] == '172' && b >= 16 && b <= 31);
+  }
+
+  static void _tryLan(String id) {
+    final host = _lanOf[id];
+    final here = appState.peers[id];
+    if (here != null && here.ip != '127.0.0.1') return; // ya lo veo por la red local
+    if (host == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (_lanTried[id] ?? 0) < 30000) return;
+    _lanTried[id] = now;
+    unawaited(() async {
+      try {
+        // solo si los dos estamos en la misma red (mismos dos primeros números): con datos móviles no tiene sentido
+        final mine = await bestLocalIp();
+        final a = (mine ?? '').split('.'), b = host.split(':').first.split('.');
+        if (mine == null || !_private(mine) || a.length != 4 || b.length != 4 || a[0] != b[0] || a[1] != b[1]) {
+          appState.autoHosts.remove(id);
+          return;
+        }
+        if (await client.connectHost(host)) {
+          appState.autoHosts[id] = host; // la búsqueda de equipos lo mantiene a la vista
+        } else {
+          appState.autoHosts.remove(id);
+        }
+      } catch (_) {}
+    }());
+  }
+
   static int _calm = 0;
   static final Map<String, int> _putAt = {};
 
@@ -197,6 +237,7 @@ class FarTrust {
           _shown[id] = available(id);
           changed.value++;
         }
+        _tryLan(id); // ¿está en esta misma casa? Entonces, directo por la red local
         if (RemoteSessions.of(id) != null) continue;
         final rid = _rid(d['secret']!);
         // «sigo acá» cada minuto, así el otro sabe que puede llamarme
@@ -204,9 +245,14 @@ class FarTrust {
         if (nowMs - (_putAt[id] ?? 0) > 55000) {
           _putAt[id] = nowMs;
           await FireLite.put('rv/$rid/seen/${appState.me.id}', nowMs);
+          // mi dirección en la red de casa, por si el otro está en la misma y no me ve por el anuncio
+          final ip = await bestLocalIp();
+          if (ip != null && _private(ip)) await FireLite.put('rv/$rid/lan/${appState.me.id}', '$ip:${appState.me.port}');
         }
         final node = await FireLite.get('rv/$rid');
         if (node is! Map) continue;
+        final lan = node['lan'];
+        if (lan is Map && lan[id] is String) _lanOf[id] = lan[id] as String;
         final seenMap = node['seen'];
         if (seenMap is Map && seenMap[id] is num) {
           // «Disponible» = su marca cambió hace poco, medido con MI reloj (los relojes de dos equipos no coinciden).

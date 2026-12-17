@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'emoji_data.dart';
+import 'game_art.dart';
 import 'notes.dart';
 import 'widgets.dart';
 
@@ -31,7 +32,7 @@ String noteWhen(int ms, {bool short = false}) {
 }
 
 TextStyle noteStyle(Map<String, dynamic> n, {double scale = 1}) => TextStyle(
-      color: const Color(0xFF1F2937),
+      color: n['style'] == 'madera' ? Colors.white : const Color(0xFF1F2937), // sobre madera, letra clara
       fontFamily: noteFont('${n['font']}'),
       fontSize: ((n['size'] as num?)?.toDouble() ?? 18) * scale,
       fontWeight: n['bold'] == true ? FontWeight.w800 : FontWeight.w500,
@@ -131,8 +132,16 @@ class NoteSpots {
         best = c;
       }
     }
-    if (best != null) return (best, true);
-    return (start, false); // la pantalla está llena: queda donde la pusieron
+    // Encimadas, pero apenas corridas: que ninguna quede justo arriba de otra y se vea que atrás hay más.
+    var p = best ?? start;
+    for (var tries = 0; tries < 24; tries++) {
+      final o = notes.where((r) => (r.left - p.dx).abs() < 14 && (r.top - p.dy).abs() < 14).firstOrNull;
+      if (o == null) break;
+      // se corre en diagonal; si llega al borde, para el otro lado
+      final dx = p.dx + 18 <= maxX ? 18.0 : -18.0, dy = p.dy + 18 <= maxY ? 18.0 : -18.0;
+      p = Offset((o.left + dx).clamp(0.0, maxX), (o.top + dy).clamp(0.0, maxY));
+    }
+    return (p, true);
   }
 
   /// Fracciones (0..1) para una nota nueva: el primer hueco libre empezando arriba a la izquierda.
@@ -158,6 +167,15 @@ class _NotesBoardState extends State<NotesBoard> {
   Offset _drag = Offset.zero; // posición mientras se arrastra (fracciones 0..1)
 
   @override
+  void initState() {
+    super.initState();
+    // los marcos dibujados de algunos estilos de nota
+    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel'], () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: NoteSpots.changed,
@@ -168,7 +186,7 @@ class _NotesBoardState extends State<NotesBoard> {
         // si no entran sin tapar dispositivos, se achican (hasta la mitad)
         final obs0 = NoteSpots.localObstacles();
         var w = full;
-        for (final k in _dragging != null && _lastW > 0 ? const <double>[] : const [1.0, .82, .68, .55]) {
+        for (final k in _dragging != null && _lastW > 0 ? const <double>[] : const [1.0, .82, .68]) {
           w = full * k;
           final hh = w * 1.05, mx = max(0.0, box.maxWidth - w), my = max(0.0, box.maxHeight - hh);
           final tried = <Rect>[];
@@ -277,53 +295,44 @@ class _StickyNote extends StatelessWidget {
     final color = Color((n['color'] as num?)?.toInt() ?? Notes.colors.first);
     final replies = (n['replies'] as List? ?? const []).length;
     final text = '${n['text'] ?? ''}';
+    final style = '${n['style'] ?? 'postit'}';
+    final framed = style == 'marco' || style == 'dulce' || style == 'madera';
+    final ink = style == 'madera' ? Colors.white : Colors.black87;
     return Transform.rotate(
       angle: lifted ? 0 : ((n['rot'] as num?)?.toDouble() ?? 0),
       child: Stack(clipBehavior: Clip.none, children: [
         Positioned.fill(
           child: Container(
             margin: const EdgeInsets.only(top: 8),
-            padding: EdgeInsets.fromLTRB(10 * scale, 16 * scale, 10 * scale, 6 * scale),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color.lerp(color, Colors.white, .25)!, color],
-              ),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(3),
-                topRight: Radius.circular(3),
-                bottomLeft: Radius.circular(3),
-                bottomRight: Radius.circular(14),
-              ),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: lifted ? .5 : .35), blurRadius: lifted ? 18 : 8, offset: Offset(2, lifted ? 10 : 4)),
-              ],
-            ),
+            child: CustomPaint(
+              painter: _NotePaper(style, color, lifted, scale),
+              child: Padding(
+                // los marcos dibujados son más gruesos: el texto va más adentro
+                padding: framed ? EdgeInsets.fromLTRB(17 * scale, 19 * scale, 17 * scale, 13 * scale) : EdgeInsets.fromLTRB(10 * scale, 16 * scale, 10 * scale, 6 * scale),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
-                child: Text(
-                  text.isEmpty ? '…' : text,
-                  overflow: TextOverflow.fade,
-                  style: noteStyle(n, scale: scale),
-                ),
+                // si el texto no entra, se desplaza (con su barrita): para arriba y abajo, y también de
+                // costado cuando hay una palabra o un enlace más ancho que la nota
+                child: _NoteText(text: text, style: noteStyle(n, scale: scale)),
               ),
               Row(children: [
                 Expanded(
                   child: Text('— ${n['by'] ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.black54, fontSize: 10.5 * scale, fontStyle: FontStyle.italic)),
+                      style: TextStyle(color: ink.withValues(alpha: .6), fontSize: 10.5 * scale, fontStyle: FontStyle.italic)),
                 ),
                 if (((n['remindAt'] as num?) ?? 0) > 0)
                   Padding(
                     padding: const EdgeInsets.only(right: 4),
                     child: Text(Notes.reminded(n) ? '⏰✓' : '⏰ ${noteWhen((n['remindAt'] as num).toInt(), short: true)}',
-                        style: TextStyle(fontSize: 10.5 * scale, color: Colors.black87, fontWeight: FontWeight.w700)),
+                        style: TextStyle(fontSize: 10.5 * scale, color: ink, fontWeight: FontWeight.w700)),
                   ),
-                if (replies > 0) Text('💬 $replies', style: TextStyle(fontSize: 11 * scale, color: Colors.black87)),
+                if (replies > 0) Text('💬 $replies', style: TextStyle(fontSize: 11 * scale, color: ink)),
               ]),
             ]),
+              ),
+            ),
           ),
         ),
         // la chinche que la sostiene
@@ -344,6 +353,130 @@ class _StickyNote extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// El texto de la nota: si no entra, se desplaza con su barrita (para arriba y abajo, y de costado
+/// cuando hay una palabra o un enlace más ancho que la nota).
+class _NoteText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  const _NoteText({required this.text, required this.style});
+  @override
+  State<_NoteText> createState() => _NoteTextState();
+}
+
+class _NoteTextState extends State<_NoteText> {
+  final _v = ScrollController(), _h = ScrollController();
+  @override
+  void dispose() {
+    _v.dispose();
+    _h.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, tb) => Scrollbar(
+          controller: _v,
+          thickness: 3,
+          radius: const Radius.circular(2),
+          child: SingleChildScrollView(
+            controller: _v,
+            child: SingleChildScrollView(
+              controller: _h,
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: tb.maxWidth, maxWidth: max(tb.maxWidth, _widest(widget.text, widget.style))),
+                child: Text(widget.text.isEmpty ? '…' : widget.text, style: widget.style),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// La palabra más ancha del texto (lo mínimo que necesita de ancho para no cortarse).
+double _widest(String text, TextStyle st) {
+  var w = 0.0;
+  for (final word in text.split(RegExp(r'\s+'))) {
+    if (word.length < 12) continue; // las cortas siempre entran
+    final tp = TextPainter(text: TextSpan(text: word, style: st), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+    w = max(w, tp.width + 2);
+    tp.dispose();
+  }
+  return w;
+}
+
+/// El papel de la nota, según su estilo.
+class _NotePaper extends CustomPainter {
+  final String style;
+  final Color color;
+  final bool lifted;
+  final double scale;
+  _NotePaper(this.style, this.color, this.lifted, this.scale);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: lifted ? .5 : .35)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, lifted ? 12 : 6);
+    final art = gemArt[const {'marco': 'u_frame', 'dulce': 'u_panel_cream', 'madera': 'u_panel'}[style]];
+    if (art != null) {
+      // marcos de los packs de imágenes, estirados sin deformar las esquinas
+      canvas.drawRRect(RRect.fromRectAndRadius(r.shift(Offset(2, lifted ? 9 : 4)).deflate(4), const Radius.circular(14)), shadow);
+      Slice9(art, corner: style == 'marco' ? 70 : (style == 'dulce' ? 52 : 40), show: (style == 'marco' ? 22.0 : 20.0) * scale.clamp(.6, 1.2).toDouble()).paint(canvas, size);
+      if (style != 'madera') {
+        // el color elegido tiñe apenas el papel de adentro
+        canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(15 * scale), Radius.circular(6 * scale)), Paint()..color = color.withValues(alpha: .28));
+      }
+      return;
+    }
+    final fill = Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .25)!, color]).createShader(r);
+    Path shape;
+    if (style == 'ondulada') {
+      // bordes de arriba y de abajo en ondas
+      const waves = 6;
+      final a = 5.0 * scale, step = size.width / waves;
+      shape = Path()..moveTo(0, a);
+      for (var k = 0; k < waves; k++) {
+        shape.quadraticBezierTo(step * (k + .5), k.isEven ? -a : a * 3, step * (k + 1), a);
+      }
+      shape.lineTo(size.width, size.height - a);
+      for (var k = waves - 1; k >= 0; k--) {
+        shape.quadraticBezierTo(step * (k + .5), size.height - (k.isEven ? -a : a * 3), step * k, size.height - a);
+      }
+      shape.close();
+    } else {
+      shape = Path()..addRRect(RRect.fromRectAndCorners(r, topLeft: const Radius.circular(3), topRight: const Radius.circular(3), bottomLeft: const Radius.circular(3), bottomRight: const Radius.circular(14)));
+    }
+    canvas.drawPath(shape.shift(Offset(2, lifted ? 9 : 4)), shadow);
+    canvas.drawPath(shape, fill);
+    canvas.save();
+    canvas.clipPath(shape);
+    final line = Paint()
+      ..color = const Color(0x553B82F6)
+      ..strokeWidth = 1;
+    if (style == 'renglones' || style == 'cuadros') {
+      final gap = 17.0 * scale;
+      for (var y = 22.0 * scale; y < size.height - 4; y += gap) {
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+      }
+      if (style == 'cuadros') {
+        for (var x = gap; x < size.width; x += gap) {
+          canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
+        }
+      } else {
+        // el margen rojo de las hojas de carpeta
+        canvas.drawLine(Offset(9 * scale, 0), Offset(9 * scale, size.height), Paint()..color = const Color(0x88EF4444)..strokeWidth = 1.2);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotePaper old) => old.style != style || old.color != color || old.lifted != lifted || old.scale != scale || gemArt.length != _seen;
+  final int _seen = gemArt.length;
 }
 
 /// Abre el editor de una nota (o de una nueva si [n] es null).
@@ -371,6 +504,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   late Map<String, dynamic> _s = {
     'color': widget.note?['color'] ?? Notes.colors.first,
     'font': widget.note?['font'] ?? 'mano',
+    'style': widget.note?['style'] ?? 'postit',
     'size': (widget.note?['size'] as num?)?.toDouble() ?? 18.0,
     'bold': widget.note?['bold'] == true,
     'italic': widget.note?['italic'] == true,
@@ -508,7 +642,7 @@ class _NoteEditorState extends State<_NoteEditor> {
             // la nota tal como se va a ver, para escribir encima
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Color((_s['color'] as num).toInt()), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: _s['style'] == 'madera' ? const Color(0xFF8B5A2B) : Color((_s['color'] as num).toInt()), borderRadius: BorderRadius.circular(8)),
               child: TextField(
                 controller: _text,
                 autofocus: widget.note == null,
@@ -540,6 +674,16 @@ class _NoteEditorState extends State<_NoteEditor> {
                       border: Border.all(color: _s['color'] == c ? kAccent : Colors.white24, width: _s['color'] == c ? 3 : 1),
                     ),
                   ),
+                ),
+            ]),
+            const SizedBox(height: 10),
+            // estilo del papel
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final st in Notes.styles)
+                ChoiceChip(
+                  label: Text(Notes.styleNames[st]!),
+                  selected: _s['style'] == st,
+                  onSelected: (_) => setState(() => _s['style'] = st),
                 ),
             ]),
             const SizedBox(height: 10),
