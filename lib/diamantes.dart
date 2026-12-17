@@ -414,12 +414,13 @@ class Diamantes {
           final middle = e.value.any((r) => r.first != e.key && r.last != e.key);
           made[e.key] = total >= 7 ? nova : (middle ? cross : star);
         }
-        // cuatro en línea (si esa línea no dejó ya otra cosa): derecha, bomba; en diagonal, cohete
-        // (la diagonal que baja hacia la derecha deja el cohete acostado; la otra, el parado)
+        // cuatro en línea (si esa línea no dejó ya otra cosa): cohete. Línea acostada, cohete acostado
+        // (limpia la fila); línea parada, cohete parado (limpia la columna). En diagonal: la que baja
+        // hacia la derecha deja el acostado y la otra, el parado. La bomba sale del cuadrado de 2×2.
         for (final r in lines) {
           if (r.length != 4 || r.any(made.containsKey)) continue;
           final step = r[1] - r[0];
-          made[pick(r)] = step == n + 1 ? rocketH : (step == n - 1 ? rocketV : bomb);
+          made[pick(r)] = step == 1 || step == n + 1 ? rocketH : rocketV;
         }
         // cuadrado de 2×2 (si no es parte de una línea): bomba
         for (final r in rs) {

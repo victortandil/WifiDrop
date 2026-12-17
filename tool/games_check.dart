@@ -192,7 +192,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
   }
   f.color[at(6, 2)] = 5;
   final fs = f.swap(at(6, 2), at(7, 2));
-  expect('diamantes: cuatro en línea dejan una bomba', fs != null && fs.first.made[at(7, 2)] == Diamantes.bomb && fs.first.cleared.length == 4);
+  expect('diamantes: cuatro en línea dejan un cohete', fs != null && fs.first.made[at(7, 2)] == Diamantes.rocketH && fs.first.cleared.length == 4);
   // tres en diagonal también cuentan
   final dgl = board();
   for (final x in [at(2, 2), at(3, 3), at(4, 5)]) {

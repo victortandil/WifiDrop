@@ -775,10 +775,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           const SizedBox(height: 8),
           for (final (kind, sp, name, how, what) in const [
             (4, 1, 'Llama', 'Viene suelta al empezar cada nivel', 'Cuando la alineás, explota las 8 gemas que tiene alrededor.'),
-            (8, 4, 'Bomba', 'Alineá 4 derecho, o juntá un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
+            (8, 4, 'Bomba', 'Juntá 4 en un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
             (3, 2, 'Estrella', 'Alineá en forma de L (esquina)', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
             (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Cuando después la alineás, limpia sus dos diagonales.'),
-            (1, 7, 'Cohete', 'Alineá 4 en diagonal (o viene suelto)', 'Acostado limpia toda su fila; parado, toda su columna.'),
+            (1, 7, 'Cohete', 'Alineá 4 (derecho o en diagonal)', 'Línea acostada: cohete acostado, limpia toda su fila. Línea parada: cohete parado, limpia toda su columna.'),
             (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color.'),
             (6, 6, 'Supernova', 'Alineá 6, o un cruce de 7 o más', 'Cuando después la alineás, limpia 3 filas y 3 columnas.'),
           ])
@@ -1567,8 +1567,8 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     // la especial va como un sello abajo a la derecha, para que se siga viendo qué pieza es
     final badge = kind == Diamantes.cube ? null : gemArt[_gemBadge[special]];
     if (badge != null) {
-      final bw = size * (.6 + .05 * sin(t * 5));
-      final at = c + Offset(r * .36, r * .36);
+      final bw = size * (.74 + .05 * sin(t * 5));
+      final at = c + Offset(r * .3, r * .3);
       canvas.drawCircle(at, bw * .5, Paint()..color = Color.fromARGB(al(.9), 27, 17, 64));
       canvas.drawCircle(
           at,
