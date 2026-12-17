@@ -17,6 +17,7 @@ import 'groups.dart';
 import 'pending.dart';
 import 'state.dart';
 import 'transfer.dart';
+import 'viewer_page.dart';
 import 'voice.dart';
 import 'widgets.dart';
 
@@ -1149,13 +1150,59 @@ class FileBubbleContent extends StatelessWidget {
   /// Imagen de un video (la saca Android; en la PC no hay con qué, y queda el ícono).
   static final Map<String, Future<String?>> _thumbs = {};
   static Future<String?> _videoThumb(String path) async {
-    if (!Platform.isAndroid) return null;
     try {
-      return await const MethodChannel('wifidrop/net').invokeMethod<String>('videoThumb', {'path': path});
+      if (Platform.isAndroid) return await const MethodChannel('wifidrop/net').invokeMethod<String>('videoThumb', {'path': path});
+      if (!Platform.isWindows) return null;
+      // Windows: la misma miniatura que muestra el Explorador de archivos, guardada como imagen
+      final src = File(path);
+      final dir = Directory('${Directory.systemTemp.path}\\wifidrop_vthumbs');
+      await dir.create(recursive: true);
+      final dst = File('${dir.path}\\${Object.hash(path, await src.length(), (await src.lastModified()).millisecondsSinceEpoch).toUnsigned(32)}.jpg');
+      if (await dst.exists() && await dst.length() > 0) return dst.path;
+      // de a una por vez: cada una arranca un proceso
+      final prev = _winQueue;
+      final done = Completer<void>();
+      _winQueue = done.future;
+      await prev;
+      try {
+        // el guion va en un archivo (pasado por la línea de comandos se le rompen las comillas)
+        final ps = File('${dir.path}\\miniatura.ps1');
+        if (!await ps.exists() || await ps.length() != _winThumbScript.length) await ps.writeAsString(_winThumbScript);
+        await Process.run('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ps.path],
+            environment: {'WD_SRC': path, 'WD_DST': dst.path}).timeout(const Duration(seconds: 25));
+      } finally {
+        done.complete();
+      }
+      return await dst.exists() && await dst.length() > 0 ? dst.path : null;
     } catch (_) {
       return null;
     }
   }
+
+  static Future<void> _winQueue = Future.value();
+  static const _winThumbScript = r'''
+$code = @"
+using System; using System.Runtime.InteropServices; using System.Drawing;
+public static class WdThumb {
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr phbm); }
+  [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx; public int cy; }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  public static void Save(string src, string dst, int w) {
+    IShellItemImageFactory f;
+    SHCreateItemFromParsingName(src, IntPtr.Zero, new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), out f);
+    IntPtr h; SIZE s; s.cx = w; s.cy = w;
+    int hr = f.GetImage(s, 0x8, out h);
+    if (hr != 0) throw new Exception("hr " + hr);
+    try { using (Bitmap b = Image.FromHbitmap(h)) { b.Save(dst, System.Drawing.Imaging.ImageFormat.Jpeg); } } finally { DeleteObject(h); }
+  }
+}
+"@
+Add-Type -TypeDefinition $code -ReferencedAssemblies System.Drawing
+[WdThumb]::Save($env:WD_SRC, $env:WD_DST, 480)
+''';
 
   Future<void> _open(BuildContext context) async {
     final ok = await File(m.file!).exists();
@@ -1247,7 +1294,9 @@ class FileBubbleContent extends StatelessWidget {
     // video: una imagen suya con el botón de reproducir (si el equipo puede sacarla)
     if (here && _vid.contains(ext)) {
       return GestureDetector(
-        onTap: () => _open(context),
+        // se reproduce acá adentro (y si este equipo no puede con el formato, ofrece abrirlo con otra app)
+        onTap: () => openLocalVideo(context, m.file!, name),
+        onLongPress: () => _open(context),
         child: FutureBuilder<String?>(
           future: _thumbs.putIfAbsent(m.file!, () => _videoThumb(m.file!)),
           builder: (context, snap) {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -179,16 +180,22 @@ String _fmt(Duration d) {
   return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
 }
 
+/// Reproduce un video que está en este equipo, sin salir de la app.
+void openLocalVideo(BuildContext context, String path, String name) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _VideoPage(url: '', name: name, file: path)));
+
 class _VideoPage extends StatefulWidget {
   final String url;
   final String name;
-  const _VideoPage({required this.url, required this.name});
+  /// Si es un archivo de este equipo (si no, se reproduce desde [url]).
+  final String? file;
+  const _VideoPage({required this.url, required this.name, this.file});
   @override
   State<_VideoPage> createState() => _VideoPageState();
 }
 
 class _VideoPageState extends State<_VideoPage> {
-  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+  late final VideoPlayerController _c = widget.file != null ? VideoPlayerController.file(File(widget.file!)) : VideoPlayerController.networkUrl(Uri.parse(widget.url));
   String? _error;
   bool _chrome = true;
 
@@ -225,7 +232,21 @@ class _VideoPageState extends State<_VideoPage> {
         onTap: () => setState(() => _chrome = !_chrome),
         child: Center(
           child: _error != null
-              ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: Colors.white70)))
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                    // si este equipo no puede con el formato, que lo abra el reproductor del sistema
+                    if (widget.file != null) ...[
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: () => OpenFilex.open(widget.file!),
+                        icon: const Icon(Icons.open_in_new_rounded),
+                        label: const Text('Abrir con otra app'),
+                      ),
+                    ],
+                  ]),
+                )
               : !v.isInitialized
                   ? const CircularProgressIndicator()
                   : AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(_c)),
