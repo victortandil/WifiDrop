@@ -186,7 +186,7 @@ class FarTrust {
     if (_busy || devices.isEmpty || !RemoteConfig.ready) return;
     // En segundo plano y sin llamada se consulta cada 18 s en vez de cada 6 (cada consulta usa internet:
     // es de lo que más batería y datos gasta). Una llamada que entra tarda, como mucho, eso en sonar.
-    if (Platform.isAndroid && !Notifier.inForeground && Calls.current == null && (_calm++ % 3 != 0)) return;
+    if (Platform.isAndroid && !Notifier.inForeground && Calls.current == null && (_calm++ % (appState.batterySaver ? 5 : 3) != 0)) return;
     _busy = true;
     _ticks++;
     try {

@@ -725,7 +725,7 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
             IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
             Image.asset('assets/tactica/ui_globe.webp', height: 34),
             const SizedBox(width: 6),
-            const Text('TÁCTICA GLOBAL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3, fontSize: 18)),
+            const Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('TÁCTICA GLOBAL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3, fontSize: 18)))),
           ]),
           const Text('Conquistá el mundo con tu objetivo secreto. Los ataques se tiran sacudiendo los dados.', style: TextStyle(color: Colors.white70)),
           _lbl('JUGADORES'),
@@ -1023,11 +1023,14 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
             ]),
           ),
         ]);
+    // en pantallas angostas (celular parado) los costados se achican y los botones van uno abajo del otro
+    final wide = MediaQuery.of(context).size.width;
+    final sideW = min(150.0, wide * .24), narrow = wide < 560;
     return Container(
       color: Colors.black.withValues(alpha: .72),
       child: SafeArea(
         child: Row(children: [
-          SizedBox(width: 150, child: Center(child: side(from, att, 'ATACA', const Color(0xFFF87171)))),
+          SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: side(from, att, 'ATACA', const Color(0xFFF87171))))),
           Expanded(
             child: Column(children: [
               Image.asset('assets/tactica/ui_swords.webp', height: 30),
@@ -1068,20 +1071,27 @@ class _TacticaPageState extends State<TacticaPage> with SingleTickerProviderStat
                       _victory = true;
                     })),
               if (mine)
-                Row(children: [
-                  const SizedBox(width: 6),
-                  if (!rolled)
-                    Expanded(child: NeonButton(label: '¡Atacar!', icon: Icons.casino_rounded, color: const Color(0xFFE53935), loud: true, height: 48, onTap: () => _dice.toss())),
-                  if (rolled && !g.lastConquest && g.canAttack(_mySeat, from, to))
-                    Expanded(child: NeonButton(label: 'Otra vez', icon: Icons.replay_rounded, color: const Color(0xFFE53935), loud: true, height: 48, onTap: _againBattle)),
-                  const SizedBox(width: 6),
-                  Expanded(child: NeonButton(label: rolled ? 'Listo' : 'Cancelar', icon: Icons.close_rounded, color: const Color(0xFF64748B), height: 48, onTap: _closeBattle)),
-                  const SizedBox(width: 6),
-                ]),
+                Builder(builder: (context) {
+                  final btns = <Widget>[
+                    if (!rolled) NeonButton(label: '¡Atacar!', icon: narrow ? null : Icons.casino_rounded, color: const Color(0xFFE53935), loud: true, height: narrow ? 42 : 48, onTap: () => _dice.toss()),
+                    if (rolled && !g.lastConquest && g.canAttack(_mySeat, from, to))
+                      NeonButton(label: 'Otra vez', icon: narrow ? null : Icons.replay_rounded, color: const Color(0xFFE53935), loud: true, height: narrow ? 42 : 48, onTap: _againBattle),
+                    NeonButton(label: rolled ? 'Listo' : 'Cancelar', icon: narrow ? null : Icons.close_rounded, color: const Color(0xFF64748B), height: narrow ? 42 : 48, onTap: _closeBattle),
+                  ];
+                  return narrow
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [for (final b in btns) Padding(padding: const EdgeInsets.only(bottom: 6), child: SizedBox(width: double.infinity, child: b))]),
+                        )
+                      : Row(children: [
+                          for (final b in btns) ...[const SizedBox(width: 6), Expanded(child: b)],
+                          const SizedBox(width: 6),
+                        ]);
+                }),
               const SizedBox(height: 8),
             ]),
           ),
-          SizedBox(width: 150, child: Center(child: side(to, def, 'DEFIENDE', const Color(0xFF60A5FA)))),
+          SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: side(to, def, 'DEFIENDE', const Color(0xFF60A5FA))))),
         ]),
       ),
     );

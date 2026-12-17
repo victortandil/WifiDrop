@@ -297,7 +297,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     loadArt([
       for (var th = 0; th < gemThemes; th++)
         for (var k = 0; k < Diamantes.colors; k++) 'p_${th}_$k',
-      's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube', 's_rowr', 's_colr',
+      's_flame', 's_star', 's_cross', 's_nova',
+      for (var th = 0; th < gemThemes; th++) ...['s_bomb_$th', 's_cube_$th'],
+      for (var k = 0; k < Diamantes.colors; k++) ...['s_rowr_$k', 's_colr_$k'],
       'u_medal_gold', 'u_medal_silver', 'u_ribbon_blue', 'u_ribbon_gold',
       for (final c in artPills.values) 'u_pill_$c',
       'u_panel', 'u_ribbon_red', 'u_star_off', 'u_star_on',
@@ -759,8 +761,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         sw(l);
       }
     }
-    sw(_dc);
-    sw(_ds);
+    // lo que se está mostrando suele ser una de esas mismas listas (ya quedó cambiada): no darla vuelta dos veces
+    bool shared(List<int> l) => _steps.skip(_si).any((st) => identical(l, st.color) || identical(l, st.afterColor) || identical(l, st.special) || identical(l, st.afterSpecial));
+    if (!shared(_dc)) sw(_dc);
+    if (!shared(_ds)) sw(_ds);
     _qa = a;
     _qb = b;
     _qAt = _now;
@@ -1596,7 +1600,12 @@ class _GemBot {
 /// Cuántos juegos de piezas hay (gemas, dulces, frutas, criaturas) y cuál se está mostrando.
 const gemThemes = 4;
 int gemTheme = 0;
-const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova', Diamantes.rocketH: 's_rowr', Diamantes.rocketV: 's_colr'};
+const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova'};
+
+/// El sello de una especial: los cohetes van del color de su pieza.
+ui.Image? _badgeArt(int special, int kind) => special == Diamantes.rocketH || special == Diamantes.rocketV
+    ? gemArt['${special == Diamantes.rocketH ? 's_rowr' : 's_colr'}_${kind.clamp(0, Diamantes.colors - 1)}']
+    : gemArt[_gemBadge[special]];
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
@@ -1608,7 +1617,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     int al0(double v) => (v * a0 * 255).round().clamp(0, 255);
     final pulse = .5 + .5 * sin(t * 6);
     canvas.drawCircle(c, r * (1.15 + .15 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al0(.55 + .4 * pulse), 255, 40, 20), const Color(0x00FF2814)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
-    final bi = gemArt['s_bomb'];
+    final bi = gemArt['s_bomb_${gemTheme % gemThemes}']; // cada juego de piezas tiene su bomba
     if (bi != null) {
       // el emoji de la bomba, latiendo
       final w = size * (.92 + .06 * pulse);
@@ -1686,7 +1695,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
   } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova || special == Diamantes.rocketH || special == Diamantes.rocketV) {
     canvas.drawCircle(c, r * 1.2, Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.55 + .25 * sin(t * 6)), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: r * 1.25)));
   }
-  final art = gemArt[kind == Diamantes.cube ? 's_cube' : 'p_${gemTheme % gemThemes}_$kind'];
+  final art = gemArt[kind == Diamantes.cube ? 's_cube_${gemTheme % gemThemes}' : 'p_${gemTheme % gemThemes}_$kind'];
   if (art != null) {
     // la pieza dibujada (el cubo gira despacito y late)
     final ip = Paint()
@@ -1696,7 +1705,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     final w = size * (kind == Diamantes.cube ? 1.04 + .05 * sin(t * 4) : 1.1);
     canvas.drawImageRect(art, src(art), Rect.fromCenter(center: c, width: w, height: w), ip);
     // la especial va como un sello abajo a la derecha, para que se siga viendo qué pieza es
-    final badge = kind == Diamantes.cube ? null : gemArt[_gemBadge[special]];
+    final badge = kind == Diamantes.cube ? null : _badgeArt(special, kind);
     if (badge != null) {
       final bw = size * (.67 + .05 * sin(t * 5));
       final at = c + Offset(r * .33, r * .33);
@@ -1784,7 +1793,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
-  final em = gemArt[kind == Diamantes.cube ? 's_cube' : _gemBadge[special]];
+  final em = kind == Diamantes.cube ? gemArt['s_cube_${gemTheme % gemThemes}'] : _badgeArt(special, kind);
   if (em != null && (special != 0 || kind == Diamantes.cube)) {
     // el emoji de la especial, encima de la gema (late un poquito)
     final w = size * (.48 + .04 * sin(t * 5));

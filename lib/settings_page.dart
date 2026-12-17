@@ -608,10 +608,22 @@ class _SettingsPageState extends State<SettingsPage> {
                       value: appState.backgroundMode,
                       onChanged: (v) async {
                         await appState.setBackgroundMode(v);
-                        await AndroidBackground.setEnabled(v, keepAwake: appState.keepAwake);
+                        await AndroidBackground.setEnabled(v, keepAwake: appState.keepAwake && !appState.batterySaver);
                       },
                     ),
                   if (Platform.isAndroid && appState.backgroundMode)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.battery_saver_rounded, size: 30),
+                      title: const Text('Modo ahorro de batería'),
+                      subtitle: Text('Con la app en segundo plano no mantiene despierto el teléfono y busca y consulta mucho menos. A cambio, los otros equipos pueden tardar en verte y las llamadas de lejos pueden demorar en sonar (hasta medio minuto).', style: TextStyle(color: kMuted)),
+                      value: appState.batterySaver,
+                      onChanged: (v) async {
+                        await appState.setBatterySaver(v);
+                        await AndroidBackground.setEnabled(true, keepAwake: appState.keepAwake && !v);
+                      },
+                    ),
+                  if (Platform.isAndroid && appState.backgroundMode && !appState.batterySaver)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       secondary: const Icon(Icons.screen_lock_portrait_rounded, size: 30),

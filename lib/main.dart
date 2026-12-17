@@ -99,7 +99,7 @@ Future<void> main(List<String> args) async {
   MobileData.start();
   await Notifier.init();
   AndroidBackground.watch(appState);
-  if (appState.backgroundMode) await AndroidBackground.setEnabled(true, keepAwake: appState.keepAwake);
+  if (appState.backgroundMode) await AndroidBackground.setEnabled(true, keepAwake: appState.keepAwake && !appState.batterySaver);
   appState.focusRequests.listen((_) => Notifier.bringToFront());
   if (Platform.isWindows && args.isNotEmpty) await appState.openPaths(args);
   // Atajo global de captura de pantalla (Windows)

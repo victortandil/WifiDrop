@@ -52,7 +52,8 @@ class Discovery {
       // Con la app en segundo plano y sin nada en curso se anuncia la mitad de veces (ahorra batería);
       // igual se contesta al instante cuando otro equipo pregunta quién está.
       final calm = Platform.isAndroid && !Notifier.inForeground && state.transfers.isEmpty;
-      if (calm && _tick.isOdd) {
+      // (en modo ahorro, una de cada tres: cada 9 segundos)
+      if (calm && (state.batterySaver ? _tick % 3 != 0 : _tick.isOdd)) {
         state.prunePeers(const Duration(seconds: 15));
         return;
       }
