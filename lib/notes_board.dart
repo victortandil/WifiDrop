@@ -46,7 +46,7 @@ List<double> notePad(String style) => switch (style) {
       'liston' => const [10, 42, 10, 6],
       'etiqueta' => const [12, 28, 12, 8],
       'globo' => const [13, 15, 13, 28],
-      'nube' => const [22, 24, 22, 18],
+      'nube' => const [26, 30, 26, 22],
       'pergamino' => const [13, 20, 13, 16],
       'estampilla' || 'cupon' || 'doble' => const [15, 17, 15, 11],
       'pastilla' || 'historieta' || 'neon' || 'vidrio' => const [13, 17, 13, 9],
@@ -328,7 +328,7 @@ class _StickyNote extends StatelessWidget {
           child: Container(
             margin: const EdgeInsets.only(top: 8),
             child: CustomPaint(
-              painter: _NotePaper(style, color, lifted, scale, alpha: ((n['alpha'] as num?)?.toDouble() ?? 1).clamp(.5, 1.0).toDouble()),
+              painter: _NotePaper(style, color, lifted, scale, alpha: ((n['alpha'] as num?)?.toDouble() ?? 1).clamp(.5, 1.0).toDouble(), ribbon: '${n['ribbon'] ?? 'auto'}'),
               child: Padding(
                 // los marcos dibujados son más gruesos: el texto va más adentro
                 padding: EdgeInsets.fromLTRB(pad[0] * scale, pad[1] * scale, pad[2] * scale, pad[3] * scale),
@@ -438,7 +438,8 @@ class _NotePaper extends CustomPainter {
   final bool lifted;
   final double scale;
   final double alpha; // transparencia del papel (el texto queda siempre nítido)
-  _NotePaper(this.style, this.color, this.lifted, this.scale, {this.alpha = 1});
+  final String ribbon; // color del listón: auto, red, blue o gold
+  _NotePaper(this.style, this.color, this.lifted, this.scale, {this.alpha = 1, this.ribbon = 'auto'});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -476,6 +477,9 @@ class _NotePaper extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     Path rr(Rect x, double rad) => Path()..addRRect(RRect.fromRectAndRadius(x, Radius.circular(rad)));
     final dark = Color.lerp(color, Colors.black, .35)!;
+    // la pizarra toma el tono del color elegido, pero oscuro (con blanco o gris queda negra)
+    final hsv0 = HSVColor.fromColor(color);
+    final slate = hsv0.saturation < .12 ? const Color(0xFF23272E) : hsv0.withSaturation(.55).withValue(.3).toColor();
     var fill = grad(Color.lerp(color, Colors.white, .25)!, color);
     final sh = Offset(2, lifted ? 9 : 4);
     Path shape;
@@ -530,25 +534,29 @@ class _NotePaper extends CustomPainter {
         // globo de diálogo, con su piquito abajo
         final bh = h - 20 * k;
         shape = rr(Rect.fromLTWH(0, 0, w, bh), 16 * k)
-          ..moveTo(22 * k, bh - 2)
+          ..moveTo(22 * k, bh - 3)
+          ..lineTo(48 * k, bh - 3)
           ..lineTo(16 * k, h)
-          ..lineTo(48 * k, bh - 2)
           ..close();
       case 'nube':
         // una nube: panza redondeada y copos en todo el contorno
-        final m = 13.0 * k;
-        shape = rr(r.deflate(m), 18 * k);
-        const nx = 4, ny = 3;
-        for (var i = 0; i < nx; i++) {
-          final cx = m + (w - 2 * m) * (i + .5) / nx, rad = m * (i.isEven ? 1.25 : 1.0);
-          shape.addOval(Rect.fromCircle(center: Offset(cx, m + 2 * k), radius: rad));
-          shape.addOval(Rect.fromCircle(center: Offset(cx, h - m - 2 * k), radius: rad));
+        final m = 15.0 * k;
+        shape = rr(r.deflate(m), 26 * k);
+        // copos grandes y desparejos, que tocan el borde: arriba, abajo y a los costados
+        void puff(double fx, double fy, double rad) {
+          final q = rad * k;
+          shape.addOval(Rect.fromCircle(center: Offset((fx * w).clamp(q, w - q), (fy * h).clamp(q, h - q)), radius: q));
         }
-        for (var i = 0; i < ny; i++) {
-          final cy = m + (h - 2 * m) * (i + .5) / ny, rad = m * (i.isOdd ? 1.2 : 1.0);
-          shape.addOval(Rect.fromCircle(center: Offset(m + 2 * k, cy), radius: rad));
-          shape.addOval(Rect.fromCircle(center: Offset(w - m - 2 * k, cy), radius: rad));
-        }
+        puff(.24, 0, 25);
+        puff(.55, 0, 31);
+        puff(.83, 0, 22);
+        puff(1, .34, 23);
+        puff(1, .68, 27);
+        puff(.76, 1, 26);
+        puff(.44, 1, 30);
+        puff(.16, 1, 22);
+        puff(0, .7, 24);
+        puff(0, .36, 27);
         fill = Paint()..color = Color.lerp(color, Colors.white, .35)!;
       case 'estampilla':
         // borde dentado, como una estampilla
@@ -599,7 +607,7 @@ class _NotePaper extends CustomPainter {
       case 'pizarra':
         fill = grad(const Color(0xFFA9713A), const Color(0xFF7A4A21));
       case 'kraft':
-        fill = grad(const Color(0xFFD2AB78), const Color(0xFFB98D58));
+        fill = grad(Color.lerp(const Color(0xFFD2AB78), color, .38)!, Color.lerp(const Color(0xFFB98D58), color, .38)!);
       case 'pergamino':
         fill = grad(Color.lerp(color, const Color(0xFFEAD7A4), .7)!, Color.lerp(color, const Color(0xFFD9BE82), .7)!);
       case 'neon':
@@ -638,7 +646,7 @@ class _NotePaper extends CustomPainter {
         // la «foto»: el color elegido, con el borde blanco más ancho abajo
         canvas.drawRect(Rect.fromLTRB(7 * k, 7 * k, w - 7 * k, h - 22 * k), grad(Color.lerp(color, Colors.white, .2)!, color));
       case 'pizarra':
-        canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(8 * k), Radius.circular(3 * k)), grad(const Color(0xFF27503D), const Color(0xFF183528)));
+        canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(8 * k), Radius.circular(3 * k)), grad(slate, Color.lerp(slate, Colors.black, .3)!));
         // restos de tiza
         canvas.drawLine(Offset(w * .2, h - 13 * k), Offset(w * .7, h - 15 * k), Paint()..color = Colors.white10..strokeWidth = 5 * k..strokeCap = StrokeCap.round);
       case 'pizarrab':
@@ -722,8 +730,8 @@ class _NotePaper extends CustomPainter {
       case 'liston':
         // una cinta de color arriba (de los packs): roja, azul o dorada según el color de la nota
         final hsv = HSVColor.fromColor(color);
-        final name = hsv.saturation < .2 || (hsv.hue > 35 && hsv.hue < 75) ? 'u_ribbon_gold' : (hsv.hue >= 75 && hsv.hue < 290 ? 'u_ribbon_blue' : 'u_ribbon_red');
-        final img = gemArt[name];
+        final auto = hsv.saturation < .2 || (hsv.hue > 35 && hsv.hue < 75) ? 'u_ribbon_gold' : (hsv.hue >= 75 && hsv.hue < 290 ? 'u_ribbon_blue' : 'u_ribbon_red');
+        final img = gemArt[ribbon == 'auto' ? auto : 'u_ribbon_$ribbon'];
         final rw = w * 1.08, rh = rw * 69 / 236;
         final dst = Rect.fromLTWH((w - rw) / 2, -rh * .32, rw, rh);
         if (img != null) {
@@ -752,7 +760,7 @@ class _NotePaper extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _NotePaper old) => old.style != style || old.color != color || old.lifted != lifted || old.scale != scale || old.alpha != alpha || gemArt.length != _seen;
+  bool shouldRepaint(covariant _NotePaper old) => old.style != style || old.color != color || old.lifted != lifted || old.scale != scale || old.alpha != alpha || old.ribbon != ribbon || gemArt.length != _seen;
   final int _seen = gemArt.length;
 }
 
@@ -783,6 +791,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     'font': widget.note?['font'] ?? 'mano',
     'style': widget.note?['style'] ?? 'postit',
     'alpha': (widget.note?['alpha'] as num?)?.toDouble() ?? 1.0,
+    'ribbon': widget.note?['ribbon'] ?? 'auto',
     'size': (widget.note?['size'] as num?)?.toDouble() ?? 18.0,
     'bold': widget.note?['bold'] == true,
     'italic': widget.note?['italic'] == true,
@@ -931,7 +940,7 @@ class _NoteEditorState extends State<_NoteEditor> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(color: const Color(0xFF0B1220), borderRadius: BorderRadius.circular(12)),
               child: CustomPaint(
-              painter: _NotePaper('${_s['style']}', Color((_s['color'] as num).toInt()), false, 1, alpha: (_s['alpha'] as num).toDouble()),
+              painter: _NotePaper('${_s['style']}', Color((_s['color'] as num).toInt()), false, 1, alpha: (_s['alpha'] as num).toDouble(), ribbon: '${_s['ribbon']}'),
               child: Padding(
               padding: () {
                 final pd = notePad('${_s['style']}');
@@ -974,21 +983,41 @@ class _NoteEditorState extends State<_NoteEditor> {
             ]),
             const SizedBox(height: 10),
             // estilo del papel
-            // (son muchos: van en una tira que se desliza de costado)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
+            // (son muchos: van en una tira de miniaturas que se desliza de costado)
+            SizedBox(
+              height: 92,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
                 for (final st in Notes.styles)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(Notes.styleNames[st]!),
-                      selected: _s['style'] == st,
-                      onSelected: (_) => setState(() => _s['style'] = st),
+                  GestureDetector(
+                    onTap: () => setState(() => _s['style'] = st),
+                    child: Container(
+                      width: 70,
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0B1220),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: _s['style'] == st ? kAccent : Colors.white12, width: _s['style'] == st ? 2.5 : 1),
+                      ),
+                      child: Column(children: [
+                        SizedBox(width: 48, height: 50, child: CustomPaint(painter: _NotePaper(st, Color((_s['color'] as num).toInt()), false, .3, ribbon: '${_s['ribbon']}'))),
+                        const Spacer(),
+                        Text(Notes.styleNames[st]!, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(color: _s['style'] == st ? Colors.white : kMuted, fontSize: 9.5, height: 1.05)),
+                        const Spacer(),
+                      ]),
                     ),
                   ),
               ]),
             ),
+            // el color del listón, aparte del de la nota
+            if (_s['style'] == 'liston')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(spacing: 6, children: [
+                  for (final e in const {'auto': 'Listón según la nota', 'red': 'Rojo', 'blue': 'Azul', 'gold': 'Dorado'}.entries)
+                    ChoiceChip(label: Text(e.value), selected: _s['ribbon'] == e.key, onSelected: (_) => setState(() => _s['ribbon'] = e.key)),
+                ]),
+              ),
             const SizedBox(height: 10),
             // tipo de letra
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -1150,7 +1179,8 @@ class _NoteStylesDemoState extends State<NoteStylesDemo> {
                         'font': 'normal',
                         'size': 15,
                         'by': 'Ana',
-                        'alpha': i % 9 == 8 ? .5 : 1.0,
+                        'alpha': 1.0,
+                        'ribbon': 'blue',
                         'replies': const [],
                       },
                       scale: w / 170,

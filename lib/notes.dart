@@ -241,6 +241,7 @@ class Notes {
       }
       if (!fonts.contains(n['font'])) n['font'] = 'normal';
       if (!styles.contains(n['style'])) n['style'] = 'postit';
+      if (!const ['auto', 'red', 'blue', 'gold'].contains(n['ribbon'])) n['ribbon'] = 'auto'; // color del listón
       // transparencia del papel: de la mitad (0.5) a nada (1)
       n['alpha'] = n['alpha'] is num ? (n['alpha'] as num).toDouble().clamp(.5, 1.0).toDouble() : 1.0;
       n['replies'] = [
