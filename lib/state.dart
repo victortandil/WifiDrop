@@ -221,6 +221,9 @@ class ChatMessage {
   /// Nota de voz: ruta del audio y duración en milisegundos.
   final String? audio;
   final int? ms;
+  /// Adjunto (foto, video, audio o cualquier archivo): dónde está en este equipo y cuánto pesa.
+  final String? file;
+  final int? fsize;
   /// En chats grupales: quién lo mandó.
   final String? from;
   /// Identificador (el mismo en todos los equipos): para reaccionar y responder.
@@ -238,6 +241,8 @@ class ChatMessage {
       this.status = MsgStatus.sent,
       this.audio,
       this.ms,
+      this.file,
+      this.fsize,
       this.from,
       String? id,
       this.replyTo,
@@ -268,6 +273,8 @@ class ChatMessage {
         's': status.index,
         if (audio != null) 'a': audio,
         if (ms != null) 'ms': ms,
+        if (file != null) 'fp': file,
+        if (fsize != null) 'fz': fsize,
         if (from != null) 'f': from,
         'id': id,
         if (replyTo != null) 'r': replyTo,
@@ -284,6 +291,8 @@ class ChatMessage {
         '${j['t']}',
         audio: j['a'] as String?,
         ms: (j['ms'] as num?)?.toInt(),
+        file: j['fp'] as String?,
+        fsize: (j['fz'] as num?)?.toInt(),
         from: j['f'] as String?,
         id: j['id'] as String?,
         replyTo: j['r'] is Map ? Map<String, dynamic>.from(j['r'] as Map) : null,
@@ -1116,8 +1125,8 @@ class AppState extends ChangeNotifier {
       _receiveGroup(from, group, ChatMessage('🎤 Nota de voz', mine: false, from: from.name, audio: path, ms: ms));
 
   /// Llegó un archivo mandado al grupo: queda en la bandeja y se avisa en el chat del grupo.
-  void receiveGroupFileNote(Peer from, String name, Map group) =>
-      _receiveGroup(from, group, ChatMessage('📎 $name (en Recibidos)', mine: false, from: from.name));
+  void receiveGroupFileNote(Peer from, String name, Map group, {String? path, int? size}) =>
+      _receiveGroup(from, group, ChatMessage('📎 $name', mine: false, from: from.name, file: path, fsize: size));
 
   void _receiveGroup(Peer from, Map group, ChatMessage msg) {
     final gid = '${group['id']}';
@@ -1139,10 +1148,10 @@ class AppState extends ChangeNotifier {
 
   /// Mensaje propio en un chat grupal.
   ChatMessage addOutgoingGroup(String gid, String name, String text,
-      {Map<String, dynamic>? reply, String? audio, int? ms}) {
+      {Map<String, dynamic>? reply, String? audio, int? ms, String? file, int? fsize}) {
     final key = 'g:$gid';
     chatPeers[key] = {'name': name, 'type': 'group'};
-    final m = ChatMessage(text, mine: true, status: MsgStatus.sending, replyTo: reply, audio: audio, ms: ms);
+    final m = ChatMessage(text, mine: true, status: MsgStatus.sending, replyTo: reply, audio: audio, ms: ms, file: file, fsize: fsize);
     _push(key, m);
     _saveChats();
     notifyListeners();
@@ -1159,6 +1168,29 @@ class AppState extends ChangeNotifier {
     }
     _saveChats();
     notifyListeners();
+  }
+
+  // ---------- Adjuntos del chat ----------
+  /// Llegó un archivo adjuntado en el chat: además de la bandeja, se ve en la conversación.
+  void receiveChatFile(Peer from, String path, String name, int size) {
+    if (!peers.containsKey(from.id)) chatPeers[from.id] = {'name': from.realName, 'type': from.type.name};
+    _remember(from.id);
+    _push(from.id, ChatMessage('📎 $name', mine: false, file: path, fsize: size));
+    if (openChat != from.id) {
+      chatUnread[from.id] = (chatUnread[from.id] ?? 0) + 1;
+      _textIn.add(from);
+    }
+    _saveChats();
+    notifyListeners();
+  }
+
+  ChatMessage addOutgoingFile(String id, String path, String name, int size) {
+    _remember(id);
+    final m = ChatMessage('📎 $name', mine: true, status: MsgStatus.sending, file: path, fsize: size);
+    _push(id, m);
+    _saveChats();
+    notifyListeners();
+    return m;
   }
 
   // ---------- Notas de voz ----------
@@ -1299,7 +1331,7 @@ class AppState extends ChangeNotifier {
       if (m == null) return;
       if (op == 'del') {
         list.remove(m);
-      } else if (op == 'edit' && '${body['text'] ?? ''}'.trim().isNotEmpty && !m.isVoice && m.game == null) {
+      } else if (op == 'edit' && '${body['text'] ?? ''}'.trim().isNotEmpty && !m.isVoice && m.file == null && m.game == null) {
         m.text = '${body['text']}';
         m.edited = true;
       } else {

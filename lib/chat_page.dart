@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -151,6 +152,7 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     if (m.isVoice) return _deliverVoice(m);
+    if (m.file != null) return _deliverFile(m);
     if (_isGroup) return _deliverGroup(m);
     appState.setMsgStatus(m, MsgStatus.sending);
     final targets = _targets();
@@ -229,6 +231,26 @@ class _ChatPageState extends State<ChatPage> {
     appState.setMsgStatus(m, res.every((r) => r) ? MsgStatus.sent : MsgStatus.failed);
   }
 
+  /// Reintentar un adjunto que no salió.
+  Future<void> _deliverFile(ChatMessage m) async {
+    appState.setMsgStatus(m, MsgStatus.sending);
+    OutFile out;
+    try {
+      out = await OutFile.fromPath(m.file!, name: m.text.replaceFirst('📎 ', ''));
+    } catch (_) {
+      appState.setMsgStatus(m, MsgStatus.failed);
+      return;
+    }
+    if (_isGroup) return _toGroup(m, files: [out]);
+    final targets = _targets().where((p) => !p.web).toList();
+    if (targets.isEmpty) {
+      appState.setMsgStatus(m, MsgStatus.failed);
+      return;
+    }
+    final res = await Future.wait(targets.map((p) => client.sendFiles(p, [out], chat: true)));
+    appState.setMsgStatus(m, res.every((r) => r == SendResult.ok) ? MsgStatus.sent : MsgStatus.failed);
+  }
+
   /// Chat grupal: a cada miembro conectado ahora; a los demás, cuando aparezcan.
   Future<void> _deliverGroup(ChatMessage m) => _toGroup(m);
 
@@ -281,8 +303,10 @@ class _ChatPageState extends State<ChatPage> {
     }
     if (files.isEmpty) return;
     final g = _group;
-    final label = files.length == 1 ? '📎 ${files.first.name}' : '📎 ${files.length} archivos';
-    await _toGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', label), files: files);
+    // un mensaje por archivo: así cada uno se ve (y se abre) en la conversación
+    for (final f in files) {
+      await _toGroup(appState.addOutgoingGroup(id.substring(2), '${g?['name'] ?? 'Grupo'}', '📎 ${f.name}', file: f.path, fsize: f.size), files: [f]);
+    }
   }
 
   // ---------- Responder, reaccionar, fijar ----------
@@ -428,7 +452,7 @@ class _ChatPageState extends State<ChatPage> {
                   },
                 ),
               ),
-            if (m.mine && !m.isVoice && m.game == null && id != 'all')
+            if (m.mine && !m.isVoice && m.file == null && m.game == null && id != 'all')
               SizedBox(
                 width: 86,
                 child: BigAction(
@@ -582,8 +606,8 @@ class _ChatPageState extends State<ChatPage> {
         ),
       );
     }
-    final big = !m.isVoice && _onlyEmoji(m.text);
-    final url = m.isVoice ? null : _urlRe.firstMatch(m.text)?.group(0);
+    final big = !m.isVoice && m.file == null && _onlyEmoji(m.text);
+    final url = m.isVoice || m.file != null ? null : _urlRe.firstMatch(m.text)?.group(0);
     final fg = m.mine ? const Color(0xFF0B1220) : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (m.edited) Text('editado · ', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: big ? kMuted : fg.withValues(alpha: .65))),
@@ -642,7 +666,9 @@ class _ChatPageState extends State<ChatPage> {
             alignment: Alignment.centerLeft,
             child: m.isVoice
                 ? VoiceBubbleContent(m: m, fg: fg)
-                : Text(m.text, style: TextStyle(color: fg, fontSize: 16, height: 1.3)),
+                : m.file != null
+                    ? FileBubbleContent(m: m, fg: fg)
+                    : Text(m.text, style: TextStyle(color: fg, fontSize: 16, height: 1.3)),
           ),
           if (url != null)
             Padding(
@@ -1106,6 +1132,85 @@ class _ChatPageState extends State<ChatPage> {
           ]),
         );
       },
+    );
+  }
+}
+
+/// Un adjunto dentro del chat: las fotos se ven; lo demás, con su ícono, nombre y peso. Al tocarlo se abre.
+class FileBubbleContent extends StatelessWidget {
+  final ChatMessage m;
+  final Color fg;
+  const FileBubbleContent({super.key, required this.m, required this.fg});
+
+  static const _img = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'};
+  static const _vid = {'mp4', 'mkv', 'mov', 'avi', 'webm', '3gp', 'm4v'};
+  static const _aud = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac', 'wma'};
+
+  Future<void> _open(BuildContext context) async {
+    final ok = await File(m.file!).exists();
+    if (!ok) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El archivo ya no está en este equipo')));
+      return;
+    }
+    final r = await OpenFilex.open(m.file!);
+    if (r.type != ResultType.done && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.type == ResultType.noAppToOpen ? 'No hay ninguna app instalada para abrir este tipo de archivo' : 'No se pudo abrir el archivo')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = m.text.replaceFirst('📎 ', '');
+    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+    final f = File(m.file!);
+    final here = f.existsSync();
+    final icon = _vid.contains(ext)
+        ? Icons.movie_rounded
+        : _aud.contains(ext)
+            ? Icons.audiotrack_rounded
+            : _img.contains(ext)
+                ? Icons.image_rounded
+                : ext == 'pdf'
+                    ? Icons.picture_as_pdf_rounded
+                    : Icons.insert_drive_file_rounded;
+    final tile = Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: .18), borderRadius: BorderRadius.circular(10)),
+        child: Icon(here ? icon : Icons.cloud_off_rounded, color: fg, size: 24),
+      ),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 14.5, fontWeight: FontWeight.w700)),
+          Text(
+            [
+              if (m.fsize != null) fmtSize(m.fsize!),
+              if (!here) 'ya no está en este equipo' else if (_vid.contains(ext)) 'video · tocá para ver' else if (_aud.contains(ext)) 'audio · tocá para escuchar' else 'tocá para abrir',
+            ].join(' · '),
+            style: TextStyle(color: fg.withValues(alpha: .7), fontSize: 11.5),
+          ),
+        ]),
+      ),
+    ]);
+    return GestureDetector(
+      onTap: () => _open(context),
+      child: here && _img.contains(ext) && ext != 'heic'
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
+                  child: Image.file(f, cacheWidth: 480, fit: BoxFit.cover, errorBuilder: (_, __, ___) => tile),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg.withValues(alpha: .75), fontSize: 11.5)),
+              ),
+            ])
+          : tile,
     );
   }
 }

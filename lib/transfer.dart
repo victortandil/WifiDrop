@@ -154,6 +154,8 @@ class _Session {
   int? voiceMs;
   /// Si viene de un chat grupal: los datos del grupo.
   Map? group;
+  /// Adjuntado desde un chat: además de la bandeja, se muestra en la conversación.
+  bool chat = false;
   /// Carpeta raíz original → nombre final en disco (por si ya existía una igual).
   final Map<String, String> roots = {};
   /// Carpetas raíz recibidas en esta sesión (para una sola entrada en la bandeja).
@@ -922,7 +924,8 @@ class TransferServer {
             files: files.length);
         final session = _Session(from, files, t)
           ..voiceMs = isVoice ? voiceMs : null
-          ..group = body['group'] is Map ? body['group'] as Map : null;
+          ..group = body['group'] is Map ? body['group'] as Map : null
+          ..chat = body['chat'] == true;
         // Si ya existe una carpeta con el mismo nombre, usar "Nombre (1)", etc.
         for (final root in {for (final f in files) if (f.dirs.isNotEmpty) f.dirs.first}) {
           var name = root;
@@ -1011,7 +1014,11 @@ class TransferServer {
         } else if (meta.dirs.isEmpty) {
           final name = file.path.split(RegExp(r'[\\/]')).last;
           state.addInbox(InboxItem.file(s.from, file.path, name, len));
-          if (s.group != null) state.receiveGroupFileNote(s.from, name, s.group!);
+          if (s.group != null) {
+            state.receiveGroupFileNote(s.from, name, s.group!, path: file.path, size: len);
+          } else if (s.chat) {
+            state.receiveChatFile(s.from, file.path, name, len);
+          }
         } else {
           final root = s.roots[meta.dirs.first] ?? meta.dirs.first;
           s.rootSizes[root] = (s.rootSizes[root] ?? 0) + len;
@@ -2163,14 +2170,14 @@ class TransferClient {
 
   /// Manda archivos. Todo envío pasa por acá: también se registra en las estadísticas.
   Future<SendResult> sendFiles(Peer p, List<OutFile> files,
-      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group}) async {
-    final r = await _sendFiles(p, files, thumbs: thumbs, voiceMs: voiceMs, group: group);
+      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group, bool chat = false}) async {
+    final r = await _sendFiles(p, files, thumbs: thumbs, voiceMs: voiceMs, group: group, chat: chat);
     if (r == SendResult.ok) UsageStats.recordSent(p, files.fold(0, (a, f) => a + f.size), files.length);
     return r;
   }
 
   Future<SendResult> _sendFiles(Peer p, List<OutFile> files,
-      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group}) async {
+      {Map<int, String>? thumbs, int? voiceMs, Map<String, dynamic>? group, bool chat = false}) async {
     if (p.web) {
       for (final f in files) {
         state.offerWebFile(p, f.path, f.name, f.size);
@@ -2205,6 +2212,7 @@ class TransferClient {
         ],
         if (voiceMs != null) 'voice': {'ms': voiceMs},
         if (group != null) 'group': group,
+        if (chat) 'chat': true,
         if (thumbs != null && thumbs.isNotEmpty && p.has('preview'))
           'thumbs': {for (final e in thumbs.entries) '${e.key}': e.value},
       })));

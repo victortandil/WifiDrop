@@ -83,7 +83,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // el widget de inicio usa esta misma forma de enviar
     HomeWidget.sendTo = _sendFiles;
-    HomeWidget.pickFor = (id) => _pick(id, FileType.any);
+    HomeWidget.pickFor = (id) => _pick(id, FileType.any, chat: true);
     _subs.add(appState.incoming.listen(_showIncoming));
     _subs.add(appState.received.listen(_onReceived));
     _subs.add(appState.textReceived.listen(_onText));
@@ -471,7 +471,7 @@ class _HomePageState extends State<HomePage> {
 
   void _openChat(String id) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ChatPage(peerId: id, onAttach: (pid) => _pick(pid, FileType.any)),
+      builder: (_) => ChatPage(peerId: id, onAttach: (pid) => _pick(pid, FileType.any, chat: true)),
     ));
   }
 
@@ -575,7 +575,7 @@ class _HomePageState extends State<HomePage> {
     return [if (appState.peers[id] != null) appState.peers[id]!];
   }
 
-  Future<void> _sendFiles(String targetId, List<OutFile> files) async {
+  Future<void> _sendFiles(String targetId, List<OutFile> files, {bool chat = false}) async {
     if (files.isEmpty) return;
     final originals = files; // para el historial y reenviar (sin comprimir)
     if (appState.compressMedia && files.any(MediaCompressor.canCompress)) {
@@ -602,9 +602,18 @@ class _HomePageState extends State<HomePage> {
     // Miniaturas para la vista previa del receptor (solo si alguno la entiende)
     Map<int, String>? thumbs;
     if (targets.any((p) => !p.web && p.has('preview')) && wantsThumbs(files)) thumbs = await makeThumbs(files);
-    final results = await Future.wait(targets.map((p) => client.sendFiles(p, files, thumbs: thumbs)));
+    // Adjuntado desde un chat: cada archivo queda también en la conversación (acá y en el otro equipo)
+    final bubbles = <ChatMessage>[
+      if (chat && targets.length == 1)
+        for (final f in originals)
+          if (f.rel == null) appState.addOutgoingFile(targets.first.id, f.path, f.name, f.size),
+    ];
+    final results = await Future.wait(targets.map((p) => client.sendFiles(p, files, thumbs: thumbs, chat: chat)));
     for (var i = 0; i < targets.length; i++) {
       appState.logSent(targets[i], originals, results[i].name);
+    }
+    for (final m in bubbles) {
+      appState.setMsgStatus(m, results.first == SendResult.ok ? MsgStatus.sent : MsgStatus.failed);
     }
     if (!mounted) return;
     final ok = results.where((r) => r == SendResult.ok).length;
@@ -655,7 +664,7 @@ class _HomePageState extends State<HomePage> {
         : _toast(Icons.error_outline_rounded, 'No se pudo enviar', error: true);
   }
 
-  Future<void> _pick(String targetId, FileType type) async {
+  Future<void> _pick(String targetId, FileType type, {bool chat = false}) async {
     final picked = await FilePicker.pickFiles(type: type);
     final files = <OutFile>[];
     for (final f in picked) {
@@ -665,7 +674,7 @@ class _HomePageState extends State<HomePage> {
         files.add(await OutFile.fromPath(path, name: f.name));
       } catch (_) {}
     }
-    await _sendFiles(targetId, files);
+    await _sendFiles(targetId, files, chat: chat);
   }
 
   Future<void> _pickFolder(String targetId) async {
