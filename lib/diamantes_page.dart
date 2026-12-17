@@ -233,6 +233,14 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   /// Fondo: cambia en cada nivel.
   int get _scene => _g == null ? 0 : (_vs ? _seed % _scenes.length : (_level - 1) % _scenes.length);
 
+  /// Qué paisaje va de fondo.
+  int get _bg {
+    if (_g == null) return 0;
+    final t = _vs ? _seed % gemThemes : (_level - 1) % gemThemes;
+    final second = !_vs && ((_level - 1) ~/ gemThemes).isOdd;
+    return second ? const [4, 5, 2, 3][t] : t;
+  }
+
   int get _need => 1000 + _level * 500; // puntos para pasar de nivel (con las cadenas y diagonales se junta rápido)
 
   // objetivo del nivel (solo, sin reloj): romper todo el hielo; en Clásico, con las movidas contadas
@@ -907,7 +915,28 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     return Scaffold(
       backgroundColor: const Color(0xFF0B1026),
       body: Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: _SkyPainter(_now, _scene))),
+        // Fondo: un paisaje que va con las piezas del nivel (planeta de cristales con las gemas, desierto
+        // con los dulces, pradera con las frutas, bosque con las criaturas); en la segunda vuelta, ciudad y nieve.
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 700),
+            child: Image.asset(
+              'assets/gems/bg_$_bg.jpg',
+              key: ValueKey(_bg),
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => CustomPaint(painter: _SkyPainter(_now, _scene), size: Size.infinite),
+            ),
+          ),
+        ),
+        // un velo oscuro arriba y abajo, para que los textos y botones se lean sobre cualquier paisaje
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .3, .7, 1], colors: [Color(0x8C0B1026), Color(0x260B1026), Color(0x330B1026), Color(0x990B1026)]))),
+          ),
+        ),
         SafeArea(child: g == null ? (_host ? _setup() : _waiting()) : _playing(g)),
         Positioned.fill(child: IgnorePointer(child: Confetti(shot: _confetti))),
         if (_over && g != null) Positioned.fill(child: _endCard(g)),
@@ -2150,7 +2179,7 @@ class _BoardPainter extends CustomPainter {
         canvas.translate(mid.dx, mid.dy);
         canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()
               ..filterQuality = FilterQuality.medium
-              ..color = const Color(0xB3FFFFFF)); // algo transparente, para que se vean las gemas de abajo
+              ..color = const Color(0xD6FFFFFF)); // apenas transparente, para que se vean las gemas de abajo
         canvas.restore();
         return;
       }

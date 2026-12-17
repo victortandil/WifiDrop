@@ -1,2 +1,3 @@
 Piezas, especiales, ayudas e interfaz (p_*, s_*, t_*, u_*): hojas de íconos aportadas por el dueño de la app.
 Botones y flechas (e_*): Noto Emoji (Google), ver LICENSE.txt.
+Fondos (bg_*.jpg): "Zuujis free game assets: backgrounds" (github.com/zuujis-cc0/free-game-assets-backgrounds), dominio público CC0 (ver LICENSE_fondos.txt).
