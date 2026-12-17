@@ -1147,17 +1147,31 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         child: LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth, f = v.clamp(0.0, 1.0);
           return Stack(children: [
-            ClipRect(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                widthFactor: f <= 0 ? 0.0001 : f,
-                child: Container(width: w, decoration: BoxDecoration(gradient: LinearGradient(colors: rainbow ? _rainbow : colors))),
+            // la parte llena, con las dos puntas redondeadas (nunca más angosta que alta, para que la punta entre)
+            if (f > 0)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: max(w * f, min(w, box.maxHeight)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(height),
+                  child: Stack(children: [
+                    Positioned(left: 0, top: 0, bottom: 0, width: w, child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: rainbow ? _rainbow : colors)))),
+                    // brillo de arriba, como de caramelo
+                    Positioned(left: 6, right: 6, top: 2, height: height * .2, child: DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .45), borderRadius: BorderRadius.circular(height)))),
+                    // destello suave que recorre la parte llena
+                    if (f > 0.1)
+                      Positioned(
+                        left: (w * f + 40) * ((_now * .5) % 1) - 40,
+                        top: 0,
+                        bottom: 0,
+                        width: 40,
+                        child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: .35), Colors.white.withValues(alpha: 0)]))),
+                      ),
+                  ]),
+                ),
               ),
-            ),
-            // brillo de arriba, como de caramelo
-            Positioned(left: 6, right: 6, top: 2, height: height * .22, child: DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .45), borderRadius: BorderRadius.circular(height)))),
-            // destello que recorre la parte llena
-            if (f > 0.05) Positioned(left: (w * f - 22) * ((_now * .6) % 1), top: 0, bottom: 0, width: 16, child: ColoredBox(color: Colors.white.withValues(alpha: .3))),
           ]);
         }),
       );
@@ -1447,27 +1461,33 @@ class _GemBot {
   void play() {
     final now = DateTime.now();
     if (now.isBefore(next)) return;
-    final ms = const [3400, 2300, 1500][skill];
-    next = now.add(Duration(milliseconds: ms ~/ 2 + r.nextInt(ms)));
+    final ms = const [5200, 3800, 2600][skill];
+    var wait = ms ~/ 2 + r.nextInt(ms);
     var moves = g.allMoves();
     if (moves.isEmpty) {
       g.reshuffle();
       moves = g.allMoves();
       if (moves.isEmpty) return;
     }
-    // la más hábil busca la jugada que más gemas se lleva; las otras, a veces cualquiera
+    // La más hábil busca seguido la jugada que más gemas se lleva; las otras, pocas veces.
+    // Los golpes grandes (cubo, bomba, dos especiales juntas) no los busca a propósito salvo la difícil:
+    // a una persona le lleva rato armarlos y verlos.
     List<int> m = moves[r.nextInt(moves.length)];
-    if (r.nextDouble() < const [.25, .6, .9][skill]) {
+    if (r.nextDouble() < const [.12, .35, .7][skill]) {
       var best = -1;
       for (final x in moves) {
         final v = g.gain(x[0], x[1]);
+        if (v >= 13 && skill < 2) continue;
         if (v > best) {
           best = v;
           m = x;
         }
       }
     }
-    g.swap(m[0], m[1]);
+    final steps = g.swap(m[0], m[1]);
+    // igual que a una persona, cada paso de la cadena le lleva tiempo (mientras cae todo, no juega)
+    wait += 700 + 650 * (steps?.length ?? 0);
+    next = now.add(Duration(milliseconds: wait));
   }
 }
 
