@@ -274,17 +274,27 @@ class _NotesBoardState extends State<NotesBoard> {
                 height: h,
                 child: GestureDetector(
                   onTap: () => openNoteEditor(context, n),
-                  onPanStart: (_) => setState(() {
-                    _dragging = id;
-                    _drag = Offset(fx, fy);
-                  }),
-                  onPanUpdate: (d) => setState(() {
+                  onPanStart: (d) {
+                    // se mueve solo agarrándola de la chinche (la franja de arriba) o de los bordes;
+                    // sobre el texto, el dedo desplaza el texto
+                    final pd = notePad('${n['style']}');
+                    final q = d.localPosition;
+                    final side = max(16.0, 12 * scale);
+                    final inText = q.dx > max(side, pd[0] * scale) && q.dx < w - max(side, pd[2] * scale) && q.dy > 8 + max(22.0, pd[1] * scale) && q.dy < h - pd[3] * scale - 18 * scale;
+                    if (inText) return;
+                    setState(() {
+                      _dragging = id;
+                      _drag = Offset(fx, fy);
+                    });
+                  },
+                  onPanUpdate: (d) => _dragging != id ? null : setState(() {
                     _drag = Offset(
                       (_drag.dx + d.delta.dx / max(1.0, box.maxWidth - w)).clamp(0.0, 1.0),
                       (_drag.dy + d.delta.dy / max(1.0, box.maxHeight - h)).clamp(0.0, 1.0),
                     );
                   }),
                   onPanEnd: (_) {
+                    if (_dragging != id) return;
                     // si la soltó arriba de un dispositivo, se corre sola al hueco libre más cercano
                     final want = Offset(_drag.dx * maxX, _drag.dy * maxY);
                     final others = [for (final e in pos.entries) if (e.key != id) Rect.fromLTWH(e.value.dx, e.value.dy, w, h)];
@@ -991,9 +1001,9 @@ class _NoteEditorState extends State<_NoteEditor> {
                   GestureDetector(
                     onTap: () => setState(() => _s['style'] = st),
                     child: Container(
-                      width: 70,
+                      width: 78,
                       margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFF0B1220),
                         borderRadius: BorderRadius.circular(10),
@@ -1002,7 +1012,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                       child: Column(children: [
                         SizedBox(width: 48, height: 50, child: CustomPaint(painter: _NotePaper(st, Color((_s['color'] as num).toInt()), false, .3, ribbon: '${_s['ribbon']}'))),
                         const Spacer(),
-                        Text(Notes.styleNames[st]!, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(color: _s['style'] == st ? Colors.white : kMuted, fontSize: 9.5, height: 1.05)),
+                        Text(Notes.styleNames[st]!, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(color: _s['style'] == st ? Colors.white : kMuted, fontSize: 9, height: 1.05)),
                         const Spacer(),
                       ]),
                     ),
