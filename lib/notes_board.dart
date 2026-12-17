@@ -43,9 +43,9 @@ List<double> notePad(String style) => switch (style) {
       'pizarra' || 'pizarrab' => const [15, 17, 15, 13],
       'polaroid' => const [13, 16, 13, 5],
       'espiral' => const [10, 24, 10, 6],
-      'liston' => const [10, 30, 10, 6],
+      'liston' => const [10, 42, 10, 6],
       'etiqueta' => const [12, 28, 12, 8],
-      'globo' => const [13, 15, 13, 22],
+      'globo' => const [13, 15, 13, 28],
       'nube' => const [22, 24, 22, 18],
       'pergamino' => const [13, 20, 13, 16],
       'estampilla' || 'cupon' || 'doble' => const [15, 17, 15, 11],
@@ -528,11 +528,11 @@ class _NotePaper extends CustomPainter {
           ..close();
       case 'globo':
         // globo de diálogo, con su piquito abajo
-        final bh = h - 12 * k;
+        final bh = h - 20 * k;
         shape = rr(Rect.fromLTWH(0, 0, w, bh), 16 * k)
-          ..moveTo(18 * k, bh - 1)
-          ..lineTo(14 * k, h)
-          ..lineTo(36 * k, bh - 1)
+          ..moveTo(22 * k, bh - 2)
+          ..lineTo(16 * k, h)
+          ..lineTo(48 * k, bh - 2)
           ..close();
       case 'nube':
         // una nube: panza redondeada y copos en todo el contorno
