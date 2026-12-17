@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'aliases.dart';
+import 'autostart.dart';
 import 'home_widget.dart';
 import 'android_bg.dart';
 import 'app_lock.dart';
@@ -29,6 +30,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  Future<bool>? _autostart; // Windows: ¿arranca con la PC?
   List<String> _ips = [];
 
   @override
@@ -333,6 +335,25 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(color: kMuted)),
                       value: appState.allowPower,
                       onChanged: appState.setAllowPower,
+                    ),
+                  if (Platform.isWindows)
+                    FutureBuilder<bool>(
+                      future: _autostart ??= Autostart.enabled(),
+                      builder: (context, snap) => SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const Icon(Icons.rocket_launch_rounded, size: 30),
+                        title: const Text('Abrir WiFiDrop al prender la PC'),
+                        subtitle: Text('Arranca solo con Windows y queda junto al reloj, listo para recibir', style: TextStyle(color: kMuted)),
+                        value: snap.data ?? false,
+                        onChanged: snap.connectionState != ConnectionState.done
+                            ? null
+                            : (v) async {
+                                final ok = await Autostart.set(v);
+                                if (!context.mounted) return;
+                                if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Windows no dejó cambiarlo')));
+                                setState(() => _autostart = Autostart.enabled());
+                              },
+                      ),
                     ),
                   if (Platform.isWindows)
                     SwitchListTile(

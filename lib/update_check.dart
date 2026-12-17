@@ -110,8 +110,14 @@ class UpdateCheck {
       // (antes lo abría el instalador, y en algunas PC fallaba con un cartel de error).
       try {
         final exe = Platform.resolvedExecutable.replaceAll("'", "''");
-        const wait = "Start-Sleep 4; \$n=0; while ((Get-Process 'WiFiDrop-instalador*' -ErrorAction SilentlyContinue) -and \$n -lt 300) { Start-Sleep 1; \$n++ }; Start-Sleep 1; ";
-        await Process.start('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "${wait}Start-Process '$exe'"],
+        // 1) esperar a que el instalador aparezca (puede tardar: Windows pide permiso antes de abrirlo);
+        // 2) esperar a que termine; 3) abrir WiFiDrop si no quedó abierto.
+        // (Antes se esperaban 4 segundos fijos: si el permiso tardaba más, se reabría la versión vieja,
+        // el instalador la cerraba y después nadie volvía a abrir la nueva.)
+        const ps = "\$i='WiFiDrop-instalador*'; \$n=0; while (-not (Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 180) { Start-Sleep 1; \$n++ }; "
+            "\$n=0; while ((Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 900) { Start-Sleep 1; \$n++ }; "
+            "Start-Sleep 2; if (-not (Get-Process 'wifidrop' -ErrorAction SilentlyContinue)) { ";
+        await Process.start('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "${ps}Start-Process '$exe' }"],
             mode: ProcessStartMode.detached);
       } catch (_) {}
       Future<void>.delayed(const Duration(seconds: 2), () => exit(0));

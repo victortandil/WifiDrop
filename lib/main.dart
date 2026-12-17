@@ -1,3 +1,4 @@
+import 'autostart.dart';
 import 'home_widget.dart';
 import 'mobile_data.dart';
 import 'dart:io';
@@ -14,6 +15,7 @@ import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -53,7 +55,10 @@ DeviceType detectType() {
   return shortest >= 600 ? DeviceType.tablet : DeviceType.phone;
 }
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> rawArgs) async {
+  // «--inicio»: lo abrió Windows al prender la PC (queda junto al reloj). El resto son archivos para enviar.
+  final boot = rawArgs.contains(Autostart.bootArg);
+  final args = [for (final a in rawArgs) if (!a.startsWith('--')) a];
   // Windows: si WiFiDrop ya está abierto, pasarle los archivos y salir.
   if (await SingleInstance.handOff(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
@@ -139,6 +144,14 @@ Future<void> main(List<String> args) async {
     appState.setMsgStatus(m, ok ? MsgStatus.sent : MsgStatus.failed);
   });
   await Tray.instance.init();
+  if (boot && Platform.isWindows) {
+    // arrancó con la PC: no molestar con la ventana (se abre desde el ícono junto al reloj o la barra)
+    Future<void>.delayed(const Duration(milliseconds: 900), () async {
+      try {
+        appState.closeToTray ? await windowManager.hide() : await windowManager.minimize();
+      } catch (_) {}
+    });
+  }
 }
 
 class WiFiDropApp extends StatefulWidget {
