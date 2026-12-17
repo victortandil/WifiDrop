@@ -407,12 +407,13 @@ class Diamantes {
             made[pick(r)] = hyper;
           }
         }
-        // cruce de dos líneas: en esquina (L) estrella, por el medio (T o cruz) aspa, y si es grande (7 o más) supernova
+        // cruce de dos líneas: en esquina (L) de 3 y 3, bomba; una L más grande, estrella; por el medio
+        // (T o cruz), aspa; y si es grande (7 o más), supernova. Vale para cualquier dirección.
         for (final e in at.entries) {
           if (e.value.length < 2 || made.containsKey(e.key)) continue;
           final total = e.value[0].length + e.value[1].length - 1;
           final middle = e.value.any((r) => r.first != e.key && r.last != e.key);
-          made[e.key] = total >= 7 ? nova : (middle ? cross : star);
+          made[e.key] = total >= 7 ? nova : (middle ? cross : (total == 5 ? bomb : star));
         }
         // cuatro en línea (si esa línea no dejó ya otra cosa): cohete. Línea acostada, cohete acostado
         // (limpia la fila); línea parada, cohete parado (limpia la columna). En diagonal: la que baja

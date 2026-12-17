@@ -249,7 +249,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
   l.color[at(5, 2)] = 6;
   l.color[at(7, 3)] = 6;
   final ls = l.swap(at(7, 3), at(7, 2));
-  expect('diamantes: una L deja una estrella en la esquina', ls != null && ls.first.made[at(7, 2)] == Diamantes.star);
+  expect('diamantes: una L de 3 y 3 deja una bomba en la esquina', ls != null && ls.first.made[at(7, 2)] == Diamantes.bomb);
   // cuadrado de 2×2 → bomba; al moverla explota donde cae
   final sq = board();
   for (final x in [at(6, 3), at(7, 3), at(7, 4), at(5, 4)]) {
