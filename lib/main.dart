@@ -11,6 +11,7 @@ import 'calls.dart';
 import 'game_invite.dart';
 import 'sound_cast.dart';
 import 'watch.dart';
+import 'game_chat.dart';
 import 'live_room.dart';
 import 'notes.dart';
 import 'recent_games.dart';
@@ -250,6 +251,8 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               const LiveAlertBanner(),
               // llamar a los otros jugadores / volver a la llamada achicada
               const CallFloat(),
+              // chat rápido entre los jugadores de la partida en vivo
+              const GameChatFloat(),
               // invitación a jugar: aparece en cualquier pantalla
               const GameInviteBanner(),
               // compartir lo que suena: oferta, escuchando o compartiendo

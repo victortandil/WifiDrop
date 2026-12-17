@@ -57,6 +57,25 @@ class LiveRoom {
     return LiveRoom._(mid, me, g.a, ids, names);
   }
 
+  // ---------- Mensajitos entre los jugadores, sin salir del juego ----------
+  /// (quién, texto, cuándo). Solo los de esta partida; no quedan guardados.
+  final List<(String, String, DateTime)> says = [];
+  static final ValueNotifier<int> said = ValueNotifier(0);
+
+  void say(String text) {
+    text = text.trim();
+    if (text.isEmpty) return;
+    if (text.length > 200) text = text.substring(0, 200);
+    _said(me, text);
+    send({'ev': 'say', 't': text});
+  }
+
+  void _said(String who, String text) {
+    says.add((who, text, DateTime.now()));
+    if (says.length > 30) says.removeAt(0);
+    said.value++;
+  }
+
   /// La partida en vivo abierta ahora (para ofrecer llamar a los demás jugadores).
   static final ValueNotifier<LiveRoom?> active = ValueNotifier(null);
 
@@ -84,6 +103,11 @@ class LiveRoom {
       }
       // presencia: «sigo acá» y «me fui» los maneja la sala, no el juego
       if (d['ev'] == 'hb') return _back(src);
+      if (d['ev'] == 'say') {
+        final t = '${d['t'] ?? ''}'.trim();
+        if (t.isNotEmpty) _said(src, t.length > 200 ? t.substring(0, 200) : t);
+        return _back(src);
+      }
       if (d['ev'] == 'end') {
         over = true;
         return;

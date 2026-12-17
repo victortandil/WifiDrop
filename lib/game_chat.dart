@@ -1,0 +1,191 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'live_room.dart';
+import 'widgets.dart';
+
+/// Chat rápido durante un juego en vivo: un botón flotante para escribir (se abre un renglón chico,
+/// no el chat entero) y globitos arriba con lo que dicen los demás, que se van solos.
+class GameChatFloat extends StatefulWidget {
+  const GameChatFloat({super.key});
+  @override
+  State<GameChatFloat> createState() => _GameChatFloatState();
+}
+
+class _GameChatFloatState extends State<GameChatFloat> {
+  static Offset? _pos;
+  static const _quick = ['👍', '😂', '😮', '👏', '😡', '🙏', '¡Bien jugado!', '¡Dale!', 'Esperá', '¡Uh!'];
+  Timer? _tick;
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // para que los globitos se vayan solos
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && LiveRoom.active.value != null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _write(LiveRoom room) async {
+    final c = LiveAlerts.navKey.currentContext;
+    if (c == null || _open) return;
+    _open = true;
+    final ctrl = TextEditingController();
+    void send(BuildContext sheet, String text) {
+      room.say(text);
+      Navigator.pop(sheet);
+    }
+
+    await showModalBottomSheet<void>(
+      context: c,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black26,
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: 1,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 520),
+              margin: const EdgeInsets.all(8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+              decoration: BoxDecoration(color: const Color(0xF21E293B), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // respuestas de un toque
+                SizedBox(
+                  height: 38,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final q in _quick)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(q, style: TextStyle(fontSize: q.length <= 2 ? 18 : 13)),
+                          onPressed: () => send(sheet, q),
+                        ),
+                      ),
+                  ]),
+                ),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      maxLength: 200,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (v) => v.trim().isEmpty ? Navigator.pop(sheet) : send(sheet, v),
+                      style: const TextStyle(fontSize: 16),
+                      decoration: InputDecoration(
+                        hintText: 'Mensaje para ${room.others.length == 1 ? room.name(room.others.first) : 'los jugadores'}',
+                        counterText: '',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.black26,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => ctrl.text.trim().isEmpty ? Navigator.pop(sheet) : send(sheet, ctrl.text),
+                    icon: Icon(Icons.send_rounded, color: kAccent),
+                  ),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    _open = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([LiveRoom.active, LiveRoom.said]),
+      builder: (context, _) {
+        final room = LiveRoom.active.value;
+        if (room == null || room.others.isEmpty) return const SizedBox.shrink();
+        final mq = MediaQuery.of(context);
+        final size = mq.size;
+        final pos = _pos ?? Offset(8, size.height * .42 + 58);
+        final now = DateTime.now();
+        // los últimos tres mensajes, cada uno a la vista unos segundos (más si es largo)
+        final fresh = [
+          for (final s in room.says)
+            if (now.difference(s.$3).inMilliseconds < 5000 + s.$2.length * 60) s
+        ];
+        final shown = fresh.length > 3 ? fresh.sublist(fresh.length - 3) : fresh;
+        return Positioned.fill(
+          child: Stack(children: [
+            // globitos de lo que se dice (no tapan los toques del juego)
+            Positioned(
+              top: mq.padding.top + 54,
+              left: 12,
+              right: 12,
+              child: IgnorePointer(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final s in shown)
+                    Align(
+                      alignment: s.$1 == room.me ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: size.width * .78 > 420 ? 420 : size.width * .78),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: s.$1 == room.me ? const Color(0xE60E7490) : const Color(0xF2FFFFFF),
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(16),
+                            topRight: const Radius.circular(16),
+                            bottomLeft: Radius.circular(s.$1 == room.me ? 16 : 4),
+                            bottomRight: Radius.circular(s.$1 == room.me ? 4 : 16),
+                          ),
+                          boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 2))],
+                        ),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            if (s.$1 != room.me) TextSpan(text: '${room.name(s.$1)}: ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            TextSpan(text: s.$2),
+                          ]),
+                          style: TextStyle(color: s.$1 == room.me ? Colors.white : const Color(0xFF111827), fontSize: s.$2.runes.length <= 2 ? 26 : 15, decoration: TextDecoration.none, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+            // el botón para escribir (se puede arrastrar para que no tape el juego)
+            Positioned(
+              left: pos.dx.clamp(0, size.width - 56),
+              top: pos.dy.clamp(mq.padding.top, size.height - 60),
+              child: GestureDetector(
+                onPanUpdate: (d) => setState(() => _pos = (_pos ?? pos) + d.delta),
+                child: Material(
+                  color: const Color(0xCC1E293B),
+                  shape: const CircleBorder(),
+                  elevation: 6,
+                  child: IconButton(
+                    tooltip: 'Escribirles a los jugadores',
+                    onPressed: () => _write(room),
+                    icon: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
