@@ -537,7 +537,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         _ds = st.afterSpecial;
       case 3:
         if (el < _durFall) return;
-        _audio.play('g_swap', volume: .5);
+        // las piezas que caen y se asientan: un golpecito suave (tres parecidos, para que no canse)
+        _audio.play('g_land${1 + _rnd.nextInt(3)}', volume: .55);
         if (_si + 1 < _steps.length) {
           _si++;
           _startClear();
