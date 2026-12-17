@@ -577,7 +577,19 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     }
     final big = st.fx.isNotEmpty;
     // explosión si se disparó una especial; si no, un sonido de combinación que cambia con la cadena
-    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? .85 : .7);
+    // explosión si se disparó una especial. Si no, un sonido de combinación al azar (nunca dos veces
+    // seguidas el mismo): los comunes son burbujitas suaves y en cadena van los más «musicales».
+    if (big) {
+      _audio.play('g_bomb', volume: .85);
+    } else {
+      final pool = st.chain <= 1
+          ? const ['g_pop', 'g_pop2', 'g_pop3', 'g_pop4', 'g_pop5', 'g_bloop', 'g_match1', 'g_match5', 'g_match6']
+          : const ['g_match2', 'g_match3', 'g_match4', 'g_match7', 'g_match8', 'g_match9'];
+      var pick = pool[_rnd.nextInt(pool.length)];
+      if (pick == _lastMatchSnd) pick = pool[(pool.indexOf(pick) + 1 + _rnd.nextInt(pool.length - 1)) % pool.length];
+      _lastMatchSnd = pick;
+      _audio.play(pick, volume: st.chain <= 1 ? .6 : .7);
+    }
     if (big) HapticFeedback.mediumImpact();
     if (st.made.isNotEmpty) _audio.play('g_power', volume: .6);
     // contrarreloj: lo que se va recarga la barra
@@ -710,6 +722,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
   }
 
   double _touchAt = 0;
+  String _lastMatchSnd = '';
 
   void _down(Offset p) {
     _touchAt = _now;
