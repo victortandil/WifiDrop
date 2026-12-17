@@ -648,6 +648,38 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "videoThumb" -> {
+                    // una imagen del video (para mostrarlo en el chat): queda guardada en la caché
+                    val path = call.argument<String>("path") ?: ""
+                    Thread {
+                        var out: String? = null
+                        try {
+                            val src = File(path)
+                            val dir = File(cacheDir, "vthumbs")
+                            dir.mkdirs()
+                            val dst = File(dir, "${(path + src.length() + src.lastModified()).hashCode()}.jpg")
+                            if (dst.exists() && dst.length() > 0) {
+                                out = dst.absolutePath
+                            } else if (src.exists()) {
+                                val mmr = android.media.MediaMetadataRetriever()
+                                try {
+                                    mmr.setDataSource(path)
+                                    val bmp = mmr.getFrameAtTime(1000000L) ?: mmr.frameAtTime
+                                    if (bmp != null) {
+                                        val w = 480
+                                        val h = Math.max(1, bmp.height * w / Math.max(1, bmp.width))
+                                        val small = android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true)
+                                        dst.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+                                        out = dst.absolutePath
+                                    }
+                                } finally {
+                                    try { mmr.release() } catch (e: Throwable) {}
+                                }
+                            }
+                        } catch (e: Throwable) {}
+                        runOnUiThread { result.success(out) }
+                    }.start()
+                }
                 "mobileData" -> {
                     // datos móviles que usó ESTA app desde el momento indicado (-1 si el teléfono no lo informa)
                     val since = (call.argument<Number>("since") ?: 0).toLong()

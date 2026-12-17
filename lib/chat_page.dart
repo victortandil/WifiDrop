@@ -1146,6 +1146,17 @@ class FileBubbleContent extends StatelessWidget {
   static const _vid = {'mp4', 'mkv', 'mov', 'avi', 'webm', '3gp', 'm4v'};
   static const _aud = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac', 'wma'};
 
+  /// Imagen de un video (la saca Android; en la PC no hay con qué, y queda el ícono).
+  static final Map<String, Future<String?>> _thumbs = {};
+  static Future<String?> _videoThumb(String path) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await const MethodChannel('wifidrop/net').invokeMethod<String>('videoThumb', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _open(BuildContext context) async {
     final ok = await File(m.file!).exists();
     if (!ok) {
@@ -1194,6 +1205,79 @@ class FileBubbleContent extends StatelessWidget {
         ]),
       ),
     ]);
+    // audio: se escucha acá mismo, sin salir del chat
+    if (here && _aud.contains(ext)) {
+      return ListenableBuilder(
+        listenable: VoicePlayer.instance,
+        builder: (context, _) {
+          final vp = VoicePlayer.instance;
+          final active = vp.playing == m.file;
+          final total = active ? vp.dur.inMilliseconds : 0;
+          final progress = active && total > 0 ? (vp.pos.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
+          return SizedBox(
+            width: 240,
+            child: Row(children: [
+              Material(
+                color: fg.withValues(alpha: .18),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => vp.toggle(m.file!),
+                  child: SizedBox(width: 42, height: 42, child: Icon(active && !vp.paused ? Icons.pause_rounded : Icons.play_arrow_rounded, color: fg, size: 28)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text('🎵 $name', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: progress, minHeight: 6, color: fg, backgroundColor: fg.withValues(alpha: .2)),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(active && total > 0 ? '${fmtMs(vp.pos.inMilliseconds)} / ${fmtMs(total)}' : (m.fsize != null ? fmtSize(m.fsize!) : ''), style: TextStyle(color: fg.withValues(alpha: .75), fontSize: 11.5)),
+                ]),
+              ),
+            ]),
+          );
+        },
+      );
+    }
+    // video: una imagen suya con el botón de reproducir (si el equipo puede sacarla)
+    if (here && _vid.contains(ext)) {
+      return GestureDetector(
+        onTap: () => _open(context),
+        child: FutureBuilder<String?>(
+          future: _thumbs.putIfAbsent(m.file!, () => _videoThumb(m.file!)),
+          builder: (context, snap) {
+            final t = snap.data;
+            if (t == null) return tile;
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(alignment: Alignment.center, children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
+                    child: Image.file(File(t), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 240, height: 135)),
+                  ),
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('🎬 $name${m.fsize != null ? ' · ${fmtSize(m.fsize!)}' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg.withValues(alpha: .75), fontSize: 11.5)),
+              ),
+            ]);
+          },
+        ),
+      );
+    }
     return GestureDetector(
       onTap: () => _open(context),
       child: here && _img.contains(ext) && ext != 'heic'

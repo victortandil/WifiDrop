@@ -1170,6 +1170,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Lo que se dijo durante un juego en vivo también queda en el chat con esa persona
+  /// (sin avisos ni contador de no leídos: ya se vio en la partida).
+  void logGameSay(String peerId, String text, {required bool mine}) {
+    if (!peers.containsKey(peerId) && !chats.containsKey(peerId)) return; // jugador que no conozco (vino por el anfitrión)
+    final p = peers[peerId];
+    if (p != null && !chatPeers.containsKey(peerId)) chatPeers[peerId] = {'name': p.realName, 'type': p.type.name};
+    _remember(peerId);
+    _push(peerId, ChatMessage('🎮 $text', mine: mine, acked: true));
+    _saveChats();
+    notifyListeners();
+  }
+
   // ---------- Adjuntos del chat ----------
   /// Llegó un archivo adjuntado en el chat: además de la bandeja, se ve en la conversación.
   void receiveChatFile(Peer from, String path, String name, int size) {

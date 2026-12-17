@@ -61,6 +61,25 @@ class _GameChatFloatState extends State<GameChatFloat> {
               padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
               decoration: BoxDecoration(color: const Color(0xF21E293B), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // lo último que se dijo en la partida
+                if (room.says.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 150),
+                    child: ListView(reverse: true, shrinkWrap: true, padding: const EdgeInsets.only(bottom: 6), children: [
+                      for (final s in room.says.reversed.take(12))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                          child: Text.rich(
+                            TextSpan(children: [
+                              TextSpan(text: '${s.$1 == room.me ? 'Vos' : room.name(s.$1)}: ', style: TextStyle(fontWeight: FontWeight.w800, color: s.$1 == room.me ? kAccent : Colors.white)),
+                              TextSpan(text: s.$2),
+                              TextSpan(text: '  ${s.$3.hour.toString().padLeft(2, '0')}:${s.$3.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 10.5, color: Colors.white38)),
+                            ]),
+                            style: const TextStyle(fontSize: 13.5, color: Colors.white70),
+                          ),
+                        ),
+                    ]),
+                  ),
                 // respuestas de un toque
                 SizedBox(
                   height: 38,

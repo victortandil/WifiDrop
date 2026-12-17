@@ -68,6 +68,9 @@ class LiveRoom {
     if (text.length > 200) text = text.substring(0, 200);
     _said(me, text);
     send({'ev': 'say', 't': text});
+    for (final o in others) {
+      appState.logGameSay(o, text, mine: true);
+    }
   }
 
   void _said(String who, String text) {
@@ -105,7 +108,11 @@ class LiveRoom {
       if (d['ev'] == 'hb') return _back(src);
       if (d['ev'] == 'say') {
         final t = '${d['t'] ?? ''}'.trim();
-        if (t.isNotEmpty) _said(src, t.length > 200 ? t.substring(0, 200) : t);
+        if (t.isNotEmpty) {
+          final cut = t.length > 200 ? t.substring(0, 200) : t;
+          _said(src, cut);
+          appState.logGameSay(src, cut, mine: false);
+        }
         return _back(src);
       }
       if (d['ev'] == 'end') {
