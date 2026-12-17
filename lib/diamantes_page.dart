@@ -1380,13 +1380,17 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
         constraints: const BoxConstraints(maxWidth: 400),
         child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
           // medalla: dorada si ganó o hizo récord; si no, plateada
-          Image.asset('assets/gems/${(_vs ? won : _won) ? 'u_medal_gold' : 'u_medal_silver'}.png', width: 84, height: 84, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => _gemRow(30)),
-          const SizedBox(height: 4),
+          // (se usan las imágenes ya cargadas: aparecen al instante)
+          gemArt[(_vs ? won : _won) ? 'u_medal_gold' : 'u_medal_silver'] == null
+              ? _gemRow(30)
+              : RawImage(image: gemArt[(_vs ? won : _won) ? 'u_medal_gold' : 'u_medal_silver'], width: 62, height: 62, filterQuality: FilterQuality.medium),
+          const SizedBox(height: 2),
           // el título sobre una cinta
           Stack(alignment: Alignment.center, children: [
-            Image.asset('assets/gems/${(_vs ? won : _won) ? 'u_ribbon_gold' : 'u_ribbon_blue'}.png', width: 300, fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const SizedBox()),
+            if (gemArt[(_vs ? won : _won) ? 'u_ribbon_gold' : 'u_ribbon_blue'] != null)
+              RawImage(image: gemArt[(_vs ? won : _won) ? 'u_ribbon_gold' : 'u_ribbon_blue'], width: 250, fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium),
             Padding(
-              padding: const EdgeInsets.fromLTRB(46, 0, 46, 10),
+              padding: const EdgeInsets.fromLTRB(40, 0, 40, 8),
               child: FittedBox(fit: BoxFit.scaleDown, child: _title(_vs ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : (_endWhy ?? 'Fin'), size: 24, color: Colors.white)),
             ),
           ]),
@@ -1403,7 +1407,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
                 ]),
               )
           else ...[
-            _title('${g.score}', size: 40),
+            _title('${g.score}', size: 34),
             Text('Nivel $_level · mejor cadena x${g.bestChain}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
             if (_won) const Padding(padding: EdgeInsets.only(top: 6), child: Text('¡Nuevo récord!', style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w900, fontSize: 18))),
           ],
