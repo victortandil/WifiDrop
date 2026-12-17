@@ -1092,7 +1092,16 @@ class TransferServer {
       if (req.method == 'POST' && path == '/api/hello') {
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
         final ip = req.connectionInfo?.remoteAddress.address ?? '';
-        state.upsertPeer(Peer.fromJson(Map<String, dynamic>.from(body['from'] as Map), ip: ip));
+        final hp = Peer.fromJson(Map<String, dynamic>.from(body['from'] as Map), ip: ip);
+        final cur = state.peers[hp.id];
+        if (cur != null && cur.ip == '127.0.0.1' && RemoteSessions.of(hp.id) != null && ip != '127.0.0.1') {
+          // Lo tengo conectado de lejos y me saluda por la red local: antes de pasarme a ese camino,
+          // compruebo que yo también llego hasta él (si no, las respuestas se perderían).
+          state.autoHosts[hp.id] = '$ip:${hp.port == 0 ? AppState.httpPort : hp.port}';
+        } else {
+          state.upsertPeer(hp);
+          if (ip != '127.0.0.1') state.peers[hp.id]?.lanAt = DateTime.now();
+        }
         return await _json(req, 200, state.me.toJson());
       }
 
@@ -1815,18 +1824,43 @@ class TransferClient {
   }
 
   /// Llamadas: manda una señal (sonar, atender, oferta, respuesta, cortar…).
+  /// Si no llega por el camino habitual, prueba el otro (red local ↔ conexión de lejos) y reintenta una vez.
   Future<bool> sendCall(Peer p, Map<String, dynamic> m) async {
-    try {
-      final req = await _open(p, 'POST', '/api/call');
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(m)));
-      final res = await req.close().timeout(const Duration(seconds: 10));
-      await res.drain<void>();
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
+    final tried = <String>[];
+    Future<bool> go(Peer to, String via) async {
+      try {
+        final req = await _open(to, 'POST', '/api/call');
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(m)));
+        final res = await req.close().timeout(const Duration(seconds: 10));
+        final body = await utf8.decoder.bind(res).join();
+        if (res.statusCode == 200) return true;
+        var why = '${res.statusCode}';
+        try {
+          why += ' ${(jsonDecode(body) as Map)['error'] ?? ''}'.trimRight();
+        } catch (_) {}
+        tried.add('$via${to.secure ? '' : ' sin cifrar'}${state.pairedKey(to.id).isEmpty ? ' sin clave' : ''}: $why');
+        return false;
+      } catch (e) {
+        tried.add('$via: ${e is TimeoutException ? 'no respondió' : 'sin conexión'}');
+        return false;
+      }
     }
+
+    final direct = p.ip == '127.0.0.1' ? 'de lejos' : 'red local';
+    if (await go(p, direct)) return true;
+    // el otro camino: si hay una conexión de lejos abierta con ese equipo, por ahí
+    final t = p.ip == '127.0.0.1' ? null : RemoteSessions.tunnelPeer(p.id);
+    if (t != null && await go(t, 'de lejos')) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    final again = state.peers[p.id] ?? p;
+    if (await go(again, again.ip == '127.0.0.1' ? 'de lejos' : 'red local')) return true;
+    lastCallError = tried.join(' · ');
+    return false;
   }
+
+  /// Por qué falló la última señal de llamada (para mostrarlo y poder revisarlo).
+  String lastCallError = '';
 
   /// Notas compartidas: manda las mías y devuelve las del otro (o null si no se pudo).
   Future<List<dynamic>?> syncNotes(Peer p, List<Map<String, dynamic>> notes) async {
@@ -2162,6 +2196,8 @@ class TransferClient {
       }
       final info = jsonDecode(body) as Map<String, dynamic>;
       state.upsertPeer(Peer.fromJson(info, ip: p.ip)..port = p.port);
+      // respondió por la red local: cuenta como visto en esta red (para que no vuelva solo al camino de lejos)
+      if (p.ip != '127.0.0.1') state.peers['${info['id']}']?.lanAt = DateTime.now();
       return true;
     } catch (_) {
       return false;

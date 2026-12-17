@@ -465,7 +465,7 @@ class CallSession {
       return;
     }
     if (!await client.sendCall(h, {'t': 'accept', 'call': id})) {
-      await close('No se pudo avisar que atendiste: se perdió la conexión');
+      await close('No se pudo avisar que atendiste (${client.lastCallError})');
       return;
     }
     // si en 30 segundos no se conectó con nadie, no queda colgado en «Conectando…»

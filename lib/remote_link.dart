@@ -169,6 +169,25 @@ class RemoteSessions {
 
   static RemoteSession? of(String peerId) => active.where((s) => s.peerId == peerId).firstOrNull;
 
+  /// El mismo equipo, pero alcanzado por la conexión de lejos (si hay una abierta con él).
+  static Peer? tunnelPeer(String peerId) {
+    final s = of(peerId);
+    final p = appState.peers[peerId];
+    if (s == null || p == null) return null;
+    return Peer(
+      id: p.id,
+      name: p.realName,
+      type: p.type,
+      ip: '127.0.0.1',
+      port: s.tunnel.localPortFor(0),
+      tlsPort: s.tlsOn ? s.tunnel.localPortFor(1) : 0,
+      version: p.version,
+      caps: p.caps,
+      fp: p.fp,
+      av: p.av,
+    );
+  }
+
   /// Saca el código de un texto pegado (link o mensaje completo).
   static String? codeFrom(String text) {
     final m = RegExp(r'\b([A-HJ-NP-Z2-9]{4})-?([A-HJ-NP-Z2-9]{4})\b').firstMatch(text.toUpperCase());
@@ -448,7 +467,8 @@ class RemoteSessions {
       // Estaba en esta misma red y dejó de verse acá (por ejemplo, apagó el WiFi):
       // se lo vuelve a alcanzar por la conexión de lejos, que sigue abierta.
       final lan = p.lanAt;
-      if (p.ip != '127.0.0.1' && (lan == null || DateTime.now().difference(lan).inSeconds > 12)) {
+      // (los que se alcanzan por su dirección sabida, sin anuncio de red, se confirman más espaciado)
+      if (p.ip != '127.0.0.1' && (lan == null || DateTime.now().difference(lan).inSeconds > (appState.autoHosts.containsKey(p.id) ? 45 : 12))) {
         p
           ..ip = '127.0.0.1'
           ..port = s.tunnel.localPortFor(0)
