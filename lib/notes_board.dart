@@ -31,8 +31,31 @@ String noteWhen(int ms, {bool short = false}) {
   return '${d.day}/${d.month}${short ? '' : ' $hm'}';
 }
 
+/// Estilos de fondo oscuro (o translúcido): llevan la letra clara.
+bool noteLightInk(String style) => const {'madera', 'pizarra', 'neon', 'vidrio'}.contains(style);
+
+/// Estilos que no llevan chinche (tienen su propio modo de sostenerse, o no se cuelgan).
+bool noteNoPin(String style) => const {'cinta', 'espiral', 'etiqueta', 'globo', 'nube', 'liston', 'pergamino'}.contains(style);
+
+/// Cuánto margen necesita el texto adentro de cada estilo (izquierda, arriba, derecha, abajo; para escala 1).
+List<double> notePad(String style) => switch (style) {
+      'marco' || 'dulce' || 'madera' => const [17, 19, 17, 13],
+      'pizarra' || 'pizarrab' => const [15, 17, 15, 13],
+      'polaroid' => const [13, 16, 13, 5],
+      'espiral' => const [10, 24, 10, 6],
+      'liston' => const [10, 30, 10, 6],
+      'etiqueta' => const [12, 28, 12, 8],
+      'globo' => const [13, 15, 13, 22],
+      'nube' => const [22, 24, 22, 18],
+      'pergamino' => const [13, 20, 13, 16],
+      'estampilla' || 'cupon' || 'doble' => const [15, 17, 15, 11],
+      'pastilla' || 'historieta' || 'neon' || 'vidrio' => const [13, 17, 13, 9],
+      'arrancada' => const [10, 16, 10, 14],
+      _ => const [10, 16, 10, 6],
+    };
+
 TextStyle noteStyle(Map<String, dynamic> n, {double scale = 1}) => TextStyle(
-      color: n['style'] == 'madera' ? Colors.white : const Color(0xFF1F2937), // sobre madera, letra clara
+      color: noteLightInk('${n['style']}') ? Colors.white : const Color(0xFF1F2937), // sobre fondos oscuros, letra clara
       fontFamily: noteFont('${n['font']}'),
       fontSize: ((n['size'] as num?)?.toDouble() ?? 18) * scale,
       fontWeight: n['bold'] == true ? FontWeight.w800 : FontWeight.w500,
@@ -170,7 +193,7 @@ class _NotesBoardState extends State<NotesBoard> {
   void initState() {
     super.initState();
     // los marcos dibujados de algunos estilos de nota
-    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel'], () {
+    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel', 'u_ribbon_red', 'u_ribbon_blue', 'u_ribbon_gold'], () {
       if (mounted) setState(() {});
     });
   }
@@ -296,8 +319,8 @@ class _StickyNote extends StatelessWidget {
     final replies = (n['replies'] as List? ?? const []).length;
     final text = '${n['text'] ?? ''}';
     final style = '${n['style'] ?? 'postit'}';
-    final framed = style == 'marco' || style == 'dulce' || style == 'madera';
-    final ink = style == 'madera' ? Colors.white : Colors.black87;
+    final pad = notePad(style);
+    final ink = noteLightInk(style) ? Colors.white : Colors.black87;
     return Transform.rotate(
       angle: lifted ? 0 : ((n['rot'] as num?)?.toDouble() ?? 0),
       child: Stack(clipBehavior: Clip.none, children: [
@@ -308,7 +331,7 @@ class _StickyNote extends StatelessWidget {
               painter: _NotePaper(style, color, lifted, scale, alpha: ((n['alpha'] as num?)?.toDouble() ?? 1).clamp(.5, 1.0).toDouble()),
               child: Padding(
                 // los marcos dibujados son más gruesos: el texto va más adentro
-                padding: framed ? EdgeInsets.fromLTRB(17 * scale, 19 * scale, 17 * scale, 13 * scale) : EdgeInsets.fromLTRB(10 * scale, 16 * scale, 10 * scale, 6 * scale),
+                padding: EdgeInsets.fromLTRB(pad[0] * scale, pad[1] * scale, pad[2] * scale, pad[3] * scale),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 // si el texto no entra, se desplaza (con su barrita): para arriba y abajo, y también de
@@ -336,6 +359,7 @@ class _StickyNote extends StatelessWidget {
           ),
         ),
         // la chinche que la sostiene
+        if (!noteNoPin(style))
         Positioned(
           top: -6,
           left: 0,
@@ -443,46 +467,288 @@ class _NotePaper extends CustomPainter {
       }
       return;
     }
-    final fill = Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .25)!, color]).createShader(r);
+    final w = size.width, h = size.height, k = scale;
+    Paint grad(Color a, Color b) => Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [a, b]).createShader(r);
+    Paint stroke(Color c, double sw) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sw
+      ..strokeJoin = StrokeJoin.round;
+    Path rr(Rect x, double rad) => Path()..addRRect(RRect.fromRectAndRadius(x, Radius.circular(rad)));
+    final dark = Color.lerp(color, Colors.black, .35)!;
+    var fill = grad(Color.lerp(color, Colors.white, .25)!, color);
+    final sh = Offset(2, lifted ? 9 : 4);
     Path shape;
-    if (style == 'ondulada') {
-      // bordes de arriba y de abajo en ondas
-      const waves = 6;
-      final a = 5.0 * scale, step = size.width / waves;
-      shape = Path()..moveTo(0, a);
-      for (var k = 0; k < waves; k++) {
-        shape.quadraticBezierTo(step * (k + .5), k.isEven ? -a : a * 3, step * (k + 1), a);
-      }
-      shape.lineTo(size.width, size.height - a);
-      for (var k = waves - 1; k >= 0; k--) {
-        shape.quadraticBezierTo(step * (k + .5), size.height - (k.isEven ? -a : a * 3), step * k, size.height - a);
-      }
-      shape.close();
-    } else {
-      shape = Path()..addRRect(RRect.fromRectAndCorners(r, topLeft: const Radius.circular(3), topRight: const Radius.circular(3), bottomLeft: const Radius.circular(3), bottomRight: const Radius.circular(14)));
+    switch (style) {
+      case 'ondulada':
+        // bordes de arriba y de abajo en ondas
+        const waves = 6;
+        final a = 5.0 * k, step = w / waves;
+        shape = Path()..moveTo(0, a);
+        for (var i = 0; i < waves; i++) {
+          shape.quadraticBezierTo(step * (i + .5), i.isEven ? -a : a * 3, step * (i + 1), a);
+        }
+        shape.lineTo(w, h - a);
+        for (var i = waves - 1; i >= 0; i--) {
+          shape.quadraticBezierTo(step * (i + .5), h - (i.isEven ? -a : a * 3), step * i, h - a);
+        }
+        shape.close();
+      case 'arrancada':
+        // el borde de abajo, rasgado
+        final rnd = Random(7);
+        shape = Path()
+          ..moveTo(0, 0)
+          ..lineTo(w, 0)
+          ..lineTo(w, h - 8 * k);
+        const teeth = 14;
+        for (var i = teeth - 1; i >= 0; i--) {
+          shape.lineTo(w * (i + .5) / teeth, h - (i.isEven ? 1 : 7 + rnd.nextInt(4)) * k);
+          shape.lineTo(w * i / teeth, h - (4 + rnd.nextInt(5)) * k);
+        }
+        shape.close();
+      case 'doblada':
+        final f = 20.0 * k;
+        shape = Path()
+          ..moveTo(0, 0)
+          ..lineTo(w, 0)
+          ..lineTo(w, h - f)
+          ..lineTo(w - f, h)
+          ..lineTo(0, h)
+          ..close();
+      case 'etiqueta':
+        // etiqueta colgante: las dos esquinas de arriba cortadas
+        final c = 20.0 * k;
+        shape = Path()
+          ..moveTo(c, 0)
+          ..lineTo(w - c, 0)
+          ..lineTo(w, c)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..lineTo(0, c)
+          ..close();
+      case 'globo':
+        // globo de diálogo, con su piquito abajo
+        final bh = h - 12 * k;
+        shape = rr(Rect.fromLTWH(0, 0, w, bh), 16 * k)
+          ..moveTo(18 * k, bh - 1)
+          ..lineTo(14 * k, h)
+          ..lineTo(36 * k, bh - 1)
+          ..close();
+      case 'nube':
+        // una nube: panza redondeada y copos en todo el contorno
+        final m = 13.0 * k;
+        shape = rr(r.deflate(m), 18 * k);
+        const nx = 4, ny = 3;
+        for (var i = 0; i < nx; i++) {
+          final cx = m + (w - 2 * m) * (i + .5) / nx, rad = m * (i.isEven ? 1.25 : 1.0);
+          shape.addOval(Rect.fromCircle(center: Offset(cx, m + 2 * k), radius: rad));
+          shape.addOval(Rect.fromCircle(center: Offset(cx, h - m - 2 * k), radius: rad));
+        }
+        for (var i = 0; i < ny; i++) {
+          final cy = m + (h - 2 * m) * (i + .5) / ny, rad = m * (i.isOdd ? 1.2 : 1.0);
+          shape.addOval(Rect.fromCircle(center: Offset(m + 2 * k, cy), radius: rad));
+          shape.addOval(Rect.fromCircle(center: Offset(w - m - 2 * k, cy), radius: rad));
+        }
+        fill = Paint()..color = Color.lerp(color, Colors.white, .35)!;
+      case 'estampilla':
+        // borde dentado, como una estampilla
+        var p = Path()..addRect(r);
+        final rad = 3.6 * k;
+        final holes = Path();
+        final cx = max(4, (w / (rad * 3.2)).round()), cy = max(4, (h / (rad * 3.2)).round());
+        for (var i = 0; i <= cx; i++) {
+          holes.addOval(Rect.fromCircle(center: Offset(w * i / cx, 0), radius: rad));
+          holes.addOval(Rect.fromCircle(center: Offset(w * i / cx, h), radius: rad));
+        }
+        for (var i = 1; i < cy; i++) {
+          holes.addOval(Rect.fromCircle(center: Offset(0, h * i / cy), radius: rad));
+          holes.addOval(Rect.fromCircle(center: Offset(w, h * i / cy), radius: rad));
+        }
+        try {
+          p = Path.combine(PathOperation.difference, p, holes);
+        } catch (_) {}
+        shape = p;
+        fill = Paint()..color = const Color(0xFFFFFBF0);
+      case 'historieta' || 'pastilla':
+        shape = rr(r, (style == 'pastilla' ? 24 : 14) * k);
+      case 'neon' || 'vidrio':
+        shape = rr(r, 12 * k);
+      case 'cupon' || 'pizarra' || 'pizarrab':
+        shape = rr(r, 7 * k);
+      case 'polaroid' || 'espiral' || 'cinta' || 'doble' || 'liston' || 'kraft':
+        shape = rr(r, 3);
+      case 'pergamino':
+        shape = Path()..addRect(Rect.fromLTRB(4 * k, 5 * k, w - 4 * k, h - 5 * k));
+      default:
+        shape = Path()..addRRect(RRect.fromRectAndCorners(r, topLeft: const Radius.circular(3), topRight: const Radius.circular(3), bottomLeft: const Radius.circular(3), bottomRight: const Radius.circular(14)));
     }
-    canvas.drawPath(shape.shift(Offset(2, lifted ? 9 : 4)), shadow);
+    // la sombra (la historieta la lleva dura, como dibujada)
+    if (style == 'historieta') {
+      canvas.drawPath(shape.shift(Offset(4 * k, 4 * k)), Paint()..color = Colors.black);
+    } else if (style == 'neon') {
+      canvas.drawPath(shape, Paint()
+        ..color = color.withValues(alpha: .8)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * k));
+    } else if (style != 'vidrio') {
+      canvas.drawPath(shape.shift(sh), shadow);
+    }
+    // el relleno
+    switch (style) {
+      case 'polaroid' || 'pizarrab':
+        fill = Paint()..color = style == 'polaroid' ? const Color(0xFFFAFAF7) : const Color(0xFF9CA3AF);
+      case 'pizarra':
+        fill = grad(const Color(0xFFA9713A), const Color(0xFF7A4A21));
+      case 'kraft':
+        fill = grad(const Color(0xFFD2AB78), const Color(0xFFB98D58));
+      case 'pergamino':
+        fill = grad(Color.lerp(color, const Color(0xFFEAD7A4), .7)!, Color.lerp(color, const Color(0xFFD9BE82), .7)!);
+      case 'neon':
+        fill = Paint()..color = const Color(0xF20B1220);
+      case 'vidrio':
+        fill = Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withValues(alpha: .34), color.withValues(alpha: .16)]).createShader(r);
+      case 'pastilla':
+        fill = grad(Color.lerp(color, Colors.white, .35)!, Color.lerp(color, Colors.black, .08)!);
+    }
     canvas.drawPath(shape, fill);
     canvas.save();
     canvas.clipPath(shape);
     final line = Paint()
       ..color = const Color(0x553B82F6)
       ..strokeWidth = 1;
-    if (style == 'renglones' || style == 'cuadros') {
-      final gap = 17.0 * scale;
-      for (var y = 22.0 * scale; y < size.height - 4; y += gap) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
-      }
-      if (style == 'cuadros') {
-        for (var x = gap; x < size.width; x += gap) {
-          canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
-        }
-      } else {
-        // el margen rojo de las hojas de carpeta
-        canvas.drawLine(Offset(9 * scale, 0), Offset(9 * scale, size.height), Paint()..color = const Color(0x88EF4444)..strokeWidth = 1.2);
+    void rules(double from) {
+      final gap = 17.0 * k;
+      for (var y = from; y < h - 4; y += gap) {
+        canvas.drawLine(Offset(0, y), Offset(w, y), line);
       }
     }
+
+    switch (style) {
+      case 'renglones':
+        rules(22 * k);
+        // el margen rojo de las hojas de carpeta
+        canvas.drawLine(Offset(9 * k, 0), Offset(9 * k, h), Paint()..color = const Color(0x88EF4444)..strokeWidth = 1.2);
+      case 'cuadros':
+        rules(22 * k);
+        for (var x = 17.0 * k; x < w; x += 17.0 * k) {
+          canvas.drawLine(Offset(x, 0), Offset(x, h), line);
+        }
+      case 'espiral' || 'arrancada':
+        rules((style == 'espiral' ? 30 : 22) * k);
+      case 'polaroid':
+        // la «foto»: el color elegido, con el borde blanco más ancho abajo
+        canvas.drawRect(Rect.fromLTRB(7 * k, 7 * k, w - 7 * k, h - 22 * k), grad(Color.lerp(color, Colors.white, .2)!, color));
+      case 'pizarra':
+        canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(8 * k), Radius.circular(3 * k)), grad(const Color(0xFF27503D), const Color(0xFF183528)));
+        // restos de tiza
+        canvas.drawLine(Offset(w * .2, h - 13 * k), Offset(w * .7, h - 15 * k), Paint()..color = Colors.white10..strokeWidth = 5 * k..strokeCap = StrokeCap.round);
+      case 'pizarrab':
+        canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(7 * k), Radius.circular(3 * k)), Paint()..color = Color.lerp(color, Colors.white, .82)!);
+        canvas.drawLine(Offset(w * .12, h * .16), Offset(w * .3, h * .1), Paint()..color = Colors.white..strokeWidth = 3 * k..strokeCap = StrokeCap.round);
+      case 'kraft':
+        // fibras y pintitas del cartón
+        final rnd = Random(3);
+        final fp = Paint()..color = const Color(0x22000000)..strokeWidth = 1;
+        for (var i = 0; i < 46; i++) {
+          final o = Offset(rnd.nextDouble() * w, rnd.nextDouble() * h);
+          canvas.drawLine(o, o + Offset(2 + rnd.nextDouble() * 5 * k, rnd.nextDouble() - .5), fp);
+        }
+      case 'pastilla':
+        // el brillo de arriba, como un caramelo
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(9 * k, 6 * k, w - 9 * k, 6 * k + h * .2), Radius.circular(12 * k)), Paint()..color = Colors.white.withValues(alpha: .38));
+      case 'vidrio':
+        final gp = Path()
+          ..moveTo(w * .08, 0)
+          ..lineTo(w * .34, 0)
+          ..lineTo(w * .1, h)
+          ..lineTo(-w * .16, h)
+          ..close();
+        canvas.drawPath(gp, Paint()..color = Colors.white.withValues(alpha: .12));
+      case 'doblada':
+        final f = 20.0 * k;
+        canvas.drawPath(
+            Path()
+              ..moveTo(w - f, h)
+              ..lineTo(w - f, h - f)
+              ..lineTo(w, h - f)
+              ..close(),
+            Paint()..color = dark);
+    }
     canvas.restore();
+    // bordes y adornos por arriba
+    switch (style) {
+      case 'historieta':
+        canvas.drawPath(shape, stroke(Colors.black, 3.5 * k));
+      case 'pastilla':
+        canvas.drawPath(shape, stroke(dark, 3.5 * k));
+      case 'neon':
+        canvas.drawPath(shape, stroke(color, 2.6 * k));
+        canvas.drawPath(shape, stroke(Colors.white.withValues(alpha: .75), .9 * k));
+      case 'vidrio':
+        canvas.drawPath(shape, stroke(Colors.white.withValues(alpha: .7), 1.4 * k));
+      case 'doble':
+        canvas.drawRect(r.deflate(3.5 * k), stroke(dark, 2 * k));
+        canvas.drawRect(r.deflate(7.5 * k), stroke(dark, .9 * k));
+      case 'estampilla':
+        canvas.drawRect(r.deflate(8 * k), Paint()..color = Color.lerp(color, Colors.white, .15)!);
+        canvas.drawRect(r.deflate(8 * k), stroke(dark, 1.2 * k));
+      case 'cupon':
+        // línea de puntos para recortar
+        final dp = stroke(dark, 1.6 * k);
+        for (final m in rr(r.deflate(5 * k), 4 * k).computeMetrics()) {
+          for (var d = 0.0; d < m.length; d += 9 * k) {
+            canvas.drawPath(m.extractPath(d, min(m.length, d + 5 * k)), dp);
+          }
+        }
+      case 'globo' || 'nube':
+        break;
+      case 'espiral':
+        // los agujeros y el alambre del cuaderno
+        final n = max(5, (w / (15 * k)).floor());
+        for (var i = 0; i < n; i++) {
+          final cx = w * (i + .5) / n;
+          canvas.drawCircle(Offset(cx, 8 * k), 2.6 * k, Paint()..color = const Color(0xCC111827));
+          canvas.drawArc(Rect.fromCenter(center: Offset(cx, 3 * k), width: 5 * k, height: 13 * k), pi * .9, pi * 1.3, false, stroke(const Color(0xFF9CA3AF), 1.8 * k));
+        }
+      case 'cinta':
+        // dos pedazos de cinta adhesiva en las esquinas de arriba
+        for (final left in const [true, false]) {
+          canvas.save();
+          canvas.translate(left ? 8 * k : w - 8 * k, 6 * k);
+          canvas.rotate(left ? -.7 : .7);
+          canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 40 * k, height: 13 * k), Paint()..color = const Color(0xB3F5EBC8));
+          canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 40 * k, height: 13 * k), stroke(const Color(0x33000000), .6));
+          canvas.restore();
+        }
+      case 'liston':
+        // una cinta de color arriba (de los packs): roja, azul o dorada según el color de la nota
+        final hsv = HSVColor.fromColor(color);
+        final name = hsv.saturation < .2 || (hsv.hue > 35 && hsv.hue < 75) ? 'u_ribbon_gold' : (hsv.hue >= 75 && hsv.hue < 290 ? 'u_ribbon_blue' : 'u_ribbon_red');
+        final img = gemArt[name];
+        final rw = w * 1.08, rh = rw * 69 / 236;
+        final dst = Rect.fromLTWH((w - rw) / 2, -rh * .32, rw, rh);
+        if (img != null) {
+          canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, Paint()..filterQuality = FilterQuality.medium);
+        } else {
+          canvas.drawRRect(RRect.fromRectAndRadius(dst.deflate(4 * k), Radius.circular(4 * k)), Paint()..color = const Color(0xFFDC2626));
+        }
+      case 'etiqueta':
+        // el agujerito y el hilo
+        final c = Offset(w / 2, 13 * k);
+        canvas.drawCircle(c, 6 * k, Paint()..color = dark);
+        canvas.drawCircle(c, 3.6 * k, Paint()..color = const Color(0xFF0B1220));
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx, c.dy)
+              ..quadraticBezierTo(c.dx + 10 * k, -6 * k, c.dx + 3 * k, -14 * k),
+            stroke(const Color(0xFFE5E7EB), 1.6 * k));
+      case 'pergamino':
+        // los rollos de arriba y de abajo
+        for (final y in [0.0, h - 10 * k]) {
+          final bar = RRect.fromRectAndRadius(Rect.fromLTWH(0, y, w, 10 * k), Radius.circular(5 * k));
+          canvas.drawRRect(bar, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: const [Color(0xFFF1E0B0), Color(0xFFB8935A), Color(0xFF8A6A3A)]).createShader(bar.outerRect));
+          canvas.drawRRect(bar, stroke(const Color(0x66000000), .8));
+        }
+    }
   }
 
   @override
@@ -530,7 +796,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   @override
   void initState() {
     super.initState();
-    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel'], () {
+    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel', 'u_ribbon_red', 'u_ribbon_blue', 'u_ribbon_gold'], () {
       if (mounted) setState(() {});
     });
   }
@@ -667,7 +933,10 @@ class _NoteEditorState extends State<_NoteEditor> {
               child: CustomPaint(
               painter: _NotePaper('${_s['style']}', Color((_s['color'] as num).toInt()), false, 1, alpha: (_s['alpha'] as num).toDouble()),
               child: Padding(
-              padding: const {'marco', 'dulce', 'madera'}.contains(_s['style']) ? const EdgeInsets.fromLTRB(24, 20, 24, 18) : const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              padding: () {
+                final pd = notePad('${_s['style']}');
+                return EdgeInsets.fromLTRB(pd[0] * 1.4, pd[1] * 1.1, pd[2] * 1.4, pd[3] * 1.4);
+              }(),
               child: TextField(
                 controller: _text,
                 autofocus: widget.note == null,
@@ -675,7 +944,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                 maxLines: 7,
                 onChanged: (_) => setState(() {}),
                 style: noteStyle(preview),
-                cursorColor: _s['style'] == 'madera' ? Colors.white : Colors.black87,
+                cursorColor: noteLightInk('${_s['style']}') ? Colors.white : Colors.black87,
                 decoration: const InputDecoration(
                   border: InputBorder.none,
                   hintText: 'Escribí acá…',
@@ -705,14 +974,21 @@ class _NoteEditorState extends State<_NoteEditor> {
             ]),
             const SizedBox(height: 10),
             // estilo del papel
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final st in Notes.styles)
-                ChoiceChip(
-                  label: Text(Notes.styleNames[st]!),
-                  selected: _s['style'] == st,
-                  onSelected: (_) => setState(() => _s['style'] = st),
-                ),
-            ]),
+            // (son muchos: van en una tira que se desliza de costado)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final st in Notes.styles)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(Notes.styleNames[st]!),
+                      selected: _s['style'] == st,
+                      onSelected: (_) => setState(() => _s['style'] = st),
+                    ),
+                  ),
+              ]),
+            ),
             const SizedBox(height: 10),
             // tipo de letra
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -834,4 +1110,55 @@ class _NoteEditorState extends State<_NoteEditor> {
       ),
     );
   }
+}
+
+/// Muestrario de todos los estilos de nota (para revisarlos de un vistazo en las capturas de prueba).
+class NoteStylesDemo extends StatefulWidget {
+  const NoteStylesDemo({super.key});
+  @override
+  State<NoteStylesDemo> createState() => _NoteStylesDemoState();
+}
+
+class _NoteStylesDemoState extends State<NoteStylesDemo> {
+  @override
+  void initState() {
+    super.initState();
+    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel', 'u_ribbon_red', 'u_ribbon_blue', 'u_ribbon_gold'], () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF0B1220),
+        body: SafeArea(
+          child: LayoutBuilder(builder: (context, box) {
+            final cols = box.maxWidth > 700 ? 7 : 4;
+            final w = (box.maxWidth - 12) / cols - 12;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(spacing: 12, runSpacing: 16, children: [
+                for (var i = 0; i < Notes.styles.length; i++)
+                  SizedBox(
+                    width: w,
+                    height: w * 1.05,
+                    child: _StickyNote(
+                      n: {
+                        'text': Notes.styleNames[Notes.styles[i]],
+                        'style': Notes.styles[i],
+                        'color': Notes.colors[i % Notes.colors.length],
+                        'font': 'normal',
+                        'size': 15,
+                        'by': 'Ana',
+                        'alpha': i % 9 == 8 ? .5 : 1.0,
+                        'replies': const [],
+                      },
+                      scale: w / 170,
+                    ),
+                  ),
+              ]),
+            );
+          }),
+        ),
+      );
 }

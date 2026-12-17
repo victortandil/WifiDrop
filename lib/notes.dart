@@ -28,8 +28,19 @@ class Notes {
   static const fonts = ['normal', 'mano', 'marcador', 'clasica', 'maquina'];
 
   /// Estilos de papel de la nota.
-  static const styles = ['postit', 'renglones', 'cuadros', 'ondulada', 'marco', 'dulce', 'madera'];
-  static const styleNames = {'postit': 'Papelito', 'renglones': 'Con renglones', 'cuadros': 'Cuadriculada', 'ondulada': 'Ondulada', 'marco': 'Marco dorado', 'dulce': 'Marco dulce', 'madera': 'Madera'};
+  static const styles = [
+    'postit', 'renglones', 'cuadros', 'ondulada', 'marco', 'dulce', 'madera', //
+    'historieta', 'cupon', 'doble', 'polaroid', 'espiral', 'arrancada', 'doblada', 'cinta', 'pizarra', 'pizarrab', //
+    'kraft', 'liston', 'pastilla', 'etiqueta', 'globo', 'nube', 'pergamino', 'neon', 'vidrio', 'estampilla',
+  ];
+  static const styleNames = {
+    'postit': 'Papelito', 'renglones': 'Con renglones', 'cuadros': 'Cuadriculada', 'ondulada': 'Ondulada', 'marco': 'Marco dorado',
+    'dulce': 'Marco dulce', 'madera': 'Madera', 'historieta': 'Historieta', 'cupon': 'Cupón', 'doble': 'Doble línea',
+    'polaroid': 'Foto instantánea', 'espiral': 'Cuaderno', 'arrancada': 'Hoja arrancada', 'doblada': 'Esquina doblada',
+    'cinta': 'Con cinta', 'pizarra': 'Pizarra', 'pizarrab': 'Pizarra blanca', 'kraft': 'Cartón', 'liston': 'Cartel con listón',
+    'pastilla': 'Pastilla', 'etiqueta': 'Etiqueta', 'globo': 'Globo', 'nube': 'Nube', 'pergamino': 'Pergamino', 'neon': 'Neón',
+    'vidrio': 'Vidrio', 'estampilla': 'Estampilla',
+  };
   static const fontNames = {'normal': 'Normal', 'mano': 'A mano', 'marcador': 'Marcador', 'clasica': 'Clásica', 'maquina': 'Máquina'};
 
   /// Las notas visibles, de abajo hacia arriba (la última tocada queda arriba).
