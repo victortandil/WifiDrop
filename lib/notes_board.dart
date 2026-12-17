@@ -287,12 +287,15 @@ class _NotesBoardState extends State<NotesBoard> {
                       _drag = Offset(fx, fy);
                     });
                   },
-                  onPanUpdate: (d) => _dragging != id ? null : setState(() {
+                  onPanUpdate: (d) {
+                    if (_dragging != id) return;
+                    setState(() {
                     _drag = Offset(
                       (_drag.dx + d.delta.dx / max(1.0, box.maxWidth - w)).clamp(0.0, 1.0),
                       (_drag.dy + d.delta.dy / max(1.0, box.maxHeight - h)).clamp(0.0, 1.0),
                     );
-                  }),
+                  });
+                  },
                   onPanEnd: (_) {
                     if (_dragging != id) return;
                     // si la soltó arriba de un dispositivo, se corre sola al hueco libre más cercano
