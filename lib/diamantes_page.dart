@@ -577,7 +577,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     }
     final big = st.fx.isNotEmpty;
     // explosión si se disparó una especial; si no, un sonido de combinación que cambia con la cadena
-    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? 1.0 : .7);
+    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? .85 : .7);
     if (big) HapticFeedback.mediumImpact();
     if (st.made.isNotEmpty) _audio.play('g_power', volume: .6);
     // contrarreloj: lo que se va recarga la barra
