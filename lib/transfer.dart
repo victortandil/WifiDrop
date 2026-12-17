@@ -321,9 +321,11 @@ class TransferServer {
   Future<void> _handle(HttpRequest req, {bool secure = false}) async {
     try {
       final path = req.uri.path;
-      final verifiedId = _verified(req, secure);
       // lo que llega por el túnel de «Conectar desde lejos» cuenta como actividad en conjunto
       final viaTunnel = req.connectionInfo?.remoteAddress.isLoopback == true;
+      // La firma vale por el canal cifrado, y también por el túnel de lejos (que ya viaja cifrado de punta
+      // a punta): así un equipo que no pudo levantar su canal cifrado igual puede recibir llamadas.
+      final verifiedId = _verified(req, secure || viaTunnel);
       if (viaTunnel) {
         RemoteSessions.touch(path);
       } else if (verifiedId != null) {
@@ -1297,7 +1299,8 @@ class TransferClient {
   Future<HttpClientRequest> _open(Peer p, String method, String path, [Map<String, String>? q, String? key]) async {
     final req = await (p.secure ? _https : _http).openUrl(method, _uri(p, path, q));
     final k = key ?? state.pairedKey(p.id);
-    if (p.secure && k.isNotEmpty) req.headers.set('x-wd-auth', Security.authHeader(state.me.id, k, method, path));
+    // (por el túnel de lejos se firma siempre: va cifrado aunque el otro no tenga su canal cifrado)
+    if ((p.secure || p.ip == '127.0.0.1') && k.isNotEmpty) req.headers.set('x-wd-auth', Security.authHeader(state.me.id, k, method, path));
     return req;
   }
 

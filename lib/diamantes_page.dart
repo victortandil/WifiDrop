@@ -2263,8 +2263,25 @@ class _BoardPainter extends CustomPainter {
         final mid = Offset.lerp(a, c2, .5)!;
         canvas.save();
         canvas.translate(mid.dx, mid.dy);
+        // va cambiando de color de a poco (una vuelta entera cada 6 segundos), con un resplandor del mismo tono
+        final ang = since * 2 * pi / 6;
+        final glow = HSVColor.fromAHSV(1, (210 + ang * 180 / pi) % 360, .9, 1).toColor();
+        canvas.drawCircle(
+            Offset.zero,
+            w * .62,
+            Paint()
+              ..color = glow.withValues(alpha: .55 * pop.clamp(0.0, 1.0))
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * .22));
+        final cs = cos(ang), sn = sin(ang);
         canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()
               ..filterQuality = FilterQuality.medium
+              // giro de tono (el blanco de la flecha queda blanco; cambia el color del fondo)
+              ..colorFilter = ColorFilter.matrix(<double>[
+                .213 + cs * .787 - sn * .213, .715 - cs * .715 - sn * .715, .072 - cs * .072 + sn * .928, 0, 0,
+                .213 - cs * .213 + sn * .143, .715 + cs * .285 + sn * .140, .072 - cs * .072 - sn * .283, 0, 0,
+                .213 - cs * .213 - sn * .787, .715 - cs * .715 + sn * .715, .072 + cs * .928 + sn * .072, 0, 0,
+                0, 0, 0, 1, 0,
+              ])
               ..color = const Color(0xD6FFFFFF)); // apenas transparente, para que se vean las gemas de abajo
         canvas.restore();
         return;
