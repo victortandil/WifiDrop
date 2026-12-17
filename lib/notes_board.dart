@@ -305,7 +305,7 @@ class _StickyNote extends StatelessWidget {
           child: Container(
             margin: const EdgeInsets.only(top: 8),
             child: CustomPaint(
-              painter: _NotePaper(style, color, lifted, scale),
+              painter: _NotePaper(style, color, lifted, scale, alpha: ((n['alpha'] as num?)?.toDouble() ?? 1).clamp(.5, 1.0).toDouble()),
               child: Padding(
                 // los marcos dibujados son más gruesos: el texto va más adentro
                 padding: framed ? EdgeInsets.fromLTRB(17 * scale, 19 * scale, 17 * scale, 13 * scale) : EdgeInsets.fromLTRB(10 * scale, 16 * scale, 10 * scale, 6 * scale),
@@ -413,10 +413,21 @@ class _NotePaper extends CustomPainter {
   final Color color;
   final bool lifted;
   final double scale;
-  _NotePaper(this.style, this.color, this.lifted, this.scale);
+  final double alpha; // transparencia del papel (el texto queda siempre nítido)
+  _NotePaper(this.style, this.color, this.lifted, this.scale, {this.alpha = 1});
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (alpha < 1) {
+      canvas.saveLayer((Offset.zero & size).inflate(30), Paint()..color = Colors.white.withValues(alpha: alpha));
+      _paint(canvas, size);
+      canvas.restore();
+    } else {
+      _paint(canvas, size);
+    }
+  }
+
+  void _paint(Canvas canvas, Size size) {
     final r = Offset.zero & size;
     final shadow = Paint()
       ..color = Colors.black.withValues(alpha: lifted ? .5 : .35)
@@ -475,7 +486,7 @@ class _NotePaper extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _NotePaper old) => old.style != style || old.color != color || old.lifted != lifted || old.scale != scale || gemArt.length != _seen;
+  bool shouldRepaint(covariant _NotePaper old) => old.style != style || old.color != color || old.lifted != lifted || old.scale != scale || old.alpha != alpha || gemArt.length != _seen;
   final int _seen = gemArt.length;
 }
 
@@ -505,6 +516,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     'color': widget.note?['color'] ?? Notes.colors.first,
     'font': widget.note?['font'] ?? 'mano',
     'style': widget.note?['style'] ?? 'postit',
+    'alpha': (widget.note?['alpha'] as num?)?.toDouble() ?? 1.0,
     'size': (widget.note?['size'] as num?)?.toDouble() ?? 18.0,
     'bold': widget.note?['bold'] == true,
     'italic': widget.note?['italic'] == true,
@@ -514,6 +526,14 @@ class _NoteEditorState extends State<_NoteEditor> {
   };
   bool _emojis = false;
   int _cat = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    loadArt(const ['u_frame', 'u_panel_cream', 'u_panel'], () {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -640,9 +660,14 @@ class _NoteEditorState extends State<_NoteEditor> {
               Text('Último cambio: ${widget.note!['editedBy']}', style: TextStyle(color: kMuted, fontSize: 12)),
             const SizedBox(height: 10),
             // la nota tal como se va a ver, para escribir encima
+            // (con su papel, su marco y su transparencia de verdad, sobre un fondo oscuro como el de la pantalla)
             Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: _s['style'] == 'madera' ? const Color(0xFF8B5A2B) : Color((_s['color'] as num).toInt()), borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFF0B1220), borderRadius: BorderRadius.circular(12)),
+              child: CustomPaint(
+              painter: _NotePaper('${_s['style']}', Color((_s['color'] as num).toInt()), false, 1, alpha: (_s['alpha'] as num).toDouble()),
+              child: Padding(
+              padding: const {'marco', 'dulce', 'madera'}.contains(_s['style']) ? const EdgeInsets.fromLTRB(24, 20, 24, 18) : const EdgeInsets.fromLTRB(14, 12, 14, 10),
               child: TextField(
                 controller: _text,
                 autofocus: widget.note == null,
@@ -650,13 +675,15 @@ class _NoteEditorState extends State<_NoteEditor> {
                 maxLines: 7,
                 onChanged: (_) => setState(() {}),
                 style: noteStyle(preview),
-                cursorColor: Colors.black87,
+                cursorColor: _s['style'] == 'madera' ? Colors.white : Colors.black87,
                 decoration: const InputDecoration(
                   border: InputBorder.none,
                   hintText: 'Escribí acá…',
                   hintStyle: TextStyle(color: Colors.black38),
                   filled: false,
                 ),
+              ),
+              ),
               ),
             ),
             const SizedBox(height: 10),
@@ -715,6 +742,22 @@ class _NoteEditorState extends State<_NoteEditor> {
                   onChanged: (v) => setState(() => _s['size'] = v.roundToDouble()),
                 ),
               ),
+            ]),
+            // transparencia del papel: hasta la mitad
+            Row(children: [
+              const SizedBox(width: 12),
+              const Icon(Icons.opacity_rounded, size: 20),
+              Expanded(
+                child: Slider(
+                  min: 0,
+                  max: 50,
+                  divisions: 10,
+                  label: '${((1 - (_s['alpha'] as num)) * 100).round()}% transparente',
+                  value: ((1 - (_s['alpha'] as num).toDouble()) * 100).clamp(0, 50).toDouble(),
+                  onChanged: (v) => setState(() => _s['alpha'] = 1 - v / 100),
+                ),
+              ),
+              SizedBox(width: 44, child: Text('${((1 - (_s['alpha'] as num)) * 100).round()}%', style: TextStyle(color: kMuted, fontSize: 12))),
             ]),
             if (_emojis) ...[
               SizedBox(
