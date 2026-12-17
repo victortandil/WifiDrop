@@ -29,6 +29,9 @@ class Diamantes {
   static const n = 8, cells = 64, colors = 7, cube = 7;
   static const flame = 1, star = 2, hyper = 3, bomb = 4, cross = 5, nova = 6;
 
+  /// Cohetes: limpian su fila ([rocketH]) o su columna ([rocketV]).
+  static const rocketH = 7, rocketV = 8;
+
   /// La bomba no tiene color: es una ficha aparte (como el cubo).
   static const bombC = 8;
   static bool isSquare(List<int> r) => r.length == 4 && r[1] == r[0] + 1 && r[2] == r[0] + n;
@@ -83,7 +86,7 @@ class Diamantes {
     if (gifts > 0) {
       final spots = [for (var i = 0; i < cells; i++) if (open(i) && ice[i] == 0) i]..shuffle(_r);
       for (var k = 0; k < min(gifts, spots.length); k++) {
-        special[spots[k]] = const [flame, star, cross][k % 3];
+        special[spots[k]] = const [rocketH, rocketV, flame, star, cross][(k + seed.abs()) % 5];
       }
     }
   }
@@ -273,6 +276,18 @@ class Diamantes {
         if (boost) lines(0);
       case nova:
         lines(boost ? 2 : 1);
+      case rocketH:
+        for (var k = 0; k < n; k++) {
+          for (var d = boost ? -1 : 0; d <= (boost ? 1 : 0); d++) {
+            add(k, cy + d);
+          }
+        }
+      case rocketV:
+        for (var k = 0; k < n; k++) {
+          for (var d = boost ? -1 : 0; d <= (boost ? 1 : 0); d++) {
+            add(cx + d, k);
+          }
+        }
     }
     return out;
   }
@@ -333,7 +348,7 @@ class Diamantes {
         if (!open(i) || !(all || color[i] == other)) continue;
         forced.add(i);
         // cubo con una especial: todas las de ese color se vuelven esa especial
-        if (!all && (osp == flame || osp == star || osp == cross || osp == nova)) special[i] = osp;
+        if (!all && (osp == flame || osp == star || osp == cross || osp == nova || osp == rocketH || osp == rocketV)) special[i] = osp;
       }
       // el cubo se gasta: deja de ser especial para que no se dispare otra vez
       for (final x in [a, b]) {
@@ -399,9 +414,12 @@ class Diamantes {
           final middle = e.value.any((r) => r.first != e.key && r.last != e.key);
           made[e.key] = total >= 7 ? nova : (middle ? cross : star);
         }
-        // cuatro en línea (si esa línea no dejó ya otra cosa): bomba
+        // cuatro en línea (si esa línea no dejó ya otra cosa): derecha, bomba; en diagonal, cohete
+        // (la diagonal que baja hacia la derecha deja el cohete acostado; la otra, el parado)
         for (final r in lines) {
-          if (r.length == 4 && !r.any(made.containsKey)) made[pick(r)] = bomb;
+          if (r.length != 4 || r.any(made.containsKey)) continue;
+          final step = r[1] - r[0];
+          made[pick(r)] = step == n + 1 ? rocketH : (step == n - 1 ? rocketV : bomb);
         }
         // cuadrado de 2×2 (si no es parte de una línea): bomba
         for (final r in rs) {
@@ -419,7 +437,7 @@ class Diamantes {
           });
         }
         if (made.length > 2) {
-          const rank = {nova: 5, hyper: 4, cross: 3, star: 2, bomb: 1, flame: 1};
+          const rank = {nova: 5, hyper: 4, cross: 3, star: 2, rocketH: 2, rocketV: 2, bomb: 1, flame: 1};
           final keep = (made.keys.toList()..sort((a, b) => (rank[made[b]] ?? 0) - (rank[made[a]] ?? 0))).take(2).toSet();
           made.removeWhere((k, _) => !keep.contains(k));
         }
@@ -470,7 +488,7 @@ class Diamantes {
       final beforeC = [...color], beforeS = [...special];
       var pts = 10 * cleared.length * (chain > 5 ? 5 : chain) + 5 * thawed.length;
       for (final v in made.values) {
-        pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40}[v] ?? 20;
+        pts += const {hyper: 100, nova: 150, cross: 60, star: 50, bomb: 40, rocketH: 40, rocketV: 40}[v] ?? 20;
       }
       for (final c in cleared) {
         final m = made[c];

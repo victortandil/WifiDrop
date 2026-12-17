@@ -200,6 +200,15 @@ void _checkDiamantes(void Function(String, bool) expect) {
   }
   final dgs = dgl.canSwap(at(4, 5), at(4, 4)) ? dgl.swap(at(4, 5), at(4, 4)) : null;
   expect('diamantes: tres en diagonal también se van', dgs != null && [at(2, 2), at(3, 3), at(4, 4)].every(dgs.first.cleared.contains));
+  // cuatro en diagonal → cohete, y el cohete limpia su fila
+  final rk = board();
+  for (final x in [at(1, 1), at(2, 2), at(3, 3), at(4, 5)]) {
+    rk.color[x] = 6;
+  }
+  final rks = rk.canSwap(at(4, 5), at(4, 4)) ? rk.swap(at(4, 5), at(4, 4)) : null;
+  final rowBlast = board().blast(at(3, 2), Diamantes.rocketH), colBlast = board().blast(at(3, 2), Diamantes.rocketV);
+  expect('diamantes: cuatro en diagonal dejan un cohete, que limpia su fila (o su columna)',
+      rks != null && rks.first.made[at(4, 4)] == Diamantes.rocketH && rowBlast.length == n && rowBlast.every((c) => Diamantes.row(c) == 3) && colBlast.length == n && colBlast.every((c) => Diamantes.col(c) == 2));
   // ayudas: martillo, rayo e imán dejan el tablero bien armado
   var toolsOk = true, gathered = 0;
   final why = <int>{};

@@ -274,7 +274,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     loadArt([
       for (var th = 0; th < gemThemes; th++)
         for (var k = 0; k < Diamantes.colors; k++) 'p_${th}_$k',
-      's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube',
+      's_flame', 's_star', 's_cross', 's_nova', 's_bomb', 's_cube', 's_rowr', 's_colr',
+      'u_medal_gold', 'u_medal_silver', 'u_ribbon_blue', 'u_ribbon_gold',
       for (final c in artPills.values) 'u_pill_$c',
       'u_panel', 'u_ribbon_red', 'u_star_off', 'u_star_on',
       'u_tile_0', 'u_tile_2', 'u_tile_3',
@@ -320,6 +321,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           }
           // para las capturas: una de cada especial, en fila
           final g = _g!;
+          g.special[10] = Diamantes.rocketH;
+          g.special[13] = Diamantes.rocketV;
           for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
             g.special[25 + k] = sp;
             if (sp == Diamantes.hyper) g.color[25 + k] = Diamantes.cube;
@@ -330,6 +333,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _sel = 28;
         }
         if (DiamantesPage.demo == 'ayuda') _help();
+        if (DiamantesPage.demo == 'fin') setState(() => _end('Se acabaron las movidas'));
       });
     }
   }
@@ -562,7 +566,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     for (final e in st.made.entries.take(1)) {
       _floats.add(_Float(
           _center(e.key) - Offset(0, cell * .7),
-          const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color', 4: '💣 Bomba: movela y explota', 5: '✖ Aspa: las dos diagonales', 6: '✹ Supernova: 3 filas y 3 columnas'}[e.value] ?? '',
+          const {1: '🔥 Llama: explota alrededor', 2: '✚ Estrella: fila y columna', 3: '★ Cubo: se lleva un color', 4: '💣 Bomba: movela y explota', 5: '✖ Aspa: las dos diagonales', 6: '✹ Supernova: 3 filas y 3 columnas', 7: '🚀 Cohete: limpia su fila', 8: '🚀 Cohete: limpia su columna'}[e.value] ?? '',
           _now,
           cell * .3,
           const Color(0xFFFDE68A)));
@@ -573,7 +577,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     }
     final big = st.fx.isNotEmpty;
     // explosión si se disparó una especial; si no, un sonido de combinación que cambia con la cadena
-    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? .9 : .7);
+    _audio.play(big ? 'g_bomb' : 'g_match${st.chain.clamp(1, 4)}', volume: big ? 1.0 : .7);
     if (big) HapticFeedback.mediumImpact();
     if (st.made.isNotEmpty) _audio.play('g_power', volume: .6);
     // contrarreloj: lo que se va recarga la barra
@@ -748,6 +752,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     if (g.color[_sel] == Diamantes.bombC) return 'Bomba: movela a cualquier casilla vecina y explota ahí';
     return switch (g.special[_sel]) {
       Diamantes.cross => 'Aspa: cuando la alineás, limpia sus dos diagonales',
+      Diamantes.rocketH => 'Cohete acostado: cuando lo alineás, limpia toda su fila',
+      Diamantes.rocketV => 'Cohete parado: cuando lo alineás, limpia toda su columna',
       Diamantes.nova => 'Supernova: cuando la alineás, limpia 3 filas y 3 columnas',
       Diamantes.flame => 'Llama: cuando la alineás, explota las 8 de alrededor',
       Diamantes.star => 'Estrella: cuando la alineás, limpia toda su fila y su columna',
@@ -769,9 +775,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           const SizedBox(height: 8),
           for (final (kind, sp, name, how, what) in const [
             (4, 1, 'Llama', 'Viene suelta al empezar cada nivel', 'Cuando la alineás, explota las 8 gemas que tiene alrededor.'),
-            (8, 4, 'Bomba', 'Alineá 4, o juntá un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
+            (8, 4, 'Bomba', 'Alineá 4 derecho, o juntá un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
             (3, 2, 'Estrella', 'Alineá en forma de L (esquina)', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
             (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Cuando después la alineás, limpia sus dos diagonales.'),
+            (1, 7, 'Cohete', 'Alineá 4 en diagonal (o viene suelto)', 'Acostado limpia toda su fila; parado, toda su columna.'),
             (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color.'),
             (6, 6, 'Supernova', 'Alineá 6, o un cruce de 7 o más', 'Cuando después la alineás, limpia 3 filas y 3 columnas.'),
           ])
@@ -1372,8 +1379,17 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: _panel(Column(mainAxisSize: MainAxisSize.min, children: [
-          _gemRow(30),
-          _title(_vs ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : (_endWhy ?? 'Fin'), size: 26, color: const Color(0xFFFDE68A)),
+          // medalla: dorada si ganó o hizo récord; si no, plateada
+          Image.asset('assets/gems/${(_vs ? won : _won) ? 'u_medal_gold' : 'u_medal_silver'}.png', width: 84, height: 84, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => _gemRow(30)),
+          const SizedBox(height: 4),
+          // el título sobre una cinta
+          Stack(alignment: Alignment.center, children: [
+            Image.asset('assets/gems/${(_vs ? won : _won) ? 'u_ribbon_gold' : 'u_ribbon_blue'}.png', width: 300, fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const SizedBox()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(46, 0, 46, 10),
+              child: FittedBox(fit: BoxFit.scaleDown, child: _title(_vs ? (won ? '¡GANASTE!' : (tie ? '¡EMPATE!' : 'Ganó ${_name(_winner ?? '')}')) : (_endWhy ?? 'Fin'), size: 24, color: Colors.white)),
+            ),
+          ]),
           const SizedBox(height: 10),
           if (_vs)
             for (var i = 0; i < rank.length; i++)
@@ -1445,7 +1461,7 @@ class _GemBot {
 /// Cuántos juegos de piezas hay (gemas, dulces, frutas, criaturas) y cuál se está mostrando.
 const gemThemes = 4;
 int gemTheme = 0;
-const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova'};
+const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova', Diamantes.rocketH: 's_rowr', Diamantes.rocketV: 's_colr'};
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
 void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
@@ -1532,7 +1548,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
   if (special == Diamantes.flame) {
     final pulse = .6 + .4 * sin(t * 7);
     canvas.drawCircle(c, r * (1.18 + .1 * pulse), Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.9 * pulse), 255, 140, 0), const Color(0x00FF3D00)]).createShader(Rect.fromCircle(center: c, radius: r * 1.3)));
-  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova) {
+  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova || special == Diamantes.rocketH || special == Diamantes.rocketV) {
     canvas.drawCircle(c, r * 1.2, Paint()..shader = RadialGradient(colors: [Color.fromARGB(al(.55 + .25 * sin(t * 6)), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: r * 1.25)));
   }
   final art = gemArt[kind == Diamantes.cube ? 's_cube' : 'p_${gemTheme % gemThemes}_$kind'];
@@ -1658,7 +1674,7 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     canvas.drawPath(flameP(r * .46, r * .7), Paint()..color = Color.fromARGB(al(1), 124, 20, 0));
     canvas.drawPath(flameP(r * .38, r * .6), Paint()..color = Color.fromARGB(al(1), 255, 120, 0));
     canvas.drawPath(flameP(r * .2, r * .34).shift(Offset(0, r * .14)), Paint()..color = Color.fromARGB(al(1), 255, 230, 90));
-  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova) {
+  } else if (special == Diamantes.star || special == Diamantes.cross || special == Diamantes.nova || special == Diamantes.rocketH || special == Diamantes.rocketV) {
     // flechas que muestran para dónde limpia: en cruz (estrella), en diagonal (aspa) o para todos lados (supernova)
     const q = .7071;
     final dirs = [
@@ -1993,11 +2009,12 @@ class _BoardPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = cell * .35 * (1 - k)
               ..color = Color.fromARGB(a, 255, 160, 40));
-      } else if (bm.kind == 2) {
+      } else if (bm.kind == 2 || bm.kind == Diamantes.rocketH || bm.kind == Diamantes.rocketV) {
+        // estrella: fila y columna; cohetes: solo una de las dos
         final w = cell * .5 * (1 - k * .6);
         final p = Paint()..color = Color.fromARGB(a, 255, 255, 220);
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, c.dy - w / 2, b.width, w), Radius.circular(w / 2)), p);
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - w / 2, b.top, w, b.height), Radius.circular(w / 2)), p);
+        if (bm.kind != Diamantes.rocketV) canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, c.dy - w / 2, b.width, w), Radius.circular(w / 2)), p);
+        if (bm.kind != Diamantes.rocketH) canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - w / 2, b.top, w, b.height), Radius.circular(w / 2)), p);
       } else if (bm.kind == 4) {
         // bomba: fogonazo y onda grande
         canvas.drawCircle(c, cell * (1 + k * 1.8), Paint()..color = Color.fromARGB((a * .5).round(), 255, 90, 30));
