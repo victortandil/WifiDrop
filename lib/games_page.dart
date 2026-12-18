@@ -26,10 +26,13 @@ import 'solitaire_page.dart';
 import 'trivia_page.dart';
 import 'tutti_page.dart';
 import 'recent_games.dart';
+import 'widgets.dart';
 
 /// Todos los juegos: solo (contra la compu o por récord) o con alguien conectado.
 class GamesPage extends StatelessWidget {
-  const GamesPage({super.key});
+  /// Si se entra desde el menú de un equipo: «Con otro» juega directo con ese.
+  final String? rival;
+  const GamesPage({super.key, this.rival});
 
   static const _info = [
     ('chess', 'Hasta 4 · clásico o cuatro tableros en cruz'),
@@ -145,7 +148,16 @@ class GamesPage extends StatelessWidget {
     }
     final maxOthers = _maxOthers(type);
     List<String>? ids;
-    if (peers.length == 1) {
+    if (rival != null) {
+      if (!peers.any((p) => p.id == rival)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(appState.peers.containsKey(rival) ? '${appState.chatName(rival!)} tiene una versión de WiFiDrop sin este juego.' : '${appState.chatName(rival!)} ya no está conectado.'),
+        ));
+        return;
+      }
+      ids = [rival!];
+    } else if (peers.length == 1) {
       ids = [peers.first.id];
     } else {
       final chosen = <String>{};
@@ -213,6 +225,22 @@ class GamesPage extends StatelessWidget {
         foregroundColor: Colors.white,
         title: const Text('🎮  Juegos', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
       ),
+      // contra quién se va a jugar (si se eligió un equipo)
+      bottomNavigationBar: rival == null
+          ? null
+          : Container(
+              color: const Color(0xFF1E1B4B),
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
+              child: Row(children: [
+                Avatar(id: rival!, type: appState.chatType(rival!), size: 34),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Vas a jugar contra ${appState.chatName(rival!)}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5)),
+                ),
+                const Text('Elegí el juego 👆', style: TextStyle(color: Colors.white60, fontSize: 12.5)),
+              ]),
+            ),
       body: GameBackdrop(
         colors: const [Color(0xFF0B0A2A), Color(0xFF3B0764), Color(0xFF0E4A6E)],
         child: SafeArea(
@@ -243,6 +271,7 @@ class GamesPage extends StatelessWidget {
                       _solo(context, info[i].$1);
                     },
                     onDuo: () => _withSomeone(context, info[i].$1),
+                    duoLabel: rival == null ? 'Con otro' : 'Con ${appState.chatName(rival!)}',
                   ),
               ],
             );
@@ -258,7 +287,8 @@ class _GameTile extends StatelessWidget {
   final String type, desc;
   final int delay;
   final VoidCallback onSolo, onDuo;
-  const _GameTile({super.key, required this.type, required this.desc, required this.delay, required this.onSolo, required this.onDuo});
+  final String duoLabel;
+  const _GameTile({super.key, required this.type, required this.desc, required this.delay, required this.onSolo, required this.onDuo, this.duoLabel = 'Con otro'});
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +340,7 @@ class _GameTile extends StatelessWidget {
               Row(children: [
                 Expanded(child: _btn(Icons.person_rounded, 'Solo', onSolo, primary: true)),
                 const SizedBox(width: 6),
-                Expanded(child: _btn(Icons.people_alt_rounded, 'Con otro', onDuo)),
+                Expanded(child: _btn(Icons.people_alt_rounded, duoLabel, onDuo)),
               ]),
             ]),
           ),

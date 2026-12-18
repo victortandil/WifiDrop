@@ -152,6 +152,7 @@ class FarTrust {
         RemoteSessions.changed.value++;
         _toast('✓ ${s.peerName} aceptó: ya pueden mandarse archivos, chatear y jugar');
       } else {
+        _denied.add(s.peerId);
         _toast('${s.peerName} no aceptó la conexión completa');
       }
     }
@@ -172,6 +173,35 @@ class FarTrust {
     devices.add({'id': id, 'name': name, 'type': type, 'secret': secret, 'last': '${DateTime.now().millisecondsSinceEpoch}'});
     await _save();
   }
+
+  /// Para jugar (o cualquier cosa que no sea llamar) con un contacto que entró «solo para llamadas»:
+  /// le pide que acepte la conexión completa y espera su respuesta. Devuelve los que NO quedaron listos.
+  static Future<List<String>> ensureFull(List<String> ids) async {
+    final waiting = [
+      for (final id in ids)
+        if (RemoteSessions.of(id)?.limited == true) id
+    ];
+    if (waiting.isEmpty) return const [];
+    for (final id in waiting) {
+      final s = RemoteSessions.of(id)!;
+      _toast('Pidiéndole a ${s.peerName} que acepte la conexión para jugar…');
+      unawaited(upgrade(s));
+    }
+    for (var i = 0; i < 80; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // (si dijo que no, o se cortó, no hay más que esperar)
+      if (waiting.every((id) => RemoteSessions.of(id)?.limited != true) || _denied.any(waiting.contains)) break;
+    }
+    final bad = [
+      for (final id in waiting)
+        if (RemoteSessions.of(id) == null || RemoteSessions.of(id)!.limited) id
+    ];
+    _denied.removeAll(waiting);
+    return bad;
+  }
+
+  static final Set<String> _denied = {};
+  static void toast(String t) => _toast(t);
 
   static void _toast(String t) {
     final ctx = LiveAlerts.navKey.currentContext;

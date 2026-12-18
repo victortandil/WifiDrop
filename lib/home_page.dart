@@ -1,3 +1,4 @@
+import 'games_page.dart';
 import 'dart:async';
 import 'aliases.dart';
 import 'locate.dart';
@@ -776,6 +777,12 @@ class _HomePageState extends State<HomePage> {
             ? () {
                 Navigator.pop(ctx);
                 printOnPc(context, peer);
+              }
+            : null,
+        onGame: !isAll && !peer!.web && peer.has('games')
+            ? () {
+                Navigator.pop(ctx);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => GamesPage(rival: peer.id)));
               }
             : null,
         onCall: !isAll && !peer!.web && peer.has('call') && appState.isTrusted(peer.id) && !appState.identityChanged(peer)
@@ -1985,6 +1992,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onTalk;
   /// Llamar (false) o videollamada (true).
   final void Function(bool video)? onCall;
+  final VoidCallback? onGame;
   final VoidCallback? onSchedule;
   final VoidCallback? onOpenOnPc;
   final VoidCallback? onGallery;
@@ -2009,6 +2017,7 @@ class _SendSheet extends StatelessWidget {
     this.onPrint,
     this.onTalk,
     this.onCall,
+    this.onGame,
     this.onSchedule,
     this.onOpenOnPc,
     this.onGallery,
@@ -2084,6 +2093,7 @@ class _SendSheet extends StatelessWidget {
                   (onPrint == null ? 0 : 1) +
                   (onTalk == null ? 0 : 1) +
                   (onCall == null ? 0 : 2) +
+                  (onGame == null ? 0 : 1) +
                   (onSchedule == null ? 0 : 1) +
                   (onOpenOnPc == null ? 0 : 1) +
                   (onGallery == null ? 0 : 1) +
@@ -2107,6 +2117,7 @@ class _SendSheet extends StatelessWidget {
                 child: BigAction(icon: Icons.forum_rounded, label: 'Chat', onTap: onChat),
               ),
               BigAction(icon: Icons.content_paste_go_rounded, label: 'Portapap.', onTap: onClipboard),
+              if (onGame != null) BigAction(icon: Icons.sports_esports_rounded, label: 'Jugar', onTap: onGame!),
               if (onCapture != null) BigAction(icon: Icons.screenshot_monitor_rounded, label: 'Captura', onTap: onCapture!),
               if (onBrowse != null) BigAction(icon: Icons.travel_explore_rounded, label: 'Explorar', onTap: onBrowse!),
               if (onGallery != null) BigAction(icon: Icons.calendar_month_rounded, label: 'Galería', onTap: onGallery!),

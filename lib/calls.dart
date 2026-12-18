@@ -7,6 +7,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'aliases.dart';
 import 'call_mesh.dart';
+import 'far_trust.dart';
 import 'games_page.dart';
 import 'live_room.dart';
 import 'main.dart';
@@ -113,6 +114,12 @@ class Calls {
       case 'answer':
         if (s == null || s.id != id) return;
         await s.onAnswer(from.id, m);
+      case 'reoffer':
+        if (s == null || s.id != id) return;
+        await s.onReoffer(from.id, m);
+      case 'reanswer':
+        if (s == null || s.id != id) return;
+        await s.onReanswer(from.id, m);
       case 'decline':
       case 'busy':
         if (s == null || s.id != id) return;
@@ -411,13 +418,92 @@ class CallSession {
       touch();
     };
     pc.onConnectionState = (st) {
-      if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed) drop(peerId);
+      // Se cortó el camino (por ejemplo, el teléfono pasó de datos móviles al WiFi de casa):
+      // antes de dar la llamada por perdida, se intenta volver a conectar por la red nueva.
+      if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        unawaited(_recover(peerId, pc));
+      } else if (st == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+        Future.delayed(const Duration(seconds: 5), () {
+          if (pcs[peerId] == pc && pc.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) unawaited(_recover(peerId, pc));
+        });
+      } else if (st == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        reconnecting.remove(peerId);
+      }
       touch();
     };
     return pc;
   }
 
   static Future<RTCSessionDescription?> _gather(RTCPeerConnection pc) => RemoteSessions.gathered(pc);
+
+  /// Con quiénes se está intentando recuperar la conexión ahora.
+  final Set<String> reconnecting = {};
+
+  /// Vuelve a negociar el camino de la llamada con [peerId] (hasta 35 segundos); si no se puede, lo da por ido.
+  Future<void> _recover(String peerId, RTCPeerConnection pc) async {
+    if (reconnecting.contains(peerId) || endedReason != null || pcs[peerId] != pc) return;
+    reconnecting.add(peerId);
+    touch();
+    bool ok() => pc.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected;
+    bool alive() => endedReason == null && pcs[peerId] == pc;
+    // uno solo de los dos propone el camino nuevo (el de id menor), para no pisarse
+    final mine = appState.me.id.compareTo(peerId) < 0;
+    var dialed = false;
+    final until = DateTime.now().add(const Duration(seconds: 35));
+    try {
+      while (alive() && !ok() && DateTime.now().isBefore(until)) {
+        if (mine) {
+          final p = appState.peers[peerId];
+          if (p == null || !appState.isTrusted(peerId)) {
+            // era un contacto de lejos y esa conexión también se cayó: se lo vuelve a buscar
+            if (!dialed && FarTrust.isTrusted(peerId) && RemoteSessions.of(peerId) == null) {
+              dialed = true;
+              unawaited(FarTrust.call(peerId, (_) {}, callOnly: true));
+            }
+          } else {
+            try {
+              await pc.setLocalDescription(await pc.createOffer({'iceRestart': true}));
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+              final d = await _gather(pc);
+              await client.sendCall(p, {'t': 'reoffer', 'call': id, 'sdp': d?.sdp, 'type': d?.type});
+            } catch (_) {}
+            for (var i = 0; i < 12 && alive() && !ok(); i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 500));
+            }
+            continue;
+          }
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    } finally {
+      reconnecting.remove(peerId);
+    }
+    if (alive() && !ok()) {
+      await drop(peerId);
+    } else {
+      touch();
+    }
+  }
+
+  /// El otro propone un camino nuevo para la llamada en curso.
+  Future<void> onReoffer(String peerId, Map<String, dynamic> m) async {
+    final pc = pcs[peerId];
+    final p = appState.peers[peerId];
+    if (pc == null || p == null) return;
+    try {
+      await pc.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
+      await pc.setLocalDescription(await pc.createAnswer({}));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final d = await _gather(pc);
+      await client.sendCall(p, {'t': 'reanswer', 'call': id, 'sdp': d?.sdp, 'type': d?.type});
+    } catch (_) {}
+  }
+
+  Future<void> onReanswer(String peerId, Map<String, dynamic> m) async {
+    try {
+      await pcs[peerId]?.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
+    } catch (_) {}
+  }
 
   /// Este equipo llama (oferta) a [peerId].
   Future<void> connectTo(String peerId) async {
@@ -762,6 +848,7 @@ class _CallPageState extends State<CallPage> {
 
   String get _status {
     if (s.ringing) return '${s.video ? 'Videollamada' : 'Llamada'} entrante…';
+    if (s.reconnecting.isNotEmpty) return 'Reconectando…';
     if (s.started == null) return s.outgoing ? 'Llamando…' : 'Conectando…';
     final d = DateTime.now().difference(s.started!);
     return '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';

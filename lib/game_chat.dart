@@ -18,6 +18,9 @@ class _GameChatFloatState extends State<GameChatFloat> {
   static const _quick = ['👍', '😂', '😮', '👏', '😡', '🙏', '¡Bien jugado!', '¡Dale!', 'Esperá', '¡Uh!'];
   Timer? _tick;
   bool _open = false;
+  // desde cuándo está abierta esta partida (para mostrar contra quién se juega mientras se la arma)
+  LiveRoom? _seenRoom;
+  DateTime _seenAt = DateTime.now();
 
   @override
   void initState() {
@@ -136,6 +139,13 @@ class _GameChatFloatState extends State<GameChatFloat> {
       builder: (context, _) {
         final room = LiveRoom.active.value;
         if (room == null || room.others.isEmpty) return const SizedBox.shrink();
+        if (!identical(room, _seenRoom)) {
+          _seenRoom = room;
+          _seenAt = DateTime.now();
+        }
+        // los primeros 25 segundos (mientras se elige cómo jugar) se ve abajo contra quién es; después se va sola
+        final age = DateTime.now().difference(_seenAt).inMilliseconds;
+        final vsAlpha = age < 22000 ? 1.0 : (1 - (age - 22000) / 3000).clamp(0.0, 1.0);
         final mq = MediaQuery.of(context);
         final size = mq.size;
         final pos = _pos ?? Offset(8, size.height * .42 + 58);
@@ -184,6 +194,29 @@ class _GameChatFloatState extends State<GameChatFloat> {
                 ]),
               ),
             ),
+            if (vsAlpha > 0)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: mq.padding.bottom + 10,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: vsAlpha,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(color: const Color(0xE61E1B4B), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF818CF8), width: 1.2)),
+                        child: Text(
+                          '🎮 Jugás contra ${room.others.map(room.name).join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800, decoration: TextDecoration.none),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             // el botón para escribir (se puede arrastrar para que no tape el juego)
             Positioned(
               left: pos.dx.clamp(0, size.width - 56),

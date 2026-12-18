@@ -5,6 +5,7 @@ import 'game_board.dart';
 import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
+import 'far_trust.dart';
 import 'main.dart';
 import 'state.dart';
 import 'widgets.dart';
@@ -99,9 +100,11 @@ Future<void> startGame(BuildContext context, String peerId, {String? type}) asyn
   }
   final m = appState.addOutgoingGame(peerId, g.toJson());
   if (context.mounted) openGame(context, peerId, m.id);
+  final notReady = await FarTrust.ensureFull([peerId]);
   final p = appState.peers[peerId];
-  if (p == null || !await client.sendGame(p, m.id, g.toJson())) {
+  if (notReady.isNotEmpty || p == null || !await client.sendGame(p, m.id, g.toJson())) {
     appState.setMsgStatus(m, MsgStatus.failed);
+    FarTrust.toast('⚠️ No le llegó la invitación a ${appState.chatName(peerId)}. ¿Sigue conectado y con WiFiDrop abierto?');
   }
 }
 

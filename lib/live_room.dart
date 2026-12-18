@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'game_page.dart';
 import 'games.dart';
+import 'far_trust.dart';
 import 'main.dart';
 import 'state.dart';
 
@@ -214,18 +215,30 @@ class LiveRoom {
 /// Devuelve el id de la partida y el chat donde quedó (el del primer invitado).
 Future<(String, String)?> createRoom(String type, List<String> ids, {String? rematchOf}) async {
   if (ids.isEmpty) return null;
+  // un contacto de lejos conectado «solo para llamadas» tiene que aceptar antes de poder jugar
+  final notReady = await FarTrust.ensureFull(ids);
+  if (notReady.isNotEmpty) {
+    ids = [for (final i in ids) if (!notReady.contains(i)) i];
+    if (ids.isEmpty) return null;
+  }
   final me = appState.me;
   final g = Game(type: type, a: me.id, b: ids.first, aName: me.name, bName: appState.realChatName(ids.first));
   g.x['players'] = [me.id, ...ids];
   g.x['names'] = {me.id: me.name, for (final i in ids) i: appState.realChatName(i)};
   if (rematchOf != null) g.x['re'] = rematchOf;
   String? mid;
+  final failed = <String>[];
   for (final id in ids) {
     final m = appState.addOutgoingGame(id, g.toJson(), mid: mid);
     mid ??= m.id;
     final p = appState.peers[id];
-    if (p == null || !await client.sendGame(p, m.id, g.toJson())) appState.setMsgStatus(m, MsgStatus.failed);
+    if (p == null || !await client.sendGame(p, m.id, g.toJson())) {
+      appState.setMsgStatus(m, MsgStatus.failed);
+      failed.add(appState.chatName(id));
+    }
   }
+  // que no pase callado: si a alguien no le llegó, se avisa
+  if (failed.isNotEmpty) FarTrust.toast('⚠️ No le llegó la invitación a ${failed.join(', ')}. ¿Sigue conectado y con WiFiDrop abierto?');
   return (mid!, ids.first);
 }
 
