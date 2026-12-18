@@ -1329,7 +1329,26 @@ class TransferClient {
       : Uri(scheme: 'http', host: p.ip, port: p.port == 0 ? AppState.httpPort : p.port, path: path, queryParameters: q);
 
   /// Abre un pedido (cifrado si el otro lo admite) y lo firma si estamos emparejados.
+  /// Lo que hace la persona a propósito (ver archivos, mandar cosas, jugar…): si la conexión de lejos con
+  /// ese equipo es «solo para llamadas», antes se pide la conexión completa (un equipo propio la da solo).
+  static const _needsFull = {'/api/shares', '/api/browse', '/api/find', '/api/file', '/api/thumb', '/api/ask', '/api/text', '/api/game', '/api/update', '/api/power', '/api/clean', '/api/fs', '/api/print', '/api/open'};
+  final Map<String, int> _fullAsked = {};
+
+  Future<void> _ensureFull(Peer p) async {
+    if (p.ip != '127.0.0.1') return;
+    final s = RemoteSessions.of(p.id);
+    if (s == null || !s.limited) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (_fullAsked[p.id] ?? 0) < 60000) return; // ya se pidió recién (y dijo que no, o no contestó)
+    _fullAsked[p.id] = now;
+    Trace.add('lejos', 'la conexión con ${p.name} es solo para llamadas: pido la completa');
+    final bad = await FarTrust.ensureFull([p.id]);
+    Trace.add('lejos', 'conexión completa con ${p.name}: ${bad.isEmpty ? 'sí' : 'no la dio'}');
+    if (bad.isEmpty) _fullAsked.remove(p.id);
+  }
+
   Future<HttpClientRequest> _open(Peer p, String method, String path, [Map<String, String>? q, String? key]) async {
+    if (_needsFull.contains(path)) await _ensureFull(p);
     final req = await (p.secure ? _https : _http).openUrl(method, _uri(p, path, q));
     // por el túnel de lejos se firma con la clave de esa conexión (y siempre: va cifrado aunque el otro no tenga canal cifrado)
     final sk = p.ip == '127.0.0.1' ? RemoteSessions.sessionKeyOf(p.id) : '';
@@ -2139,6 +2158,10 @@ class TransferClient {
   /// Conexión para controlar la PC. Devuelve null y un motivo si no se pudo.
   Future<(WebSocket?, String?)> remoteControl(Peer p) async {
     if (!p.secure) return (null, 'Hace falta que los dos equipos estén cifrados y emparejados');
+    await _ensureFull(p); // si estaba conectado «solo para llamar», primero la conexión completa
+    if (p.ip == '127.0.0.1' && RemoteSessions.of(p.id)?.limited == true) {
+      return (null, '${p.name} está conectado solo para llamadas y no dio la conexión completa. En esa PC: Contactos → Invitar / más → tu menú → «Dejar entrar sin preguntar».');
+    }
     // por la conexión de lejos se firma con la clave de esa conexión
     final sk = p.ip == '127.0.0.1' ? RemoteSessions.sessionKeyOf(p.id) : '';
     final key = sk.isNotEmpty ? sk : state.pairedKey(p.id);

@@ -226,7 +226,7 @@ class FarTrust {
     if (waiting.isEmpty) return const [];
     for (final id in waiting) {
       final s = RemoteSessions.of(id)!;
-      _toast('Pidiéndole a ${s.peerName} que acepte la conexión para jugar…');
+      _toast('Pidiéndole a ${s.peerName} la conexión completa…');
       unawaited(upgrade(s));
     }
     for (var i = 0; i < 80; i++) {
