@@ -95,6 +95,16 @@ jobs:
         run: dart run tool/cleaner_check.dart
         continue-on-error: true
       - run: flutter build windows --release
+      - name: Incluir las bibliotecas de Visual C++ (para PCs que no las tienen instaladas)
+        shell: pwsh
+        run: |
+          # Sin esto, en una PC sin «Visual C++ Redistributable» la app no abre (falta MSVCP140.dll, VCRUNTIME140.dll…)
+          $dst = "build\windows\x64\runner\Release"
+          $crt = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          foreach ($n in @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+            $src = if ($crt -and (Test-Path "$($crt.FullName)\$n")) { "$($crt.FullName)\$n" } else { "$env:WINDIR\System32\$n" }
+            if (Test-Path $src) { Copy-Item $src $dst -Force; "incluida $n (de $src)" } else { "NO ENCONTRADA $n" }
+          }
       - name: Prueba real de la presentación en Windows
         shell: pwsh
         continue-on-error: true
