@@ -170,7 +170,15 @@ try {
   Start-Sleep 1
   \$new = Join-Path \$env:TEMP 'wifidrop_update\\nuevo'
   Remove-Item \$new -Recurse -Force -ErrorAction SilentlyContinue
-  Expand-Archive -LiteralPath ${_ps(out.path)} -DestinationPath \$new -Force
+  # (sin Expand-Archive: en algunas PC carga un módulo incompatible y falla)
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory(${_ps(out.path)}, \$new)
+  } catch {
+    "descompresión con .NET falló (\$_): pruebo con tar" | Add-Content \$log
+    New-Item -ItemType Directory -Force \$new | Out-Null
+    & "\$env:WINDIR\\System32\\tar.exe" -xf ${_ps(out.path)} -C \$new
+  }
   if (-not (Test-Path (Join-Path \$new 'wifidrop.exe'))) { throw 'el paquete no trae wifidrop.exe' }
   Copy-Item (Join-Path \$new '*') ${_ps(appDir)} -Recurse -Force
   "archivos reemplazados" | Add-Content \$log
