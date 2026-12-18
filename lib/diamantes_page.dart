@@ -465,7 +465,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       _advance(g);
       // la pista sale sola si pasan 5 segundos sin jugar
       if (_hint == null && _phase == 0 && !_locked && _tool == null && _now - _idleAt > 5 && _now - _touchAt > 5) {
-        _hint = g.hint();
+        _hint = g.bestHint(); // la mejor jugada: primero las que arman una gema especial
         _hintAt = _now;
       }
       if (_shownScore < g.score) _shownScore += max(1, (g.score - _shownScore) ~/ 8);
@@ -680,7 +680,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _over = true;
     _won = false;
     _endWhy = why;
-    _saveProgress(clear: true); // perdió: la próxima arranca del nivel 1
+    _saveProgress(); // perdió: la próxima vez sigue en este mismo nivel, desde el principio del nivel
     _finish();
   }
 

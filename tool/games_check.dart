@@ -171,6 +171,29 @@ void _checkDiamantes(void Function(String, bool) expect) {
   expect('diamantes: el tablero queda siempre lleno', full);
   expect('diamantes: un cambio que no forma línea no cambia nada', invalid);
   expect('diamantes: la pista siempre es una jugada válida', hints);
+  // la mejor pista: no toca el tablero, es una jugada válida y nunca es peor que la común
+  var bestOk = true, bestBetter = 0, bestTried = 0;
+  for (var sd = 1; sd <= 40; sd++) {
+    final g = Diamantes(sd);
+    for (var k = 0; k < 6; k++) {
+      final before = [...g.color], beforeS = [...g.special], sc = g.score, mv = g.moves;
+      final b = g.bestHint(), h = g.hint();
+      if (b == null) {
+        if (h != null) bestOk = false;
+        break;
+      }
+      bestTried++;
+      // no cambió nada
+      for (var i = 0; i < Diamantes.cells; i++) {
+        if (g.color[i] != before[i] || g.special[i] != beforeS[i]) bestOk = false;
+      }
+      if (g.score != sc || g.moves != mv) bestOk = false;
+      if (!g.canSwap(b[0], b[1])) bestOk = false;
+      if (h != null && g.gain(b[0], b[1]) > g.gain(h[0], h[1])) bestBetter++;
+      if (g.swap(b[0], b[1]) == null) bestOk = false;
+    }
+  }
+  expect('diamantes: la mejor pista es válida y no altera el tablero ($bestTried pistas; $bestBetter mejores que la común)', bestOk && bestTried > 100);
   expect('diamantes: las gemas caen en su columna y son las mismas ($played jugadas)', falls);
   expect('diamantes: toda jugada suma puntos, y aparecen gemas especiales ($specials)', pts && specials > 0);
 

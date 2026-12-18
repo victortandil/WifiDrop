@@ -318,6 +318,60 @@ class Diamantes {
     return v;
   }
 
+  // ---- Ensayo de jugadas (para la pista): una copia del tablero donde se prueba qué pasaría ----
+  bool _trial = false;
+  int _trialN = 0;
+
+  Diamantes._copyOf(Diamantes o)
+      : seed = o.seed,
+        shape = o.shape,
+        palette = o.palette {
+    _r = Random(1);
+    color.setAll(0, o.color);
+    special.setAll(0, o.special);
+    ice.setAll(0, o.ice);
+    _trial = true;
+  }
+
+  /// La mejor jugada [a, b] para sugerir, o null si no queda ninguna. Orden de preferencia:
+  /// 1) la que arma una gema especial en el acto (la más poderosa primero);
+  /// 2) la que, al caer las gemas que ya están en el tablero, termina armando una especial;
+  /// 3) la que más gemas se lleva. A igualdad, la de más abajo.
+  /// (Las gemas nuevas que entran de arriba son al azar: no se cuentan, así la pista no promete de más.)
+  List<int>? bestHint() {
+    const rank = {nova: 6, hyper: 5, cross: 4, star: 4, rocketH: 3, rocketV: 3, bomb: 2, flame: 2};
+    List<int>? best;
+    var bestV = -1;
+    for (final m in allMoves().reversed) {
+      var v = 0;
+      try {
+        final t = Diamantes._copyOf(this);
+        final steps = t.swap(m[0], m[1]);
+        if (steps == null || steps.isEmpty) continue;
+        var cleared = 0, direct = 0, later = 0;
+        for (var i = 0; i < steps.length; i++) {
+          cleared += steps[i].cleared.length;
+          for (final sp in steps[i].made.values) {
+            final r = rank[sp] ?? 1;
+            if (i == 0) {
+              if (r > direct) direct = r;
+            } else if (r > later) {
+              later = r;
+            }
+          }
+        }
+        v = direct * 100000 + later * 1000 + (cleared > 999 ? 999 : cleared);
+      } catch (_) {
+        v = 0; // si el ensayo falla, esa jugada vale como una común
+      }
+      if (v > bestV) {
+        bestV = v;
+        best = m;
+      }
+    }
+    return best ?? hint();
+  }
+
   /// Una jugada posible [a, b], o null si no queda ninguna.
   List<int>? hint() {
     // de abajo hacia arriba: las jugadas de abajo mueven más el tablero (y es donde uno mira primero)
@@ -528,7 +582,8 @@ class Diamantes {
         final missing = w + 1;
         for (var k = w; k >= 0; k--) {
           final t = ys[k] * n + x;
-          color[t] = _r.nextInt(palette);
+          // (al ensayar una jugada, lo que entra de arriba no se conoce: va un valor que no combina con nada)
+          color[t] = _trial ? 1000 + (_trialN++) : _r.nextInt(palette);
           special[t] = 0;
           ice[t] = 0;
           fromRow[t] = k - missing; // entran desde arriba del tablero, en fila
