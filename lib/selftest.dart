@@ -1,3 +1,4 @@
+import 'version.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
@@ -54,11 +55,19 @@ Future<void> runSelfTest(String mode) async {
       w('ACTUALIZACION: la versión instalada abrió bien');
       return;
     }
+    // la copia recién actualizada (reabierta por el ayudante) solo avisa que arrancó
+    final flag = File('${Directory.systemTemp.path}\\wifidrop_update\\recien_actualizado.txt');
+    if (flag.existsSync()) {
+      flag.deleteSync();
+      w('ACTUALIZACION: se reabrió sola después de actualizar (versión $appVersion)');
+      return;
+    }
     appState.me = realMe;
     await UpdateCheck.run(appState);
     w('buscando actualización: última publicada ${appState.latestVersion ?? '(igual o más vieja que esta)'}');
+    w('carpeta escribible sin administrador: ${UpdateCheck.windowsNoAdmin}');
     final err = await UpdateCheck.install();
-    w(err == null ? 'ACTUALIZACION: instalador lanzado' : 'ACTUALIZACION FALLA: $err');
+    w(err == null ? 'ACTUALIZACION: lanzada' : 'ACTUALIZACION FALLA: $err');
     return;
   }
   if (mode == 'all') {

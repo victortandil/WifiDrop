@@ -11,6 +11,8 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'error_log.dart';
 import 'far_trust.dart';
+import 'version.dart';
+import 'update_check.dart';
 import 'file_find.dart';
 import 'aliases.dart';
 import 'calls.dart';
@@ -437,6 +439,21 @@ class TransferServer {
         if (partial) req.response.headers.set('Content-Range', 'bytes $start-$end/$size');
         if (end >= start) await req.response.addStream(file.openRead(start, end + 1));
         return await req.response.close();
+      }
+
+      // ----- Un equipo propio pide que este se actualice ahora -----
+      if (req.method == 'POST' && path == '/api/update') {
+        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (!FarTrust.isOwn(verifiedId)) return await _json(req, 403, {'error': 'own'});
+        await UpdateCheck.run(state);
+        final latest = state.latestVersion;
+        Trace.add('actualización', '${state.peers[verifiedId]?.name ?? verifiedId} pidió actualizar: ${latest == null ? 'ya estoy al día' : 'voy a $latest'}');
+        if (latest == null) return await _json(req, 200, {'ok': true, 'current': appVersion, 'latest': appVersion});
+        unawaited(Future<void>.delayed(const Duration(seconds: 1), () async {
+          final e = await UpdateCheck.install();
+          if (e != null) Trace.add('actualización', 'pedida a distancia, no se pudo: $e');
+        }));
+        return await _json(req, 200, {'ok': true, 'current': appVersion, 'latest': latest, 'admin': Platform.isWindows && !UpdateCheck.windowsNoAdmin});
       }
 
       // ----- Control de la PC desde el celular (WebSocket cifrado, solo emparejados) -----
@@ -2091,6 +2108,31 @@ class TransferClient {
       return ws;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Le pide a un equipo propio que se actualice. Devuelve el mensaje para mostrar.
+  Future<String> askUpdate(Peer p) async {
+    try {
+      final req = await _open(p, 'POST', '/api/update');
+      final res = await req.close().timeout(const Duration(seconds: 25));
+      final body = await utf8.decoder.bind(res).join();
+      Map j = const {};
+      try {
+        j = jsonDecode(body) as Map;
+      } catch (_) {}
+      if (res.statusCode == 403) {
+        return j['error'] == 'own'
+            ? '${p.name} no te tiene como equipo propio. En ese equipo: Contactos → Invitar / más → tu menú → «Dejar entrar sin preguntar».'
+            : '${p.name} no aceptó el pedido (no están emparejados).';
+      }
+      if (res.statusCode != 200) return '${p.name} respondió con error ${res.statusCode}.';
+      if ('${j['latest']}' == '${j['current']}') return '${p.name} ya está al día (${j['current']}).';
+      return j['admin'] == true
+          ? '${p.name} empezó a actualizarse a ${j['latest']}, pero Windows va a pedir permiso en esa pantalla (hace falta actualizarla una vez a mano).'
+          : '${p.name} se está actualizando a ${j['latest']}. Se va a desconectar y vuelve sola en un minuto.';
+    } catch (_) {
+      return 'No se pudo avisar a ${p.name}.';
     }
   }
 

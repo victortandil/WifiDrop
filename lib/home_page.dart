@@ -861,6 +861,17 @@ class _HomePageState extends State<HomePage> {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => CleanerPage(remote: peer)));
               }
             : null,
+        onUpdate: !isAll && peer!.has('upd') && peer.type == DeviceType.desktop && appState.isTrusted(peer.id) && compareVersions(appVersion, peer.version ?? '0.0.0') > 0
+            ? () async {
+                Navigator.pop(ctx);
+                final messenger = ScaffoldMessenger.of(context);
+                messenger.showSnackBar(SnackBar(content: Text('Pidiéndole a ${peer.name} que se actualice…')));
+                final msg = await client.askUpdate(peer);
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(duration: const Duration(seconds: 8), content: Text(msg)));
+              }
+            : null,
         onPower: !isAll &&
                 !peer!.web &&
                 peer.has('power') &&
@@ -1953,6 +1964,7 @@ class _SendSheet extends StatelessWidget {
   final VoidCallback? onMirror;
   final VoidCallback? onClean;
   final VoidCallback? onPower;
+  final VoidCallback? onUpdate;
   final String? versionNote;
   final Peer? trustPeer;
   final VoidCallback? onPairTap;
@@ -1978,6 +1990,7 @@ class _SendSheet extends StatelessWidget {
     this.onMirror,
     this.onClean,
     this.onPower,
+    this.onUpdate,
     required this.onClipboard,
     this.onFolder,
     required this.name,
@@ -2047,6 +2060,7 @@ class _SendSheet extends StatelessWidget {
                   (onTalk == null ? 0 : 1) +
                   (onCall == null ? 0 : 2) +
                   (onGame == null ? 0 : 1) +
+                  (onUpdate == null ? 0 : 1) +
                   (onSchedule == null ? 0 : 1) +
                   (onOpenOnPc == null ? 0 : 1) +
                   (onGallery == null ? 0 : 1) +
@@ -2076,6 +2090,7 @@ class _SendSheet extends StatelessWidget {
               if (onGallery != null) BigAction(icon: Icons.calendar_month_rounded, label: 'Galería', onTap: onGallery!),
               if (onClean != null) BigAction(icon: Icons.cleaning_services_rounded, label: 'Limpiar', onTap: onClean!),
               if (onPower != null) BigAction(icon: Icons.power_settings_new_rounded, label: 'Energía', onTap: onPower!),
+              if (onUpdate != null) BigAction(icon: Icons.system_update_alt_rounded, label: 'Actualizar', onTap: onUpdate!),
               if (onMirror != null) BigAction(icon: Icons.cast_rounded, label: 'Mi pantalla', onTap: onMirror!),
               if (onShow != null) BigAction(icon: Icons.slideshow_rounded, label: 'Mostrar fotos', onTap: onShow!),
               if (onOpenOnPc != null) BigAction(icon: Icons.open_in_new_rounded, label: 'Abrir en la PC', onTap: onOpenOnPc!),

@@ -9,6 +9,7 @@ import 'home_widget.dart';
 import 'android_bg.dart';
 import 'app_lock.dart';
 import 'looks.dart';
+import 'update_check.dart';
 import 'main.dart';
 import 'net_util.dart';
 import 'phone_link.dart';
@@ -366,6 +367,19 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(color: kMuted)),
                       value: appState.closeToTray,
                       onChanged: appState.setCloseToTray,
+                    ),
+                  if (Platform.isWindows)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.system_update_alt_rounded, size: 30),
+                      title: const Text('Actualizarse sola'),
+                      subtitle: Text(
+                          UpdateCheck.windowsNoAdmin
+                              ? 'Cuando hay una versión nueva y no hay llamada ni juego en curso, se instala y se vuelve a abrir sin preguntar'
+                              : 'Para que funcione sin que nadie acepte el cartel de Windows, primero actualizá una vez a mano con el instalador (deja la carpeta habilitada)',
+                          style: TextStyle(color: kMuted)),
+                      value: appState.autoUpdate,
+                      onChanged: appState.setAutoUpdate,
                     ),
                   if (Platform.isWindows)
                     SwitchListTile(

@@ -162,12 +162,20 @@ jobs:
           # actualización automática real: descarga de GitHub, instala en silencio y vuelve a abrir
           Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue
           $env:WIFIDROP_SELFTEST = "update"
-          $p = Start-Process -FilePath "build\windows\x64\runner\Release\wifidrop.exe" -PassThru
-          Start-Sleep 120
-          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-String "actualizaci|ACTUALIZACION"
-          "INSTALADO: $(Test-Path "$env:ProgramFiles\WiFiDrop\wifidrop.exe")"
-          $inst = Get-Process wifidrop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*Program Files*" }
-          "REABIERTO DESDE LA INSTALACION: $([bool]$inst)"
+          # sobre una COPIA: la actualización reemplaza los archivos de la carpeta desde la que corre
+          $upd = "$env:RUNNER_TEMP\copia_actualizar"
+          Copy-Item "build\windows\x64\runner\Release" $upd -Recurse -Force
+          Remove-Item "$env:TEMP\wifidrop_update.log" -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "$upd\wifidrop.exe" -PassThru
+          $seen = $false
+          for ($i = 0; $i -lt 50; $i++) {
+            Start-Sleep 3
+            if (Get-Process wifidrop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*copia_actualizar*" -and $_.Id -ne $p.Id }) { $seen = $true }
+          }
+          Get-Content "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue | Select-String "actualizaci|ACTUALIZACION|escribible"
+          "--- ayudante ---"
+          Get-Content "$env:TEMP\wifidrop_update.log" -ErrorAction SilentlyContinue
+          "REABIERTO SOLO DESPUES DE ACTUALIZAR: $seen (proceso original vivo: $(-not $p.HasExited))"
           Get-Process wifidrop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Remove-Item Env:\WIFIDROP_SELFTEST -ErrorAction SilentlyContinue
           Remove-Item "$env:TEMP\wifidrop_selftest.log" -ErrorAction SilentlyContinue

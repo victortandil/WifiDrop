@@ -1,3 +1,7 @@
+import 'package:tray_manager/tray_manager.dart';
+import 'live_room.dart';
+import 'error_log.dart';
+import 'calls.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -45,13 +49,61 @@ class UpdateCheck {
       final m = RegExp(r'(\d+\.\d+\.\d+)').firstMatch('${j['name']}');
       if (m == null) return;
       final latest = m.group(1)!;
-      if (compareVersions(latest, appVersion) > 0) state.setLatest(latest, '${j['html_url']}');
+      if (compareVersions(latest, appVersion) > 0) {
+        state.setLatest(latest, '${j['html_url']}');
+        // «Actualizarse sola» (Windows): si nadie la está usando para algo que se cortaría, se instala ahora
+        if (Platform.isWindows && state.autoUpdate && _idle() && latest != _tried) {
+          _tried = latest; // una sola vez por versión (si falla, no insiste en cada revisión)
+          Trace.add('actualización', 'hay $latest: me actualizo sola');
+          unawaited(install().then((e) {
+            if (e != null) Trace.add('actualización', 'no se pudo: $e');
+          }));
+        }
+      }
     } catch (_) {
       // sin internet o GitHub no responde: no pasa nada
     } finally {
       http.close(force: true);
     }
   }
+
+  static String _tried = '';
+
+  /// Nada en curso que una actualización cortaría (llamada o juego en vivo).
+  static bool _idle() => Calls.current == null && LiveRoom.active.value == null;
+
+  /// Si la carpeta de la app se puede escribir sin permisos de administrador (entonces la
+  /// actualización no necesita que nadie acepte el cartel de Windows).
+  static bool get windowsNoAdmin {
+    try {
+      final dir = File(Platform.resolvedExecutable).parent.path;
+      final t = File('$dir\\.prueba_escritura');
+      t.writeAsStringSync('x');
+      t.deleteSync();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Lanza un guion de PowerShell que sigue vivo cuando esta app se cierra.
+  /// (Se abre con «start» para que tenga su propia consola: lanzado suelto, PowerShell no arrancaba y
+  /// por eso la app no volvía a abrirse después de actualizar.)
+  static Future<bool> _helper(String script) async {
+    try {
+      final dir = Directory('${Directory.systemTemp.path}\\wifidrop_update');
+      await dir.create(recursive: true);
+      final f = File('${dir.path}\\ayudante.ps1');
+      await f.writeAsString(script);
+      final r = await Process.run('cmd', ['/c', 'start', '', '/min', 'powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', f.path]);
+      return r.exitCode == 0;
+    } catch (e) {
+      Trace.add('actualización', 'no se pudo lanzar el ayudante: $e');
+      return false;
+    }
+  }
+
+  static String _ps(String s) => "'${s.replaceAll("'", "''")}'";
 
   /// Si en este equipo se puede instalar sola (si no, se abre la página de descarga).
   static bool get canInstall => Platform.isWindows || Platform.isAndroid;
@@ -60,8 +112,9 @@ class UpdateCheck {
   static Future<String?> install() async {
     if (progress.value != null) return 'Ya se está descargando';
     String file;
+    final swap = Platform.isWindows && windowsNoAdmin; // sin instalador: se reemplazan los archivos
     if (Platform.isWindows) {
-      file = 'WiFiDrop-instalador.exe';
+      file = swap ? 'WiFiDrop-windows.zip' : 'WiFiDrop-instalador.exe';
     } else if (Platform.isAndroid) {
       var abi = '';
       try {
@@ -103,24 +156,60 @@ class UpdateCheck {
       progress.value = null;
     }
     if (Platform.isWindows) {
-      // Instalación sin preguntas; el instalador cierra esta copia y vuelve a abrir WiFiDrop al terminar
-      final ok = await openWindows(out.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS']);
-      if (!ok) return 'No se pudo abrir el instalador';
-      // Esta misma copia deja un ayudante que espera a que termine el instalador y vuelve a abrir WiFiDrop
-      // (antes lo abría el instalador, y en algunas PC fallaba con un cartel de error).
-      try {
-        final exe = Platform.resolvedExecutable.replaceAll("'", "''");
-        // 1) esperar a que el instalador aparezca (puede tardar: Windows pide permiso antes de abrirlo);
-        // 2) esperar a que termine; 3) abrir WiFiDrop si no quedó abierto.
-        // (Antes se esperaban 4 segundos fijos: si el permiso tardaba más, se reabría la versión vieja,
-        // el instalador la cerraba y después nadie volvía a abrir la nueva.)
-        const ps = "\$i='WiFiDrop-instalador*'; \$n=0; while (-not (Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 180) { Start-Sleep 1; \$n++ }; "
-            "\$n=0; while ((Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 900) { Start-Sleep 1; \$n++ }; "
-            "Start-Sleep 2; if (-not (Get-Process 'wifidrop' -ErrorAction SilentlyContinue)) { ";
-        await Process.start('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "${ps}Start-Process '$exe' }"],
-            mode: ProcessStartMode.detached);
-      } catch (_) {}
-      Future<void>.delayed(const Duration(seconds: 2), () => exit(0));
+      final exe = Platform.resolvedExecutable, appDir = File(exe).parent.path;
+      final log = '${Directory.systemTemp.path}\\wifidrop_update.log';
+      if (swap) {
+        // Sin instalador y sin cartel de permisos: un ayudante espera a que esta copia se cierre,
+        // descomprime la versión nueva encima y vuelve a abrir WiFiDrop.
+        final ok = await _helper('''
+\$log = ${_ps(log)}
+"inicio \$(Get-Date -Format s)" | Out-File \$log
+try {
+  \$n = 0; while ((Get-Process -Id $pid -ErrorAction SilentlyContinue) -and \$n -lt 40) { Start-Sleep -Milliseconds 500; \$n++ }
+  Get-Process wifidrop -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq ${_ps(exe)} } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 1
+  \$new = Join-Path \$env:TEMP 'wifidrop_update\\nuevo'
+  Remove-Item \$new -Recurse -Force -ErrorAction SilentlyContinue
+  Expand-Archive -LiteralPath ${_ps(out.path)} -DestinationPath \$new -Force
+  if (-not (Test-Path (Join-Path \$new 'wifidrop.exe'))) { throw 'el paquete no trae wifidrop.exe' }
+  Copy-Item (Join-Path \$new '*') ${_ps(appDir)} -Recurse -Force
+  "archivos reemplazados" | Add-Content \$log
+  Remove-Item \$new -Recurse -Force -ErrorAction SilentlyContinue
+} catch { "ERROR \$_" | Add-Content \$log }
+"1" | Out-File (Join-Path \$env:TEMP 'wifidrop_update\\recien_actualizado.txt')
+Start-Process -FilePath ${_ps(exe)} -WorkingDirectory ${_ps(appDir)}
+"reabierto \$(Get-Date -Format s)" | Add-Content \$log
+''');
+        if (!ok) return 'No se pudo iniciar la actualización';
+      } else {
+        // Instalador (pide permiso de administrador la primera vez; después la carpeta queda habilitada
+        // y las siguientes actualizaciones ya no lo necesitan).
+        final ok = await openWindows(out.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS']);
+        if (!ok) return 'No se pudo abrir el instalador';
+        // el ayudante espera a que el instalador aparezca y termine, y vuelve a abrir WiFiDrop
+        await _helper('''
+\$log = ${_ps(log)}
+"inicio (instalador) \$(Get-Date -Format s)" | Out-File \$log
+\$i = 'WiFiDrop-instalador*'
+\$n = 0; while (-not (Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 180) { Start-Sleep 1; \$n++ }
+"instalador visto: \$([bool](Get-Process \$i -ErrorAction SilentlyContinue))" | Add-Content \$log
+\$n = 0; while ((Get-Process \$i -ErrorAction SilentlyContinue) -and \$n -lt 900) { Start-Sleep 1; \$n++ }
+Start-Sleep 2
+if (-not (Get-Process wifidrop -ErrorAction SilentlyContinue)) {
+  "1" | Out-File (Join-Path \$env:TEMP 'wifidrop_update\\recien_actualizado.txt')
+  Start-Process -FilePath ${_ps(exe)} -WorkingDirectory ${_ps(appDir)}
+  "reabierto \$(Get-Date -Format s)" | Add-Content \$log
+} else { "ya estaba abierto" | Add-Content \$log }
+''');
+      }
+      Trace.add('actualización', swap ? 'bajada: reemplazo los archivos y me reabro' : 'bajada: abro el instalador');
+      Future<void>.delayed(const Duration(seconds: 2), () async {
+        // sacar el ícono de al lado del reloj antes de cerrar (si no, queda «colgado» hasta pasarle el mouse)
+        try {
+          await trayManager.destroy();
+        } catch (_) {}
+        exit(0);
+      });
       return null;
     }
     final r = await Invite.installApk(out.path);

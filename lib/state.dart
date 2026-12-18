@@ -750,6 +750,14 @@ class AppState extends ChangeNotifier {
     if (invert != null) await _prefs.setBool('remoteInvert', remoteInvert = invert);
   }
 
+  /// Windows: instalar sola las versiones nuevas (cuando no hay llamada ni juego en curso).
+  bool autoUpdate = false;
+  Future<void> setAutoUpdate(bool v) async {
+    autoUpdate = v;
+    await _prefs.setBool('autoUpdate', v);
+    notifyListeners();
+  }
+
   Future<void> setAllowRemote(bool v) async {
     allowRemote = v;
     await _prefs.setBool('allowRemote', v);
@@ -1000,6 +1008,7 @@ class AppState extends ChangeNotifier {
     onlyPaired = _prefs.getBool('onlyPaired') ?? false;
     autoClip = _prefs.getBool('autoClip') ?? false;
     allowRemote = _prefs.getBool('allowRemote') ?? false;
+    autoUpdate = _prefs.getBool('autoUpdate') ?? false;
     allowFind = _prefs.getBool('allowFind') ?? false;
     allowRemoteClean = _prefs.getBool('allowRemoteClean') ?? true;
     allowPower = _prefs.getBool('allowPower') ?? false;

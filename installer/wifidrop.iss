@@ -32,6 +32,11 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+; La carpeta de la app queda con permiso de modificación para los usuarios: así las siguientes
+; actualizaciones se hacen sin el cartel de administrador (y pueden ser desatendidas).
+[Dirs]
+Name: "{app}"; Permissions: users-modify
+
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
