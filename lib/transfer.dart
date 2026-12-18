@@ -1925,6 +1925,8 @@ class TransferClient {
 
   /// Notas compartidas: manda las mías y devuelve las del otro (o null si no se pudo).
   Future<List<dynamic>?> syncNotes(Peer p, List<Map<String, dynamic>> notes) async {
+    // por una conexión de lejos «solo para llamadas» no se sincroniza nada (el otro lo rechazaría)
+    if (p.ip == '127.0.0.1' && RemoteSessions.of(p.id)?.limited == true) return null;
     try {
       final req = await _open(p, 'POST', '/api/notes');
       req.headers.contentType = ContentType.json;

@@ -9,6 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'chat_page.dart';
 import 'home_widget.dart';
 import 'live_room.dart';
+import 'browser_page.dart';
+import 'remote_desktop_page.dart';
+import 'remote_page.dart';
 import 'main.dart';
 import 'pending.dart';
 import 'remote_link.dart';
@@ -647,8 +650,21 @@ void showFarList(BuildContext context, {void Function(Peer p)? onOffline, void F
                                 IconButton(visualDensity: VisualDensity.compact, tooltip: 'Mensaje', icon: const Icon(Icons.chat_rounded), onPressed: () => act('chat')),
                                 if (av) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
                                 if (av) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
-                                if (av && (s == null || s.limited))
-                                  IconButton(visualDensity: VisualDensity.compact, tooltip: 'Conectar', icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
+                                // lo demás, en un menú (no entran tantos botones en la fila)
+                                if (av)
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Más',
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(Icons.more_vert_rounded),
+                                    onSelected: act,
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(value: 'files', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.folder_open_rounded), title: Text('Ver sus archivos'))),
+                                      if (d['type'] == null || parseType(d['type']) == DeviceType.desktop)
+                                        const PopupMenuItem(value: 'control', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.mouse_rounded), title: Text('Controlar'))),
+                                      if (s == null || s.limited)
+                                        const PopupMenuItem(value: 'link', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.link_rounded), title: Text('Conectar del todo'))),
+                                    ],
+                                  ),
                               ]),
                       )));
             }
@@ -808,6 +824,47 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
     }
     messenger?.hideCurrentSnackBar();
     LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: (pid) async => await HomeWidget.pickFor?.call(pid))));
+    return;
+  }
+  if (pick == 'files' || pick == 'control') {
+    // conectar del todo (un equipo propio entra sin que nadie acepte) y abrir directo lo pedido
+    final cur = RemoteSessions.of(id);
+    if (cur == null && appState.peers[id] == null) {
+      say('Conectando con $name…');
+      final err = await FarTrust.call(id, say);
+      if (err != null) {
+        say(err);
+        return;
+      }
+    } else if (cur != null && cur.limited) {
+      if ((await FarTrust.ensureFull([id])).isNotEmpty) {
+        say('$name no dio la conexión completa. En ese equipo: Contactos → Invitar / más → tu menú → «Dejar entrar sin preguntar».');
+        return;
+      }
+    }
+    for (var i = 0; i < 30 && appState.peers[id] == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    final peer = appState.peers[id];
+    if (peer == null) {
+      say('No se pudo conectar con $name.');
+      return;
+    }
+    messenger?.hideCurrentSnackBar();
+    final nav = LiveAlerts.navKey.currentState;
+    if (pick == 'files') {
+      if (!peer.has('browse')) {
+        say('$name no tiene carpetas para ver (versión vieja).');
+        return;
+      }
+      nav?.push(MaterialPageRoute(builder: (_) => RemoteBrowserPage(peer: peer)));
+    } else {
+      if (peer.type != DeviceType.desktop || !peer.has('remote')) {
+        say('Solo se pueden controlar computadoras.');
+        return;
+      }
+      nav?.push(MaterialPageRoute(builder: (_) => Platform.isWindows ? RemoteDesktopPage(peer: peer) : RemotePage(peer: peer)));
+    }
     return;
   }
   if (pick == 'link') {
