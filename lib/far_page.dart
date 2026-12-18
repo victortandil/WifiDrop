@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'chat_page.dart';
+import 'home_widget.dart';
+import 'live_room.dart';
 import 'main.dart';
 import 'remote_link.dart';
 import 'state.dart';
@@ -583,9 +586,11 @@ void showFarList(BuildContext context) {
                         ]),
                         trailing: av
                             ? Row(mainAxisSize: MainAxisSize.min, children: [
-                                IconButton(icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
-                                IconButton(icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
-                                if (s == null || s.limited) IconButton(icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
+                                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Mensaje', icon: const Icon(Icons.chat_rounded), onPressed: () => act('chat')),
+                                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
+                                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
+                                if (s == null || s.limited)
+                                  IconButton(visualDensity: VisualDensity.compact, tooltip: 'Conectar', icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
                               ])
                             : null,
                       );
@@ -611,6 +616,34 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
       ..showSnackBar(SnackBar(content: Text(t)));
   }
 
+  if (pick == 'chat') {
+    // para escribirse hace falta la conexión completa: se arma (el otro la acepta) y se abre el chat
+    final cur = RemoteSessions.of(id);
+    if (cur == null) {
+      say('Conectando con $name para escribirle…');
+      final err = await FarTrust.call(id, say);
+      if (err != null) {
+        say(err);
+        return;
+      }
+    } else if (cur.limited) {
+      if ((await FarTrust.ensureFull([id])).isNotEmpty) {
+        say('$name no aceptó la conexión.');
+        return;
+      }
+    }
+    // esperar a que se presente (unos segundos)
+    for (var i = 0; i < 30 && appState.peers[id] == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    if (appState.peers[id] == null) {
+      say('No se pudo conectar con $name.');
+      return;
+    }
+    messenger?.hideCurrentSnackBar();
+    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: (pid) => HomeWidget.pickFor?.call(pid))));
+    return;
+  }
   if (pick == 'link') {
     final cur = RemoteSessions.of(id);
     if (cur != null) {
