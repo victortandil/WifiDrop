@@ -8,6 +8,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'aliases.dart';
 import 'call_mesh.dart';
+import 'error_log.dart';
 import 'far_trust.dart';
 import 'games_page.dart';
 import 'live_room.dart';
@@ -59,6 +60,7 @@ class Calls {
       unawaited(_send(p, {'t': 'ring', 'call': s.id, 'video': video, 'host': s.host, 'members': members, 'names': names}));
     }
     toneRing();
+    Trace.add('llamada', 'llamo a ${to.map((p) => '${p.name} (${p.ip == '127.0.0.1' ? 'de lejos' : 'red local'}, cifrado ${p.secure ? 'sí' : 'no'}, clave ${appState.pairedKey(p.id).isEmpty ? 'NO' : 'sí'})').join(', ')}');
     // si nadie atiende en 45 segundos, se corta sola
     Future.delayed(const Duration(seconds: 45), () {
       if (current == s && s.mesh.timeout().isNotEmpty) s.hangup(reason: 'Nadie atendió');
@@ -387,7 +389,8 @@ class CallSession {
       speaker = video;
       if (Platform.isAndroid) await Helper.setSpeakerphoneOn(speaker);
       return true;
-    } catch (_) {
+    } catch (e) {
+      Trace.add('llamada', 'no se pudo abrir ${video ? 'cámara/micrófono' : 'el micrófono'}: $e');
       return false;
     }
   }
@@ -445,6 +448,7 @@ class CallSession {
     pc.onConnectionState = (st) {
       // Se cortó el camino (por ejemplo, el teléfono pasó de datos móviles al WiFi de casa):
       // antes de dar la llamada por perdida, se intenta volver a conectar por la red nueva.
+      Trace.add('llamada', 'estado con ${name(peerId)}: ${st.name.replaceFirst('RTCPeerConnectionState', '')}');
       if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         unawaited(_recover(peerId, pc));
       } else if (st == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
@@ -470,6 +474,7 @@ class CallSession {
   Future<void> _recover(String peerId, RTCPeerConnection pc) async {
     if (reconnecting.contains(peerId) || endedReason != null || pcs[peerId] != pc) return;
     reconnecting.add(peerId);
+    Trace.add('llamada', 'se cortó el camino con ${name(peerId)}: intento reconectar (${FarTrust.isTrusted(peerId) ? 'también por internet' : 'solo directo'})');
     touch();
     bool ok() => pc.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected;
     bool alive() => endedReason == null && pcs[peerId] == pc;
@@ -533,6 +538,7 @@ class CallSession {
     } finally {
       reconnecting.remove(peerId);
     }
+    Trace.add('llamada', 'reconexión con ${name(peerId)}: ${ok() ? 'recuperada' : 'no se pudo'}');
     if (alive() && !ok()) {
       await drop(peerId, lost: true);
     } else {
@@ -673,6 +679,7 @@ class CallSession {
     if (endedReason != null) return;
     endedReason = reason ?? '';
     ringing = false;
+    Trace.add('llamada', 'terminó: ${endedReason!.isEmpty ? 'corté yo' : endedReason}${started == null ? ' (nunca llegó a conectar)' : ''}');
     // el tono de espera se calla; si no atendió, estaba ocupado o cortó el otro, suena el tono que corresponde
     Calls.toneStop();
     if ((reason ?? '').isNotEmpty && !reason!.startsWith('No se pudo usar')) Calls.toneEnd(busy: reason.contains('otra llamada'));

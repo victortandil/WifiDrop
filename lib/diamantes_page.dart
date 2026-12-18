@@ -1466,7 +1466,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          _jewel('MENÚ', () => Navigator.maybePop(context), color: const Color(0xFF16A34A), height: 50),
+          _jewel('MENÚ', () => _over ? Navigator.pop(context) : Navigator.maybePop(context), color: const Color(0xFF16A34A), height: 50),
           if (_movesOut && !_over)
             Flexible(child: _title('¡Sin movidas!', size: 15, color: const Color(0xFFFDE68A)))
           else if (_selInfo != null)
@@ -1543,7 +1543,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           ],
           const SizedBox(height: 16),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: _jewel('Salir', () => Navigator.maybePop(context), color: const Color(0xFFEA580C), height: 50)),
+            Flexible(child: _jewel('Salir', () => Navigator.pop(context), color: const Color(0xFFEA580C), height: 50)),
             const SizedBox(width: 12),
             if (_host) Flexible(child: _jewel(_online ? 'Revancha' : 'Otra vez', _again, color: const Color(0xFF16A34A), height: 50)),
           ]),

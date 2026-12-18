@@ -14,6 +14,7 @@ import 'watch.dart';
 import 'game_chat.dart';
 import 'live_room.dart';
 import 'looks.dart';
+import 'version.dart';
 import 'notes.dart';
 import 'recent_games.dart';
 import 'package:flutter/material.dart';
@@ -65,6 +66,8 @@ Future<void> main(List<String> rawArgs) async {
   if (await SingleInstance.handOff(args)) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
   await ErrorLog.init();
+  await Trace.init();
+  Trace.add('inicio', 'WiFiDrop $appVersion en ${Platform.operatingSystem} ${Platform.operatingSystemVersion}');
   appState = AppState();
   await appState.init(detectType());
   RecentGames.load(); // orden de los juegos: los últimos jugados primero
@@ -79,6 +82,7 @@ Future<void> main(List<String> rawArgs) async {
     securityOk = true;
   } catch (e) {
     Security.lastError = 'identidad: $e';
+    Trace.add('inicio', 'FALLÓ la identidad cifrada: $e');
   }
   try {
     try {
@@ -96,6 +100,7 @@ Future<void> main(List<String> rawArgs) async {
       appState.me.tlsPort = AppState.tlsPort;
       appState.me.fp = Security.fingerprint;
     }
+    Trace.add('inicio', 'canal cifrado: ${appState.me.tlsPort > 0 ? 'sí (puerto ${appState.me.tlsPort})' : 'NO (seguridad ${securityOk ? 'ok' : 'falló'}, servidor cifrado ${server.tlsReady ? 'ok' : 'no levantó'}: ${Security.lastError ?? ''})'} · id ${appState.me.id.length > 6 ? appState.me.id.substring(0, 6) : appState.me.id}');
     await discovery.start();
   } catch (e) {
     startupError = '$e';

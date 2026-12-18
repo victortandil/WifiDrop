@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart' as c;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'error_log.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'security.dart';
@@ -415,6 +416,7 @@ class RemoteSessions {
       final id = '${h['id']}';
       s.peerId = id;
       s.peerName = '${h['name']}';
+      if (first) Trace.add('lejos', 'se presentó ${h['name']}: versión ${h['ver']}, canal cifrado ${((h['tls'] as num?) ?? 0) > 0 ? 'sí' : 'NO'}${s.limited ? ', solo llamadas' : ''}');
       if (FarTrust.isBlocked(id)) {
         // un contacto bloqueado no entra, ni con un código
         await end(s);
@@ -539,6 +541,7 @@ class RemoteSessions {
 
   static Future<void> end(RemoteSession s, {bool notify = true}) async {
     if (!active.remove(s)) return;
+    Trace.add('lejos', 'se cerró la conexión con ${s.peerName.isEmpty ? '(sin presentarse)' : s.peerName}${notify ? '' : ' (la cerró el otro)'}');
     s._tick?.cancel();
     if (notify) {
       try {

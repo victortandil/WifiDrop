@@ -213,6 +213,39 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         IconButton(tooltip: 'Revisar de nuevo', onPressed: _running ? null : _run, icon: const Icon(Icons.refresh_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(14), children: [
+        // el registro de conexiones, llamadas y errores (para copiarlo y mandarlo)
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.receipt_long_rounded),
+            title: Text('Registro (${Trace.lines.length} líneas)'),
+            subtitle: const Text('Conexiones, llamadas y errores. Copialo y mandalo cuando algo no conecte'),
+            children: [
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                TextButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: Trace.lines.join('\n')));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Registro copiado: pegalo donde quieras mandarlo')));
+                  },
+                  icon: const Icon(Icons.copy_rounded),
+                  label: const Text('Copiar todo'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Trace.clear();
+                    if (mounted) setState(() {});
+                  },
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text('Borrar'),
+                ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                child: SelectableText(Trace.lines.isEmpty ? 'Todavía no hay nada anotado.' : Trace.lines.reversed.take(60).join('\n'),
+                    style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+              ),
+            ],
+          ),
+        ),
         // errores escondidos que quedaron anotados (para mandárselos a quien arregla la app)
         if (ErrorLog.recent.isNotEmpty)
           Card(

@@ -86,6 +86,12 @@ class Pending {
     appState.refresh();
   }
 
+  /// Entregar ya lo que espera a [id] (si está conectado).
+  static void kick(String id) {
+    final p = appState.peers[id];
+    if (p != null && forPeer(id).isNotEmpty) _deliver(p);
+  }
+
   static List<Map<String, dynamic>> forPeer(String id) => [for (final i in items) if (i['to'] == id) i];
 
   static void _save() => _store.save(() => items);

@@ -9,6 +9,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'error_log.dart';
 import 'file_find.dart';
 import 'aliases.dart';
 import 'calls.dart';
@@ -334,6 +335,7 @@ class TransferServer {
       }
       // conexión de lejos «solo para llamadas»: no puede pedir nada más, venga por el túnel o por la red local
       if (RemoteSessions.limitedBlocks(verifiedId, path, viaTunnel: viaTunnel)) {
+        Trace.add('servidor', 'rechazado $path: la conexión de lejos es solo para llamadas');
         return await _json(req, 403, {'error': 'limited'});
       }
       // Modo "solo emparejados": rechazar lo que no venga firmado por un emparejado
@@ -1109,10 +1111,20 @@ class TransferServer {
 
       // ----- Llamadas de voz y video: señales entre emparejados -----
       if (req.method == 'POST' && path == '/api/call') {
-        if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        if (verifiedId == null) {
+          final h = req.headers.value('x-wd-auth');
+          final who = h == null ? null : h.split('.').first;
+          Trace.add('llamada', '← señal RECHAZADA (${viaTunnel ? 'de lejos' : 'red local ${req.connectionInfo?.remoteAddress.address}'}, ${secure ? 'cifrada' : 'sin cifrar'}): '
+              '${h == null ? 'vino sin firma' : state.pairedKey(who!).isEmpty ? 'no tengo clave para ${state.peers[who]?.name ?? who}' : 'la firma de ${state.peers[who]?.name ?? who} no coincide (claves distintas o relojes desfasados)'}');
+          return await _json(req, 403, {'error': 'pairing'});
+        }
         final from = state.peers[verifiedId];
-        if (from == null) return await _json(req, 403, {'error': 'pairing'});
+        if (from == null) {
+          Trace.add('llamada', '← señal RECHAZADA: firmada bien, pero ese equipo no está en mi lista ($verifiedId)');
+          return await _json(req, 403, {'error': 'pairing'});
+        }
         final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+        Trace.add('llamada', '← ${body['t']} de ${from.name} (${viaTunnel ? 'de lejos' : 'red local'})');
         unawaited(Calls.onSignal(from, body));
         return await _json(req, 200, {'ok': true});
       }
@@ -1837,7 +1849,10 @@ class TransferClient {
         req.add(utf8.encode(jsonEncode(m)));
         final res = await req.close().timeout(const Duration(seconds: 10));
         final body = await utf8.decoder.bind(res).join();
-        if (res.statusCode == 200) return true;
+        if (res.statusCode == 200) {
+          Trace.add('llamada', '→ ${m['t']} a ${to.name} por $via: ok');
+          return true;
+        }
         var why = '${res.statusCode}';
         try {
           why += ' ${(jsonDecode(body) as Map)['error'] ?? ''}'.trimRight();
@@ -1846,6 +1861,7 @@ class TransferClient {
         return false;
       } catch (e) {
         tried.add('$via: ${e is TimeoutException ? 'no respondió' : 'sin conexión'}');
+        Trace.add('llamada', '→ ${m['t']} a ${to.name} por $via (${to.ip}:${to.secure ? to.tlsPort : to.port}): $e');
         return false;
       }
     }
@@ -1859,6 +1875,7 @@ class TransferClient {
     final again = state.peers[p.id] ?? p;
     if (await go(again, again.ip == '127.0.0.1' ? 'de lejos' : 'red local')) return true;
     lastCallError = tried.join(' · ');
+    Trace.add('llamada', '→ ${m['t']} a ${p.name} NO LLEGÓ: $lastCallError');
     return false;
   }
 

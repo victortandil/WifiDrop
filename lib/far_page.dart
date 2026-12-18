@@ -9,6 +9,7 @@ import 'chat_page.dart';
 import 'home_widget.dart';
 import 'live_room.dart';
 import 'main.dart';
+import 'pending.dart';
 import 'remote_link.dart';
 import 'state.dart';
 import 'widgets.dart';
@@ -584,15 +585,13 @@ void showFarList(BuildContext context) {
                           // por qué no se lo ve como equipo de esta red (si se intentó)
                           if (av && FarTrust.lanNote[id] != null) Text(FarTrust.lanNote[id]!, style: TextStyle(color: kMuted, fontSize: 10.5)),
                         ]),
-                        trailing: av
-                            ? Row(mainAxisSize: MainAxisSize.min, children: [
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                                 IconButton(visualDensity: VisualDensity.compact, tooltip: 'Mensaje', icon: const Icon(Icons.chat_rounded), onPressed: () => act('chat')),
-                                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
-                                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
-                                if (s == null || s.limited)
+                                if (av) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Llamar', icon: const Icon(Icons.call_rounded), onPressed: () => act('voz')),
+                                if (av) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Videollamada', icon: const Icon(Icons.videocam_rounded), onPressed: () => act('video')),
+                                if (av && (s == null || s.limited))
                                   IconButton(visualDensity: VisualDensity.compact, tooltip: 'Conectar', icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
-                              ])
-                            : null,
+                              ]),
                       );
                     }(),
                   const SizedBox(height: 8),
@@ -619,6 +618,30 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
   if (pick == 'chat') {
     // para escribirse hace falta la conexión completa: se arma (el otro la acepta) y se abre el chat
     final cur = RemoteSessions.of(id);
+    if (cur == null && !FarTrust.available(id) && appState.peers[id] == null) {
+      // no está: el mensaje queda en espera y se le entrega solo cuando abra WiFiDrop
+      final ctrl = TextEditingController();
+      final text = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Mensaje para $name'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Ahora no está conectado. Queda en espera y le llega cuando abra WiFiDrop (tiene que aceptar la conexión).', style: TextStyle(color: kMuted, fontSize: 13)),
+            const SizedBox(height: 10),
+            TextField(controller: ctrl, autofocus: true, minLines: 1, maxLines: 5, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Escribí el mensaje')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('Dejar en espera')),
+          ],
+        ),
+      );
+      if (text == null || text.trim().isEmpty) return;
+      final d = FarTrust.devices.where((x) => x['id'] == id).firstOrNull;
+      Pending.addText(Peer(id: id, name: name, type: parseType(d?['type'])), text.trim());
+      say('⏳ En espera: le llega a $name cuando aparezca');
+      return;
+    }
     if (cur == null) {
       say('Conectando con $name para escribirle…');
       final err = await FarTrust.call(id, say);

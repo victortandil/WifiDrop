@@ -777,7 +777,7 @@ class _GondolaPageState extends State<GondolaPage> {
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: GestureDetector(
-            onTap: () => Navigator.maybePop(context),
+            onTap: () => _over ? Navigator.pop(context) : Navigator.maybePop(context),
             child: _emo('2b05', Icons.arrow_back_rounded, const Color(0xFFF97316)),
           ),
         ),
@@ -986,7 +986,7 @@ class _GondolaPageState extends State<GondolaPage> {
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
         child: Row(children: [
           GestureDetector(
-            onTap: () => Navigator.maybePop(context),
+            onTap: () => _over ? Navigator.pop(context) : Navigator.maybePop(context),
             child: _emo('2b05', Icons.arrow_back_rounded, const Color(0xFFF97316)),
           ),
           const SizedBox(width: 8),

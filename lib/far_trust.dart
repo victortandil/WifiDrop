@@ -9,6 +9,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calls.dart';
+import 'pending.dart';
+import 'error_log.dart';
 import 'live_room.dart';
 import 'main.dart';
 import 'net_util.dart';
@@ -240,6 +242,7 @@ class FarTrust {
   // y los equipos se veían solo «de lejos». Cada uno publica su dirección local a sus contactos de
   // confianza; si la del otro es de mi misma red, pruebo llegarle directo. Si responde, queda como
   // equipo de esta red (más rápido y sin gastar internet).
+  static final Map<String, int> _pendDial = {};
   static final Map<String, String> _lanOf = {};
   static final Map<String, int> _lanTried = {};
   static bool _private(String ip) {
@@ -253,6 +256,7 @@ class FarTrust {
   static final Map<String, String> lanNote = {};
   static void _note(String id, String text) {
     if (lanNote[id] == text) return;
+    Trace.add('red', '${devices.where((x) => x['id'] == id).firstOrNull?['name'] ?? id}: $text');
     lanNote[id] = text;
     changed.value++;
   }
@@ -316,6 +320,21 @@ class FarTrust {
           changed.value++;
         }
         _tryLan(id); // ¿está en esta misma casa? Entonces, directo por la red local
+        // hay mensajes esperándolo y está disponible: se lo conecta para entregárselos (cada 10 minutos como mucho)
+        if (available(id) && RemoteSessions.of(id) == null && appState.peers[id] == null && Pending.forPeer(id).isNotEmpty) {
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (nowMs - (_pendDial[id] ?? 0) > 600000) {
+            _pendDial[id] = nowMs;
+            Trace.add('lejos', '${d['name']} apareció y tiene mensajes en espera: conecto para entregarlos');
+            unawaited(call(id, (_) {}).then((err) async {
+              if (err != null) return;
+              for (var i = 0; i < 30 && appState.peers[id] == null; i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 400));
+              }
+              Pending.kick(id);
+            }));
+          }
+        }
         if (RemoteSessions.of(id) != null) continue;
         final rid = _rid(d['secret']!);
         // «sigo acá» cada minuto, así el otro sabe que puede llamarme
@@ -370,6 +389,7 @@ class FarTrust {
     final name = d['name']!;
     if (isBlocked(d['id']!)) return;
     final nonce = '${call['nonce']}';
+    Trace.add('lejos', '$name quiere conectarse${call['only'] == true ? ' (solo llamada)' : ''}');
     // para llamar, un contacto entra directo (y solo puede llamar);
     // para todo lo demás (archivos, chat, juegos) hay que aceptarlo
     final only = call['only'] == true;
@@ -397,7 +417,9 @@ class FarTrust {
       await RemoteSessions.whenOpen(dc);
       await RemoteSessions.startSession(true, pc, dc, only ? 5 : 60, link: link, limited: only);
       unawaited(FireLite.delete('rv/$rid/call'));
-    } catch (_) {
+      Trace.add('lejos', 'conexión con $name: canal abierto');
+    } catch (e) {
+      Trace.add('lejos', 'conexión que pidió $name: FALLÓ ($e)');
       _toast('No se pudo conectar con $name');
     }
   }
@@ -436,6 +458,12 @@ class FarTrust {
     final rid = _rid(d['secret']!);
     final nonce = '${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(1 << 20)}';
     onStatus('Llamando a ${d['name']}…');
+    Trace.add('lejos', 'conectar con ${d['name']}${callOnly ? ' (solo llamada)' : ''}: empieza');
+    String out(String msg) {
+      Trace.add('lejos', 'conectar con ${d['name']}: $msg');
+      return msg;
+    }
+
     try {
       await FireLite.signIn();
       final pc = await createPeerConnection(await RemoteSessions.iceConfig());
@@ -452,7 +480,7 @@ class FarTrust {
         'offer': {'sdp': offer?.sdp, 'type': offer?.type},
       })) {
         await pc.close();
-        return 'No se pudo llamar. ¿Hay internet?';
+        return out('No se pudo llamar. ¿Hay internet?');
       }
       onStatus('Buscando a ${d['name']}…');
       Map? answer;
@@ -464,18 +492,20 @@ class FarTrust {
       if (answer == null) {
         await pc.close();
         await FireLite.delete('rv/$rid/call');
-        return '${d['name']} no respondió. ¿Tiene WiFiDrop abierto?';
+        return out('${d['name']} no respondió. ¿Tiene WiFiDrop abierto?');
       }
       if (answer['denied'] == true) {
         await pc.close();
-        return '${d['name']} no aceptó la conexión.';
+        return out('${d['name']} no aceptó la conexión.');
       }
       await pc.setRemoteDescription(RTCSessionDescription('${answer['sdp']}', '${answer['type']}'));
       onStatus('Conectando…');
       await RemoteSessions.whenOpen(dc);
       await RemoteSessions.startSession(false, pc, dc, callOnly ? 5 : 60, link: link, limited: callOnly);
+      Trace.add('lejos', 'conectar con ${d['name']}: canal abierto');
       return null;
-    } catch (_) {
+    } catch (e) {
+      Trace.add('lejos', 'conectar con ${d['name']}: FALLÓ ($e)');
       return 'No se pudo conectar. Puede ser la red de alguno de los dos.';
     }
   }
@@ -497,6 +527,7 @@ class FarTrust {
       }
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
+    Trace.add('lejos', 'llamar: el canal abrió pero el otro no se presentó a tiempo (en mi lista: ${appState.peers[id] != null ? 'sí' : 'no'}, con clave: ${appState.isTrusted(id) ? 'sí' : 'no'})');
     return 'Se conectó, pero no se pudo iniciar la llamada. Probá de nuevo.';
   }
 }
