@@ -326,7 +326,9 @@ class TransferServer {
       final viaTunnel = req.connectionInfo?.remoteAddress.isLoopback == true;
       // La firma vale por el canal cifrado, y también por el túnel de lejos (que ya viaja cifrado de punta
       // a punta): así un equipo que no pudo levantar su canal cifrado igual puede recibir llamadas.
-      final verifiedId = _verified(req, secure || viaTunnel);
+      // Por el túnel vale primero la clave de esa conexión (los dos la tienen igual seguro); si no, la guardada.
+      final verifiedId = (viaTunnel ? Security.verifyAuth(req.headers.value('x-wd-auth'), RemoteSessions.sessionKeyOf, req.method, req.uri.path) : null) ??
+          _verified(req, secure || viaTunnel);
       if (viaTunnel) {
         RemoteSessions.touch(path);
       } else if (verifiedId != null) {
@@ -1300,7 +1302,7 @@ class TransferClient {
     _seenFp['$host:$port'] = fp;
     final peer = state.peers.values.where((p) => p.ip == host && p.tlsPort == port).firstOrNull;
     final pinned = peer == null ? null : state.pairedFp(peer.id);
-    return pinned == null || pinned == fp;
+    return pinned == null || pinned.isEmpty || pinned == fp;
   }
 
   Uri _uri(Peer p, String path, [Map<String, String>? q]) => p.secure
@@ -1310,8 +1312,9 @@ class TransferClient {
   /// Abre un pedido (cifrado si el otro lo admite) y lo firma si estamos emparejados.
   Future<HttpClientRequest> _open(Peer p, String method, String path, [Map<String, String>? q, String? key]) async {
     final req = await (p.secure ? _https : _http).openUrl(method, _uri(p, path, q));
-    final k = key ?? state.pairedKey(p.id);
-    // (por el túnel de lejos se firma siempre: va cifrado aunque el otro no tenga su canal cifrado)
+    // por el túnel de lejos se firma con la clave de esa conexión (y siempre: va cifrado aunque el otro no tenga canal cifrado)
+    final sk = p.ip == '127.0.0.1' ? RemoteSessions.sessionKeyOf(p.id) : '';
+    final k = key ?? (sk.isNotEmpty ? sk : state.pairedKey(p.id));
     if ((p.secure || p.ip == '127.0.0.1') && k.isNotEmpty) req.headers.set('x-wd-auth', Security.authHeader(state.me.id, k, method, path));
     return req;
   }
@@ -2190,6 +2193,9 @@ class TransferClient {
   }
 
   /// Conecta con un dispositivo por su IP (para redes donde no se descubren solos).
+  /// Por qué no se pudo la última conexión directa (para mostrarlo).
+  String lastHostError = '';
+
   Future<bool> connectHost(String host) async {
     final parts = host.split(':');
     final p = Peer(
@@ -2199,6 +2205,7 @@ class TransferClient {
       ip: parts[0],
       port: parts.length > 1 ? int.tryParse(parts[1]) ?? AppState.httpPort : AppState.httpPort,
     );
+    lastHostError = '';
     try {
       final req = await _open(p, 'POST', '/api/hello');
       req.headers.contentType = ContentType.json;
@@ -2210,8 +2217,13 @@ class TransferClient {
         final ping = await _open(p, 'GET', '/api/ping');
         final pr = await ping.close().timeout(const Duration(seconds: 6));
         body = await utf8.decoder.bind(pr).join();
-        if (pr.statusCode != 200) return false;
+        if (pr.statusCode != 200) {
+          lastHostError = 'respondió, pero con error ${pr.statusCode}';
+          return false;
+        }
       } else if (res.statusCode != 200) {
+        // llegó hasta el otro equipo, pero no lo dejó pasar (no es el router)
+        lastHostError = res.statusCode == 403 ? 'respondió, pero solo acepta equipos emparejados' : 'respondió, pero con error ${res.statusCode}';
         return false;
       }
       final info = jsonDecode(body) as Map<String, dynamic>;
@@ -2219,7 +2231,8 @@ class TransferClient {
       // respondió por la red local: cuenta como visto en esta red (para que no vuelva solo al camino de lejos)
       if (p.ip != '127.0.0.1') state.peers['${info['id']}']?.lanAt = DateTime.now();
       return true;
-    } catch (_) {
+    } catch (e) {
+      lastHostError = e is TimeoutException ? 'no contestó a tiempo' : 'no se llega ($e)';
       return false;
     }
   }

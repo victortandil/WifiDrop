@@ -295,7 +295,12 @@ class FarTrust {
           lanNote.remove(id);
         } else {
           appState.autoHosts.remove(id);
-          _note(id, 'Red local: su dirección ${host.split(':').first} no responde desde acá ($mine). El router no deja pasar entre los dos.');
+          final why = client.lastHostError;
+          _note(
+              id,
+              why.startsWith('respondió')
+                  ? 'Red local: ${host.split(':').first} $why. Para verlo por la red local hay que emparejarlos, o desactivar «solo emparejados» en ese equipo.'
+                  : 'Red local: ${host.split(':').first} no responde desde acá ($mine): $why. Puede ser el router (aislamiento entre equipos) o que ese equipo tenga la app cerrada.');
         }
       } catch (_) {}
     }());

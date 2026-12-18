@@ -140,6 +140,9 @@ class RemoteSession {
   final Tunnel tunnel;
   String peerId = '', peerName = '';
   bool tempPaired = false;
+  /// Clave de ESTA conexión (la arma el que la abrió y viaja por el canal cifrado). Con ella se firman
+  /// las señales que van por el túnel, tengan o no los equipos un emparejamiento viejo guardado.
+  String? sessionKey;
   String? myPairKey;
   String? pendingSecret; // clave propuesta para recordarse (equipo de confianza)
   bool gotHello = false;
@@ -170,6 +173,7 @@ class RemoteSessions {
   static String _hash(String code, String key) => c.sha256.convert(utf8.encode('${code.toUpperCase().replaceAll('-', '')}|$key')).toString();
 
   static RemoteSession? of(String peerId) => active.where((s) => s.peerId == peerId).firstOrNull;
+  static String sessionKeyOf(String peerId) => of(peerId)?.sessionKey ?? '';
 
   /// El mismo equipo, pero alcanzado por la conexión de lejos (si hay una abierta con él).
   static Peer? tunnelPeer(String peerId) {
@@ -442,10 +446,14 @@ class RemoteSessions {
       if (!onLan) appState.upsertPeer(p);
       // emparejados mientras dure la conexión (la clave viaja cifrada por el canal)
       final key = (m['pairKey'] as String?) ?? s.myPairKey;
-      if (key != null && m['fp'] is String && !appState.isTrusted(id)) {
+      s.sessionKey = key;
+      final had = appState.isTrusted(id);
+      // (un equipo sin canal cifrado no manda huella: igual queda emparejado mientras dure la conexión)
+      if (key != null && !had) {
         s.tempPaired = true;
-        await appState.setPaired(id, m['fp'] as String, key, s.peerName);
+        await appState.setPaired(id, m['fp'] is String ? m['fp'] as String : '', key, s.peerName);
       }
+      if (first) Trace.add('lejos', 'clave con ${s.peerName}: ${key == null ? 'NO llegó' : had ? 'la de esta conexión (había otra guardada de antes)' : 'la de esta conexión'}');
       if (m['idle'] is num) s.idleMinutes = (m['idle'] as num).toInt();
       changed.value++;
       if (first) unawaited(FarTrust.touched(id));

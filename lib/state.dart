@@ -817,7 +817,7 @@ class AppState extends ChangeNotifier {
   String? pairedFp(String id) => paired[id]?['fp'];
 
   /// El dispositivo emparejado anuncia otra huella (reinstaló la app o alguien se hace pasar).
-  bool identityChanged(Peer p) => paired.containsKey(p.id) && p.fp != null && p.fp != pairedFp(p.id);
+  bool identityChanged(Peer p) => paired.containsKey(p.id) && p.fp != null && (pairedFp(p.id) ?? '').isNotEmpty && p.fp != pairedFp(p.id);
 
   Future<void> setPaired(String id, String fp, String key, String name) async {
     paired = {...paired, id: {'fp': fp, 'key': key, 'name': name}};
