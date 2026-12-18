@@ -465,7 +465,9 @@ class FarTimer extends StatelessWidget {
 class FarBar extends StatelessWidget {
   /// Qué hacer al tocar un equipo conocido de la red local que ahora no está (sus envíos pendientes).
   final void Function(Peer p)? onOffline;
-  const FarBar({super.key, this.onOffline});
+  /// Qué hacer al tocar un equipo conectado por la red local (su menú de acciones).
+  final void Function(Peer p)? onPeer;
+  const FarBar({super.key, this.onOffline, this.onPeer});
 
   @override
   Widget build(BuildContext context) {
@@ -485,14 +487,15 @@ class FarBar extends StatelessWidget {
           ];
           // una sola lista de contactos: los de lejos y los equipos conocidos de la red que ahora no están
           final others = Pending.offline.where((p) => !FarTrust.isTrusted(p.id)).toList();
+          final hereN = appState.peerList.where((p) => p.ip != '127.0.0.1' && !p.web).length;
           if (list.isEmpty && others.isEmpty) return const SizedBox.shrink();
           final on = list.where((d) => RemoteSessions.of(d['id']!) != null || FarTrust.available(d['id']!)).length;
           final waiting = Pending.offline.where((p) => Pending.forPeer(p.id).isNotEmpty).length;
           return ActionChip(
             avatar: Icon(Icons.people_alt_rounded, size: 18, color: on > 0 ? kOk : kMuted),
-            label: Text('Contactos · ${list.length + others.length}'
+            label: Text('Contactos · ${list.length + others.length + hereN}'
                 '${on > 0 ? '  ($on disponible${on > 1 ? 's' : ''})' : ''}${waiting > 0 ? '  · $waiting con envíos en espera' : ''}'),
-            onPressed: () => showFarList(context, onOffline: onOffline),
+            onPressed: () => showFarList(context, onOffline: onOffline, onPeer: onPeer),
           );
         },
       ),
@@ -502,8 +505,8 @@ class FarBar extends StatelessWidget {
 
 
 /// La cara de un contacto lejano: su foto (o su ícono) con el puntito de conectado / disponible.
-Widget _face(String id, double size) {
-  final on = RemoteSessions.of(id) != null;
+Widget _face(String id, double size, {bool on = false}) {
+  on = on || RemoteSessions.of(id) != null;
   return SizedBox(
     width: size,
     height: size,
@@ -538,41 +541,55 @@ String agoText(int ms) {
 }
 
 /// La lista desplegable de contactos que están lejos: primero los conectados y disponibles, después por recientes.
-void showFarList(BuildContext context, {void Function(Peer p)? onOffline}) {
+void showFarList(BuildContext context, {void Function(Peer p)? onOffline, void Function(Peer p)? onPeer}) {
+  var query = '', sort = 'estado';
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (sheet) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .7),
-        child: ListenableBuilder(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
+        child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .78),
+        child: StatefulBuilder(
+          builder: (c0, setS) => ListenableBuilder(
           listenable: Listenable.merge([FarTrust.changed, RemoteSessions.changed, appState]),
           builder: (c, _) {
+            // conectados por la red local
+            final here = [
+              for (final p in appState.peerList)
+                if (p.ip != '127.0.0.1' && !p.web) p
+            ];
             final list = [
               for (final d in FarTrust.sorted)
                 if (!(appState.peers[d['id']!] != null && appState.peers[d['id']!]!.ip != '127.0.0.1')) d
             ];
             // los equipos conocidos de la red local que ahora no están (y no son contactos de lejos: esos ya están arriba)
             final others = Pending.offline.where((p) => !FarTrust.isTrusted(p.id)).toList();
-            return Column(mainAxisSize: MainAxisSize.min, children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
-                child: Row(children: [
-                  const Expanded(child: Text('👥 Contactos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(sheet);
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage()));
-                    },
-                    child: const Text('Invitar / más'),
-                  ),
-                ]),
-              ),
-              Flexible(
-                child: ListView(shrinkWrap: true, children: [
-                  if (list.isEmpty && others.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No hay contactos.', textAlign: TextAlign.center)),
-                  for (final d in list)
-                    () {
+            // todas las filas juntas: (nombre, orden por estado, última vez, fila)
+            final rows = <(String, int, int, Widget)>[];
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            for (final p in here) {
+              final name = appState.chatName(p.id) == 'Dispositivo' ? p.name : appState.chatName(p.id);
+              rows.add((
+                name,
+                0,
+                nowMs,
+                ListTile(
+                  leading: _face(p.id, 40, on: true),
+                  title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('Conectado · en esta red', style: TextStyle(color: kOk, fontSize: 12.5)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: onPeer == null
+                      ? null
+                      : () {
+                          Navigator.pop(sheet);
+                          onPeer(p);
+                        },
+                ),
+              ));
+            }
+            for (final d in list) {
                       final id = d['id']!, name = appState.chatName(id) == 'Dispositivo' ? d['name']! : appState.chatName(id);
                       final s = RemoteSessions.of(id);
                       final av = s != null || FarTrust.available(id);
@@ -585,7 +602,7 @@ void showFarList(BuildContext context, {void Function(Peer p)? onOffline}) {
                         farAction(context, id, name, pick);
                       }
 
-                      return ListTile(
+                      rows.add((name, s != null ? 0 : (av ? 1 : 3), int.tryParse(d['last'] ?? '') ?? 0, ListTile(
                         leading: _face(id, 40),
                         title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -600,11 +617,14 @@ void showFarList(BuildContext context, {void Function(Peer p)? onOffline}) {
                                 if (av && (s == null || s.limited))
                                   IconButton(visualDensity: VisualDensity.compact, tooltip: 'Conectar', icon: const Icon(Icons.link_rounded), onPressed: () => act('link')),
                               ]),
-                      );
-                    }(),
-                  const SizedBox(height: 8),
-                  for (final p in others)
-                    ListTile(
+                      )));
+            }
+            for (final p in others) {
+              rows.add((
+                appState.chatName(p.id) == 'Dispositivo' ? p.name : appState.chatName(p.id),
+                4,
+                Pending.lastSeen(p.id),
+ListTile(
                       leading: Avatar(id: p.id, type: p.type, size: 40),
                       title: Text(appState.chatName(p.id) == 'Dispositivo' ? p.name : appState.chatName(p.id), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(
@@ -622,11 +642,71 @@ void showFarList(BuildContext context, {void Function(Peer p)? onOffline}) {
                               onOffline(p);
                             },
                     ),
+              ));
+            }
+            // buscar y ordenar
+            final q = query.trim().toLowerCase();
+            final shown = [
+              for (final r in rows)
+                if (q.isEmpty || r.$1.toLowerCase().contains(q)) r
+            ];
+            shown.sort((x, y) => switch (sort) {
+                  'nombre' => x.$1.toLowerCase().compareTo(y.$1.toLowerCase()),
+                  'recientes' => y.$3.compareTo(x.$3),
+                  _ => x.$2 != y.$2 ? x.$2.compareTo(y.$2) : y.$3.compareTo(x.$3),
+                });
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+                child: Row(children: [
+                  Expanded(child: Text('👥 Contactos · ${rows.length}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarPage()));
+                    },
+                    child: const Text('Invitar / más'),
+                  ),
+                ]),
+              ),
+              if (rows.length > 4)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                  child: Column(children: [
+                    TextField(
+                      onChanged: (v) => setS(() => query = v),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        hintText: 'Buscar por nombre',
+                        filled: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      Text('Ordenar: ', style: TextStyle(color: kMuted, fontSize: 12.5)),
+                      for (final e in const {'estado': 'Conectados', 'nombre': 'Nombre', 'recientes': 'Recientes'}.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(visualDensity: VisualDensity.compact, label: Text(e.value), selected: sort == e.key, onSelected: (_) => setS(() => sort = e.key)),
+                        ),
+                    ]),
+                  ]),
+                ),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  if (rows.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No hay contactos.', textAlign: TextAlign.center)),
+                  if (rows.isNotEmpty && shown.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Nadie con ese nombre.', textAlign: TextAlign.center)),
+                  for (final r in shown) r.$4,
+                  const SizedBox(height: 8),
                 ]),
               ),
             ]);
           },
         ),
+        ),
+      ),
       ),
     ),
   );

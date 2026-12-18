@@ -1904,7 +1904,7 @@ class _HomePageState extends State<HomePage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
                   child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, children: [
-                    FarBar(onOffline: _offlineSheet),
+                    FarBar(onOffline: _offlineSheet, onPeer: (p) => _openSheet(p.id)),
                   ]),
                 ),
               if (appState.transfers.isNotEmpty)
