@@ -200,6 +200,32 @@ class FarTrust {
     return bad;
   }
 
+  // ---- Recuperar una llamada cuando cambia la red: las señales van por internet (no por la conexión
+  // entre los dos equipos, que es justo la que se cayó) ----
+  static Future<bool> putRe(String id, Map<String, dynamic> m) async {
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return false;
+    try {
+      await FireLite.signIn();
+      return await FireLite.put('rv/${_rid(d['secret']!)}/re/${appState.me.id}', m);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Lo último que dejó [id] para mí (o null).
+  static Future<Map<String, dynamic>?> getRe(String id) async {
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return null;
+    try {
+      await FireLite.signIn();
+      final v = await FireLite.get('rv/${_rid(d['secret']!)}/re/$id');
+      return v is Map ? Map<String, dynamic>.from(v) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static final Set<String> _denied = {};
   static void toast(String t) => _toast(t);
 

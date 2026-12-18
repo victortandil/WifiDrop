@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -57,6 +59,7 @@ class Calls {
     for (final p in to) {
       unawaited(_send(p, {'t': 'ring', 'call': s.id, 'video': video, 'host': s.host, 'members': members, 'names': names}));
     }
+    toneRing();
     // si nadie atiende en 45 segundos, se corta sola
     Future.delayed(const Duration(seconds: 45), () {
       if (current == s && s.mesh.timeout().isNotEmpty) s.hangup(reason: 'Nadie atendió');
@@ -200,6 +203,28 @@ class Calls {
     if (video == null || !context.mounted) return;
     await start(context, to, video: video);
   }
+
+  // ---- Tonos del que llama: «llamando», ocupado y corte ----
+  static AudioPlayer? _tone;
+  static Future<void> _play(String name, {bool loop = false}) async {
+    try {
+      final p = _tone ??= AudioPlayer();
+      await p.stop();
+      await p.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
+      await p.play(AssetSource('sfx/$name.wav'), volume: .9);
+    } catch (_) {}
+  }
+
+  /// El tono de espera mientras suena del otro lado.
+  static void toneRing() => unawaited(_play('call_ring', loop: true));
+  static void toneStop() {
+    try {
+      unawaited(_tone?.stop());
+    } catch (_) {}
+  }
+
+  /// Al terminar: ocupado, o el tono de corte.
+  static void toneEnd({bool busy = false}) => unawaited(_play(busy ? 'call_busy' : 'call_end'));
 
   static Timer? _ringTimer;
   static const _ch = MethodChannel('wifidrop/net');
@@ -413,6 +438,7 @@ class CallSession {
         wantSound = false;
         unawaited(toggleSound());
       }
+      if (started == null) Calls.toneStop();
       started ??= DateTime.now();
       mesh.connected(peerId);
       touch();
@@ -439,7 +465,9 @@ class CallSession {
   /// Con quiénes se está intentando recuperar la conexión ahora.
   final Set<String> reconnecting = {};
 
-  /// Vuelve a negociar el camino de la llamada con [peerId] (hasta 35 segundos); si no se puede, lo da por ido.
+  /// Vuelve a negociar el camino de la llamada con [peerId] (hasta 50 segundos); si no se puede, lo da por ido.
+  /// Las señales van por dos lados a la vez: directo entre los equipos (si todavía se alcanzan) y por
+  /// internet (para contactos de confianza), porque al cambiar de red el camino directo suele estar caído.
   Future<void> _recover(String peerId, RTCPeerConnection pc) async {
     if (reconnecting.contains(peerId) || endedReason != null || pcs[peerId] != pc) return;
     reconnecting.add(peerId);
@@ -448,40 +476,80 @@ class CallSession {
     bool alive() => endedReason == null && pcs[peerId] == pc;
     // uno solo de los dos propone el camino nuevo (el de id menor), para no pisarse
     final mine = appState.me.id.compareTo(peerId) < 0;
-    var dialed = false;
-    final until = DateTime.now().add(const Duration(seconds: 35));
+    final far = FarTrust.isTrusted(peerId);
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    var seen = t0 - 4000; // señales anteriores a esto son de otro intento
+    var lastOffer = 0;
+    void direct(Map<String, dynamic> m) {
+      final p = appState.peers[peerId];
+      if (p != null) unawaited(client.sendCall(p, m).catchError((_) => false));
+    }
+
+    Future<void> offer() async {
+      try {
+        await pc.setLocalDescription(await pc.createOffer({'iceRestart': true}));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        final d = await _gather(pc);
+        final at = DateTime.now().millisecondsSinceEpoch;
+        final m = {'t': 'reoffer', 'call': id, 'sdp': d?.sdp, 'type': d?.type, 'at': at};
+        direct(m);
+        if (far) unawaited(FarTrust.putRe(peerId, m));
+      } catch (_) {}
+    }
+
+    final until = DateTime.now().add(const Duration(seconds: 50));
     try {
+      // un respiro para que el teléfono termine de engancharse a la red nueva
+      await Future<void>.delayed(const Duration(seconds: 2));
       while (alive() && !ok() && DateTime.now().isBefore(until)) {
-        if (mine) {
-          final p = appState.peers[peerId];
-          if (p == null || !appState.isTrusted(peerId)) {
-            // era un contacto de lejos y esa conexión también se cayó: se lo vuelve a buscar
-            if (!dialed && FarTrust.isTrusted(peerId) && RemoteSessions.of(peerId) == null) {
-              dialed = true;
-              unawaited(FarTrust.call(peerId, (_) {}, callOnly: true));
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (mine && now - lastOffer > 12000) {
+          lastOffer = now;
+          await offer();
+        }
+        if (far) {
+          // ¿dejó algo el otro por internet?
+          final m = await FarTrust.getRe(peerId);
+          final at = (m?['at'] as num?)?.toInt() ?? 0;
+          if (m != null && '${m['call']}' == id && at > seen && alive()) {
+            seen = at;
+            if (m['t'] == 'bye') {
+              // cortó mientras estábamos sin camino directo
+              await drop(peerId);
+              return;
             }
-          } else {
-            try {
-              await pc.setLocalDescription(await pc.createOffer({'iceRestart': true}));
-              await Future<void>.delayed(const Duration(milliseconds: 300));
-              final d = await _gather(pc);
-              await client.sendCall(p, {'t': 'reoffer', 'call': id, 'sdp': d?.sdp, 'type': d?.type});
-            } catch (_) {}
-            for (var i = 0; i < 12 && alive() && !ok(); i++) {
-              await Future<void>.delayed(const Duration(milliseconds: 500));
+            if (m['t'] == 'reoffer' && !mine) {
+              final ans = await _answerRe(pc, m);
+              if (ans != null) {
+                direct(ans);
+                unawaited(FarTrust.putRe(peerId, ans));
+              }
+            } else if (m['t'] == 'reanswer' && mine) {
+              await onReanswer(peerId, m);
             }
-            continue;
           }
         }
-        await Future<void>.delayed(const Duration(seconds: 2));
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
       }
     } finally {
       reconnecting.remove(peerId);
     }
     if (alive() && !ok()) {
-      await drop(peerId);
+      await drop(peerId, lost: true);
     } else {
       touch();
+    }
+  }
+
+  Future<Map<String, dynamic>?> _answerRe(RTCPeerConnection pc, Map<String, dynamic> m) async {
+    try {
+      await pc.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
+      await pc.setLocalDescription(await pc.createAnswer({}));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final d = await _gather(pc);
+      return {'t': 'reanswer', 'call': id, 'sdp': d?.sdp, 'type': d?.type, 'at': DateTime.now().millisecondsSinceEpoch};
+    } catch (_) {
+      return null;
     }
   }
 
@@ -489,19 +557,24 @@ class CallSession {
   Future<void> onReoffer(String peerId, Map<String, dynamic> m) async {
     final pc = pcs[peerId];
     final p = appState.peers[peerId];
-    if (pc == null || p == null) return;
-    try {
-      await pc.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
-      await pc.setLocalDescription(await pc.createAnswer({}));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      final d = await _gather(pc);
-      await client.sendCall(p, {'t': 'reanswer', 'call': id, 'sdp': d?.sdp, 'type': d?.type});
-    } catch (_) {}
+    if (pc == null) return;
+    final at = (m['at'] as num?)?.toInt() ?? 0;
+    if (at != 0 && at == _reSeen[peerId]) return; // ya la contesté (llegó por los dos caminos)
+    _reSeen[peerId] = at;
+    final ans = await _answerRe(pc, m);
+    if (ans == null) return;
+    if (p != null) unawaited(client.sendCall(p, ans).catchError((_) => false));
+    if (FarTrust.isTrusted(peerId)) unawaited(FarTrust.putRe(peerId, ans));
   }
+
+  final Map<String, int> _reSeen = {};
 
   Future<void> onReanswer(String peerId, Map<String, dynamic> m) async {
     try {
-      await pcs[peerId]?.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
+      final pc = pcs[peerId];
+      // (si llegó por los dos caminos, la segunda vez ya no hay oferta pendiente y se ignora)
+      if (pc == null || pc.signalingState != RTCSignalingState.RTCSignalingStateHaveLocalOffer) return;
+      await pc.setRemoteDescription(RTCSessionDescription('${m['sdp']}', '${m['type']}'));
     } catch (_) {}
   }
 
@@ -572,12 +645,16 @@ class CallSession {
     for (final x in {...pcs.keys, if (outgoing) ...invited}) {
       final p = appState.peers[x];
       if (p != null) unawaited(client.sendCall(p, {'t': pcs.containsKey(x) ? 'bye' : 'cancel', 'call': id}));
+      // por si el camino directo está caído (cambio de red): el corte también se deja por internet
+      if (pcs.containsKey(x) && FarTrust.isTrusted(x)) {
+        unawaited(FarTrust.putRe(x, {'t': 'bye', 'call': id, 'at': DateTime.now().millisecondsSinceEpoch}));
+      }
     }
     await close(reason);
   }
 
   /// Alguien se fue de la llamada.
-  Future<void> drop(String peerId) async {
+  Future<void> drop(String peerId, {bool lost = false}) async {
     final steps = mesh.bye(peerId);
     final pc = pcs.remove(peerId);
     await pc?.close();
@@ -590,13 +667,16 @@ class CallSession {
     joined.remove(peerId);
     declined[peerId] = 'se fue';
     touch();
-    if (steps.any((x) => x.kind == 'end')) await close('${name(peerId)} cortó');
+    if (steps.any((x) => x.kind == 'end')) await close(lost ? 'Se perdió la conexión con ${name(peerId)}' : '${name(peerId)} cortó');
   }
 
   Future<void> close(String? reason) async {
     if (endedReason != null) return;
     endedReason = reason ?? '';
     ringing = false;
+    // el tono de espera se calla; si no atendió, estaba ocupado o cortó el otro, suena el tono que corresponde
+    Calls.toneStop();
+    if ((reason ?? '').isNotEmpty && !reason!.startsWith('No se pudo usar')) Calls.toneEnd(busy: reason.contains('otra llamada'));
     // primero se libera la llamada: aunque algo de la limpieza falle, se puede volver a llamar
     if (Calls.current == this) Calls.current = null;
     touch();
@@ -939,15 +1019,33 @@ class _CallPageState extends State<CallPage> {
                           clipBehavior: Clip.antiAlias,
                           decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
                           foregroundDecoration: const BoxDecoration(color: Color(0x33000000)),
-                          child: Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+                          child: Stack(fit: StackFit.expand, children: [
+                            Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+                            // el ícono de la llamada late y rebota hasta que atiendan
+                            if (s.started == null)
+                              Align(
+                                alignment: const Alignment(0, .55),
+                                child: _CallPulse(
+                                  on: true,
+                                  child: CircleAvatar(
+                                    radius: 38,
+                                    backgroundColor: const Color(0xCC16A34A),
+                                    child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 36, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                          ]),
                         ),
                       );
                     }
                     return Center(
-                      child: CircleAvatar(
-                        radius: 64,
-                        backgroundColor: kAccent.withValues(alpha: .3),
-                        child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
+                      child: _CallPulse(
+                        on: s.started == null,
+                        child: CircleAvatar(
+                          radius: 64,
+                          backgroundColor: kAccent.withValues(alpha: .3),
+                          child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
+                        ),
                       ),
                     );
                   }()
@@ -1264,4 +1362,54 @@ class _CallObserver extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (newRoute != null && newRoute.isCurrent) _top(newRoute);
   }
+}
+
+/// El ícono de la llamada mientras se espera: late (dos golpes, como un corazón) y da un saltito.
+class _CallPulse extends StatefulWidget {
+  final Widget child;
+  final bool on;
+  const _CallPulse({required this.child, required this.on});
+  @override
+  State<_CallPulse> createState() => _CallPulseState();
+}
+
+class _CallPulseState extends State<_CallPulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.on) _c.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CallPulse old) {
+    super.didUpdateWidget(old);
+    if (widget.on && !_c.isAnimating) _c.repeat();
+    if (!widget.on && _c.isAnimating) {
+      _c.stop();
+      _c.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (context, child) {
+          final t = _c.value;
+          double bump(double at, double w) => exp(-pow((t - at) / w, 2).toDouble());
+          // dos latidos seguidos y después un rebote hacia arriba que cae
+          final scale = 1 + .16 * bump(.10, .055) + .11 * bump(.30, .055);
+          final u = ((t - .5) / .5).clamp(0.0, 1.0);
+          final hop = t < .5 ? 0.0 : -16 * sin(pi * u).abs() * (1 - u * .35);
+          return Transform.translate(offset: Offset(0, hop), child: Transform.scale(scale: scale, child: child));
+        },
+      );
 }
