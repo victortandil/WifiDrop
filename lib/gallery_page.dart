@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'main.dart';
 import 'state.dart';
@@ -38,11 +39,147 @@ class _GalleryPageState extends State<GalleryPage> {
   int _gen = 0; // cada búsqueda tiene su número: si se sale o se vuelve a empezar, la vieja se frena
   DateTime _shownAt = DateTime(2000);
 
+  // ---- Elegir en qué carpetas buscar ----
+  /// Lo elegido en cada equipo: 'compartida|ruta' ('' = toda la compartida). Se recuerda entre una vez y otra.
+  static final Map<String, Set<String>> _picked = {};
+  List<Map<String, dynamic>>? _shares; // las carpetas que comparte el equipo
+  final Map<String, List<String>?> _subs = {}; // subcarpetas ya pedidas de cada compartida (null = cargando)
+  bool _choosing = false;
+  Set<String> get _sel => _picked[widget.peer.id] ??= {};
+
   @override
   void initState() {
     super.initState();
     _items = _cache[widget.peer.id];
+    _start();
+  }
+
+  Future<void> _start() async {
+    final shares = await client.listShares(widget.peer);
+    if (!mounted) return;
+    if (shares == null) {
+      setState(() => _error = 'No se pudo ver las carpetas de ${widget.peer.name}');
+      return;
+    }
+    _shares = shares;
+    try {
+      final saved = (await SharedPreferences.getInstance()).getStringList('galSel_${widget.peer.id}');
+      if (saved != null && !_picked.containsKey(widget.peer.id)) _picked[widget.peer.id] = saved.toSet();
+    } catch (_) {}
+    if (!mounted) return;
+    // con una sola carpeta (o si ya se eligió antes) se busca directo; si hay varias, primero se elige
+    if (shares.length <= 1 || _sel.isNotEmpty) {
+      if (_sel.isEmpty) _sel.addAll([for (final sh in shares) '${sh['id']}|']);
+      _load();
+    } else {
+      // de entrada, tildadas las que suelen tener fotos
+      final likely = [for (final sh in shares) if (RegExp('imagen|foto|picture|video|c[aá]mara|dcim', caseSensitive: false).hasMatch('${sh['name']} ${sh['id']}')) '${sh['id']}|'];
+      _sel.addAll(likely.isNotEmpty ? likely : [for (final sh in shares) '${sh['id']}|']);
+      setState(() => _choosing = true);
+    }
+  }
+
+  Future<void> _search() async {
+    try {
+      (await SharedPreferences.getInstance()).setStringList('galSel_${widget.peer.id}', _sel.toList());
+    } catch (_) {}
+    _cache.remove(widget.peer.id);
+    setState(() {
+      _choosing = false;
+      _items = null;
+    });
     _load();
+  }
+
+  Future<void> _expand(String share) async {
+    if (_subs.containsKey(share)) return;
+    setState(() => _subs[share] = null);
+    final entries = await client.browse(widget.peer, share, '');
+    if (!mounted) return;
+    setState(() => _subs[share] = [
+          for (final e in entries ?? const <Map<String, dynamic>>[])
+            if (e['dir'] == true && !'${e['name']}'.startsWith('.') && !'${e['name']}'.startsWith(r'$')) '${e['name']}'
+        ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())));
+  }
+
+  Widget _chooser() {
+    final shares = _shares ?? const [];
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        child: Text('¿En qué carpetas busco las fotos y videos? Tildá las que quieras. Con la flechita se abren sus subcarpetas, por si querés solo algunas.',
+            style: TextStyle(color: kMuted)),
+      ),
+      Expanded(
+        child: ListView(children: [
+          for (final sh in shares)
+            () {
+              final id = '${sh['id']}';
+              final whole = _sel.contains('$id|');
+              final subs = _subs[id];
+              final some = _sel.any((x) => x.startsWith('$id|') && x != '$id|');
+              return ExpansionTile(
+                onExpansionChanged: (open) {
+                  if (open) _expand(id);
+                },
+                leading: Checkbox(
+                  tristate: true,
+                  value: whole ? true : (some ? null : false),
+                  onChanged: (_) => setState(() {
+                    _sel.removeWhere((x) => x.startsWith('$id|'));
+                    if (!whole) _sel.add('$id|');
+                  }),
+                ),
+                title: Text('${sh['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(whole ? 'Toda la carpeta' : (some ? '${_sel.where((x) => x.startsWith('$id|')).length} subcarpetas elegidas' : 'No se busca acá'), style: TextStyle(color: kMuted, fontSize: 12.5)),
+                children: [
+                  if (!_subs.containsKey(id) || subs == null)
+                    const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)))
+                  else if (subs.isEmpty)
+                    Padding(padding: const EdgeInsets.all(12), child: Text('No tiene subcarpetas', style: TextStyle(color: kMuted)))
+                  else
+                    for (final name in subs)
+                      CheckboxListTile(
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: const EdgeInsets.only(left: 40, right: 12),
+                        title: Text(name),
+                        value: whole || _sel.contains('$id|$name'),
+                        // con toda la carpeta tildada, al destildar una subcarpeta quedan tildadas las demás
+                        onChanged: (v) => setState(() {
+                          if (whole) {
+                            _sel.remove('$id|');
+                            _sel.addAll([for (final n in subs) if (n != name) '$id|$n']);
+                          } else if (v == true) {
+                            _sel.add('$id|$name');
+                            if (subs.every((n) => _sel.contains('$id|$n'))) {
+                              _sel.removeWhere((x) => x.startsWith('$id|'));
+                              _sel.add('$id|');
+                            }
+                          } else {
+                            _sel.remove('$id|$name');
+                          }
+                        }),
+                      ),
+                ],
+              );
+            }(),
+        ]),
+      ),
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _sel.isEmpty ? null : _search,
+              icon: const Icon(Icons.search_rounded),
+              label: Text(_sel.isEmpty ? 'Tildá al menos una carpeta' : 'Buscar fotos y videos'),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 
   @override
@@ -62,18 +199,11 @@ class _GalleryPageState extends State<GalleryPage> {
       _folders = 0;
       _loading = true;
     });
-    final shares = await client.listShares(widget.peer);
-    if (gen != _gen || !mounted) return;
-    if (shares == null) {
-      setState(() {
-        _loading = false;
-        if (_items == null) _error = 'No se pudo ver las carpetas de ${widget.peer.name}';
-      });
-      return;
-    }
     final all = <_Item>[];
-    // carpetas por revisar: (compartida, ruta)
-    final queue = <(String, String)>[for (final sh in shares) ('${sh['id']}', '')];
+    // carpetas por revisar: (compartida, ruta). Solo las elegidas.
+    final queue = <(String, String)>[
+      for (final x in _sel) (x.substring(0, x.indexOf('|')), x.substring(x.indexOf('|') + 1))
+    ];
     void show({bool force = false}) {
       if (gen != _gen || !mounted) return;
       // se refresca como mucho dos veces por segundo (ordenar y redibujar miles en cada archivo sería lento)
@@ -146,12 +276,24 @@ class _GalleryPageState extends State<GalleryPage> {
             icon: Icon(_videos ? Icons.videocam_rounded : Icons.videocam_off_rounded),
             onPressed: () => setState(() => _videos = !_videos),
           ),
-          IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
+          if ((_shares?.length ?? 0) > 1)
+            IconButton(
+              tooltip: 'Elegir carpetas',
+              icon: const Icon(Icons.folder_copy_rounded),
+              onPressed: () => setState(() {
+                _gen++;
+                _loading = false;
+                _choosing = true;
+              }),
+            ),
+          IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh_rounded), onPressed: _choosing ? null : _load),
         ],
       ),
       body: _error != null
           ? Center(child: Text(_error!, style: TextStyle(color: kDanger)))
-          : Column(children: [
+          : _choosing
+              ? _chooser()
+              : Column(children: [
               // mientras sigue buscando: una franja finita arriba con lo que lleva, y las fotos ya a la vista
               if (_loading) ...[
                 const LinearProgressIndicator(minHeight: 3),
