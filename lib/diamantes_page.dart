@@ -985,6 +985,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    // letra gordita y redonda, de juego, en toda esta pantalla
+    final th = Theme.of(context);
+    return Theme(
+      data: th.copyWith(textTheme: th.textTheme.apply(fontFamily: 'Lilita'), primaryTextTheme: th.primaryTextTheme.apply(fontFamily: 'Lilita')),
+      child: Builder(builder: _page),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final g = _g;
     return Scaffold(
       backgroundColor: const Color(0xFF0B1026),
@@ -2214,6 +2223,7 @@ class _BoardPainter extends CustomPainter {
           text: TextSpan(
               text: t,
               style: TextStyle(
+                  fontFamily: 'Lilita',
                   fontSize: fs,
                   fontWeight: FontWeight.w900,
                   foreground: stroke

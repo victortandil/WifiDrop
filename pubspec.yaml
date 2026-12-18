@@ -1,7 +1,7 @@
 name: wifidrop
 description: Compartir archivos y textos entre dispositivos de la misma red WiFi.
 publish_to: 'none'
-version: 2.135.0+271
+version: 2.136.0+272
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -58,3 +58,9 @@ flutter:
     - assets/previews/
     - assets/palitos/
     - assets/tactica/
+    - assets/fonts/OFL-LilitaOne.txt
+  fonts:
+    # Lilita One (SIL Open Font License; ver assets/fonts/OFL-LilitaOne.txt): letra gordita y redonda de los juegos
+    - family: Lilita
+      fonts:
+        - asset: assets/fonts/LilitaOne-Regular.ttf

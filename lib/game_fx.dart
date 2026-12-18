@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'game_art.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sonidos y música de los juegos (archivos en assets/sfx, generados con tool/make_sounds.py).
@@ -371,14 +373,8 @@ class _ExitGuardState extends State<ExitGuard> {
     _asking = true;
     final go = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('¿Salir del juego?'),
-        content: const Text('Si salís ahora, podés perder la partida.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salir')),
-          FilledButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: const Text('Seguir jugando')),
-        ],
-      ),
+      barrierColor: Colors.black54,
+      builder: (c) => const Dialog(backgroundColor: Colors.transparent, elevation: 0, insetPadding: EdgeInsets.all(24), child: _ExitCard()),
     );
     _asking = false;
     if (go == true && mounted) Navigator.of(context).pop();
@@ -395,4 +391,74 @@ class _ExitGuardState extends State<ExitGuard> {
           child: widget.child,
         ),
       );
+}
+
+/// El cartel de «¿salir?» con el mismo estilo de los juegos: tablón de madera y botones dibujados.
+class _ExitCard extends StatefulWidget {
+  const _ExitCard();
+  @override
+  State<_ExitCard> createState() => _ExitCardState();
+}
+
+class _ExitCardState extends State<_ExitCard> {
+  @override
+  void initState() {
+    super.initState();
+    loadArt(const ['u_panel', 'u_pill_red', 'u_pill_green'], () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Widget _pill(String label, String art, Color fallback, VoidCallback onTap) {
+    final img = gemArt[art];
+    return GestureDetector(
+      onTap: onTap,
+      child: CustomPaint(
+        painter: img == null ? null : Slice3(img, false),
+        child: Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          alignment: Alignment.center,
+          decoration: img != null ? null : BoxDecoration(color: fallback, borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0xFF0B0B12), width: 3)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label,
+                maxLines: 1,
+                style: const TextStyle(fontFamily: 'Lilita', color: Colors.white, fontSize: 19, shadows: [Shadow(color: Color(0xAA000000), offset: Offset(0, 2), blurRadius: 2)])),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final panel = gemArt['u_panel'];
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(26, 26, 26, 24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('¿Salir del juego?',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: 'Lilita', color: Colors.white, fontSize: 27, shadows: [Shadow(color: Color(0xCC000000), offset: Offset(0, 3), blurRadius: 3)])),
+        const SizedBox(height: 8),
+        const Text('Si salís ahora, podés perder la partida.',
+            textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Lilita', color: Color(0xFFFDE68A), fontSize: 16, height: 1.2)),
+        const SizedBox(height: 20),
+        Row(children: [
+          Expanded(child: _pill('Salir', 'u_pill_red', const Color(0xFFDC2626), () => Navigator.pop(context, true))),
+          const SizedBox(width: 12),
+          Expanded(flex: 2, child: _pill('Seguir jugando', 'u_pill_green', const Color(0xFF16A34A), () => Navigator.pop(context, false))),
+        ]),
+      ]),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 400),
+      child: panel != null
+          ? CustomPaint(painter: Slice9(panel), child: body)
+          : Container(
+              decoration: BoxDecoration(color: const Color(0xFF7A4A21), borderRadius: BorderRadius.circular(24), border: Border.all(color: const Color(0xFF0B0B12), width: 4)),
+              child: body,
+            ),
+    );
+  }
 }
