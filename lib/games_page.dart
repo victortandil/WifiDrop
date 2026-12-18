@@ -7,6 +7,7 @@ import 'game_fx.dart';
 import 'game_page.dart';
 import 'games.dart';
 import 'live_room.dart';
+import 'looks.dart';
 import 'main.dart';
 import 'pacman_page.dart';
 import 'tetris_page.dart';
@@ -222,8 +223,8 @@ class GamesPage extends StatelessWidget {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        title: const Text('🎮  Juegos', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
+        foregroundColor: curBg == 'auto' ? Colors.white : kText,
+        title: Text('🎮  Juegos', style: TextStyle(fontWeight: FontWeight.w900, color: curBg == 'auto' ? Colors.white : kText)),
       ),
       // contra quién se va a jugar (si se eligió un equipo)
       bottomNavigationBar: rival == null
@@ -241,8 +242,8 @@ class GamesPage extends StatelessWidget {
                 const Text('Elegí el juego 👆', style: TextStyle(color: Colors.white60, fontSize: 12.5)),
               ]),
             ),
-      body: GameBackdrop(
-        colors: const [Color(0xFF0B0A2A), Color(0xFF3B0764), Color(0xFF0E4A6E)],
+      // con un tema elegido, el fondo es el del tema (si no, el de siempre de los juegos)
+      body: _Backdrop(
         child: SafeArea(
           child: ValueListenableBuilder<List<String>>(
             valueListenable: RecentGames.order,
@@ -305,9 +306,12 @@ class _GameTile extends StatelessWidget {
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
+          // la forma de las tarjetas sigue a los paneles del tema
+          borderRadius: BorderRadius.circular(panelLook.maxRadius < 22 ? panelLook.maxRadius : 22),
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [colors[1], colors[2]]),
-          border: Border.all(color: Colors.white.withValues(alpha: .28), width: 1.5),
+          border: Border.all(
+              color: panelLook.ink ? const Color(0xFF0B0B12) : (panelLook.accentBorder ? kAccent : Colors.white.withValues(alpha: .28)),
+              width: panelLook.border > 1.5 ? panelLook.border : 1.5),
           boxShadow: [BoxShadow(color: colors[2].withValues(alpha: .45), blurRadius: 14, offset: const Offset(0, 6))],
         ),
         child: Stack(fit: StackFit.expand, children: [
@@ -351,9 +355,9 @@ class _GameTile extends StatelessWidget {
 
   Widget _btn(IconData icon, String label, VoidCallback onTap, {bool primary = false}) => Material(
         color: primary ? Colors.white : Colors.white.withValues(alpha: .26),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(buttonLook.radius < 16 ? buttonLook.radius : 16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(buttonLook.radius < 16 ? buttonLook.radius : 16),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5),
@@ -368,4 +372,12 @@ class _GameTile extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _Backdrop extends StatelessWidget {
+  final Widget child;
+  const _Backdrop({required this.child});
+  @override
+  Widget build(BuildContext context) =>
+      curBg == 'auto' ? GameBackdrop(colors: const [Color(0xFF0B0A2A), Color(0xFF3B0764), Color(0xFF0E4A6E)], child: child) : child;
 }

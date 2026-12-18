@@ -159,7 +159,9 @@ class BgPainter extends CustomPainter {
   final String kind;
   final Color bg, a, b;
   final bool dark;
-  BgPainter(this.kind, this.bg, this.a, this.b, this.dark);
+  /// Para que se mueva: un reloj que da vueltas de 0 a 1 (sin él, queda quieto).
+  final Animation<double>? clock;
+  BgPainter(this.kind, this.bg, this.a, this.b, this.dark, {this.clock}) : super(repaint: clock);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -167,6 +169,9 @@ class BgPainter extends CustomPainter {
     final w = size.width, h = size.height;
     canvas.drawRect(r, Paint()..color = bg);
     final soft = dark ? .16 : .12;
+    // todo el movimiento da vueltas enteras: al terminar el ciclo queda justo donde empezó (sin saltos)
+    final t = clock?.value ?? 0;
+    double wave(double turns, [double phase = 0]) => sin(2 * pi * (t * turns + phase));
     switch (kind) {
       case 'aurora':
         // manchas grandes de luz de colores
@@ -175,16 +180,16 @@ class BgPainter extends CustomPainter {
             max(w, h) * rad,
             Paint()
               ..shader = RadialGradient(colors: [c.withValues(alpha: al), c.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: Offset(w * fx, h * fy), radius: max(w, h) * rad)));
-        blob(.12, .1, .55, a, dark ? .5 : .38);
-        blob(.92, .3, .5, b, dark ? .45 : .34);
-        blob(.3, .95, .6, Color.lerp(a, b, .5)!, dark ? .4 : .3);
+        blob(.12 + .10 * wave(1), .1 + .08 * wave(1, .25), .55, a, dark ? .5 : .38);
+        blob(.92 + .09 * wave(1, .4), .3 + .12 * wave(2, .1), .5, b, dark ? .45 : .34);
+        blob(.3 + .14 * wave(1, .7), .95 + .07 * wave(2, .5), .6, Color.lerp(a, b, .5)!, dark ? .4 : .3);
       case 'ondas':
         // cintas curvas, como un fondo de escritorio
         for (var i = 0; i < 5; i++) {
-          final y0 = h * (.25 + i * .14);
+          final y0 = h * (.25 + i * .14 + .025 * wave(1, i * .2));
           final p = Path()
             ..moveTo(0, y0)
-            ..cubicTo(w * .3, y0 - h * .22, w * .62, y0 + h * .2, w, y0 - h * .08)
+            ..cubicTo(w * .3, y0 - h * (.22 + .07 * wave(2, i * .15)), w * .62, y0 + h * (.2 + .07 * wave(1, .5 + i * .1)), w, y0 - h * .08)
             ..lineTo(w, h)
             ..lineTo(0, h)
             ..close();
@@ -194,26 +199,32 @@ class BgPainter extends CustomPainter {
         final gap = 34.0;
         final pt = Paint()..color = a.withValues(alpha: soft + .04);
         var row = 0;
-        for (var y = gap / 2; y < h; y += gap, row++) {
-          for (var x = (row.isEven ? gap / 2 : gap); x < w; x += gap) {
-            canvas.drawCircle(Offset(x, y), 5, pt);
+        // los lunares bajan despacio en diagonal (dos filas por ciclo: la trama queda igual al volver a empezar)
+        final dy = gap * 2 * t, dx = gap * t;
+        for (var y = gap / 2 - gap * 2 + dy; y < h + gap; y += gap, row++) {
+          for (var x = (row.isEven ? gap / 2 : gap) - gap + dx; x < w + gap; x += gap) {
+            canvas.drawCircle(Offset(x, y), 5 + .8 * wave(2, row * .1), pt);
           }
         }
       case 'cuadricula':
         final pt = Paint()
           ..color = a.withValues(alpha: soft)
           ..strokeWidth = 1;
-        for (var x = 0.0; x < w; x += 32) {
+        final sh = 32 * 2 * t; // la cuadrícula se desliza hacia abajo y a la derecha
+        for (var x = sh % 32 - 32; x < w; x += 32) {
           canvas.drawLine(Offset(x, 0), Offset(x, h), pt);
         }
-        for (var y = 0.0; y < h; y += 32) {
+        for (var y = sh % 32 - 32; y < h; y += 32) {
           canvas.drawLine(Offset(0, y), Offset(w, y), pt);
         }
+        // y una franja de luz que la recorre
+        final gy = h * ((t * 2) % 1.0);
+        canvas.drawRect(Rect.fromLTWH(0, gy - 60, w, 120), Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [a.withValues(alpha: 0), a.withValues(alpha: soft * .6), a.withValues(alpha: 0)]).createShader(Rect.fromLTWH(0, gy - 60, w, 120)));
       case 'diagonal':
         final pt = Paint()
           ..color = a.withValues(alpha: soft * .7)
           ..strokeWidth = 14;
-        for (var x = -h; x < w; x += 44) {
+        for (var x = -h - 44 + 44 * 3 * t % 44; x < w; x += 44) {
           canvas.drawLine(Offset(x, h), Offset(x + h, 0), pt);
         }
       case 'papel':
@@ -231,13 +242,55 @@ class BgPainter extends CustomPainter {
         canvas.drawRect(
             r,
             Paint()
-              ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.alphaBlend(a.withValues(alpha: .22), bg), bg, Color.alphaBlend(b.withValues(alpha: .2), bg)])
+              ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.alphaBlend(a.withValues(alpha: .22 + .1 * wave(1)), bg), bg, Color.alphaBlend(b.withValues(alpha: .2 + .1 * wave(1, .5)), bg)])
                   .createShader(r));
     }
   }
 
   @override
-  bool shouldRepaint(covariant BgPainter old) => old.kind != kind || old.bg != bg || old.a != a || old.b != b || old.dark != dark;
+  bool shouldRepaint(covariant BgPainter old) => old.kind != kind || old.bg != bg || old.a != a || old.b != b || old.dark != dark || old.clock != clock;
+}
+
+/// El fondo dibujado de un tema, con un movimiento lento y continuo (se queda quieto en modo ahorro de batería).
+class ThemedBackground extends StatefulWidget {
+  final String kind;
+  final Color bg, a, b;
+  final bool dark, still;
+  const ThemedBackground({super.key, required this.kind, required this.bg, required this.a, required this.b, required this.dark, this.still = false});
+  @override
+  State<ThemedBackground> createState() => _ThemedBackgroundState();
+}
+
+class _ThemedBackgroundState extends State<ThemedBackground> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 40));
+  bool get _moves => !widget.still && widget.kind != 'papel' && widget.kind != 'liso';
+
+  void _sync() {
+    if (_moves && !_c.isAnimating) _c.repeat();
+    if (!_moves && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant ThemedBackground old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: BgPainter(widget.kind, widget.bg, widget.a, widget.b, widget.dark, clock: _moves ? _c : null)));
 }
 
 /// Muestra chiquita de un tema (para elegirlo de un vistazo).

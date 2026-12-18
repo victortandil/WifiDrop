@@ -436,7 +436,7 @@ class AppBackground extends StatelessWidget {
     if (curBg == 'liso') return Stack(fit: StackFit.expand, children: [ColoredBox(color: kBg), child]);
     if (curBg != 'auto' && curBg != 'foto') {
       return Stack(fit: StackFit.expand, children: [
-        RepaintBoundary(child: CustomPaint(painter: BgPainter(curBg, kBg, currentColors.colors.first, currentColors.colors.last, isDarkPalette))),
+        ThemedBackground(kind: curBg, bg: kBg, a: currentColors.colors.first, b: currentColors.colors.last, dark: isDarkPalette, still: appState.batterySaver),
         child,
       ]);
     }

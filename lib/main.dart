@@ -266,6 +266,9 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
               seedColor: pal.accent,
               brightness: brightness,
               surface: pal.card,
+              // el texto siempre con el color de letra del tema (alto contraste sobre sus paneles)
+              onSurface: pal.text,
+              onSurfaceVariant: pal.muted,
             ),
           ),
           builder: (context, child) => AppBackground(

@@ -609,7 +609,9 @@ class _ChatPageState extends State<ChatPage> {
     }
     final big = !m.isVoice && m.file == null && _onlyEmoji(m.text);
     final url = m.isVoice || m.file != null ? null : _urlRe.firstMatch(m.text)?.group(0);
-    final fg = m.mine ? const Color(0xFF0B1220) : kText;
+    // alto contraste: la letra de mis mensajes es clara u oscura según el color del globo en este tema
+    final mineDark = (kBubbleGradient.colors.first.computeLuminance() + kBubbleGradient.colors.last.computeLuminance()) / 2 < .42;
+    final fg = m.mine ? (mineDark ? Colors.white : const Color(0xFF0B1220)) : kText;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (m.edited) Text('editado · ', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: big ? kMuted : fg.withValues(alpha: .65))),
       Text(_hm(m.at), style: TextStyle(fontSize: 11, color: big ? kMuted : fg.withValues(alpha: .65))),
@@ -620,7 +622,7 @@ class _ChatPageState extends State<ChatPage> {
           // un tilde: enviado · dos tildes azules: lo leyó
           // en grupos: dos tildes grises si lo leyó alguno, azules si lo leyeron todos
           MsgStatus.sent => m.read || (_isGroup && m.readBy.isNotEmpty && m.readBy.length >= _others)
-              ? Icon(Icons.done_all_rounded, size: 16, color: big ? const Color(0xFF38BDF8) : const Color(0xFF0048D9))
+              ? Icon(Icons.done_all_rounded, size: 16, color: big || mineDark ? const Color(0xFF7DD3FC) : const Color(0xFF0048D9))
               : (_isGroup && m.readBy.isNotEmpty
                   ? Icon(Icons.done_all_rounded, size: 16, color: big ? kMuted : fg.withValues(alpha: .8))
                   : Icon(Icons.done_rounded, size: 15, color: big ? kMuted : fg.withValues(alpha: .8))),
@@ -923,11 +925,13 @@ class _ChatPageState extends State<ChatPage> {
       minLines: 1,
       maxLines: 5,
       textCapitalization: TextCapitalization.sentences,
-      style: const TextStyle(fontSize: 16),
+      style: TextStyle(fontSize: 16, color: kText),
+      cursorColor: kAccent,
       decoration: InputDecoration(
         hintText: 'Mensaje',
+        hintStyle: TextStyle(color: kMuted),
         filled: true,
-        fillColor: kCard.withValues(alpha: .9),
+        fillColor: kCard.withValues(alpha: .96),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
         prefixIcon: IconButton(

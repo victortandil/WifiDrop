@@ -960,6 +960,26 @@ class _CallPageState extends State<CallPage> {
         ),
       );
 
+  /// La foto de perfil, cuadrada y centrada (no estirada a todo el ancho de la pantalla).
+  Widget _photo(String path) => LayoutBuilder(
+        builder: (context, box) {
+          final side = (box.maxWidth < box.maxHeight ? box.maxWidth : box.maxHeight) * .86;
+          final sz = side > 380 ? 380.0 : side;
+          return Center(
+            child: Container(
+              width: sz,
+              height: sz,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(sz * .12),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
+              ),
+              child: Image.file(File(path), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+            ),
+          );
+        },
+      );
+
   Widget _personTile(String id) {
     final r = s.renderers[id];
     final hasVideo = s.video && r != null && r.srcObject != null && (r.srcObject!.getVideoTracks().isNotEmpty);
@@ -980,7 +1000,7 @@ class _CallPageState extends State<CallPage> {
             return RTCVideoView(r, objectFit: whole ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover);
           })
         else if (photoFor(id) != null) ...[
-          Image.file(File(photoFor(id)!), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+          _photo(photoFor(id)!),
           if (r == null) const Center(child: Text('Conectando…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 8)]))),
         ] else
           Center(
@@ -1034,15 +1054,7 @@ class _CallPageState extends State<CallPage> {
                     final who = s.ringing || !s.outgoing ? s.host : (s.invited.length == 1 ? s.invited.first : null);
                     final ph = who == null ? null : photoFor(who);
                     if (ph != null) {
-                      return Positioned.fill(
-                        child: Container(
-                          margin: const EdgeInsets.all(6),
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
-                          foregroundDecoration: const BoxDecoration(color: Color(0x33000000)),
-                          child: Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
-                        ),
-                      );
+                      return Positioned.fill(child: _photo(ph));
                     }
                     return Center(
                       child: CircleAvatar(
