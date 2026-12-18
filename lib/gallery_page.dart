@@ -28,46 +28,92 @@ class GalleryPage extends StatefulWidget {
 }
 
 class _GalleryPageState extends State<GalleryPage> {
+  /// Lo ya encontrado en cada equipo: al volver a entrar se ve al instante (y se repasa por detrás).
+  static final Map<String, List<_Item>> _cache = {};
+
   List<_Item>? _items;
   String? _error;
-  int _found = 0;
-  bool _videos = true;
+  int _found = 0, _folders = 0;
+  bool _videos = true, _loading = false;
+  int _gen = 0; // cada búsqueda tiene su número: si se sale o se vuelve a empezar, la vieja se frena
+  DateTime _shownAt = DateTime(2000);
 
   @override
   void initState() {
     super.initState();
+    _items = _cache[widget.peer.id];
     _load();
   }
 
   @override
   void dispose() {
+    _gen++;
     client.dropQueuedThumbs((_) => false);
     super.dispose();
   }
 
+  /// Recorre las carpetas de a una y va mostrando las fotos a medida que aparecen
+  /// (antes esperaba a revisar TODO, y con miles de archivos no se veía nada por minutos).
   Future<void> _load() async {
+    final gen = ++_gen;
     setState(() {
-      _items = null;
       _error = null;
       _found = 0;
+      _folders = 0;
+      _loading = true;
     });
     final shares = await client.listShares(widget.peer);
+    if (gen != _gen || !mounted) return;
     if (shares == null) {
-      if (mounted) setState(() => _error = 'No se pudo ver las carpetas de ${widget.peer.name}');
+      setState(() {
+        _loading = false;
+        if (_items == null) _error = 'No se pudo ver las carpetas de ${widget.peer.name}';
+      });
       return;
     }
     final all = <_Item>[];
-    for (final sh in shares) {
-      final id = '${sh['id']}';
-      final tree = await client.listRemoteTree(widget.peer, id, '', onFound: (n) {
-        if (mounted) setState(() => _found = all.length + n);
+    // carpetas por revisar: (compartida, ruta)
+    final queue = <(String, String)>[for (final sh in shares) ('${sh['id']}', '')];
+    void show({bool force = false}) {
+      if (gen != _gen || !mounted) return;
+      // se refresca como mucho dos veces por segundo (ordenar y redibujar miles en cada archivo sería lento)
+      if (!force && DateTime.now().difference(_shownAt).inMilliseconds < 500) return;
+      _shownAt = DateTime.now();
+      final sorted = [...all]..sort((a, b) => b.mtime.compareTo(a.mtime));
+      setState(() {
+        // mientras lo nuevo no alcance a lo que ya se veía (de la vez anterior), se deja lo anterior
+        if (_items == null || sorted.length >= _items!.length || force) _items = sorted;
       });
-      for (final (rel, size, mtime) in tree ?? const <(String, int, int)>[]) {
-        if (_media.hasMatch(rel)) all.add(_Item(id, rel, size, mtime));
+    }
+
+    Future<void> worker() async {
+      while (queue.isNotEmpty && gen == _gen && mounted) {
+        final (share, rel) = queue.removeLast();
+        final entries = await client.browse(widget.peer, share, rel);
+        if (gen != _gen || !mounted) return;
+        _folders++;
+        for (final e in entries ?? const []) {
+          final name = '${e['name']}';
+          final sub = rel.isEmpty ? name : '$rel/$name';
+          if (e['dir'] == true) {
+            // carpetas de programas y ocultas: no tienen fotos de uno y son enormes
+            if (name.startsWith('.') || name.startsWith(r'$') || const {'node_modules', 'AppData', 'Windows', 'Program Files', 'Program Files (x86)'}.contains(name)) continue;
+            queue.add((share, sub));
+          } else {
+            _found++;
+            if (_media.hasMatch(name)) all.add(_Item(share, sub, (e['size'] as num?)?.toInt() ?? 0, (e['mtime'] as num?)?.toInt() ?? 0));
+          }
+        }
+        show();
       }
     }
-    all.sort((a, b) => b.mtime.compareTo(a.mtime));
-    if (mounted) setState(() => _items = all);
+
+    // tres carpetas a la vez (de a una, por la conexión de lejos, tarda demasiado)
+    await Future.wait([worker(), worker(), worker()]);
+    if (gen != _gen || !mounted) return;
+    _cache[widget.peer.id] = [...all]..sort((a, b) => b.mtime.compareTo(a.mtime));
+    _loading = false;
+    show(force: true);
   }
 
   void _open(_Item it, List<_Item> list) {
@@ -105,15 +151,21 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
       body: _error != null
           ? Center(child: Text(_error!, style: TextStyle(color: kDanger)))
-          : items == null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 16),
-                    Text('Buscando fotos y videos… ($_found archivos revisados)', style: TextStyle(color: kMuted)),
-                  ]),
-                )
-              : _grid([for (final i in items) if (_videos || !_video.hasMatch(i.name)) i]),
+          : Column(children: [
+              // mientras sigue buscando: una franja finita arriba con lo que lleva, y las fotos ya a la vista
+              if (_loading) ...[
+                const LinearProgressIndicator(minHeight: 3),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                  child: Text('Buscando… ${items?.length ?? 0} fotos y videos · $_found archivos en $_folders carpetas revisadas', style: TextStyle(color: kMuted, fontSize: 12.5)),
+                ),
+              ],
+              Expanded(
+                child: items == null || (items.isEmpty && _loading)
+                    ? const Center(child: CircularProgressIndicator())
+                    : _grid([for (final i in items) if (_videos || !_video.hasMatch(i.name)) i]),
+              ),
+            ]),
     );
   }
 
