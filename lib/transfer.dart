@@ -2196,7 +2196,7 @@ class TransferClient {
   /// Por qué no se pudo la última conexión directa (para mostrarlo).
   String lastHostError = '';
 
-  Future<bool> connectHost(String host) async {
+  Future<bool> connectHost(String host, {String? id}) async {
     final parts = host.split(':');
     final p = Peer(
       id: 'tmp',
@@ -2219,6 +2219,18 @@ class TransferClient {
         body = await utf8.decoder.bind(pr).join();
         if (pr.statusCode != 200) {
           lastHostError = 'respondió, pero con error ${pr.statusCode}';
+          return false;
+        }
+      } else if (res.statusCode == 403 && id != null && state.pairedKey(id).isNotEmpty && parts.length > 2 && (int.tryParse(parts[2]) ?? 0) > 0) {
+        // solo acepta emparejados, y estoy emparejado con él: me presento de nuevo, firmado y por el canal cifrado
+        final sp = Peer(id: id, name: host, type: DeviceType.desktop, ip: parts[0], port: p.port, tlsPort: int.parse(parts[2]), caps: const ['tls']);
+        final r2 = await _open(sp, 'POST', '/api/hello');
+        r2.headers.contentType = ContentType.json;
+        r2.add(utf8.encode(jsonEncode({'from': state.me.toJson()})));
+        final res2 = await r2.close().timeout(const Duration(seconds: 6));
+        body = await utf8.decoder.bind(res2).join();
+        if (res2.statusCode != 200) {
+          lastHostError = 'respondió, pero no aceptó mi firma (error ${res2.statusCode})';
           return false;
         }
       } else if (res.statusCode != 200) {

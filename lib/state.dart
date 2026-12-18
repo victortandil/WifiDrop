@@ -825,6 +825,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Los emparejados solo por la conexión de lejos en curso (no cuentan como «equipo mío»).
+  final Set<String> tempPairs = {};
+  Future<void> markTempPair(String id, bool on) async {
+    if (on ? !tempPairs.add(id) : !tempPairs.remove(id)) return;
+    await _prefs.setStringList('tempPairs', tempPairs.toList());
+  }
+
+  /// Emparejado de verdad (a mano, en la red local), no solo por la conexión de lejos de ahora.
+  bool isPairedForReal(String id) => paired.containsKey(id) && !tempPairs.contains(id);
+
   Future<void> removeTrusted(String id) async {
     paired = {...paired}..remove(id);
     await _prefs.setString('paired', jsonEncode(paired));
@@ -1020,6 +1030,16 @@ class AppState extends ChangeNotifier {
         paired = {
           for (final e in (jsonDecode(t) as Map).entries) '${e.key}': Map<String, String>.from(e.value as Map),
         };
+      }
+    } catch (_) {}
+    // Emparejamientos «mientras dure la conexión de lejos» que quedaron guardados porque la app se cerró
+    // de golpe: se borran al arrancar (si no, parecerían emparejamientos de verdad).
+    try {
+      final left = _prefs.getStringList('tempPairs') ?? const <String>[];
+      if (left.isNotEmpty) {
+        paired = {...paired}..removeWhere((k, _) => left.contains(k));
+        await _prefs.setString('paired', jsonEncode(paired));
+        await _prefs.remove('tempPairs');
       }
     } catch (_) {}
     await _loadHistory();

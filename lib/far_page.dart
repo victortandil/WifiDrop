@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'far_trust.dart';
@@ -161,6 +162,17 @@ class _FarPageState extends State<FarPage> {
           if (FarTrust.devices.isEmpty && FarTrust.blocked.isEmpty) return const SizedBox.shrink();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (FarTrust.devices.isNotEmpty) Text('CONTACTOS QUE ESTÁN LEJOS', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 12)),
+            // en una computadora: los equipos propios (emparejados a mano) entran de lejos sin que nadie acepte
+            if (Platform.isWindows && FarTrust.devices.isNotEmpty)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Mis equipos emparejados entran sin preguntar'),
+                subtitle: Text(
+                    'Para entrar a esta computadora cuando no hay nadie delante. Vale solo para contactos que además emparejaste a mano en la red local. Para los demás, usá «Dejar entrar sin preguntar» en su menú.',
+                    style: TextStyle(color: kMuted, fontSize: 12)),
+                value: FarTrust.autoPaired,
+                onChanged: (v) => FarTrust.setAutoPaired(v),
+              ),
             for (final d in FarTrust.sorted)
               Card(
                 child: Padding(
@@ -202,6 +214,26 @@ class _FarPageState extends State<FarPage> {
                       ),
                     PopupMenuButton<String>(
                       onSelected: (v) async {
+                        if (v == 'auto') {
+                          if (d['auto'] == '1') {
+                            await FarTrust.setAuto(d['id']!, false);
+                            return;
+                          }
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: Text('¿Dejar entrar a ${d['name']} sin preguntar?'),
+                              content: const Text(
+                                  'Va a poder conectarse a ESTE equipo cuando quiera y ver tus archivos, sin que nadie acepte acá.\n\nUsalo solo con equipos tuyos (por ejemplo, tu teléfono, para entrar a esta computadora cuando no estás).'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+                                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sí, es mío')),
+                              ],
+                            ),
+                          );
+                          if (ok == true) await FarTrust.setAuto(d['id']!, true);
+                          return;
+                        }
                         if (v == 'block') {
                           final ok = await showDialog<bool>(
                             context: context,
@@ -230,9 +262,10 @@ class _FarPageState extends State<FarPage> {
                         );
                         if (ok == true) await FarTrust.forget(d['id']!);
                       },
-                      itemBuilder: (c) => const [
-                        PopupMenuItem(value: 'forget', child: Text('Olvidar')),
-                        PopupMenuItem(value: 'block', child: Text('Bloquear')),
+                      itemBuilder: (c) => [
+                        PopupMenuItem(value: 'auto', child: Text(d['auto'] == '1' ? '✅ Entra sin preguntar (quitar)' : 'Dejar entrar sin preguntar')),
+                        const PopupMenuItem(value: 'forget', child: Text('Olvidar')),
+                        const PopupMenuItem(value: 'block', child: Text('Bloquear')),
                       ],
                     ),
                     ]),

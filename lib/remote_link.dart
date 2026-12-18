@@ -451,6 +451,7 @@ class RemoteSessions {
       // (un equipo sin canal cifrado no manda huella: igual queda emparejado mientras dure la conexión)
       if (key != null && !had) {
         s.tempPaired = true;
+        await appState.markTempPair(id, true);
         await appState.setPaired(id, m['fp'] is String ? m['fp'] as String : '', key, s.peerName);
       }
       if (first) Trace.add('lejos', 'clave con ${s.peerName}: ${key == null ? 'NO llegó' : had ? 'la de esta conexión (había otra guardada de antes)' : 'la de esta conexión'}');
@@ -566,7 +567,10 @@ class RemoteSessions {
       final lan = p?.lanAt;
       final onLan = p != null && p.ip != '127.0.0.1' && lan != null && DateTime.now().difference(lan).inSeconds <= 15;
       if (!onLan) appState.peers.remove(s.peerId);
-      if (s.tempPaired) await appState.removeTrusted(s.peerId);
+      if (s.tempPaired) {
+        await appState.removeTrusted(s.peerId);
+        await appState.markTempPair(s.peerId, false);
+      }
       appState.refresh();
     }
     changed.value++;

@@ -45,6 +45,7 @@ class FarTrust {
       final j = jsonDecode(p.getString('farTrusted') ?? '[]') as List;
       devices = [for (final x in j) Map<String, String>.from((x as Map).map((k, v) => MapEntry('$k', '$v')))];
       blocked = (jsonDecode(p.getString('farBlocked') ?? '{}') as Map).map((k, v) => MapEntry('$k', '$v'));
+      autoPaired = p.getBool('farAutoPaired') ?? true;
     } catch (_) {}
     changed.value++;
     _timer ??= Timer.periodic(const Duration(seconds: 6), (_) => _poll());
@@ -97,6 +98,36 @@ class FarTrust {
   static Map<String, String> blocked = {};
   static bool isBlocked(String id) => blocked.containsKey(id);
 
+  // ---- Entrar sin que nadie acepte (para llegar a una computadora propia cuando no hay nadie delante) ----
+  /// En una computadora: los equipos emparejados a mano entran de lejos sin preguntar (se puede apagar).
+  static bool autoPaired = true;
+
+  /// ¿Este contacto entra con conexión completa sin preguntar?
+  /// Sí, si se lo marcó a mano; o, en una computadora, si además está emparejado de verdad (ya tiene
+  /// acceso completo en la red local, así que es un equipo propio).
+  static bool autoEnter(String id) {
+    if (isBlocked(id)) return false;
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return false;
+    if (d['auto'] == '1') return true;
+    return Platform.isWindows && autoPaired && appState.isPairedForReal(id);
+  }
+
+  static Future<void> setAuto(String id, bool on) async {
+    final d = devices.where((x) => x['id'] == id).firstOrNull;
+    if (d == null) return;
+    on ? d['auto'] = '1' : d.remove('auto');
+    await _save();
+  }
+
+  static Future<void> setAutoPaired(bool on) async {
+    autoPaired = on;
+    try {
+      (await SharedPreferences.getInstance()).setBool('farAutoPaired', on);
+    } catch (_) {}
+    changed.value++;
+  }
+
   /// Bloquea un contacto: se corta, se olvida y no puede volver a conectarse ni a llamar.
   static Future<void> block(String id, String name) async {
     blocked[id] = name;
@@ -140,7 +171,12 @@ class FarTrust {
       }
     }
     if (m['full'] == 'ask') {
-      final ok = !isBlocked(s.peerId) && await _askFull(s.peerName);
+      final auto = autoEnter(s.peerId);
+      if (auto) {
+        Trace.add('lejos', '${s.peerName} pasó a conexión completa sin preguntar (equipo propio)');
+        Notifier.showAlways('🌐 ${s.peerName} entró', 'Conexión completa sin preguntar (lo tenés como equipo propio)');
+      }
+      final ok = !isBlocked(s.peerId) && (auto || await _askFull(s.peerName));
       if (ok) {
         s.limited = false;
         if (s.host) RemoteSessions.setIdle(s, 60);
@@ -295,7 +331,7 @@ class FarTrust {
           _note(id, 'Red local: está en otra red (yo $mine, él ${host.split(':').first})');
           return;
         }
-        if (await client.connectHost(host)) {
+        if (await client.connectHost(host, id: id)) {
           appState.autoHosts[id] = host; // la búsqueda de equipos lo mantiene a la vista
           lanNote.remove(id);
         } else {
@@ -360,7 +396,7 @@ class FarTrust {
           await FireLite.put('rv/$rid/seen/${appState.me.id}', nowMs);
           // mi dirección en la red de casa, por si el otro está en la misma y no me ve por el anuncio
           final ip = await bestLocalIp();
-          if (ip != null && _private(ip)) await FireLite.put('rv/$rid/lan/${appState.me.id}', '$ip:${appState.me.port}');
+          if (ip != null && _private(ip)) await FireLite.put('rv/$rid/lan/${appState.me.id}', '$ip:${appState.me.port}:${appState.me.tlsPort}');
         }
         final node = await FireLite.get('rv/$rid');
         if (node is! Map) continue;
@@ -409,7 +445,11 @@ class FarTrust {
     // para llamar, un contacto entra directo (y solo puede llamar);
     // para todo lo demás (archivos, chat, juegos) hay que aceptarlo
     final only = call['only'] == true;
-    if (!only) {
+    if (!only && autoEnter(d['id']!)) {
+      // equipo propio: entra sin que nadie tenga que aceptar (queda avisado y anotado)
+      Trace.add('lejos', '$name entra sin preguntar (equipo propio)');
+      Notifier.showAlways('🌐 $name entró', 'Conexión completa sin preguntar (lo tenés como equipo propio)');
+    } else if (!only) {
       Notifier.showAlways('🌐 $name quiere conectarse', 'Abrí WiFiDrop para dejarlo entrar');
       if (!await _askFull(name)) {
         await FireLite.put('rv/$rid/answer', {'nonce': nonce, 'denied': true});
