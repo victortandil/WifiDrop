@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'error_log.dart';
+import 'package:open_filex/open_filex.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -206,6 +207,26 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         _Lv.wait => const SizedBox(width: 30, height: 30, child: Padding(padding: EdgeInsets.all(4), child: CircularProgressIndicator(strokeWidth: 3))),
       };
 
+  /// El registro como archivo de texto: en el teléfono se comparte (WhatsApp, mail…); en la PC se guarda
+  /// en la carpeta de recibidos y se abre.
+  Future<void> _shareTrace() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final n = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final name = 'WiFiDrop-registro-${appState.me.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}-${n.year}${two(n.month)}${two(n.day)}-${two(n.hour)}${two(n.minute)}.txt';
+      final f = File('${appState.saveDir.path}${Platform.pathSeparator}$name');
+      await f.writeAsString('WiFiDrop $appVersion · ${appState.me.name} · ${Platform.operatingSystem}\n\n${Trace.lines.join('\n')}\n');
+      if (Platform.isAndroid && await Invite.shareFile(f.path)) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text('Guardado en ${f.path}'),
+        action: SnackBarAction(label: 'Abrir', onPressed: () => OpenFilex.open(f.path)),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('No se pudo guardar el registro: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -228,6 +249,11 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   },
                   icon: const Icon(Icons.copy_rounded),
                   label: const Text('Copiar todo'),
+                ),
+                TextButton.icon(
+                  onPressed: _shareTrace,
+                  icon: Icon(Platform.isAndroid ? Icons.share_rounded : Icons.save_alt_rounded),
+                  label: Text(Platform.isAndroid ? 'Compartir archivo' : 'Guardar archivo'),
                 ),
                 TextButton.icon(
                   onPressed: () async {

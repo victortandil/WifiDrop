@@ -638,7 +638,10 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
       );
       if (text == null || text.trim().isEmpty) return;
       final d = FarTrust.devices.where((x) => x['id'] == id).firstOrNull;
-      Pending.addText(Peer(id: id, name: name, type: parseType(d?['type'])), text.trim());
+      // queda a la vista en el chat desde ya, con el relojito, hasta que se entregue
+      if (appState.peers[id] == null) appState.chatPeers[id] ??= {'name': name, 'type': parseType(d?['type']).name};
+      final m = appState.addOutgoing(id, text.trim());
+      Pending.addText(Peer(id: id, name: name, type: parseType(d?['type'])), text.trim(), mid: m.id);
       say('⏳ En espera: le llega a $name cuando aparezca');
       return;
     }

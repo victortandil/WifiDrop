@@ -153,7 +153,11 @@ class Pending {
           final ok = await client.sendText(p, text, group: group, mid: it['mid'] as String?);
           if (!ok) break; // reintenta más tarde (sin llenar el chat de intentos fallidos)
           // los mensajes grupales ya están en el chat del grupo; los individuales aparecen recién ahora
-          if (group == null) appState.setMsgStatus(appState.addOutgoing(p.id, text), MsgStatus.sent);
+          if (group == null) {
+            // si ya estaba a la vista en el chat (esperando), solo cambia el relojito por el tilde
+            final shown = it['mid'] == null ? null : appState.chats[p.id]?.where((x) => x.id == it['mid']).firstOrNull;
+            appState.setMsgStatus(shown ?? appState.addOutgoing(p.id, text), MsgStatus.sent);
+          }
           remove(it);
           sentAny++;
           continue;
