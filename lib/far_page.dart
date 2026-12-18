@@ -641,7 +641,7 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
       return;
     }
     messenger?.hideCurrentSnackBar();
-    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: (pid) => HomeWidget.pickFor?.call(pid))));
+    LiveAlerts.navKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: (pid) async => await HomeWidget.pickFor?.call(pid))));
     return;
   }
   if (pick == 'link') {
