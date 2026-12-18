@@ -113,6 +113,10 @@ class FarTrust {
     return Platform.isWindows && autoPaired && appState.isPairedForReal(id);
   }
 
+  /// Equipo propio marcado a mano («Dejar entrar sin preguntar»): además de entrar solo, puede ver las
+  /// carpetas personales de esta computadora y controlarla, aunque eso no esté abierto para los demás.
+  static bool isOwn(String? id) => id != null && !isBlocked(id) && devices.any((x) => x['id'] == id && x['auto'] == '1');
+
   static Future<void> setAuto(String id, bool on) async {
     final d = devices.where((x) => x['id'] == id).firstOrNull;
     if (d == null) return;

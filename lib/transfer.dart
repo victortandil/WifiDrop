@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'error_log.dart';
+import 'far_trust.dart';
 import 'file_find.dart';
 import 'aliases.dart';
 import 'calls.dart';
@@ -276,8 +277,8 @@ class TransferServer {
   static const _gated = {'/api/text', '/api/ask', '/api/clip', '/api/hello', '/api/notes', '/api/speed'};
 
   /// Ruta real dentro de una carpeta compartida, o null si intenta salir de ella.
-  String? _resolveShared(String? shareId, String rel) {
-    final sh = state.readableShares.where((x) => x['id'] == shareId).firstOrNull;
+  String? _resolveShared(String? shareId, String rel, {bool own = false}) {
+    final sh = state.readableSharesFor(own).where((x) => x['id'] == shareId).firstOrNull;
     if (sh == null) return null;
     final parts = rel.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).toList();
     if (parts.any((x) => x == '..' || x == '.' || x.contains(':'))) return null;
@@ -355,19 +356,20 @@ class TransferServer {
       // ----- Explorar carpetas compartidas (solo emparejados, por canal cifrado) -----
       if (req.method == 'GET' && const {'/api/shares', '/api/browse', '/api/fetch', '/api/thumb', '/api/find'}.contains(path)) {
         if (verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
+        final own = FarTrust.isOwn(verifiedId); // equipo propio: ve también las carpetas personales
         if (path == '/api/shares') {
           return await _json(req, 200, {
             'shares': [
-              for (final sh in state.readableShares) {'id': sh['id'], 'name': sh['name'], 'write': sh['write'] == 'true', 'personal': sh['personal'] == 'true'},
+              for (final sh in state.readableSharesFor(own)) {'id': sh['id'], 'name': sh['name'], 'write': sh['write'] == 'true', 'personal': sh['personal'] == 'true'},
             ],
           });
         }
         if (path == '/api/find') {
           final q = req.uri.queryParameters['q'] ?? '';
-          final found = await findFiles(state.readableShares, q);
-          return await _json(req, 200, {'results': found, 'personal': state.allowFind, 'windows': Platform.isWindows});
+          final found = await findFiles(state.readableSharesFor(own), q);
+          return await _json(req, 200, {'results': found, 'personal': state.allowFind || own, 'windows': Platform.isWindows});
         }
-        final target = _resolveShared(req.uri.queryParameters['share'], req.uri.queryParameters['path'] ?? '');
+        final target = _resolveShared(req.uri.queryParameters['share'], req.uri.queryParameters['path'] ?? '', own: own);
         if (target == null) return await _json(req, 404, {'error': 'ruta'});
         if (path == '/api/browse') {
           final dir = Directory(target);
@@ -440,7 +442,7 @@ class TransferServer {
       // ----- Control de la PC desde el celular (WebSocket cifrado, solo emparejados) -----
       if (path == '/api/remote') {
         if (!secure || verifiedId == null) return await _json(req, 403, {'error': 'pairing'});
-        if (!state.allowRemote || !WinInput.available) return await _json(req, 403, {'error': 'disabled'});
+        if ((!state.allowRemote && !FarTrust.isOwn(verifiedId)) || !WinInput.available) return await _json(req, 403, {'error': 'disabled'});
         if (!WebSocketTransformer.isUpgradeRequest(req)) return await _json(req, 400, {'error': 'ws'});
         final ws = await WebSocketTransformer.upgrade(req);
         ws.pingInterval = const Duration(seconds: 5);
@@ -2095,7 +2097,9 @@ class TransferClient {
   /// Conexión para controlar la PC. Devuelve null y un motivo si no se pudo.
   Future<(WebSocket?, String?)> remoteControl(Peer p) async {
     if (!p.secure) return (null, 'Hace falta que los dos equipos estén cifrados y emparejados');
-    final key = state.pairedKey(p.id);
+    // por la conexión de lejos se firma con la clave de esa conexión
+    final sk = p.ip == '127.0.0.1' ? RemoteSessions.sessionKeyOf(p.id) : '';
+    final key = sk.isNotEmpty ? sk : state.pairedKey(p.id);
     if (key.isEmpty) return (null, 'Primero emparejá este celular con la PC');
     try {
       final ws = await WebSocket.connect(
@@ -2105,8 +2109,9 @@ class TransferClient {
       ).timeout(const Duration(seconds: 8));
       ws.pingInterval = const Duration(seconds: 5);
       return (ws, null);
-    } catch (_) {
-      return (null, 'La PC no lo permite: en esa PC abrí Configuración y activá "Permitir control a distancia"');
+    } catch (e) {
+      Trace.add('control', 'no se pudo abrir el control de ${p.name} (${p.ip == '127.0.0.1' ? 'de lejos' : 'red local'}): $e');
+      return (null, 'La PC no lo permite: en esa PC abrí Configuración y activá "Permitir control a distancia" (o marcá este equipo como propio)');
     }
   }
 

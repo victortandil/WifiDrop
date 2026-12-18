@@ -224,7 +224,7 @@ class _FarPageState extends State<FarPage> {
                             builder: (c) => AlertDialog(
                               title: Text('¿Dejar entrar a ${d['name']} sin preguntar?'),
                               content: const Text(
-                                  'Va a poder conectarse a ESTE equipo cuando quiera y ver tus archivos, sin que nadie acepte acá.\n\nUsalo solo con equipos tuyos (por ejemplo, tu teléfono, para entrar a esta computadora cuando no estás).'),
+                                  'Va a poder conectarse a ESTE equipo cuando quiera, sin que nadie acepte acá. Si es una computadora, además va a poder ver tus carpetas personales (Escritorio, Documentos, Descargas, Imágenes…) y controlarla con el mouse y el teclado.\n\nUsalo solo con equipos tuyos (por ejemplo, tu teléfono, para entrar a esta computadora cuando no estás).'),
                               actions: [
                                 TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
                                 FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sí, es mío')),
@@ -641,7 +641,7 @@ void showFarList(BuildContext context, {void Function(Peer p)? onOffline, void F
                         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                           Text(status, style: TextStyle(color: av ? kOk : kMuted, fontSize: 12.5)),
                           // por qué no se lo ve como equipo de esta red (si se intentó)
-                          if (av && FarTrust.lanNote[id] != null) Text(FarTrust.lanNote[id]!, style: TextStyle(color: kMuted, fontSize: 10.5)),
+                          if (av && FarTrust.lanNote[id] != null && FarTrust.lanNote[id]!.contains('respondió')) Text(FarTrust.lanNote[id]!, style: TextStyle(color: kMuted, fontSize: 10.5)),
                         ]),
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                                 IconButton(visualDensity: VisualDensity.compact, tooltip: 'Mensaje', icon: const Icon(Icons.chat_rounded), onPressed: () => act('chat')),
@@ -817,7 +817,7 @@ Future<void> farAction(BuildContext context, String id, String name, String pick
       say('Esperando que $name acepte…');
     } else {
       say('Conectando con $name…');
-      say(await FarTrust.call(id, say) ?? '✓ ¡Conectados con $name!');
+      say(await FarTrust.call(id, say) ?? '✓ ¡Conectados con $name! Ya aparece arriba, en el círculo: tocalo para ver sus archivos, controlarlo o mandarle cosas.');
     }
     return;
   }

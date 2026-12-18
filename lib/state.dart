@@ -639,8 +639,11 @@ class AppState extends ChangeNotifier {
   List<Map<String, String>>? _personalCache;
   DateTime _personalAt = DateTime(2000);
 
-  List<Map<String, String>> get personalShares {
-    if (!allowFind || !Platform.isWindows) return const [];
+  List<Map<String, String>> get personalShares => _personal(allowFind);
+
+  /// [allowed]: si este pedido puede ver las carpetas personales (está activado para todos, o lo pide un equipo propio).
+  List<Map<String, String>> _personal(bool allowed) {
+    if (!allowed || !Platform.isWindows) return const [];
     // se revisa el disco como mucho cada medio minuto (cada miniatura pasa por acá)
     if (_personalCache != null && DateTime.now().difference(_personalAt).inSeconds < 30) return _personalCache!;
     _personalAt = DateTime.now();
@@ -665,6 +668,10 @@ class AppState extends ChangeNotifier {
 
   /// Todo lo que los emparejados pueden leer: lo compartido y, si se permite, lo personal.
   List<Map<String, String>> get readableShares => [...shares, ...personalShares];
+
+  /// Lo que puede leer un equipo en particular: a un equipo propio (marcado «entra sin preguntar») se le
+  /// muestran también las carpetas personales, aunque no estén abiertas para los demás.
+  List<Map<String, String>> readableSharesFor(bool own) => [...shares, ..._personal(allowFind || own)];
 
   Future<void> setAllowFind(bool v) async {
     allowFind = v;
