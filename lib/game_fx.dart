@@ -381,16 +381,23 @@ class _ExitGuardState extends State<ExitGuard> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _ask();
-        },
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _ask},
+  Widget build(BuildContext context) {
+    // todos los juegos usan la letra gordita y redonda (los textos que cada juego dibuja a mano quedan como estaban)
+    final th = Theme.of(context);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _ask();
+      },
+      child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _ask},
+        child: Theme(
+          data: th.copyWith(textTheme: th.textTheme.apply(fontFamily: 'Lilita'), primaryTextTheme: th.primaryTextTheme.apply(fontFamily: 'Lilita')),
           child: widget.child,
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// El cartel de «¿salir?» con el mismo estilo de los juegos: tablón de madera y botones dibujados.
