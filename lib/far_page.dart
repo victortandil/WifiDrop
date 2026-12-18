@@ -463,7 +463,9 @@ class FarTimer extends StatelessWidget {
 /// En la pantalla principal: los equipos de confianza de otro lugar que no están conectados.
 /// Tocar uno lo llama (el otro tiene que aceptar).
 class FarBar extends StatelessWidget {
-  const FarBar({super.key});
+  /// Qué hacer al tocar un equipo conocido de la red local que ahora no está (sus envíos pendientes).
+  final void Function(Peer p)? onOffline;
+  const FarBar({super.key, this.onOffline});
 
   @override
   Widget build(BuildContext context) {
@@ -481,13 +483,16 @@ class FarBar extends StatelessWidget {
             for (final d in FarTrust.sorted)
               if (!here(d['id']!) && (RemoteSessions.of(d['id']!) == null || RemoteSessions.of(d['id']!)!.limited)) d
           ];
-          if (list.isEmpty) return const SizedBox.shrink();
+          // una sola lista de contactos: los de lejos y los equipos conocidos de la red que ahora no están
+          final others = Pending.offline.where((p) => !FarTrust.isTrusted(p.id)).toList();
+          if (list.isEmpty && others.isEmpty) return const SizedBox.shrink();
           final on = list.where((d) => RemoteSessions.of(d['id']!) != null || FarTrust.available(d['id']!)).length;
-          // un solo botón: al tocarlo se despliega la lista (antes estaban todos sueltos en la pantalla)
+          final waiting = Pending.offline.where((p) => Pending.forPeer(p.id).isNotEmpty).length;
           return ActionChip(
-            avatar: Icon(Icons.public_rounded, size: 18, color: on > 0 ? kOk : kMuted),
-            label: Text('Lejos · ${list.length}${on > 0 ? '  ($on disponible${on > 1 ? 's' : ''})' : ''}'),
-            onPressed: () => showFarList(context),
+            avatar: Icon(Icons.people_alt_rounded, size: 18, color: on > 0 ? kOk : kMuted),
+            label: Text('Contactos · ${list.length + others.length}'
+                '${on > 0 ? '  ($on disponible${on > 1 ? 's' : ''})' : ''}${waiting > 0 ? '  · $waiting con envíos en espera' : ''}'),
+            onPressed: () => showFarList(context, onOffline: onOffline),
           );
         },
       ),
@@ -533,7 +538,7 @@ String agoText(int ms) {
 }
 
 /// La lista desplegable de contactos que están lejos: primero los conectados y disponibles, después por recientes.
-void showFarList(BuildContext context) {
+void showFarList(BuildContext context, {void Function(Peer p)? onOffline}) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -547,11 +552,13 @@ void showFarList(BuildContext context) {
               for (final d in FarTrust.sorted)
                 if (!(appState.peers[d['id']!] != null && appState.peers[d['id']!]!.ip != '127.0.0.1')) d
             ];
+            // los equipos conocidos de la red local que ahora no están (y no son contactos de lejos: esos ya están arriba)
+            final others = Pending.offline.where((p) => !FarTrust.isTrusted(p.id)).toList();
             return Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
                 child: Row(children: [
-                  const Expanded(child: Text('🌐 Contactos que están lejos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                  const Expanded(child: Text('👥 Contactos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
                   TextButton(
                     onPressed: () {
                       Navigator.pop(sheet);
@@ -563,7 +570,7 @@ void showFarList(BuildContext context) {
               ),
               Flexible(
                 child: ListView(shrinkWrap: true, children: [
-                  if (list.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No hay contactos lejos.', textAlign: TextAlign.center)),
+                  if (list.isEmpty && others.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No hay contactos.', textAlign: TextAlign.center)),
                   for (final d in list)
                     () {
                       final id = d['id']!, name = appState.chatName(id) == 'Dispositivo' ? d['name']! : appState.chatName(id);
@@ -571,7 +578,8 @@ void showFarList(BuildContext context) {
                       final av = s != null || FarTrust.available(id);
                       final status = s != null
                           ? (s.limited ? 'Conectado solo para llamadas' : 'Conectado')
-                          : (av ? 'Disponible' : 'No está conectado${agoText(int.tryParse(d['last'] ?? '') ?? 0).isEmpty ? '' : ' · última vez ${agoText(int.tryParse(d['last'] ?? '') ?? 0)}'}');
+                          : (av ? 'Disponible' : 'No está conectado${agoText(int.tryParse(d['last'] ?? '') ?? 0).isEmpty ? '' : ' · última vez ${agoText(int.tryParse(d['last'] ?? '') ?? 0)}'}') +
+                              (Pending.forPeer(id).isEmpty ? '' : ' · ${Pending.forPeer(id).length} en espera');
                       void act(String pick) {
                         Navigator.pop(sheet);
                         farAction(context, id, name, pick);
@@ -595,6 +603,25 @@ void showFarList(BuildContext context) {
                       );
                     }(),
                   const SizedBox(height: 8),
+                  for (final p in others)
+                    ListTile(
+                      leading: Avatar(id: p.id, type: p.type, size: 40),
+                      title: Text(appState.chatName(p.id) == 'Dispositivo' ? p.name : appState.chatName(p.id), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                          [
+                            'No está conectado',
+                            if (agoText(Pending.lastSeen(p.id)).isNotEmpty) 'última vez ${agoText(Pending.lastSeen(p.id))}',
+                            if (Pending.forPeer(p.id).isNotEmpty) '${Pending.forPeer(p.id).length} en espera',
+                          ].join(' · '),
+                          style: TextStyle(color: kMuted, fontSize: 12.5)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: onOffline == null
+                          ? null
+                          : () {
+                              Navigator.pop(sheet);
+                              onOffline(p);
+                            },
+                    ),
                 ]),
               ),
             ]);

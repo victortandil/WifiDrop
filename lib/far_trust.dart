@@ -268,6 +268,11 @@ class FarTrust {
       lanNote.remove(id);
       return; // ya lo veo por la red local
     }
+    // un contacto que no está disponible no se busca (su dirección guardada puede ser vieja)
+    if (!available(id) && RemoteSessions.of(id) == null) {
+      lanNote.remove(id);
+      return;
+    }
     if (host == null) {
       if (available(id) && _mark[id] != null) _note(id, 'Red local: todavía no publicó su dirección (¿tiene la versión 2.113 o más nueva?)');
       return;
@@ -296,11 +301,17 @@ class FarTrust {
         } else {
           appState.autoHosts.remove(id);
           final why = client.lastHostError;
+          final ip = host.split(':').first;
+          // el motivo, en criollo (y sin los números que cambian en cada intento, para no llenar el registro)
           _note(
               id,
               why.startsWith('respondió')
-                  ? 'Red local: ${host.split(':').first} $why. Para verlo por la red local hay que emparejarlos, o desactivar «solo emparejados» en ese equipo.'
-                  : 'Red local: ${host.split(':').first} no responde desde acá ($mine): $why. Puede ser el router (aislamiento entre equipos) o que ese equipo tenga la app cerrada.');
+                  ? 'Red local: $ip $why. Para verlo por la red local hay que emparejarlos, o desactivar «solo emparejados» en ese equipo.'
+                  : why.contains('refused')
+                      ? 'Red local: $ip está en la red, pero WiFiDrop no atiende ahí (app cerrada, o cambió de puerto).'
+                      : why.contains('No route') || why.contains('unreachable')
+                          ? 'Red local: $ip no está en esta red ahora (apagado, dormido o en otra red).'
+                          : 'Red local: $ip no contesta desde acá ($mine). Si el equipo está prendido y con la app abierta, es el router (aislamiento entre equipos).');
         }
       } catch (_) {}
     }());
