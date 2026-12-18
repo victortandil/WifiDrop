@@ -326,7 +326,7 @@ class FarTrust {
           if (nowMs - (_pendDial[id] ?? 0) > 600000) {
             _pendDial[id] = nowMs;
             Trace.add('lejos', '${d['name']} apareció y tiene mensajes en espera: conecto para entregarlos');
-            unawaited(call(id, (_) {}).then((err) async {
+            unawaited(FarTrust.call(id, (_) {}).then((err) async {
               if (err != null) return;
               for (var i = 0; i < 30 && appState.peers[id] == null; i++) {
                 await Future<void>.delayed(const Duration(milliseconds: 400));
