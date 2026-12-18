@@ -38,8 +38,8 @@ class _GameChatFloatState extends State<GameChatFloat> {
   }
 
   Future<void> _write(LiveRoom room) async {
-    final c = LiveAlerts.navKey.currentContext;
-    if (c == null || _open) return;
+    final nav = LiveAlerts.navKey.currentState;
+    if (nav == null || _open) return;
     _open = true;
     final ctrl = TextEditingController();
     void send(BuildContext sheet, String text) {
@@ -47,17 +47,40 @@ class _GameChatFloatState extends State<GameChatFloat> {
       Navigator.pop(sheet);
     }
 
-    await showModalBottomSheet<void>(
-      context: c,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black26,
-      builder: (sheet) => Padding(
+    try {
+      // una página transparente propia (no depende de dónde esté parado el botón): anda igual en el celular y en la PC
+      await nav.push(PageRouteBuilder<void>(
+        opaque: false,
+        barrierDismissible: true,
+        barrierLabel: 'Cerrar',
+        barrierColor: Colors.black26,
+        transitionDuration: const Duration(milliseconds: 160),
+        transitionsBuilder: (c, a, _, child) => FadeTransition(opacity: a, child: child),
+        pageBuilder: (sheet, _, __) => _sheet(sheet, room, ctrl, send),
+      ));
+    } catch (_) {
+    } finally {
+      _open = false;
+    }
+  }
+
+  Widget _sheet(BuildContext sheet, LiveRoom room, TextEditingController ctrl, void Function(BuildContext, String) send) => Material(
+        type: MaterialType.transparency,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.pop(sheet), // tocar afuera cierra
+          child: _sheetBody(sheet, room, ctrl, send),
+        ),
+      );
+
+  Widget _sheetBody(BuildContext sheet, LiveRoom room, TextEditingController ctrl, void Function(BuildContext, String) send) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
         child: SafeArea(
           child: Align(
             alignment: Alignment.bottomCenter,
             heightFactor: 1,
+            child: GestureDetector(
+            onTap: () {},
             child: Container(
               constraints: const BoxConstraints(maxWidth: 520),
               margin: const EdgeInsets.all(8),
@@ -125,12 +148,10 @@ class _GameChatFloatState extends State<GameChatFloat> {
                 ]),
               ]),
             ),
+            ),
           ),
         ),
-      ),
-    );
-    _open = false;
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -222,16 +243,18 @@ class _GameChatFloatState extends State<GameChatFloat> {
               left: pos.dx.clamp(0, size.width - 56),
               top: pos.dy.clamp(mq.padding.top, size.height - 60),
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _write(room),
                 onPanUpdate: (d) => setState(() => _pos = (_pos ?? pos) + d.delta),
-                child: Material(
-                  color: const Color(0xCC1E293B),
-                  shape: const CircleBorder(),
-                  elevation: 6,
-                  child: IconButton(
-                    tooltip: 'Escribirles a los jugadores',
-                    onPressed: () => _write(room),
-                    icon: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    color: Color(0xCC1E293B),
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))],
                   ),
+                  child: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
                 ),
               ),
             ),

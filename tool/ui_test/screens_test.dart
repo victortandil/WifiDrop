@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wifidrop/looks.dart';
 import 'package:wifidrop/notes.dart';
 import 'package:wifidrop/notes_board.dart';
 import 'package:wifidrop/speed_page.dart';
@@ -190,6 +191,12 @@ void main() {
           await t.tap(find.byIcon(Icons.post_add_rounded));
           await t.pump(const Duration(milliseconds: 400));
           await t.enterText(find.byType(TextField).last, 'Hola familia 👋');
+        }));
+    testWidgets('temas $k', (t) => shot(t, '${k}_1_temas', s, (nav) async {
+          nav.push(MaterialPageRoute(builder: (_) => const ThemesDemo()));
+          await t.pump(const Duration(milliseconds: 400));
+          await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+          await t.pump();
         }));
     testWidgets('notaestilos $k', (t) => shot(t, '${k}_1_nota_estilos', s, (nav) async {
           nav.push(MaterialPageRoute(builder: (_) => const NoteStylesDemo()));

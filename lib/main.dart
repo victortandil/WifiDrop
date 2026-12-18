@@ -13,6 +13,7 @@ import 'sound_cast.dart';
 import 'watch.dart';
 import 'game_chat.dart';
 import 'live_room.dart';
+import 'looks.dart';
 import 'notes.dart';
 import 'recent_games.dart';
 import 'package:flutter/material.dart';
@@ -214,7 +215,19 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
         final dark = _isDark();
         applyPalette(dark: dark, colorId: appState.colorTheme);
         plainBackground = appState.plainBackground;
-        final look = '$dark${appState.colorTheme}${appState.plainBackground}';
+        curPanel = appState.lookPanel;
+        curButtons = appState.lookButtons;
+        curBg = appState.lookBg;
+        curFont = appState.lookFont;
+        if (panelLook.frame != null) ensureFrameArt(appState.refresh);
+        final (fontFam, fontFb) = fontOf(curFont);
+        final bl = buttonLook;
+        // el redondeo de botones, diálogos y casilleros sale del tema
+        final br = bl.radius >= 99 ? null : BorderRadius.circular(bl.radius);
+        final bside = bl.border > 0 ? BorderSide(color: const Color(0xFF0B0B12), width: bl.border) : BorderSide.none;
+        final bshape = br == null ? null : RoundedRectangleBorder(borderRadius: br, side: bside);
+        final wide = br == null ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(bl.radius * 1.6 > 28 ? 28 : bl.radius * 1.6), side: bside);
+        final look = '$dark${appState.colorTheme}${appState.plainBackground}$curPanel$curButtons$curBg$curFont';
         if (_lastLook != null && _lastLook != look) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
         }
@@ -228,6 +241,17 @@ class _WiFiDropAppState extends State<WiFiDropApp> with WidgetsBindingObserver {
           theme: ThemeData(
             useMaterial3: true,
             brightness: brightness,
+            fontFamily: fontFam,
+            fontFamilyFallback: fontFb.isEmpty ? null : fontFb,
+            filledButtonTheme: bshape == null ? null : FilledButtonThemeData(style: FilledButton.styleFrom(shape: bshape)),
+            elevatedButtonTheme: bshape == null ? null : ElevatedButtonThemeData(style: ElevatedButton.styleFrom(shape: bshape)),
+            outlinedButtonTheme: bshape == null ? null : OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: br!))),
+            textButtonTheme: bshape == null ? null : TextButtonThemeData(style: TextButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: br!))),
+            dialogTheme: wide == null ? null : DialogThemeData(shape: wide),
+            cardTheme: wide == null ? null : CardThemeData(shape: wide),
+            chipTheme: bshape == null ? null : ChipThemeData(shape: RoundedRectangleBorder(borderRadius: br!)),
+            popupMenuTheme: wide == null ? null : PopupMenuThemeData(shape: wide),
+            bottomSheetTheme: br == null ? null : BottomSheetThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(bl.radius * 1.6 > 28 ? 28 : bl.radius * 1.6)))),
             scaffoldBackgroundColor: Colors.transparent,
             appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent),
             pageTransitionsTheme: const PageTransitionsTheme(builders: {

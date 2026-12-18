@@ -677,6 +677,31 @@ class AppState extends ChangeNotifier {
   String colorTheme = 'oceano'; // colores de la app
   bool plainBackground = false; // fondo liso en vez de la imagen
 
+  // Temas completos: cada parte se puede tomar de un tema distinto
+  String lookPanel = 'vidrio', lookButtons = 'redondo', lookBg = 'auto', lookFont = 'normal';
+  String lookPreset = ''; // el último tema completo aplicado (para marcarlo), o '' si se mezcló a mano
+
+  Future<void> setLook({String? panel, String? buttons, String? bg, String? font, String preset = ''}) async {
+    lookPanel = panel ?? lookPanel;
+    lookButtons = buttons ?? lookButtons;
+    lookBg = bg ?? lookBg;
+    lookFont = font ?? lookFont;
+    lookPreset = preset;
+    await _prefs.setString('look', '$lookPanel|$lookButtons|$lookBg|$lookFont|$lookPreset');
+    notifyListeners();
+  }
+
+  /// Aplica un tema completo: colores, claro/oscuro (si el tema lo fija) y las cuatro partes de la forma.
+  Future<void> applyTheme(String id, String colors, String? mode, String panel, String buttons, String bg, String font) async {
+    colorTheme = colors;
+    await _prefs.setString('colorTheme', colors);
+    if (mode != null) {
+      themeMode = mode;
+      await _prefs.setString('themeMode', mode);
+    }
+    await setLook(panel: panel, buttons: buttons, bg: bg, font: font, preset: id);
+  }
+
   Future<void> setColorTheme(String id) async {
     colorTheme = id;
     await _prefs.setString('colorTheme', id);
@@ -964,6 +989,14 @@ class AppState extends ChangeNotifier {
     closeToTray = _prefs.getBool('closeToTray') ?? true;
     colorTheme = _prefs.getString('colorTheme') ?? 'oceano';
     plainBackground = _prefs.getBool('plainBackground') ?? false;
+    final lk = (_prefs.getString('look') ?? '').split('|');
+    if (lk.length >= 4) {
+      lookPanel = lk[0];
+      lookButtons = lk[1];
+      lookBg = lk[2];
+      lookFont = lk[3];
+      lookPreset = lk.length > 4 ? lk[4] : '';
+    }
     remoteSpeed = _prefs.getDouble('remoteSpeed') ?? 1.8;
     remoteScroll = _prefs.getDouble('remoteScroll') ?? 1.0;
     remoteInvert = _prefs.getBool('remoteInvert') ?? false;

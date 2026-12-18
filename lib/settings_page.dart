@@ -8,6 +8,7 @@ import 'autostart.dart';
 import 'home_widget.dart';
 import 'android_bg.dart';
 import 'app_lock.dart';
+import 'looks.dart';
 import 'main.dart';
 import 'net_util.dart';
 import 'phone_link.dart';
@@ -36,6 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    ensureFrameArt(appState.refresh); // los marcos dibujados de las muestras de temas
     NetworkInterface.list(type: InternetAddressType.IPv4).then((list) {
       if (!mounted) return;
       setState(() => _ips = [for (final i in list) for (final a in i.addresses) if (!a.isLoopback) a.address]);
@@ -547,6 +549,41 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
                     ),
                 ]),
+                _section(Icons.auto_awesome_rounded, 'Temas', [
+                  Text('Elegí un tema completo. Después podés cambiarle cualquier parte por la de otro.', style: TextStyle(color: kMuted)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 10, runSpacing: 12, children: [
+                    for (final t in appThemes)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => appState.applyTheme(t.id, t.colors, t.mode, t.panel, t.buttons, t.bg, t.font),
+                        child: SizedBox(
+                          width: 104,
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Container(
+                              height: 96,
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(15),
+                                border: Border.all(color: appState.lookPreset == t.id ? kAccent : Colors.transparent, width: 3),
+                              ),
+                              child: ThemeSwatch(t: t, dark: isDarkPalette),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(t.name, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: kText)),
+                            Text(t.desc, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: kMuted, height: 1.1)),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 16),
+                  Text('Armá el tuyo, parte por parte', style: TextStyle(color: kText, fontWeight: FontWeight.w800)),
+                  Text('Los colores y el modo claro u oscuro se cambian abajo, en «Apariencia».', style: TextStyle(color: kMuted, fontSize: 12)),
+                  _lookRow('Paneles', {for (final e in panelLooks.entries) e.key: e.value.name}, appState.lookPanel, (v) => appState.setLook(panel: v)),
+                  _lookRow('Botones', {for (final e in buttonLooks.entries) e.key: e.value.name}, appState.lookButtons, (v) => appState.setLook(buttons: v)),
+                  _lookRow('Fondo', bgLooks, appState.lookBg, (v) => appState.setLook(bg: v)),
+                  _lookRow('Letra', fontLooks, appState.lookFont, (v) => appState.setLook(font: v)),
+                ]),
                 _section(Icons.palette_rounded, 'Apariencia', [
                   Row(children: [
                     _themeOption(Icons.brightness_auto_rounded, 'Automático', 'system'),
@@ -718,6 +755,18 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+
+  /// Una parte del tema (paneles, botones, fondo o letra) para elegir entre las de todos los temas.
+  Widget _lookRow(String title, Map<String, String> options, String current, void Function(String) pick) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(color: kMuted, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final e in options.entries) ChoiceChip(label: Text(e.value), selected: current == e.key, onSelected: (_) => pick(e.key)),
+          ]),
+        ]),
+      );
 
   Widget _themeOption(IconData icon, String label, String mode) {
     final selected = appState.themeMode == mode;

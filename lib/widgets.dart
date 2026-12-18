@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'aliases.dart';
+import 'looks.dart';
 import 'main.dart';
 import 'state.dart';
 
@@ -79,6 +80,11 @@ final colorThemes = <ColorTheme>[
   _sober('pizarra', 'Pizarra', [0xFF111827, 0xFF1F2937, 0xFF374151, 0xFF9CA3AF, 0xFFF9FAFB, 0xFF93C5FD], [0xFFF9FAFB, 0xFFFFFFFF, 0xFFE5E7EB, 0xFF6B7280, 0xFF111827, 0xFF1D4ED8]),
   _sober('arena', 'Arena', [0xFF1C1917, 0xFF292524, 0xFF44403C, 0xFFA8A29E, 0xFFFAFAF9, 0xFFD6B38A], [0xFFFAF7F2, 0xFFFFFFFF, 0xFFEDE6DA, 0xFF78716C, 0xFF1C1917, 0xFF92400E]),
   _sober('vino', 'Vino', [0xFF1A1416, 0xFF261C1F, 0xFF35272B, 0xFFA3989B, 0xFFF5F0F1, 0xFFD98A9A], [0xFFFAF6F7, 0xFFFFFFFF, 0xFFEFE4E6, 0xFF7A6B6F, 0xFF231A1C, 0xFF9F1239]),
+
+  _sober('plata', 'Plata', [0xFF1E1E1F, 0xFF2C2C2E, 0xFF3A3A3C, 0xFF98989D, 0xFFF5F5F7, 0xFF0A84FF], [0xFFECECEE, 0xFFFFFFFF, 0xFFE2E2E6, 0xFF6E6E73, 0xFF1D1D1F, 0xFF007AFF]),
+  _sober('adwa', 'Grafito azul', [0xFF242424, 0xFF303030, 0xFF3D3D3D, 0xFF9A9996, 0xFFFFFFFF, 0xFF78AEED], [0xFFFAFAFA, 0xFFFFFFFF, 0xFFEBEBEB, 0xFF5E5C64, 0xFF241F31, 0xFF1C71D8]),
+  _sober('terminal', 'Terminal', [0xFF050805, 0xFF0C140C, 0xFF142014, 0xFF5FA36A, 0xFFB6F5BF, 0xFF39FF6A], [0xFFF2F7F2, 0xFFFFFFFF, 0xFFDDEBDD, 0xFF4B6B50, 0xFF0B2A12, 0xFF0A7A2A]),
+  _sober('neon', 'Neón', [0xFF07070F, 0xFF10101E, 0xFF1A1A30, 0xFF8B8BB5, 0xFFF4F4FF, 0xFF22D3EE], [0xFFF5F3FF, 0xFFFFFFFF, 0xFFE9E5FF, 0xFF6B6594, 0xFF1A1433, 0xFFC026D3]),
 
   ColorTheme('oceano', 'Océano', [Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFF472B6)], Color(0xFF38BDF8), Color(0xFF0284C7)),
   ColorTheme('atardecer', 'Atardecer', [Color(0xFFFB923C), Color(0xFFF43F5E), Color(0xFFA855F7)], Color(0xFFFB923C), Color(0xFFEA580C)),
@@ -426,8 +432,16 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final asset = size.width > size.height ? 'assets/bg_desktop.jpg' : 'assets/bg_phone.jpg';
-    if (currentColors.flat) return Stack(fit: StackFit.expand, children: [ColoredBox(color: kBg), child]);
-    if (plainBackground) {
+    // un fondo elegido en «Temas» manda; «el de siempre» deja lo de antes
+    if (curBg == 'liso') return Stack(fit: StackFit.expand, children: [ColoredBox(color: kBg), child]);
+    if (curBg != 'auto' && curBg != 'foto') {
+      return Stack(fit: StackFit.expand, children: [
+        RepaintBoundary(child: CustomPaint(painter: BgPainter(curBg, kBg, currentColors.colors.first, currentColors.colors.last, isDarkPalette))),
+        child,
+      ]);
+    }
+    if (currentColors.flat && curBg == 'auto') return Stack(fit: StackFit.expand, children: [ColoredBox(color: kBg), child]);
+    if (plainBackground && curBg == 'auto') {
       // fondo liso con un toque del color elegido
       return Stack(fit: StackFit.expand, children: [
         DecoratedBox(
@@ -475,22 +489,43 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(color: border ?? kGlassBorder, width: borderWidth),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [kGlassFill, kCard.withValues(alpha: isDarkPalette ? .35 : .5)],
+    // la forma del panel sale del tema elegido (vidrio, recto, con marco dibujado…)
+    final st = panelLook;
+    final r = st.maxRadius >= 99 ? radius : BorderRadius.circular(min(st.maxRadius, radius.topLeft.x));
+    final bw = border != null ? max(borderWidth, st.border) : st.border <= 0 ? 0.0 : max(borderWidth, st.border);
+    final bc = border ?? (st.ink ? const Color(0xFF0B0B12) : st.accentBorder ? kAccent : kGlassBorder);
+    final fp = st.frame == null ? null : PanelFramePainter(st.frame!, r.topLeft.x);
+    final box = CustomPaint(
+      foregroundPainter: fp,
+      child: Container(
+        padding: fp == null ? padding : (padding ?? EdgeInsets.zero).add(const EdgeInsets.all(7)),
+        decoration: BoxDecoration(
+          borderRadius: r,
+          border: bw <= 0 ? null : Border.all(color: bc, width: bw),
+          color: st.fill >= 1 ? kCard : null,
+          gradient: st.fill >= 1
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [kCard.withValues(alpha: st.fill + (isDarkPalette ? 0 : .07)), kCard.withValues(alpha: st.fill - (isDarkPalette ? .2 : .05))],
+                ),
         ),
+        child: child,
       ),
-      child: child,
     );
-    return ClipRRect(
-      borderRadius: radius,
-      child: blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: box) : box,
+    final clipped = ClipRRect(
+      borderRadius: r,
+      child: blur && st.blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: box) : box,
+    );
+    if (!st.glow && !st.hardShadow) return clipped;
+    // el resplandor o la sombra dura van por afuera del recorte
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: [st.glow ? BoxShadow(color: kAccent.withValues(alpha: .45), blurRadius: 14) : const BoxShadow(color: Color(0xCC000000), offset: Offset(3, 4))],
+      ),
+      child: clipped,
     );
   }
 }
@@ -520,7 +555,9 @@ class GradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = radius ?? BorderRadius.circular(size / 2);
+    final bl = buttonLook;
+    final base = radius ?? BorderRadius.circular(size / 2);
+    final r = bl.radius >= 99 ? base : BorderRadius.circular(min(bl.radius, base.topLeft.x));
     final enabled = onTap != null;
     return Opacity(
       opacity: enabled ? 1 : .45,
@@ -528,16 +565,22 @@ class GradientButton extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: kGradient,
+          gradient: bl.gradient ? kGradient : null,
+          color: bl.gradient ? null : kAccent,
           borderRadius: r,
-          boxShadow: enabled ? [BoxShadow(color: const Color(0xFF818CF8).withValues(alpha: .45), blurRadius: 16, offset: const Offset(0, 4))] : null,
+          border: bl.border > 0 ? Border.all(color: const Color(0xFF0B0B12), width: bl.border) : null,
+          boxShadow: !enabled
+              ? null
+              : bl.border > 0
+                  ? const [BoxShadow(color: Color(0xCC000000), offset: Offset(2, 3))]
+                  : [BoxShadow(color: (bl.gradient ? const Color(0xFF818CF8) : kAccent).withValues(alpha: .45), blurRadius: 16, offset: const Offset(0, 4))],
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: r,
             onTap: onTap,
-            child: Icon(icon, size: iconSize, color: Colors.white),
+            child: Icon(icon, size: iconSize, color: bl.gradient ? Colors.white : pal.onAccent),
           ),
         ),
       ),
