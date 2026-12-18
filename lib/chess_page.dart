@@ -43,6 +43,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
   List<String> _seats = [];
   Chess? _g;
   int? _sel;
+  bool _dragging = false;
   List<int> _targets = [];
   List<int> _danger = []; // piezas propias que quedarían en peligro (se marcan en rojo)
   int _dangerTo = -1;
@@ -794,9 +795,34 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
               padding: const EdgeInsets.all(8),
               child: InteractiveViewer(
                 maxScale: g.players == 4 ? 4 : 2,
+                panEnabled: !_dragging, // mientras se arrastra una pieza, el tablero no se corre
                 child: LayoutBuilder(builder: (context, box) {
                   final side = box.maxWidth;
-                  return GestureDetector(
+                  int sqOf(int dr, int dc) {
+                    final (r, c) = _fromDisplay(dr, dc, g.size);
+                    return g.valid(r, c) ? r * g.size + c : -1;
+                  }
+
+                  // también se mueve arrastrando la pieza hasta la casilla
+                  return BoardDrag(
+                    cols: g.size,
+                    rows: g.size,
+                    color: _mySeat >= 0 ? _col(_mySeat) : Colors.white,
+                    canStart: (dr, dc) {
+                      final sq = sqOf(dr, dc);
+                      return sq >= 0 && !g.over && _mySeat >= 0 && Chess.ownerOf(g.board[sq]) == _mySeat;
+                    },
+                    onStart: (dr, dc) {
+                      final sq = sqOf(dr, dc);
+                      if (sq >= 0 && _sel != sq) _tap(sq);
+                    },
+                    isTarget: (dr, dc) => g.turn == _mySeat && _targets.contains(sqOf(dr, dc)),
+                    onDrop: (dr, dc) {
+                      final sq = sqOf(dr, dc);
+                      if (sq >= 0) _tap(sq);
+                    },
+                    onDragging: (v) => setState(() => _dragging = v),
+                    child: GestureDetector(
                     onTapUp: (d) {
                       final cell = side / g.size;
                       final dr = (d.localPosition.dy / cell).floor(), dc = (d.localPosition.dx / cell).floor();
@@ -807,6 +833,7 @@ class _ChessPageState extends State<ChessPage> with SingleTickerProviderStateMix
                       size: Size(side, side),
                       painter: _BoardPainter(g, _quarter, _sel, _targets, _col, _tick, _danger, _dangerTo, _anim.isAnimating || _anim.value > 0 && _anim.value < 1 ? _fx : null, _anim.value),
                     ),
+                  ),
                   );
                 }),
               ),

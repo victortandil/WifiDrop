@@ -469,3 +469,139 @@ class _ExitCardState extends State<_ExitCard> {
     );
   }
 }
+
+/// Mover fichas arrastrándolas sobre un tablero en cuadrícula (además de tocar origen y destino).
+/// Al empezar a arrastrar una ficha propia la elige; mientras se arrastra, un aro sigue al dedo y se
+/// marca la casilla de abajo si se puede soltar ahí; al soltar, mueve.
+/// [columns] solo: para juegos donde se elige una columna (se arrastra la ficha por arriba y se suelta).
+class BoardDrag extends StatefulWidget {
+  final Widget child;
+  final int cols, rows;
+  final bool columnsOnly;
+  final bool Function(int row, int col) canStart;
+  final void Function(int row, int col) onStart;
+  final bool Function(int row, int col) isTarget;
+  final void Function(int row, int col) onDrop;
+  /// Avisa cuando empieza o termina un arrastre (para frenar el desplazamiento del tablero ampliado).
+  final void Function(bool dragging)? onDragging;
+  final Color color;
+  const BoardDrag({
+    super.key,
+    required this.child,
+    required this.cols,
+    required this.rows,
+    required this.canStart,
+    required this.onStart,
+    required this.isTarget,
+    required this.onDrop,
+    this.onDragging,
+    this.columnsOnly = false,
+    this.color = Colors.white,
+  });
+  @override
+  State<BoardDrag> createState() => _BoardDragState();
+}
+
+class _BoardDragState extends State<BoardDrag> {
+  Offset? _down, _pos;
+  (int, int)? _from;
+  bool _drag = false;
+  int? _pointer;
+
+  void _end() {
+    if (_drag) widget.onDragging?.call(false);
+    setState(() {
+      _down = _pos = null;
+      _from = null;
+      _drag = false;
+      _pointer = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final cw = box.maxWidth / widget.cols, ch = box.maxHeight / widget.rows;
+        (int, int) cell(Offset o) => ((o.dy / ch).floor().clamp(0, widget.rows - 1), (o.dx / cw).floor().clamp(0, widget.cols - 1));
+        return Listener(
+          onPointerDown: (e) {
+            if (_pointer != null) return; // un solo dedo (con dos es el pellizco para acercar)
+            final c = cell(e.localPosition);
+            if (!widget.canStart(c.$1, c.$2)) return;
+            _pointer = e.pointer;
+            _down = e.localPosition;
+            _from = c;
+          },
+          onPointerMove: (e) {
+            if (e.pointer != _pointer || _down == null) return;
+            if (!_drag) {
+              // hasta que no se corre un poco es un toque común
+              if ((e.localPosition - _down!).distance < 20) return;
+              _drag = true;
+              widget.onDragging?.call(true);
+              widget.onStart(_from!.$1, _from!.$2);
+            }
+            setState(() => _pos = e.localPosition);
+          },
+          onPointerUp: (e) {
+            if (e.pointer != _pointer) return;
+            final was = _drag, from = _from;
+            final c = cell(e.localPosition);
+            _end();
+            if (!was || from == null) return;
+            if (widget.columnsOnly) {
+              widget.onDrop(0, c.$2);
+            } else if (c != from && widget.isTarget(c.$1, c.$2)) {
+              widget.onDrop(c.$1, c.$2);
+            }
+          },
+          onPointerCancel: (e) {
+            if (e.pointer == _pointer) _end();
+          },
+          child: Stack(children: [
+            widget.child,
+            if (_drag && _pos != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _DragPainter(_pos!, cell(_pos!), cw, ch, widget.columnsOnly, widget.columnsOnly || widget.isTarget(cell(_pos!).$1, cell(_pos!).$2), widget.color)),
+                ),
+              ),
+          ]),
+        );
+      });
+}
+
+class _DragPainter extends CustomPainter {
+  final Offset pos;
+  final (int, int) cell;
+  final double cw, ch;
+  final bool column, ok;
+  final Color color;
+  _DragPainter(this.pos, this.cell, this.cw, this.ch, this.column, this.ok, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // dónde caería: la casilla (o la columna entera) de abajo del dedo
+    final target = column ? Rect.fromLTWH(cell.$2 * cw, 0, cw, size.height) : Rect.fromLTWH(cell.$2 * cw, cell.$1 * ch, cw, ch);
+    if (ok) {
+      canvas.drawRect(target, Paint()..color = const Color(0xFF4ADE80).withValues(alpha: column ? .18 : .42));
+      canvas.drawRect(target.deflate(1.5), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0xFF4ADE80));
+    }
+    // la ficha «en la mano»: un aro que sigue al dedo (un poco más arriba, para que no lo tape)
+    final c = column ? Offset(pos.dx.clamp(cw / 2, size.width - cw / 2), ch / 2) : pos - Offset(0, ch * .55);
+    final r = (cw < ch ? cw : ch) * .44;
+    canvas.drawCircle(c, r, Paint()
+      ..color = color.withValues(alpha: .28)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    canvas.drawCircle(c, r, Paint()..color = color.withValues(alpha: .35));
+    canvas.drawCircle(c, r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..color = ok ? Colors.white : Colors.white54);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DragPainter old) => old.pos != pos || old.ok != ok || old.cell != cell;
+}

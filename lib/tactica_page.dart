@@ -1170,7 +1170,7 @@ class _MapPainter extends CustomPainter {
     for (var c = 0; c < TacticaMap.conts.length; c++) {
       final (cx, cy) = TacticaMap.labels[c];
       final tp = TextPainter(
-        text: TextSpan(text: '${TacticaMap.conts[c].toUpperCase()} +${TacticaMap.bonus[c]}', style: TextStyle(fontFamily: 'Roboto', color: _contCols[c].withValues(alpha: .7), fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 2)),
+        text: TextSpan(text: '${TacticaMap.conts[c].toUpperCase()} +${TacticaMap.bonus[c]}', style: TextStyle(fontFamily: 'Lilita', color: _contCols[c].withValues(alpha: .7), fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 2)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset((cx - tp.width / 2).clamp(2, 998 - tp.width), cy - tp.height / 2));
@@ -1260,7 +1260,7 @@ class _MapPainter extends CustomPainter {
           text: TextSpan(
             text: '${g!.armies[i]}',
             style: TextStyle(
-              fontFamily: 'Roboto',
+              fontFamily: 'Lilita',
               color: hasBase ? Colors.white : (col.computeLuminance() > .5 ? Colors.black : (mine ? Colors.white : Colors.white70)),
               fontSize: mine ? 15 : 13,
               fontWeight: FontWeight.w900,
@@ -1272,7 +1272,7 @@ class _MapPainter extends CustomPainter {
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
       }
       final np = TextPainter(
-        text: TextSpan(text: p.name, style: const TextStyle(fontFamily: 'Roboto', color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)])),
+        text: TextSpan(text: p.name, style: const TextStyle(fontFamily: 'Lilita', color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)])),
         textDirection: TextDirection.ltr,
       )..layout();
       np.paint(canvas, Offset(c.dx - np.width / 2, c.dy + r + 2));

@@ -197,7 +197,7 @@ void glowBall(Canvas c, Offset o, double r, Color color, {double aura = 1.6}) {
 /// Texto con brillo (para nombres arriba de los jugadores).
 void label(Canvas c, String s, Offset center, double size, Color color) {
   final tp = TextPainter(
-    text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800, shadows: const [Shadow(blurRadius: 4)])),
+    text: TextSpan(text: s, style: TextStyle(fontFamily: 'Lilita', color: color, fontSize: size, fontWeight: FontWeight.w800, shadows: const [Shadow(blurRadius: 4)])),
     textDirection: TextDirection.ltr,
   )..layout();
   tp.paint(c, center - Offset(tp.width / 2, tp.height / 2));

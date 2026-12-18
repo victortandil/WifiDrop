@@ -888,7 +888,7 @@ class _MinesPainter extends CustomPainter {
         text: TextSpan(
             text: '$n',
             style: TextStyle(
-              fontFamily: 'Roboto',
+              fontFamily: 'Lilita',
               fontSize: cell * .62,
               fontWeight: FontWeight.w900,
               foreground: Paint()
@@ -900,7 +900,7 @@ class _MinesPainter extends CustomPainter {
       final pos = rect.center - Offset(glow.width / 2, glow.height / 2);
       glow.paint(canvas, pos);
       final tp = TextPainter(
-        text: TextSpan(text: '$n', style: TextStyle(fontFamily: 'Roboto', color: Color.lerp(col, Colors.white, .35), fontSize: cell * .62, fontWeight: FontWeight.w900)),
+        text: TextSpan(text: '$n', style: TextStyle(fontFamily: 'Lilita', color: Color.lerp(col, Colors.white, .35), fontSize: cell * .62, fontWeight: FontWeight.w900)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, pos);

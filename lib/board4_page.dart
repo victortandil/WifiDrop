@@ -45,6 +45,7 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
   List<String> _seats = [];
   TurnGame? _g;
   int? _sel;
+  bool _dragging = false;
   List<int> _targets = [];
   bool _thinking = false;
   int _confetti = 0;
@@ -747,16 +748,42 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
           padding: const EdgeInsets.all(8),
           child: InteractiveViewer(
             maxScale: g.players == 4 ? 4 : 2,
+            panEnabled: !_dragging, // mientras se arrastra una ficha, el tablero no se corre
             child: LayoutBuilder(builder: (context, box) {
               final side = box.maxWidth;
               final mustEat = myTurn ? {for (final m in g.moves(mySeat)) if (m.$3 >= 0) m.$1} : <int>{};
-              return GestureDetector(
+              int sqOf(int dr, int dc) {
+                final (r, c) = _fromDisplay(dr, dc, g.size);
+                return g.valid(r, c) ? r * g.size + c : -1;
+              }
+
+              // también se mueve arrastrando la ficha hasta la casilla
+              return BoardDrag(
+                cols: g.size,
+                rows: g.size,
+                color: _accent,
+                canStart: (dr, dc) {
+                  final sq = sqOf(dr, dc);
+                  return sq >= 0 && !g.over && _mySeat >= 0 && Damas4.ownerOf(g.board[sq]) == _mySeat;
+                },
+                onStart: (dr, dc) {
+                  final sq = sqOf(dr, dc);
+                  if (sq >= 0 && _sel != sq) _tapCell(sq);
+                },
+                isTarget: (dr, dc) => g.turn == _mySeat && _targets.contains(sqOf(dr, dc)),
+                onDrop: (dr, dc) {
+                  final sq = sqOf(dr, dc);
+                  if (sq >= 0) _tapCell(sq);
+                },
+                onDragging: (v) => setState(() => _dragging = v),
+                child: GestureDetector(
                 onTapUp: (d) {
                   final cell = side / g.size;
                   final (r, c) = _fromDisplay((d.localPosition.dy / cell).floor(), (d.localPosition.dx / cell).floor(), g.size);
                   if (g.valid(r, c)) _tapCell(r * g.size + c);
                 },
                 child: CustomPaint(size: Size(side, side), painter: _DamPainter(g, g.players, _quarter, _sel, _targets, _tick, animOn ? _fx : null, _anim.value, mustEat: mustEat, danger: _danger, dangerTo: _dangerTo)),
+              ),
               );
             }),
           ),
@@ -769,11 +796,22 @@ class _Board4PageState extends State<Board4Page> with SingleTickerProviderStateM
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: LayoutBuilder(builder: (context, box) {
-            return GestureDetector(
-              onTapUp: (d) => _drop((d.localPosition.dx / (box.maxWidth / l.cols)).floor().clamp(0, l.cols - 1)),
-              child: CustomPaint(
-                size: Size(box.maxWidth, box.maxHeight),
-                painter: _LinPainter(l, _tick, animOn ? _fx : null, _anim.value, myTurn ? mySeat : -1, colorOf: _col, danger: _danger, dangerTo: _dangerTo),
+            // también se juega arrastrando la ficha por arriba y soltándola en la columna
+            return BoardDrag(
+              cols: l.cols,
+              rows: l.rows + 1,
+              columnsOnly: true,
+              color: mySeat >= 0 ? _col(mySeat) : Colors.white,
+              canStart: (dr, dc) => myTurn && !l.over,
+              onStart: (dr, dc) {},
+              isTarget: (dr, dc) => l.dropRow(dc) != null,
+              onDrop: (dr, dc) => _drop(dc),
+              child: GestureDetector(
+                onTapUp: (d) => _drop((d.localPosition.dx / (box.maxWidth / l.cols)).floor().clamp(0, l.cols - 1)),
+                child: CustomPaint(
+                  size: Size(box.maxWidth, box.maxHeight),
+                  painter: _LinPainter(l, _tick, animOn ? _fx : null, _anim.value, myTurn ? mySeat : -1, colorOf: _col, danger: _danger, dangerTo: _dangerTo),
+                ),
               ),
             );
           }),
