@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart' as c;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'live_room.dart';
 import 'main.dart';
 import 'security.dart';
 import 'state.dart';
@@ -491,7 +492,9 @@ class RemoteSessions {
     // en plena llamada con ese equipo no se corta: se corta cuando la llamada termina
     final c = Calls.current;
     final inCall = c != null && c.endedReason == null && (c.host == s.peerId || c.invited.contains(s.peerId) || c.pcs.containsKey(s.peerId));
-    if (s.left == 0 && !inCall) end(s);
+    // ni en medio de una partida en vivo con ese equipo
+    final inGame = LiveRoom.active.value?.others.contains(s.peerId) ?? false;
+    if (s.left == 0 && !inCall && !inGame) end(s);
   }
 
   static const _callOnlyPaths = {'/api/call', '/api/hello', '/api/ping', '/api/avatar', '/api/watchpage'};

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -900,6 +899,7 @@ class _CallPageState extends State<CallPage> {
     s.changed.addListener(_onChange);
     keepScreenOn(true);
     Calls.pageOpen.value++;
+    if (s.endedReason != null) WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
   }
 
   void _onChange() {
@@ -908,11 +908,23 @@ class _CallPageState extends State<CallPage> {
       _closing = true;
       final why = s.endedReason!;
       if (why.isNotEmpty) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('📞 $why')));
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      Future.delayed(const Duration(milliseconds: 600), _leave);
     }
     setState(() {});
+  }
+
+  /// Saca la pantalla de la llamada, esté arriba o tapada por otra (un juego, el chat…).
+  /// Antes se cerraba «la de arriba»: si era un juego, se cerraba el juego y la llamada quedaba colgada atrás.
+  void _leave() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    final nav = Navigator.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      nav.pop();
+    } else {
+      nav.removeRoute(route);
+    }
   }
 
   @override
@@ -927,6 +939,7 @@ class _CallPageState extends State<CallPage> {
   }
 
   String get _status {
+    if (s.endedReason != null) return 'Llamada finalizada';
     if (s.ringing) return '${s.video ? 'Videollamada' : 'Llamada'} entrante…';
     if (s.reconnecting.isNotEmpty) return 'Reconectando…';
     if (s.started == null) return s.outgoing ? 'Llamando…' : 'Conectando…';
@@ -956,8 +969,16 @@ class _CallPageState extends State<CallPage> {
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
         if (hasVideo)
-          RTCVideoView(r,
-              objectFit: s.sharingPeers.contains(id) ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+          // Llenar el cuadro recorta la imagen; si habría que recortar mucho (se vería «con zoom»), se muestra entera.
+          LayoutBuilder(builder: (context, box) {
+            final vw = r.videoWidth, vh = r.videoHeight;
+            var whole = s.sharingPeers.contains(id);
+            if (!whole && vw > 0 && vh > 0 && box.maxHeight > 0) {
+              final va = vw / vh, ta = box.maxWidth / box.maxHeight;
+              whole = (va < ta ? va / ta : ta / va) < .8; // se perdería más de un 20 % de la imagen
+            }
+            return RTCVideoView(r, objectFit: whole ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover);
+          })
         else if (photoFor(id) != null) ...[
           Image.file(File(photoFor(id)!), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
           if (r == null) const Center(child: Text('Conectando…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 8)]))),
@@ -1019,33 +1040,15 @@ class _CallPageState extends State<CallPage> {
                           clipBehavior: Clip.antiAlias,
                           decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
                           foregroundDecoration: const BoxDecoration(color: Color(0x33000000)),
-                          child: Stack(fit: StackFit.expand, children: [
-                            Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
-                            // el ícono de la llamada late y rebota hasta que atiendan
-                            if (s.started == null)
-                              Align(
-                                alignment: const Alignment(0, .55),
-                                child: _CallPulse(
-                                  on: true,
-                                  child: CircleAvatar(
-                                    radius: 38,
-                                    backgroundColor: const Color(0xCC16A34A),
-                                    child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 36, color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                          ]),
+                          child: Image.file(File(ph), fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
                         ),
                       );
                     }
                     return Center(
-                      child: _CallPulse(
-                        on: s.started == null,
-                        child: CircleAvatar(
-                          radius: 64,
-                          backgroundColor: kAccent.withValues(alpha: .3),
-                          child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
-                        ),
+                      child: CircleAvatar(
+                        radius: 64,
+                        backgroundColor: kAccent.withValues(alpha: .3),
+                        child: Icon(s.video ? Icons.videocam_rounded : Icons.call_rounded, size: 56, color: Colors.white),
                       ),
                     );
                   }()
@@ -1169,7 +1172,7 @@ class _CallPageState extends State<CallPage> {
                       if (Platform.isAndroid)
                         _round(s.speaker ? Icons.volume_up_rounded : Icons.hearing_rounded, const Color(0xFF334155), s.toggleSpeaker,
                             tip: s.speaker ? 'Pasar al auricular' : 'Altavoz'),
-                      _round(Icons.call_end_rounded, const Color(0xFFDC2626), () => s.hangup(), tip: 'Cortar', big: true),
+                      _round(Icons.call_end_rounded, const Color(0xFFDC2626), () => s.endedReason != null ? _leave() : s.hangup(), tip: 'Cortar', big: true),
                     ]),
             ),
           ]),
@@ -1362,54 +1365,4 @@ class _CallObserver extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (newRoute != null && newRoute.isCurrent) _top(newRoute);
   }
-}
-
-/// El ícono de la llamada mientras se espera: late (dos golpes, como un corazón) y da un saltito.
-class _CallPulse extends StatefulWidget {
-  final Widget child;
-  final bool on;
-  const _CallPulse({required this.child, required this.on});
-  @override
-  State<_CallPulse> createState() => _CallPulseState();
-}
-
-class _CallPulseState extends State<_CallPulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.on) _c.repeat();
-  }
-
-  @override
-  void didUpdateWidget(covariant _CallPulse old) {
-    super.didUpdateWidget(old);
-    if (widget.on && !_c.isAnimating) _c.repeat();
-    if (!widget.on && _c.isAnimating) {
-      _c.stop();
-      _c.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        child: widget.child,
-        builder: (context, child) {
-          final t = _c.value;
-          double bump(double at, double w) => exp(-pow((t - at) / w, 2).toDouble());
-          // dos latidos seguidos y después un rebote hacia arriba que cae
-          final scale = 1 + .16 * bump(.10, .055) + .11 * bump(.30, .055);
-          final u = ((t - .5) / .5).clamp(0.0, 1.0);
-          final hop = t < .5 ? 0.0 : -16 * sin(pi * u).abs() * (1 - u * .35);
-          return Transform.translate(offset: Offset(0, hop), child: Transform.scale(scale: scale, child: child));
-        },
-      );
 }
