@@ -89,41 +89,41 @@ class GamesPage extends StatelessWidget {
   void _solo(BuildContext context, String type) {
     switch (type) {
       case 'tet':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TetrisPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const TetrisPage(peerId: 'cpu', mid: '', solo: true))));
       case 'pac':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const PacmanPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const PacmanPage(peerId: 'cpu', mid: '', solo: true))));
       case 'tut':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TuttiPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const TuttiPage(peerId: 'cpu', mid: '', solo: true))));
       case 'chess':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const ChessPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const ChessPage(peerId: 'cpu', mid: '', solo: true))));
       case 'tactica':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TacticaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const TacticaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'generala':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const GeneralaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const GeneralaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'doble':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const DoblePage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const DoblePage(peerId: 'cpu', mid: '', solo: true))));
       case 'conga':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const CongaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const CongaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'truco':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TrucoPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const TrucoPage(peerId: 'cpu', mid: '', solo: true))));
       case 'escoba':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const EscobaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const EscobaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'poker':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const PokerPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const PokerPage(peerId: 'cpu', mid: '', solo: true))));
       case 'mines':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const MinesPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const MinesPage(peerId: 'cpu', mid: '', solo: true))));
       case 'gems':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const DiamantesPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const DiamantesPage(peerId: 'cpu', mid: '', solo: true))));
       case 'sort':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const GondolaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const GondolaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'soli':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const SolitairePage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const SolitairePage(peerId: 'cpu', mid: '', solo: true))));
       case 'dam4' || 'lin4':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => Board4Page(type: type, peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: Board4Page(type: type, peerId: 'cpu', mid: '', solo: true))));
       case 'quiz':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TriviaPage(peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: const TriviaPage(peerId: 'cpu', mid: '', solo: true))));
       case 'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => ArcadePage(type: type, peerId: 'cpu', mid: '', solo: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ExitGuard(child: ArcadePage(type: type, peerId: 'cpu', mid: '', solo: true))));
       default:
         openSolo(context, type);
     }

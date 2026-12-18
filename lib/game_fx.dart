@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sonidos y música de los juegos (archivos en assets/sfx, generados con tool/make_sounds.py).
@@ -349,5 +350,49 @@ class PopIn extends StatelessWidget {
         curve: Curves.elasticOut,
         builder: (_, v, c) => Transform.scale(scale: v.clamp(0, 1.4), child: c),
         child: child,
+      );
+}
+
+/// Envuelve la pantalla de un juego: al tocar «atrás» (el gesto o el botón del teléfono, la flecha de
+/// arriba o Esc en la PC) pregunta antes de salir, para no perder la partida por un toque sin querer.
+/// Los botones propios del juego para salir siguen saliendo directo.
+class ExitGuard extends StatefulWidget {
+  final Widget child;
+  const ExitGuard({super.key, required this.child});
+  @override
+  State<ExitGuard> createState() => _ExitGuardState();
+}
+
+class _ExitGuardState extends State<ExitGuard> {
+  bool _asking = false;
+
+  Future<void> _ask() async {
+    if (_asking || !mounted) return;
+    _asking = true;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('¿Salir del juego?'),
+        content: const Text('Si salís ahora, podés perder la partida.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salir')),
+          FilledButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: const Text('Seguir jugando')),
+        ],
+      ),
+    );
+    _asking = false;
+    if (go == true && mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _ask();
+        },
+        child: CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _ask},
+          child: widget.child,
+        ),
       );
 }

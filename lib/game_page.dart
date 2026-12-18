@@ -39,7 +39,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
   RecentGames.mark(type is String ? type : null);
   final route = PageRouteBuilder<void>(
     transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (_, a, b) => RematchWatch(mid: mid, child: switch (type) {
+    pageBuilder: (_, a, b) => ExitGuard(child: RematchWatch(mid: mid, child: switch (type) {
       'tet' => TetrisPage(peerId: peerId, mid: mid),
       'pac' => PacmanPage(peerId: peerId, mid: mid),
       'tut' => TuttiPage(peerId: peerId, mid: mid),
@@ -59,7 +59,7 @@ Future<void> openGame(BuildContext context, String peerId, String mid, {bool rep
       'soli' => SolitairePage(peerId: peerId, mid: mid),
       'tank' || 'bomb' || 'ship' || 'race' || 'climb' || 'circus' || 'moto' => ArcadePage(type: '$type', peerId: peerId, mid: mid),
       _ => GamePage(peerId: peerId, mid: mid),
-    }),
+    })),
     transitionsBuilder: (_, a, b, child) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: .94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
@@ -80,7 +80,7 @@ Future<void> openSolo(BuildContext context, String type) {
     if (type == 'bn') g.sec = Game.randomFleet();
   }
   final m = ChatMessage('🎮 ${g.title}', mine: true, game: g.toJson());
-  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => GamePage(peerId: cpuId, mid: m.id, local: m)));
+  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExitGuard(child: GamePage(peerId: cpuId, mid: m.id, local: m))));
 }
 
 /// Pantalla del juego: fondo animado, jugadores, tablero grande, sonidos y música.

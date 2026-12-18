@@ -320,7 +320,8 @@ class Diamantes {
 
   /// Una jugada posible [a, b], o null si no queda ninguna.
   List<int>? hint() {
-    for (var i = 0; i < cells; i++) {
+    // de abajo hacia arriba: las jugadas de abajo mueven más el tablero (y es donde uno mira primero)
+    for (var i = cells - 1; i >= 0; i--) {
       if (col(i) < n - 1 && canSwap(i, i + 1)) return [i, i + 1];
       if (row(i) < n - 1 && canSwap(i, i + n)) return [i, i + n];
     }
