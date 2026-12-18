@@ -680,7 +680,10 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _over = true;
     _won = false;
     _endWhy = why;
-    _saveProgress(); // perdió: la próxima vez sigue en este mismo nivel, desde el principio del nivel
+    // perdió: la próxima vez sigue en este mismo nivel, desde el principio del nivel, y con las ayudas
+    // recargadas (si le quedaban más que las de base, conserva esas)
+    _tools.updateAll((k, v) => max(v, k == 'zap' || k == 'magnet' ? 2 : 3));
+    _saveProgress();
     _finish();
   }
 

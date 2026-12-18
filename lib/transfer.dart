@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1464,7 +1465,45 @@ class TransferClient {
     }
   }
 
+  // Las miniaturas también se guardan en el equipo: al volver (aunque se haya cerrado la app) no se bajan de nuevo.
+  Directory? _thumbDir;
+  File _thumbFile(String k) {
+    final d = _thumbDir ??= Directory('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_miniaturas')..createSync(recursive: true);
+    return File('${d.path}${Platform.pathSeparator}${sha1.convert(utf8.encode(k))}.jpg');
+  }
+
+  void _keepThumb(String k, Uint8List bytes) {
+    // hasta ~80 MB de miniaturas en memoria (unas 5000 fotos)
+    while (_thumbBytes > 80 * 1024 * 1024 && _thumbCache.isNotEmpty) {
+      _thumbBytes -= _thumbCache.remove(_thumbCache.keys.first)!.length;
+    }
+    _thumbCache[k] = bytes;
+    _thumbBytes += bytes.length;
+  }
+
+  /// Borra miniaturas guardadas de hace más de 60 días (se llama de vez en cuando).
+  Future<void> pruneThumbs() async {
+    try {
+      final d = _thumbFile('x').parent;
+      final old = DateTime.now().subtract(const Duration(days: 60));
+      await for (final e in d.list()) {
+        if (e is File && (await e.lastModified()).isBefore(old)) await e.delete();
+      }
+    } catch (_) {}
+  }
+
   Future<(Uint8List?, int)> _loadThumb(Peer p, String share, String path, String k) async {
+    // primero, la guardada en este equipo
+    try {
+      final f = _thumbFile(k);
+      if (await f.exists()) {
+        final bytes = await f.readAsBytes();
+        if (bytes.isNotEmpty) {
+          _keepThumb(k, bytes);
+          return (bytes, 200);
+        }
+      }
+    } catch (_) {}
     try {
       final req = await _open(p, 'GET', '/api/thumb', {'share': share, 'path': path});
       final res = await req.close().timeout(const Duration(seconds: 35));
@@ -1477,12 +1516,8 @@ class TransferClient {
         b.add(c);
       }
       final bytes = b.takeBytes();
-      // hasta ~80 MB de miniaturas en memoria (unas 5000 fotos)
-      while (_thumbBytes > 80 * 1024 * 1024 && _thumbCache.isNotEmpty) {
-        _thumbBytes -= _thumbCache.remove(_thumbCache.keys.first)!.length;
-      }
-      _thumbCache[k] = bytes;
-      _thumbBytes += bytes.length;
+      _keepThumb(k, bytes);
+      unawaited(_thumbFile(k).writeAsBytes(bytes).then((_) {}, onError: (_) {}));
       return (bytes, 200);
     } catch (_) {
       return (null, 0);

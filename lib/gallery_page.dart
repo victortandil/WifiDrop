@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,11 +58,35 @@ class _GalleryPageState extends State<GalleryPage> {
     _start();
   }
 
+  // La lista de lo encontrado también queda guardada en el equipo (se ve al instante aunque se haya cerrado la app)
+  File get _listFile => File('${Directory.systemTemp.path}${Platform.pathSeparator}wifidrop_miniaturas${Platform.pathSeparator}lista_${widget.peer.id.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}.json');
+
+  Future<void> _loadSaved() async {
+    if (_items != null) return;
+    try {
+      final f = _listFile;
+      if (!await f.exists()) return;
+      final list = [
+        for (final e in jsonDecode(await f.readAsString()) as List) _Item('${e[0]}', '${e[1]}', (e[2] as num).toInt(), (e[3] as num).toInt())
+      ];
+      if (mounted && _items == null && list.isNotEmpty) setState(() => _items = _cache[widget.peer.id] = list);
+    } catch (_) {}
+  }
+
+  Future<void> _saveList(List<_Item> list) async {
+    try {
+      await _listFile.parent.create(recursive: true);
+      await _listFile.writeAsString(jsonEncode([for (final i in list) [i.share, i.path, i.size, i.mtime]]));
+    } catch (_) {}
+  }
+
   Future<void> _start() async {
+    unawaited(client.pruneThumbs());
+    await _loadSaved();
     final shares = await client.listShares(widget.peer);
     if (!mounted) return;
     if (shares == null) {
-      setState(() => _error = 'No se pudo ver las carpetas de ${widget.peer.name}');
+      if (_items == null) setState(() => _error = 'No se pudo ver las carpetas de ${widget.peer.name}');
       return;
     }
     _shares = shares;
@@ -242,6 +270,7 @@ class _GalleryPageState extends State<GalleryPage> {
     await Future.wait([worker(), worker(), worker()]);
     if (gen != _gen || !mounted) return;
     _cache[widget.peer.id] = [...all]..sort((a, b) => b.mtime.compareTo(a.mtime));
+    unawaited(_saveList(_cache[widget.peer.id]!));
     _loading = false;
     show(force: true);
   }
