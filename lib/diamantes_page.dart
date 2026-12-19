@@ -2208,6 +2208,36 @@ class _BoardPainter extends CustomPainter {
         }
       }
     }
+    if (s._phase == 0 && s._sel >= 0 && s._sel < ds.length && g != null && (ds[s._sel] != 0 || dc[s._sel] == Diamantes.cube)) {
+      // vista previa, por encima de las gemas: cada casilla que se va a romper queda teñida y con un marco
+      // que late, y una onda sale desde la especial para que se vea hasta dónde llega
+      final i = s._sel, beat = .5 + .5 * sin(now * 7);
+      final cubeSel = dc[i] == Diamantes.cube;
+      final warm = ds[i] == Diamantes.flame || ds[i] == Diamantes.bomb;
+      final tint = cubeSel ? const Color(0xFFC4A0FF) : (warm ? const Color(0xFFFF8A1F) : const Color(0xFFFFF27A));
+      final cells = cubeSel ? [for (var x = 0; x < dc.length; x++) if (dc[x] >= 0) x] : g.blast(i, ds[i]).toSet().toList();
+      final sx = Diamantes.col(i), sy = Diamantes.row(i);
+      var far = 1;
+      for (final x in cells) {
+        far = max(far, max((Diamantes.col(x) - sx).abs(), (Diamantes.row(x) - sy).abs()));
+      }
+      final wave = (now * 1.6) % 1.0 * (far + 1.5);
+      for (final x in cells) {
+        if (x == i) continue;
+        final r = Rect.fromLTWH(b.left + Diamantes.col(x) * cell, b.top + Diamantes.row(x) * cell, cell, cell).deflate(cell * .05);
+        final rr = RRect.fromRectAndRadius(r, Radius.circular(cell * .16));
+        final d = max((Diamantes.col(x) - sx).abs(), (Diamantes.row(x) - sy).abs()).toDouble();
+        // la onda: más brillo en las casillas por las que va pasando
+        final hit = cubeSel ? 0.0 : (1 - (wave - d).abs()).clamp(0.0, 1.0);
+        canvas.drawRRect(rr, Paint()..color = tint.withValues(alpha: (cubeSel ? .10 : .22) + .10 * beat + .30 * hit));
+        canvas.drawRRect(
+            rr,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = cell * (.055 + .03 * hit)
+              ..color = Color.lerp(tint, Colors.white, .35 + .65 * hit)!.withValues(alpha: (cubeSel ? .45 : .7) + .3 * beat));
+      }
+    }
     canvas.restore();
     // rayos, anillos y destellos de las especiales
     for (final bm in s._beams) {
