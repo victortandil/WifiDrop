@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'gallery_page.dart';
 import 'main.dart';
 import 'mobile_data.dart';
 import 'state.dart';
@@ -28,6 +29,7 @@ class _StatsPageState extends State<StatsPage> {
   void initState() {
     super.initState();
     _measure();
+    _measureThumbs();
   }
 
   Future<void> _measure() async {
@@ -170,8 +172,39 @@ class _StatsPageState extends State<StatsPage> {
               ]),
           ]),
         ),
+        const SizedBox(height: 18),
+        _card(
+          'Miniaturas guardadas',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_thumbs == null ? 'Midiendo…' : (_thumbs == 0 ? 'No hay ninguna guardada' : 'Ocupan ${fmtSize(_thumbs!)} en este ${Platform.isAndroid ? 'celular' : 'equipo'}'),
+                style: const TextStyle(fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('Son las copias chiquitas de las fotos que viste en otros equipos. Borrarlas no toca ninguna foto.', style: TextStyle(color: kMuted)),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: (_thumbs ?? 0) == 0 ? null : _clearThumbs,
+              icon: const Icon(Icons.delete_sweep_rounded),
+              label: const Text('Borrar miniaturas'),
+            ),
+          ]),
+        ),
       ]),
     );
+  }
+
+  int? _thumbs;
+  Future<void> _measureThumbs() async {
+    final n = await client.savedThumbsSize();
+    if (mounted) setState(() => _thumbs = n);
+  }
+
+  Future<void> _clearThumbs() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final freed = await client.clearSavedThumbs();
+    GalleryPage.forget();
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text('Listo: se liberaron ${fmtSize(freed)}.')));
+    setState(() => _thumbs = 0);
   }
 
   Widget _total(IconData icon, String label, int bytes, int files) => Container(

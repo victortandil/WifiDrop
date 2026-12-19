@@ -28,6 +28,9 @@ class GalleryPage extends StatefulWidget {
   final Peer peer;
   const GalleryPage({super.key, required this.peer});
 
+  /// Olvida las listas que quedaron en memoria (al borrar lo guardado desde otra pantalla).
+  static void forget() => _GalleryPageState._cache.clear();
+
   @override
   State<GalleryPage> createState() => _GalleryPageState();
 }
