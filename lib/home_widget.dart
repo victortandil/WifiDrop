@@ -15,6 +15,7 @@ import 'far_page.dart';
 import 'far_trust.dart';
 import 'games_page.dart';
 import 'live_room.dart';
+import 'looks.dart';
 import 'main.dart';
 import 'notes.dart';
 import 'pending.dart';
@@ -159,10 +160,13 @@ class HomeWidget {
         final d = rank[a['st']]! - rank[b['st']]!;
         return d != 0 ? d : order[a['id']]! - order[b['id']]!;
       });
+      final bl = buttonLooks[appState.lookButtons] ?? buttonLooks['redondo']!;
       final map = <String, dynamic>{
         'dark': isDarkPalette,
         'colors': [for (final c in currentColors.colors) c.toARGB32()],
         'favs': favs,
+        // la forma de los botones del tema elegido
+        'btn': {'r': bl.radius, 'g': bl.gradient, 'b': bl.border},
       };
       final data = jsonEncode(map);
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -258,8 +262,20 @@ class HomeWidget {
           if (farOn) ...[
             ListTile(leading: const Icon(Icons.call_rounded), title: const Text('Llamar'), onTap: () => farDo('voz')),
             ListTile(leading: const Icon(Icons.videocam_rounded), title: const Text('Videollamada'), onTap: () => farDo('video')),
-            ListTile(leading: const Icon(Icons.link_rounded), title: const Text('Conectar (archivos, chat, juegos)'), onTap: () => farDo('link')),
+            ListTile(leading: const Icon(Icons.folder_open_rounded), title: const Text('Ver sus archivos'), onTap: () => farDo('files')),
+            if (FarTrust.devices.any((d) => d['id'] == id && (d['type'] == null || parseType(d['type']) == DeviceType.desktop)))
+              ListTile(leading: const Icon(Icons.mouse_rounded), title: const Text('Controlar'), onTap: () => farDo('control')),
+            ListTile(leading: const Icon(Icons.link_rounded), title: const Text('Conectar del todo'), onTap: () => farDo('link')),
           ],
+          if (peer != null && !peer.web && peer.has('games'))
+            ListTile(
+              leading: const Icon(Icons.sports_esports_rounded),
+              title: const Text('Jugar'),
+              onTap: () {
+                Navigator.pop(sheet);
+                nav.push(MaterialPageRoute(builder: (_) => GamesPage(rival: id)));
+              },
+            ),
           if (peer != null && pickFor != null)
             ListTile(
               leading: const Icon(Icons.attach_file_rounded),
@@ -307,8 +323,13 @@ class HomeWidget {
           ),
           ListTile(
             leading: const Icon(Icons.chat_bubble_rounded),
-            title: const Text('Chat'),
+            title: Text(far && !farOn ? 'Dejarle un mensaje' : 'Chat'),
             onTap: () {
+              // a los de lejos: se conecta solo, o el mensaje queda en espera si no está
+              if (far) {
+                farDo('chat');
+                return;
+              }
               Navigator.pop(sheet);
               nav.push(MaterialPageRoute(builder: (_) => ChatPage(peerId: id, onAttach: pickFor)));
             },

@@ -177,7 +177,7 @@ class WiFiDropWidget : AppWidgetProvider() {
                     views.setViewVisibility(ACT[k], if (show) View.VISIBLE else View.GONE)
                     if (!show) continue
                     val (action, label, icon) = acts[k]
-                    views.setImageViewBitmap(ACT_I[k], button(context, icon, colors, px))
+                    views.setImageViewBitmap(ACT_I[k], button(context, icon, colors, px, data.optJSONObject("btn")))
                     views.setTextViewText(ACT_T[k], label)
                     views.setTextColor(ACT_T[k], text)
                     views.setOnClickPendingIntent(ACT[k], intentFor(context, action))
@@ -191,11 +191,24 @@ class WiFiDropWidget : AppWidgetProvider() {
             shader = LinearGradient(0f, 0f, px.toFloat(), px.toFloat(), colors, null, Shader.TileMode.CLAMP)
         }
 
-        /** Botón redondo con el degradado del tema y el ícono blanco. */
-        private fun button(context: Context, icon: Int, colors: IntArray, px: Int): Bitmap {
+        /** Botón con la forma del tema (redondo, suave, recto, con borde…), su color y el ícono blanco. */
+        private fun button(context: Context, icon: Int, colors: IntArray, px: Int, look: JSONObject?): Bitmap {
             val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
-            c.drawCircle(px / 2f, px / 2f, px / 2f - 1, gradient(colors, px))
+            val radius = look?.optDouble("r", 99.0) ?: 99.0
+            val grad = look?.optBoolean("g", true) ?: true
+            val border = (look?.optDouble("b", 0.0) ?: 0.0).toFloat()
+            // el radio viene pensado para un botón de unos 48 puntos de alto
+            val rr = if (radius >= 99) px / 2f else (radius / 48.0 * px).toFloat()
+            val bw = border / 48f * px
+            val box = android.graphics.RectF(1f + bw / 2, 1f + bw / 2, px - 1f - bw / 2, px - 1f - bw / 2)
+            val fill = if (grad) gradient(colors, px) else Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors[0] }
+            c.drawRoundRect(box, rr, rr, fill)
+            if (bw > 0) c.drawRoundRect(box, rr, rr, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = bw
+                color = 0xFF0F172A.toInt()
+            })
             try {
                 val d = context.getDrawable(icon)
                 val m = (px * .24f).toInt()
