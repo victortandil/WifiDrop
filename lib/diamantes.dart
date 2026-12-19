@@ -34,6 +34,10 @@ class Diamantes {
 
   /// La bomba no tiene color: es una ficha aparte (como el cubo).
   static const bombC = 8;
+
+  /// Las demás especiales (cohetes, estrella, aspa, supernova, llama) tampoco tienen color: no se alinean con
+  /// nada; se activan al moverlas a una casilla vecina (explotan ahí) o cuando las alcanza otra explosión.
+  static const spC = 9;
   static bool isSquare(List<int> r) => r.length == 4 && r[1] == r[0] + 1 && r[2] == r[0] + n;
 
   /// Casilla que no existe (el tablero puede tener huecos según su forma).
@@ -87,6 +91,7 @@ class Diamantes {
       final spots = [for (var i = 0; i < cells; i++) if (open(i) && ice[i] == 0) i]..shuffle(_r);
       for (var k = 0; k < min(gifts, spots.length); k++) {
         special[spots[k]] = const [rocketH, rocketV, flame, star, cross][(k + seed.abs()) % 5];
+        color[spots[k]] = spC;
       }
     }
   }
@@ -232,7 +237,7 @@ class Diamantes {
     ice[b] = k;
   }
 
-  bool _loose(int i) => color[i] == cube || color[i] == bombC;
+  bool _loose(int i) => color[i] >= cube || special[i] != 0;
 
   /// Las casillas que rompe una especial desde [c] ([boost]: más fuerte, cuando se juntan dos).
   List<int> blast(int c, int sp, {bool boost = false}) {
@@ -292,10 +297,10 @@ class Diamantes {
     return out;
   }
 
-  /// ¿Cambiar [a] con [b] sirve? (forma una línea o un cuadrado, uno es cubo o bomba, o son dos especiales)
+  /// ¿Cambiar [a] con [b] sirve? (forma una línea o un cuadrado, o alguna de las dos es una especial)
   bool canSwap(int a, int b) {
     if (!adjacent(a, b) || color[a] < 0 || color[b] < 0 || ice[a] > 0 || ice[b] > 0) return false;
-    if (_loose(a) || _loose(b) || (special[a] != 0 && special[b] != 0)) return true;
+    if (_loose(a) || _loose(b)) return true;
     _swapCells(a, b);
     final ok = _lineAt(a) || _lineAt(b);
     _swapCells(a, b);
@@ -307,10 +312,10 @@ class Diamantes {
     if (!adjacent(a, b) || color[a] < 0 || color[b] < 0 || ice[a] > 0 || ice[b] > 0) return 0;
     if (color[a] == cube || color[b] == cube) {
       final other = color[a] == cube ? color[b] : color[a];
-      return other == cube || other == bombC ? cells : color.where((c) => c == other).length + 1;
+      return other >= cube ? cells : color.where((c) => c == other).length + 1;
     }
+    if (_loose(a) && _loose(b)) return 14;
     if (_loose(a) || _loose(b)) return 13;
-    if (special[a] != 0 && special[b] != 0) return 14;
     _swapCells(a, b);
     final set = <int>{for (final r in runs()) ...r};
     final v = (_lineAt(a) || _lineAt(b)) ? set.length : 0;
@@ -393,39 +398,97 @@ class Diamantes {
   List<GemStep>? swap(int a, int b) {
     if (!canSwap(a, b)) return null;
     moves++;
+    final la = _loose(a), lb = _loose(b);
+    if (la && lb) return _combo(a, b);
     if (color[a] == cube || color[b] == cube) {
-      // cubo: se lleva todas las del color de la otra gema (dos cubos, o cubo y bomba: todo el tablero)
-      final oc = color[a] == cube ? b : a;
-      final other = color[oc], osp = special[oc];
-      final all = other == cube || other == bombC;
-      final forced = <int>{a, b};
-      for (var i = 0; i < cells; i++) {
-        if (!open(i) || !(all || color[i] == other)) continue;
-        forced.add(i);
-        // cubo con una especial: todas las de ese color se vuelven esa especial
-        if (!all && (osp == flame || osp == star || osp == cross || osp == nova || osp == rocketH || osp == rocketV)) special[i] = osp;
-      }
+      // cubo con una gema común: se lleva todas las de ese color
+      final other = color[color[a] == cube ? b : a];
+      final forced = <int>{a, b, for (var i = 0; i < cells; i++) if (open(i) && color[i] == other) i};
       // el cubo se gasta: deja de ser especial para que no se dispare otra vez
       for (final x in [a, b]) {
         if (color[x] == cube) special[x] = 0;
       }
       return _resolve(const {}, forced: forced, firstFx: [(3, color[a] == cube ? a : b)]);
     }
-    if (color[a] == bombC || color[b] == bombC) {
-      // bomba: se mueve y explota donde cae (dos bombas juntas: más grande)
-      final both = color[a] == bombC && color[b] == bombC;
-      final dest = color[a] == bombC ? b : a;
+    if (la || lb) {
+      // cualquier otra especial: se mueve y se activa en la casilla a la que llega
+      final dest = la ? b : a;
       _swapCells(a, b);
-      if (both) special[dest == a ? b : a] = 0;
-      return _resolve(const {}, forced: both ? {a, b} : {dest}, boost: both ? {dest} : const {});
-    }
-    if (special[a] != 0 && special[b] != 0) {
-      // dos especiales juntas: explotan las dos, y más fuerte
-      _swapCells(a, b);
-      return _resolve(const {}, forced: {a, b}, boost: {a, b});
+      return _resolve(const {}, forced: {dest});
     }
     _swapCells(a, b);
     return _resolve({a, b});
+  }
+
+  int _topColor() {
+    final count = List.filled(colors, 0);
+    for (var i = 0; i < cells; i++) {
+      final x = color[i];
+      if (x >= 0 && x < colors && ice[i] == 0) count[x]++;
+    }
+    var top = 0;
+    for (var k = 1; k < colors; k++) {
+      if (count[k] > count[top]) top = k;
+    }
+    return top;
+  }
+
+  /// Las casillas que rompen dos especiales combinadas en [c] (sin contar al cubo, que va aparte):
+  /// cohete + cohete: la fila y la columna · cohete + bomba (o llama): 3 filas y 3 columnas ·
+  /// bomba + bomba: una explosión grande · supernova + supernova: todo el tablero ·
+  /// cualquier otra pareja: lo que rompe cada una, agrandado.
+  Set<int> comboCells(int c, int sa, int sb) {
+    bool rocket(int s) => s == rocketH || s == rocketV;
+    bool boom(int s) => s == bomb || s == flame;
+    if (rocket(sa) && rocket(sb)) return blast(c, star).toSet();
+    if ((rocket(sa) && boom(sb)) || (boom(sa) && rocket(sb))) return blast(c, nova).toSet();
+    if (sa == nova && sb == nova) return {for (var i = 0; i < cells; i++) if (open(i)) i};
+    if (boom(sa) && boom(sb)) {
+      final cx = col(c), cy = row(c);
+      return {
+        for (var dy = -3; dy <= 3; dy++)
+          for (var dx = -3; dx <= 3; dx++)
+            if (dx.abs() + dy.abs() <= 4 && cx + dx >= 0 && cx + dx < n && cy + dy >= 0 && cy + dy < n && open((cy + dy) * n + cx + dx)) (cy + dy) * n + cx + dx
+      };
+    }
+    return {...blast(c, sa, boost: true), ...blast(c, sb, boost: true)};
+  }
+
+  /// Dos especiales que se cambian entre sí: la que se mueve ([a]) cae sobre la otra ([b]) y se combinan ahí.
+  List<GemStep> _combo(int a, int b) {
+    final sa = color[a] == cube ? hyper : special[a], sb = color[b] == cube ? hyper : special[b];
+    if (sa == hyper && sb == hyper) {
+      // dos cubos: todo el tablero
+      special[a] = special[b] = 0;
+      return _resolve(const {}, forced: {for (var i = 0; i < cells; i++) if (open(i)) i}, firstFx: [(3, a), (3, b)]);
+    }
+    if (sa == hyper || sb == hyper) {
+      // cubo con otra especial: todas las gemas del color que más hay se vuelven esa especial, y se disparan
+      final cubeAt = sa == hyper ? a : b, sp = sa == hyper ? sb : sa;
+      final top = _topColor();
+      final forced = <int>{a, b};
+      var k = 0;
+      for (var i = 0; i < cells; i++) {
+        if (!open(i) || color[i] != top) continue;
+        forced.add(i);
+        if (ice[i] > 0) continue; // las trabadas solo pierden el hielo
+        // los cohetes salen uno acostado y uno parado, para repartir
+        special[i] = sp == rocketH || sp == rocketV ? (k++ % 2 == 0 ? rocketH : rocketV) : sp;
+        color[i] = sp == bomb ? bombC : spC;
+      }
+      special[cubeAt] = 0;
+      return _resolve(const {}, forced: forced, firstFx: [(3, cubeAt)]);
+    }
+    final area = comboCells(b, sa, sb);
+    special[a] = special[b] = 0; // ya se gastaron las dos: lo que rompen va en [area]
+    bool rocket(int s) => s == rocketH || s == rocketV;
+    bool boom(int s) => s == bomb || s == flame;
+    final fx = rocket(sa) && rocket(sb)
+        ? [(star, b)]
+        : ((rocket(sa) && boom(sb)) || (boom(sa) && rocket(sb)))
+            ? [(nova, b), (bomb, b)]
+            : (sa == nova && sb == nova ? [(nova, b), (3, b)] : [(sa, b), (sb, b)]);
+    return _resolve(const {}, forced: {a, b, ...area}, firstFx: fx);
   }
 
   List<GemStep> _resolve(Set<int> moved, {Set<int>? forced, List<(int, int)>? firstFx, Set<int> boost = const {}}) {
@@ -515,14 +578,7 @@ class Diamantes {
         } else if (sp == hyper) {
           // un cubo alcanzado por una explosión: se lleva el color que más hay
           fx.add((3, c));
-          final count = List.filled(colors, 0);
-          for (final x in color) {
-            if (x >= 0 && x < colors) count[x]++;
-          }
-          var top = 0;
-          for (var k = 1; k < colors; k++) {
-            if (count[k] > count[top]) top = k;
-          }
+          final top = _topColor();
           for (var i = 0; i < cells; i++) {
             if (color[i] == top) extra.add(i);
           }
@@ -551,8 +607,7 @@ class Diamantes {
         final m = made[c];
         if (m != null) {
           special[c] = m;
-          if (m == hyper) color[c] = cube;
-          if (m == bomb) color[c] = bombC;
+          color[c] = m == hyper ? cube : (m == bomb ? bombC : spC); // las especiales no tienen color
         } else {
           color[c] = -1;
           special[c] = 0;

@@ -350,9 +350,9 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           g.special[13] = Diamantes.rocketV;
           for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
             g.special[25 + k] = sp;
-            if (sp == Diamantes.hyper) g.color[25 + k] = Diamantes.cube;
-            if (sp == Diamantes.bomb) g.color[25 + k] = Diamantes.bombC;
+            g.color[25 + k] = sp == Diamantes.hyper ? Diamantes.cube : (sp == Diamantes.bomb ? Diamantes.bombC : Diamantes.spC);
           }
+          g.color[10] = g.color[13] = Diamantes.spC;
           _dc = [...g.color];
           _ds = [...g.special];
           _sel = 28;
@@ -846,15 +846,15 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     if (g == null || _sel < 0 || _phase != 0) return null;
     if (g.ice[_sel] == 2) return 'Encadenada: no se mueve. Alineala o explotala dos veces para soltarla';
     if (g.ice[_sel] == 1) return 'Congelada: no se mueve. Alineala con otras o explotala para romper el hielo';
-    if (g.color[_sel] == Diamantes.cube) return 'Cubo: cambialo con una gema y se lleva todas las de ese color';
-    if (g.color[_sel] == Diamantes.bombC) return 'Bomba: movela a cualquier casilla vecina y explota ahí';
+    if (g.color[_sel] == Diamantes.cube) return 'Cubo: cambialo con una gema y se lleva todas las de ese color. Con otra especial, mucho más';
+    if (g.color[_sel] == Diamantes.bombC) return 'Bomba: movela a una casilla vecina y explota ahí';
     return switch (g.special[_sel]) {
-      Diamantes.cross => 'Aspa: cuando la alineás, limpia sus dos diagonales',
-      Diamantes.rocketH => 'Cohete acostado: cuando lo alineás, limpia toda su fila',
-      Diamantes.rocketV => 'Cohete parado: cuando lo alineás, limpia toda su columna',
-      Diamantes.nova => 'Supernova: cuando la alineás, limpia 3 filas y 3 columnas',
-      Diamantes.flame => 'Llama: cuando la alineás, explota las 8 de alrededor',
-      Diamantes.star => 'Estrella: cuando la alineás, limpia toda su fila y su columna',
+      Diamantes.cross => 'Aspa: movela a una casilla vecina y limpia las dos diagonales de ahí',
+      Diamantes.rocketH => 'Cohete acostado: movelo a una casilla vecina y limpia esa fila',
+      Diamantes.rocketV => 'Cohete parado: movelo a una casilla vecina y limpia esa columna',
+      Diamantes.nova => 'Supernova: movela a una casilla vecina y limpia 3 filas y 3 columnas',
+      Diamantes.flame => 'Llama: movela a una casilla vecina y explota las 8 de alrededor',
+      Diamantes.star => 'Estrella: movela a una casilla vecina y limpia esa fila y esa columna',
       _ => null,
     };
   }
@@ -872,13 +872,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _title('Gemas especiales', size: 22, color: const Color(0xFFFDE68A)),
           const SizedBox(height: 8),
           for (final (kind, sp, name, how, what) in const [
-            (4, 1, 'Llama', 'Viene suelta al empezar cada nivel', 'Cuando la alineás, explota las 8 gemas que tiene alrededor.'),
-            (8, 4, 'Bomba', 'Una L de 3 y 3 (para cualquier lado), o un cuadrado de 2×2', 'Movela a cualquier casilla vecina: explota donde cae y rompe todo lo de alrededor.'),
-            (3, 2, 'Estrella', 'Una L más grande (4 y 3), o viene suelta', 'Cuando después la alineás, limpia toda su fila y toda su columna.'),
-            (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Cuando después la alineás, limpia sus dos diagonales.'),
+            (4, 1, 'Llama', 'Viene suelta al empezar cada nivel', 'Explota las 8 gemas que tiene alrededor.'),
+            (8, 4, 'Bomba', 'Una L de 3 y 3 (para cualquier lado), o un cuadrado de 2×2', 'Explota donde cae y rompe todo lo de alrededor.'),
+            (3, 2, 'Estrella', 'Una L más grande (4 y 3), o viene suelta', 'Limpia toda la fila y toda la columna.'),
+            (0, 5, 'Aspa', 'Alineá en forma de T o de cruz', 'Limpia las dos diagonales.'),
             (1, 7, 'Cohete', 'Alineá 4 (derecho o en diagonal)', 'Línea acostada: cohete acostado, limpia toda su fila. Línea parada: cohete parado, limpia toda su columna.'),
-            (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con cualquier gema vecina y se lleva todas las de ese color.'),
-            (6, 6, 'Supernova', 'Alineá 6, o un cruce de 7 o más', 'Cuando después la alineás, limpia 3 filas y 3 columnas.'),
+            (7, 3, 'Cubo', 'Alineá 5 gemas', 'Cambialo con una gema vecina y se lleva todas las de ese color.'),
+            (6, 6, 'Supernova', 'Alineá 6, o un cruce de 7 o más', 'Limpia 3 filas y 3 columnas.'),
           ])
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -895,13 +895,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
               ]),
             ),
           const SizedBox(height: 4),
-          const Text('Las líneas también valen en diagonal. En cada nivel vienen 3 especiales sueltas de regalo.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const Text('Las especiales no tienen color: movelas a cualquier casilla vecina y se activan ahí, donde caen. También se disparan si las alcanza otra explosión.\n\nLas líneas también valen en diagonal. En cada nivel vienen 3 especiales sueltas de regalo.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 6),
           const Text('Ayudas (abajo): 🔨 martillo rompe una casilla · ⚡ rayo se lleva un color · 🔀 mezcla el tablero · 🧲 imán junta un color alrededor de la gema que toques. Ganás una de cada una por nivel.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 6),
-          const Text('Combos: cambiá entre sí dos especiales vecinas y explotan las dos, más fuerte. Cubo con una especial: todas las de ese color se vuelven esa especial.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
+          const Text('Combos (cambiá entre sí dos especiales vecinas):\n• Cohete + cohete: la fila y la columna.\n• Cohete + bomba o llama: 3 filas y 3 columnas.\n• Bomba + bomba: una explosión gigante.\n• Estrella, aspa o supernova con otra: lo de las dos, agrandado.\n• Supernova + supernova: todo el tablero.\n• Cubo + otra especial: el color que más hay se vuelve esa especial y se disparan todas.\n• Cubo + cubo: todo el tablero.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 4),
-          const Text('Tocá una especial en el tablero y se marca lo que va a limpiar.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
+          const Text('Tocá una especial en el tablero y se marca lo que limpiaría desde donde está.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
           const SizedBox(height: 10),
           _jewel('Entendido', () => Navigator.pop(c), color: const Color(0xFF16A34A), height: 46),
         ]))),
@@ -1615,9 +1615,9 @@ const gemThemes = 4;
 int gemTheme = 0;
 const _gemBadge = {Diamantes.flame: 's_flame', Diamantes.star: 's_star', Diamantes.cross: 's_cross', Diamantes.nova: 's_nova'};
 
-/// El sello de una especial: los cohetes van del color de su pieza.
+/// El dibujo de una especial (no tienen color: el cohete es siempre el mismo).
 ui.Image? _badgeArt(int special, int kind) => special == Diamantes.rocketH || special == Diamantes.rocketV
-    ? gemArt['${special == Diamantes.rocketH ? 's_rowr' : 's_colr'}_${kind.clamp(0, Diamantes.colors - 1)}']
+    ? gemArt[special == Diamantes.rocketH ? 's_rowr_0' : 's_colr_0']
     : gemArt[_gemBadge[special]];
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
@@ -1671,6 +1671,31 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     canvas.drawCircle(tip, r * (.16 + .08 * pulse), Paint()..color = Color.fromARGB(al0(.9), 255, 150, 20));
     canvas.drawCircle(tip, r * (.08 + .04 * pulse), Paint()..color = Color.fromARGB(al0(1), 255, 250, 200));
     return;
+  }
+  if (special != 0 && kind != Diamantes.cube) {
+    // una especial: no tiene color; su dibujo ocupa toda la casilla, con un resplandor que late
+    final sa = alpha.clamp(0.0, 1.0);
+    int sal(double v) => (v * sa * 255).round().clamp(0, 255);
+    final warm = special == Diamantes.flame;
+    final pulse = .6 + .4 * sin(t * 6);
+    canvas.drawCircle(
+        c,
+        r * (1.16 + .08 * pulse),
+        Paint()
+          ..shader = RadialGradient(colors: [warm ? Color.fromARGB(sal(.8 * pulse), 255, 140, 0) : Color.fromARGB(sal(.3 + .3 * pulse), 255, 255, 255), const Color(0x00FFFFFF)])
+              .createShader(Rect.fromCircle(center: c, radius: r * 1.28)));
+    final si = _badgeArt(special, kind);
+    if (si != null) {
+      final w = size * (1.04 + .05 * sin(t * 5));
+      canvas.drawImageRect(
+          si,
+          Rect.fromLTWH(0, 0, si.width.toDouble(), si.height.toDouble()),
+          Rect.fromCenter(center: c, width: w, height: w),
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..color = Color.fromARGB(sal(1), 255, 255, 255));
+      return;
+    }
   }
   final base = _DiamantesPageState._gemColors[kind.clamp(0, 7)];
   List<Offset> ring(int sides, double rot, double k) => [for (var i = 0; i < sides; i++) Offset(cos(rot + i * 2 * pi / sides), sin(rot + i * 2 * pi / sides)) * k];
