@@ -338,11 +338,11 @@ void _checkDiamantes(void Function(String, bool) expect) {
   // combinaciones de dos especiales
   final c1 = withSp({at(4, 3): Diamantes.rocketH, at(4, 4): Diamantes.rocketH});
   final c1s = c1.swap(at(4, 3), at(4, 4));
-  expect('diamantes: cohete + cohete limpian la fila y la columna', c1s != null && whole(c1s.first.cleared, r: 4) && whole(c1s.first.cleared, c: 4) && c1s.first.cleared.length == 15);
+  expect('diamantes: cohete + cohete limpian la fila y la columna', c1s != null && whole(c1s.first.cleared, r: 4) && whole(c1s.first.cleared, c: 4) && c1s.first.cleared.length == 2 * n - 1);
   final c2 = withSp({at(4, 3): Diamantes.rocketV, at(4, 4): Diamantes.bomb});
   final c2s = c2.swap(at(4, 3), at(4, 4));
   expect('diamantes: cohete + bomba limpian 3 filas y 3 columnas',
-      c2s != null && [3, 4, 5].every((k) => whole(c2s.first.cleared, r: k) && whole(c2s.first.cleared, c: k)) && c2s.first.cleared.length == 39);
+      c2s != null && [3, 4, 5].every((k) => whole(c2s.first.cleared, r: k) && whole(c2s.first.cleared, c: k)) && c2s.first.cleared.length == 6 * n - 9);
   final c3 = withSp({at(4, 3): Diamantes.bomb, at(4, 4): Diamantes.bomb});
   final c3s = c3.swap(at(4, 3), at(4, 4));
   expect('diamantes: bomba + bomba hacen una explosión grande', c3s != null && c3s.first.cleared.length >= 37 && c3s.first.cleared.contains(at(1, 4)) && c3s.first.cleared.contains(at(4, 7)));
@@ -372,7 +372,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
   final howMany = q.color.where((c) => c == target).length;
   final qs = q.swap(at(4, 4), at(4, 5));
   expect('diamantes: el cubo se lleva todas las gemas de ese color', qs != null && qs.first.cleared.length == howMany + 1 && qs.first.fx.any((x) => x.$1 == 3));
-  expect('diamantes: no se cambian gemas que no son vecinas', !q.canSwap(0, 2) && !q.canSwap(7, 8) && q.swap(0, 9) == null && !q.canSwap(-1, 0) && !q.canSwap(63, 64));
+  expect('diamantes: no se cambian gemas que no son vecinas', !q.canSwap(0, 2) && !q.canSwap(n - 1, n) && q.swap(0, n + 1) == null && !q.canSwap(-1, 0) && !q.canSwap(Diamantes.cells - 1, Diamantes.cells));
 }
 
 /// La Góndola: tableros parejos, nunca se traba del todo y jugando al azar con pistas se termina.

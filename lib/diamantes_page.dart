@@ -341,7 +341,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           _ds = [...g.special];
         }
         if (DiamantesPage.demo == 'esp') {
-          for (final (cellI, v) in const [(41, 1), (43, 2), (50, 1)]) {
+          for (final (cellI, v) in const [(46, 1), (48, 2), (56, 1)]) {
             _g!.ice[cellI] = v;
           }
           // para las capturas: una de cada especial, en fila
@@ -349,13 +349,13 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           g.special[10] = Diamantes.rocketH;
           g.special[13] = Diamantes.rocketV;
           for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
-            g.special[25 + k] = sp;
-            g.color[25 + k] = sp == Diamantes.hyper ? Diamantes.cube : (sp == Diamantes.bomb ? Diamantes.bombC : Diamantes.spC);
+            g.special[27 + k] = sp;
+            g.color[27 + k] = sp == Diamantes.hyper ? Diamantes.cube : (sp == Diamantes.bomb ? Diamantes.bombC : Diamantes.spC);
           }
           g.color[10] = g.color[13] = Diamantes.spC;
           _dc = [...g.color];
           _ds = [...g.special];
-          _sel = 28;
+          _sel = 30;
         }
         if (DiamantesPage.demo == 'ayuda') _help();
         if (DiamantesPage.demo == 'fin') setState(() => _end('Se acabaron las movidas'));
@@ -1645,7 +1645,22 @@ ui.Image? _badgeArt(int special, int kind) => special == Diamantes.rocketH || sp
     : gemArt[_gemBadge[special]];
 
 /// Dibuja una gema tallada, tipo cristal. [kind] 0–6 colores, 7 cubo; [special] 1 llama, 2 estrella.
-void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1}) {
+/// Un destello de cuatro puntas (el brillito que cruza las gemas).
+void _sparkle(Canvas canvas, Offset at, double size, double k) {
+  if (k <= 0 || size <= 0) return;
+  final path = Path();
+  for (var j = 0; j < 8; j++) {
+    final rad = j.isEven ? size : size * .22, ang = j * pi / 4 + k * .5;
+    final o = at + Offset(cos(ang), sin(ang)) * rad;
+    j == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
+  }
+  path.close();
+  canvas.drawCircle(at, size * .9, Paint()..shader = RadialGradient(colors: [Color.fromARGB((120 * k).round(), 255, 255, 255), const Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: at, radius: size * .9)));
+  canvas.drawPath(path, Paint()..color = Color.fromARGB((235 * k).round().clamp(0, 255), 255, 255, 255));
+}
+
+/// [shine] (0 a 1): cuánto brilla en este momento (la gema se aclara y le cruza un destello).
+void paintGem(Canvas canvas, Offset c, double size, int kind, int special, double t, {double alpha = 1, double shine = 0}) {
   if (kind < 0 || size <= 0) return;
   final r = size / 2;
   if (kind == Diamantes.bombC) {
@@ -1766,6 +1781,18 @@ void paintGem(Canvas canvas, Offset c, double size, int kind, int special, doubl
     Rect src(ui.Image i) => Rect.fromLTWH(0, 0, i.width.toDouble(), i.height.toDouble());
     final w = size * (kind == Diamantes.cube ? 1.04 + .05 * sin(t * 4) : 1.1);
     canvas.drawImageRect(art, src(art), Rect.fromCenter(center: c, width: w, height: w), ip);
+    if (shine > 0) {
+      // brillo: la misma pieza sumada encima (solo se aclara la gema) y un destello arriba a la izquierda
+      canvas.drawImageRect(
+          art,
+          src(art),
+          Rect.fromCenter(center: c, width: w, height: w),
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..blendMode = BlendMode.plus
+            ..color = Color.fromARGB(al(.30 * shine), 255, 255, 255));
+      _sparkle(canvas, c + Offset(-r * .34, -r * .38), r * .42 * (.5 + .5 * shine), shine * a);
+    }
     // la especial va como un sello abajo a la derecha, para que se siga viendo qué pieza es
     final badge = kind == Diamantes.cube ? null : _badgeArt(special, kind);
     if (badge != null) {
@@ -2104,7 +2131,7 @@ class _BoardPainter extends CustomPainter {
     final iceNow = st != null && s._phase == 3 ? st.afterIce : (st != null && s._phase != 0 ? st.ice : (g?.ice ?? const <int>[]));
     for (var i = 0; i < dc.length; i++) {
       var col = Diamantes.col(i).toDouble(), row = Diamantes.row(i).toDouble();
-      var scale = 1.0, alpha = 1.0;
+      var scale = 1.0, alpha = 1.0, shine = 0.0;
       final kind = dc[i];
       if (kind == Diamantes.hole) continue;
       switch (s._phase) {
@@ -2154,8 +2181,16 @@ class _BoardPainter extends CustomPainter {
           }
           if (i == s._sel) scale = 1.12 + sin(now * 9) * .06;
           if (hint.contains(i)) scale = 1.1 + sin(now * 10) * .1;
-          // cada tanto, alguna gema destella
-          if (now - s._idleAt > 2 && ((s._frame ~/ 6 + i * 37) % 211) < 3) scale = 1.12;
+          // brillo suave, por tiempo (no por cuadros): una ola cruza el tablero en diagonal cada tanto,
+          // y además cada gema titila sola de vez en cuando
+          if (i != s._sel && !hint.contains(i) && since >= .45) {
+            final u = (now % 5.5) - (Diamantes.col(i) + Diamantes.row(i)) * .055;
+            if (u > 0 && u < .7) shine = sin(pi * u / .7);
+            final own = (now + i * 1.93) % (6.0 + (i * 37 % 9));
+            if (own < .6) shine = max(shine, sin(pi * own / .6));
+            shine = shine * shine * (3 - 2 * shine); // entra y sale despacio
+            scale = 1 + .05 * shine;
+          }
       }
       if (scale <= 0 || alpha <= 0) continue;
       // jugada hecha en plena animación: las dos piezas se deslizan a su lugar nuevo
@@ -2176,7 +2211,7 @@ class _BoardPainter extends CustomPainter {
               ..strokeWidth = 3
               ..color = const Color(0xFFFDE68A));
       }
-      paintGem(canvas, c, gem * scale, kind, ds[i], now + i * .13, alpha: alpha);
+      paintGem(canvas, c, gem * scale, kind, ds[i], now + i * .13, alpha: alpha, shine: shine);
       final lock = i < iceNow.length ? iceNow[i] : 0;
       if (lock > 0) {
         // hielo: un bloque celeste translúcido encima de la gema
