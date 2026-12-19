@@ -799,6 +799,28 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     _audio.play('tap', volume: .35);
   }
 
+  /// Activa en su lugar la especial de [c] (segundo toque sobre la misma).
+  void _fire(int c) {
+    final g = _g!;
+    _hint = null;
+    _sel = -1;
+    if (_busy) {
+      // en plena animación: se suma a la cola y se ve apenas termina lo anterior
+      if (_limited && _movesLeft <= 0) return;
+      final more = g.fire(c);
+      if (more != null) _steps = [..._steps, ...more];
+      return;
+    }
+    _sa = _sb = c;
+    _dc = [...g.color];
+    _ds = [...g.special];
+    _steps = g.fire(c) ?? [];
+    _si = 0;
+    _phase = 1;
+    _t0 = _now;
+    _audio.play('tap', volume: .35);
+  }
+
   int _cellAt(Offset p) {
     if (!_board.contains(p)) return -1;
     final c = ((p.dx - _board.left) / (_board.width / n)).floor().clamp(0, n - 1), r = ((p.dy - _board.top) / (_board.height / n)).floor().clamp(0, n - 1);
@@ -835,6 +857,8 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
     if (c < 0 || !_free(c)) return;
     if (_tool != null) return _useTool(c);
     if (_sel >= 0 && Diamantes.adjacent(_sel, c)) return _trySwap(_sel, c);
+    // tocar otra vez la especial ya elegida: se activa ahí mismo
+    if (_sel == c && !_locked && (_g!.special[c] != 0 || _g!.color[c] >= Diamantes.cube)) return _fire(c);
     _audio.play('tap', volume: .3);
     _sel = _sel == c ? -1 : c;
   }
@@ -901,7 +925,7 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           const SizedBox(height: 6),
           const Text('Combos (cambiá entre sí dos especiales vecinas):\n• Cohete + cohete: la fila y la columna.\n• Cohete + bomba o llama: 3 filas y 3 columnas.\n• Bomba + bomba: una explosión gigante.\n• Estrella, aspa o supernova con otra: lo de las dos, agrandado.\n• Supernova + supernova: todo el tablero.\n• Cubo + otra especial: el color que más hay se vuelve esa especial y se disparan todas.\n• Cubo + cubo: todo el tablero.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFDE68A), fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 4),
-          const Text('Tocá una especial en el tablero y se marca lo que limpiaría desde donde está.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
+          const Text('Tocá una especial en el tablero y se marca lo que limpiaría desde donde está. Tocala otra vez y se activa ahí mismo, sin moverla.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12.5)),
           const SizedBox(height: 10),
           _jewel('Entendido', () => Navigator.pop(c), color: const Color(0xFF16A34A), height: 46),
         ]))),

@@ -395,6 +395,19 @@ class Diamantes {
       ];
 
   /// Intercambia dos gemas vecinas. Devuelve los pasos (cascadas) o null si el cambio no sirve.
+  /// Activa la especial de [c] ahí mismo, sin moverla (tocándola dos veces). Cuenta como una jugada.
+  /// El cubo, como no tiene una gema al lado que le diga el color, se lleva el que más hay.
+  List<GemStep>? fire(int c) {
+    if (c < 0 || c >= cells || !open(c) || ice[c] > 0 || !_loose(c)) return null;
+    moves++;
+    if (color[c] == cube) {
+      final top = _topColor();
+      special[c] = 0;
+      return _resolve(const {}, forced: {c, for (var i = 0; i < cells; i++) if (open(i) && color[i] == top) i}, firstFx: [(3, c)]);
+    }
+    return _resolve(const {}, forced: {c});
+  }
+
   List<GemStep>? swap(int a, int b) {
     if (!canSwap(a, b)) return null;
     moves++;

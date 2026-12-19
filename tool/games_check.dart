@@ -320,6 +320,14 @@ void _checkDiamantes(void Function(String, bool) expect) {
   final fl = withSp({at(4, 4): Diamantes.flame});
   final fls = fl.swap(at(4, 4), at(4, 5));
   expect('diamantes: la llama explota las 8 de alrededor', fls != null && fls.first.cleared.length == 9 && fls.first.fx.any((x) => x.$1 == 1) && fls.first.cleared.contains(at(3, 6)));
+  // tocándola dos veces se activa en su lugar (y cuenta como jugada); una gema común no
+  final tp = withSp({at(4, 3): Diamantes.star, at(1, 1): Diamantes.hyper});
+  final tpMoves = tp.moves, tpNo = tp.fire(at(6, 6)) == null && tp.moves == tpMoves;
+  final tps = tp.fire(at(4, 3));
+  final tpTop = [for (var k = 0; k < 5; k++) tp.color.where((x) => x == k).length].reduce(max);
+  final tpc = tp.color[at(1, 1)] == Diamantes.cube ? tp.fire(at(1, 1)) : null;
+  expect('diamantes: una especial se activa en su lugar al tocarla dos veces',
+      tpNo && tps != null && tp.moves >= tpMoves + 1 && whole(tps.first.cleared, r: 4) && whole(tps.first.cleared, c: 3) && (tpc == null || tpc.first.cleared.length >= tpTop) && tp.runs().isEmpty);
   // una especial alcanzada por otra explosión también se dispara
   final ch = withSp({at(4, 3): Diamantes.rocketH, at(4, 6): Diamantes.rocketV});
   final chs = ch.swap(at(4, 3), at(4, 2));
