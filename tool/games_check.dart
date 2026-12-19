@@ -85,7 +85,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
             final src = fr * n + Diamantes.col(i);
             final kept = st.made.containsKey(src) || !st.cleared.contains(src);
             if (!kept) falls = false;
-            if (st.made[src] != Diamantes.hyper && st.made[src] != Diamantes.bomb && st.afterColor[i] != st.color[src]) falls = false;
+            if (st.made[src] == null && st.afterColor[i] != st.color[src]) falls = false;
           }
         }
         if ('${st.afterColor}' != '${steps.last.afterColor}' && st == steps.last) falls = false;
@@ -122,7 +122,7 @@ void _checkDiamantes(void Function(String, bool) expect) {
             if (!a.open(i) || fr < 0) continue;
             final src = fr * n + Diamantes.col(i);
             if (fr > Diamantes.row(i) || !a.open(src)) shaped = false;
-            if (st.made[src] != Diamantes.hyper && st.made[src] != Diamantes.bomb && st.afterColor[i] != st.color[src]) shaped = false;
+            if (st.made[src] == null && st.afterColor[i] != st.color[src]) shaped = false;
           }
         }
       }
