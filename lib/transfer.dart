@@ -1481,6 +1481,35 @@ class TransferClient {
     _thumbBytes += bytes.length;
   }
 
+  /// Cuánto ocupan las miniaturas guardadas en este equipo (bytes).
+  Future<int> savedThumbsSize() async {
+    var n = 0;
+    try {
+      await for (final e in _thumbFile('x').parent.list()) {
+        if (e is File) n += await e.length();
+      }
+    } catch (_) {}
+    return n;
+  }
+
+  /// Borra todas las miniaturas guardadas (y las listas de la galería). Devuelve cuánto se liberó.
+  Future<int> clearSavedThumbs() async {
+    var n = 0;
+    try {
+      await for (final e in _thumbFile('x').parent.list()) {
+        if (e is File) {
+          n += await e.length();
+          await e.delete();
+        }
+      }
+    } catch (_) {}
+    _thumbCache.clear();
+    _thumbBytes = 0;
+    _thumbFailed.clear();
+    thumbsVersion.value++;
+    return n;
+  }
+
   /// Borra miniaturas guardadas de hace más de 60 días (se llama de vez en cuando).
   Future<void> pruneThumbs() async {
     try {

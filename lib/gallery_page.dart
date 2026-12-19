@@ -80,6 +80,34 @@ class _GalleryPageState extends State<GalleryPage> {
     } catch (_) {}
   }
 
+  /// Borra lo guardado en este equipo (miniaturas de todos los equipos y las listas), previa confirmación.
+  Future<void> _clearSaved() async {
+    final size = await client.savedThumbsSize();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (size == 0) {
+      messenger.showSnackBar(const SnackBar(content: Text('No hay miniaturas guardadas.')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('¿Borrar las miniaturas guardadas?'),
+        content: Text('Ocupan ${fmtSize(size)} en este equipo. Son las de todas las galerías y carpetas remotas que viste. No se borra ninguna foto: solo las copias chiquitas, que se vuelven a bajar cuando haga falta.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Borrar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final freed = await client.clearSavedThumbs();
+    _cache.clear();
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text('Listo: se liberaron ${fmtSize(freed)}.')));
+    setState(() {});
+  }
+
   Future<void> _start() async {
     unawaited(client.pruneThumbs());
     await _loadSaved();
@@ -316,6 +344,12 @@ class _GalleryPageState extends State<GalleryPage> {
               }),
             ),
           IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh_rounded), onPressed: _choosing ? null : _load),
+          PopupMenuButton<String>(
+            onSelected: (_) => _clearSaved(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'clear', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.delete_sweep_rounded), title: Text('Borrar miniaturas guardadas'))),
+            ],
+          ),
         ],
       ),
       body: _error != null
