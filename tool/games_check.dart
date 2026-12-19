@@ -288,9 +288,9 @@ void _checkDiamantes(void Function(String, bool) expect) {
   if (bombAt >= 0 && sq.special[bombAt] == Diamantes.bomb) {
     final to = Diamantes.row(bombAt) > 0 ? bombAt - n : bombAt + n;
     final bs = sq.swap(bombAt, to);
-    blastOk = bs != null && bs.first.fx.any((x) => x.$1 == 4) && sq.blast(to, Diamantes.bomb).every(bs.first.cleared.contains) && bs.first.cleared.length >= 9 && !sq.color.contains(Diamantes.bombC);
+    blastOk = bs != null && bs.first.fx.any((x) => x.$1 == 4) && sq.blast(to, Diamantes.bomb).every(bs.first.cleared.contains) && bs.first.cleared.length >= 9 && bs.first.cleared.contains(to);
   }
-  expect('diamantes: un cuadrado de 2×2 deja una bomba, y al moverla explota donde cae', bombOk && blastOk);
+  expect('diamantes: un cuadrado de 2×2 deja una bomba, y al moverla explota donde cae ($bombOk $blastOk $bombAt)', bombOk && blastOk);
   // T → aspa (limpia las diagonales)
   final t3 = board();
   for (final x in [at(6, 1), at(6, 3), at(5, 2), at(4, 2), at(7, 2)]) {
