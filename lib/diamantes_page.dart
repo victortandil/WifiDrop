@@ -346,16 +346,16 @@ class _DiamantesPageState extends State<DiamantesPage> with SingleTickerProvider
           }
           // para las capturas: una de cada especial, en fila
           final g = _g!;
-          g.special[10] = Diamantes.rocketH;
-          g.special[13] = Diamantes.rocketV;
+          g.special[11] = Diamantes.rocketH;
+          g.special[14] = Diamantes.rocketV;
           for (final (k, sp) in const [(0, 1), (1, 4), (2, 2), (3, 5), (4, 3), (5, 6)]) {
-            g.special[27 + k] = sp;
-            g.color[27 + k] = sp == Diamantes.hyper ? Diamantes.cube : (sp == Diamantes.bomb ? Diamantes.bombC : Diamantes.spC);
+            g.special[30 + k] = sp;
+            g.color[30 + k] = sp == Diamantes.hyper ? Diamantes.cube : (sp == Diamantes.bomb ? Diamantes.bombC : Diamantes.spC);
           }
-          g.color[10] = g.color[13] = Diamantes.spC;
+          g.color[11] = g.color[14] = Diamantes.spC;
           _dc = [...g.color];
           _ds = [...g.special];
-          _sel = 30;
+          _sel = 33;
         }
         if (DiamantesPage.demo == 'ayuda') _help();
         if (DiamantesPage.demo == 'fin') setState(() => _end('Se acabaron las movidas'));
